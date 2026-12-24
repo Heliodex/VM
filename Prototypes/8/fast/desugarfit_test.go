@@ -62,7 +62,7 @@ func posInCall(posIn, hd, same *Law, names [][]int64, n []int64, i int64) (Outco
 
 	body := &Node{
 		Op: OpCall,
-		Kids: []*Node{
+		Kids: {
 			{
 				Op: OpLit,
 				Lit: posIn,
@@ -75,7 +75,7 @@ func posInCall(posIn, hd, same *Law, names [][]int64, n []int64, i int64) (Outco
 				Op: OpLit,
 				Lit: &App{
 					Law: same,
-					Args: []Value{hd},
+					Args: {hd},
 				},
 			},
 			{
@@ -134,7 +134,7 @@ func randomNames(r *rand.Rand, count, maxLen int) [][]int64 {
 func sameCall(law, hd *Law, a, b []int64, fuel int64) (Outcome, error) {
 	body := &Node{
 		Op: OpCall,
-		Kids: []*Node{
+		Kids: {
 			{
 				Op: OpLit,
 				Lit: law,
@@ -189,7 +189,7 @@ func solveGeneric(rows [][]int64, ys []int64) ([]*big.Rat, bool) {
 		a[i] = make([]*big.Rat, n+1)
 
 		for j := range a[i] {
-			a[i][j] = &big.Rat{}
+			a[i][j] = {}
 		}
 	}
 
@@ -284,7 +284,7 @@ func TestDesugarPosInFit(t *testing.T) {
 			t.Fatalf("the walk gives %v, the body gives %v", res, out.Value)
 		}
 
-		rows = append(rows, []int64{arms[posInNext], arms[posInFound], arms[posInNil]})
+		rows = append(rows, {arms[posInNext], arms[posInFound], arms[posInNil]})
 		ys = append(ys, out.Steps-7-sameCost)
 	}
 

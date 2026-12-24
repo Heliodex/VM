@@ -70,7 +70,7 @@ func solve(rows [][6]int64, ys []int64) ([6]*big.Rat, error) {
 
 	for i := range a {
 		for j := range a[i] {
-			a[i][j] = &big.Rat{}
+			a[i][j] = {}
 		}
 	}
 
@@ -95,7 +95,7 @@ func solve(rows [][6]int64, ys []int64) ([6]*big.Rat, error) {
 		}
 
 		if pivot < 0 {
-			return [6]*big.Rat{}, fmt.Errorf("an arm never occurs (column %d): the system is singular", col)
+			return {}, fmt.Errorf("an arm never occurs (column %d): the system is singular", col)
 		}
 
 		a[col], a[pivot] = a[pivot], a[col]

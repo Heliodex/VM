@@ -155,7 +155,7 @@ func sampleBundle(t *testing.T) Bundle {
 		t.Fatal(err)
 	}
 
-	p, err := ProgramBundle(&Law{
+	p, err := ProgramBundle({
 		Arity: 1,
 		Body: argNode(1),
 	}, 7)
@@ -163,9 +163,9 @@ func sampleBundle(t *testing.T) Bundle {
 		t.Fatal(err)
 	}
 
-	return Bundle{
+	return {
 		Generation: 7,
-		Entries: []Entry{v.Entries[0], p.Entries[0]},
+		Entries: {v.Entries[0], p.Entries[0]},
 	}
 }
 

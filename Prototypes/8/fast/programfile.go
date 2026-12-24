@@ -40,10 +40,10 @@ func parseProgramImport(text string, line int) (ProgramImport, error) {
 	file = strings.TrimSpace(file)
 
 	if !ok || name == "" || file == "" || strings.ContainsAny(name+file, " \t") {
-		return ProgramImport{}, fmt.Errorf("line %d: an import is name = path, but this is %s", line, text)
+		return {}, fmt.Errorf("line %d: an import is name = path, but this is %s", line, text)
 	}
 
-	return ProgramImport{
+	return {
 		Line: line,
 		Name: name,
 		File: file,
@@ -54,7 +54,7 @@ func parseProgramImport(text string, line int) (ProgramImport, error) {
 func parseProgramTest(text string, line int) (ProgramTest, error) {
 	before, after, ok := strings.Cut(text, " => ")
 	if !ok {
-		return ProgramTest{}, fmt.Errorf("line %d: a test needs => between its input and its output", line)
+		return {}, fmt.Errorf("line %d: a test needs => between its input and its output", line)
 	}
 
 	input := strings.TrimSpace(before)
@@ -62,7 +62,7 @@ func parseProgramTest(text string, line int) (ProgramTest, error) {
 	before0, after0, ok0 := strings.Cut(rest, " fuel ")
 
 	if !ok0 {
-		return ProgramTest{}, fmt.Errorf("line %d: a test needs fuel and a number of steps after its output", line)
+		return {}, fmt.Errorf("line %d: a test needs fuel and a number of steps after its output", line)
 	}
 
 	output := strings.TrimSpace(before0)
@@ -70,7 +70,7 @@ func parseProgramTest(text string, line int) (ProgramTest, error) {
 	fuel, err := strconv.ParseInt(fuelText, 10, 64)
 
 	if err != nil || fuel <= 0 {
-		return ProgramTest{}, fmt.Errorf("line %d: fuel must be a whole number above zero, not %s", line, fuelText)
+		return {}, fmt.Errorf("line %d: fuel must be a whole number above zero, not %s", line, fuelText)
 	}
 
 	test := ProgramTest{

@@ -100,8 +100,8 @@ func TestPrintProgramFiles(t *testing.T) {
 		}
 
 		text := string(raw)
-		printed, err := printFile(stages, path, text)
 
+		printed, err := printFile(stages, path, text)
 		if err != nil {
 			failed++
 

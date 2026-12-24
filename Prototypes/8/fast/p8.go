@@ -61,12 +61,12 @@ func (b Bundle) Entry(name string) ([]byte, bool) {
 func ProgramBundle(law *Law, gen uint64) (Bundle, error) {
 	payload, err := EncodeProgram(law)
 	if err != nil {
-		return Bundle{}, err
+		return {}, err
 	}
 
-	return Bundle{
+	return {
 		Generation: gen,
-		Entries: []Entry{
+		Entries: {
 			{
 				Name: "program",
 				Payload: payload,
@@ -107,12 +107,12 @@ func StagesBundle(s Stages, gen uint64) (Bundle, error) {
 	for _, name := range stageNames {
 		law := s[name]
 		if law == nil {
-			return Bundle{}, fmt.Errorf("no %s stage", name)
+			return {}, fmt.Errorf("no %s stage", name)
 		}
 
 		payload, err := EncodeProgram(law)
 		if err != nil {
-			return Bundle{}, fmt.Errorf("%s: %w", name, err)
+			return {}, fmt.Errorf("%s: %w", name, err)
 		}
 
 		out.Entries = append(out.Entries, Entry{
@@ -149,11 +149,11 @@ func StagesFromBundle(b Bundle) (Stages, error) {
 func ValueBundle(v Value) (Bundle, error) {
 	payload, err := EncodeValue(v)
 	if err != nil {
-		return Bundle{}, err
+		return {}, err
 	}
 
-	return Bundle{
-		Entries: []Entry{
+	return {
+		Entries: {
 			{
 				Name: "value",
 				Payload: payload,
@@ -229,21 +229,21 @@ func (b Bundle) Encode() ([]byte, error) {
 func DecodeBundle(data []byte) (Bundle, error) {
 	// The magic, the version, a generation and a count (one byte each at least), and the checksum.
 	if len(data) < len(p8Magic)+1+1+1+p8Checksum {
-		return Bundle{}, errors.New("p8: the file is too short to be a P8 file")
+		return {}, errors.New("p8: the file is too short to be a P8 file")
 	}
 
 	if !bytes.Equal(data[:len(p8Magic)], p8Magic) {
-		return Bundle{}, fmt.Errorf("p8: not a P8 file (it starts with %x)", data[:len(p8Magic)])
+		return {}, fmt.Errorf("p8: not a P8 file (it starts with %x)", data[:len(p8Magic)])
 	}
 
 	if v := data[len(p8Magic)]; v != p8Version {
-		return Bundle{}, fmt.Errorf("p8: version %d; this reader reads version %d", v, p8Version)
+		return {}, fmt.Errorf("p8: version %d; this reader reads version %d", v, p8Version)
 	}
 
 	body := data[:len(data)-p8Checksum]
 
 	if sum := sha256.Sum256(body); !bytes.Equal(sum[:], data[len(data)-p8Checksum:]) {
-		return Bundle{}, errors.New("p8: the checksum does not match: the file is damaged, or has been changed")
+		return {}, errors.New("p8: the checksum does not match: the file is damaged, or has been changed")
 	}
 
 	r := &p8Reader{
@@ -253,17 +253,17 @@ func DecodeBundle(data []byte) (Bundle, error) {
 
 	generation, err := r.uvarint("the generation")
 	if err != nil {
-		return Bundle{}, err
+		return {}, err
 	}
 
 	count, err := r.uvarint("the entry count")
 	if err != nil {
-		return Bundle{}, err
+		return {}, err
 	}
 
 	// Each entry takes at least three bytes (a name length, a name byte, and a payload length), so the count cannot be larger.
 	if count > uint64(len(body)) {
-		return Bundle{}, fmt.Errorf("p8: %d entries cannot fit in %d bytes", count, len(body))
+		return {}, fmt.Errorf("p8: %d entries cannot fit in %d bytes", count, len(body))
 	}
 
 	out := Bundle{
@@ -273,30 +273,30 @@ func DecodeBundle(data []byte) (Bundle, error) {
 	for range count {
 		nameLen, err := r.uvarint("an entry's name length")
 		if err != nil {
-			return Bundle{}, err
+			return {}, err
 		}
 
 		nameBytes, err := r.bytes(nameLen, "an entry's name")
 		if err != nil {
-			return Bundle{}, err
+			return {}, err
 		}
 
 		if len(nameBytes) == 0 {
-			return Bundle{}, errors.New("p8: an entry has no name")
+			return {}, errors.New("p8: an entry has no name")
 		}
 
 		payloadLen, err := r.uvarint(fmt.Sprintf("the payload length of %s", nameBytes))
 		if err != nil {
-			return Bundle{}, err
+			return {}, err
 		}
 
 		payload, err := r.bytes(payloadLen, fmt.Sprintf("the payload of %s", nameBytes))
 		if err != nil {
-			return Bundle{}, err
+			return {}, err
 		}
 
 		if _, err := payloadKind(payload); err != nil {
-			return Bundle{}, fmt.Errorf("p8: entry %s: %w", nameBytes, err)
+			return {}, fmt.Errorf("p8: entry %s: %w", nameBytes, err)
 		}
 
 		out.Entries = append(out.Entries, Entry{
@@ -306,7 +306,7 @@ func DecodeBundle(data []byte) (Bundle, error) {
 	}
 
 	if r.p != len(body) {
-		return Bundle{}, fmt.Errorf("p8: %d bytes after the last entry", len(body)-r.p)
+		return {}, fmt.Errorf("p8: %d bytes after the last entry", len(body)-r.p)
 	}
 
 	return out, nil

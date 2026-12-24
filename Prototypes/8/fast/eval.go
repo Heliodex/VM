@@ -52,7 +52,7 @@ func partial(law *Law, have, args []Value) Value {
 func (r *recRun) charge() {
 	if r.steps >= r.fuel {
 		panic(stopRun{
-			Outcome{
+			{
 				Status: "out_of_fuel",
 				Steps: r.steps,
 			},
@@ -142,7 +142,7 @@ func (r *recRun) eval(node *Node, env []Value, tail bool) (Value, bool) {
 
 	if r.depth > MaxNesting {
 		panic(stopRun{
-			Outcome{
+			{
 				Status: "host_limit",
 				Message: fmt.Sprintf("the run nests its evaluations deeper than %d", MaxNesting),
 				Steps: r.steps,
@@ -380,7 +380,7 @@ func (r *recRun) apply(fv Value, args []Value) Value {
 					v := r.enterAndRun(law, slots)
 
 					if r.steps-start >= MemoMinFuel {
-						memo[key] = memoEntry{
+						memo[key] = {
 							value: v,
 							fuel: r.steps - start,
 						}
@@ -485,7 +485,7 @@ func runRecursive(fuel int64, f func(r *recRun) Value) (out Outcome) {
 
 	v := f(r)
 
-	return Outcome{
+	return {
 		Status: "value",
 		Value: v,
 		Steps: r.steps,

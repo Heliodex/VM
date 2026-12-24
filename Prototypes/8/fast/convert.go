@@ -74,24 +74,24 @@ var (
 )
 
 func argNode(i int) *Node {
-	return &Node{
+	return {
 		Op: OpArg,
 		Index: i,
 	}
 }
 
 func callNode(f *Node, args []*Node) *Node {
-	return &Node{
+	return {
 		Op: OpCall,
 		Kids: append([]*Node{f}, args...),
 	}
 }
 
 func conNode(tag int, e *Node) *Node {
-	return &Node{
+	return {
 		Op: OpCon,
 		Tag: tag,
-		Kids: []*Node{e},
+		Kids: {e},
 	}
 }
 
@@ -144,16 +144,16 @@ func convPair(v Value) *Cell {
 }
 
 func delayNode(f *Node, args []*Node) *Node {
-	return &Node{
+	return {
 		Op: OpDelay,
 		Kids: append([]*Node{f}, args...),
 	}
 }
 
 func forceNode(e *Node) *Node {
-	return &Node{
+	return {
 		Op: OpForce,
-		Kids: []*Node{e},
+		Kids: {e},
 	}
 }
 
@@ -178,9 +178,9 @@ func freeLevels(e *xexpr, depth, base int, acc map[int]bool) {
 }
 
 func ifNode(c, t, e *Node) *Node {
-	return &Node{
+	return {
 		Op: OpIf,
-		Kids: []*Node{c, t, e},
+		Kids: {c, t, e},
 	}
 }
 
@@ -217,23 +217,23 @@ func lamChain(e *xexpr) (int, *xexpr) {
 }
 
 func letNode(e, b *Node) *Node {
-	return &Node{
+	return {
 		Op: OpLet,
-		Kids: []*Node{e, b},
+		Kids: {e, b},
 	}
 }
 
 // The node constructors of the core's forms (node.go).
 
 func litNode(v Value) *Node {
-	return &Node{
+	return {
 		Op: OpLit,
 		Lit: v,
 	}
 }
 
 func primNode(tag int, args ...*Node) *Node {
-	return &Node{
+	return {
 		Op: OpPrim,
 		Tag: tag,
 		Kids: args,
@@ -614,7 +614,7 @@ func (w *lowerer) lowerApply(e *xexpr, depth int, m slots) *Node {
 
 	if head == e {
 		// A fixed point that is not a lambda of a lambda: an application of it, as it is.
-		return callNode(w.lower(e.kids[0], depth, m), []*Node{w.lower(e.kids[1], depth, m)})
+		return callNode(w.lower(e.kids[0], depth, m), {w.lower(e.kids[1], depth, m)})
 	}
 
 	forms := make([]*Node, 0, len(args))
@@ -637,7 +637,7 @@ func (w *lowerer) lowerApply(e *xexpr, depth int, m slots) *Node {
 
 // lowerExpr lowers a top-level expression (no binders in scope), as Lower.expr does.
 func (w *lowerer) lowerExpr(e *xexpr) *Node {
-	return w.lower(e, 0, slots{
+	return w.lower(e, 0, {
 		-2: 2,
 	})
 }
@@ -645,25 +645,25 @@ func (w *lowerer) lowerExpr(e *xexpr) *Node {
 // vmFix is the fixed point of the Prototype 6 machine (VM.fix): lam(app(inner, inner)), inner = lam(app(var 1, lam(app(app(var 1, var 1), var 0)))). It is built fresh each time, since the conversion marks one copy.
 func vmFix() *xexpr {
 	inner := func() *xexpr {
-		return &xexpr{
+		return {
 			op: xLam,
-			kids: []*xexpr{
+			kids: {
 				{
 					op: xApply,
-					kids: []*xexpr{
+					kids: {
 						{
 							op: xVar,
 							num: 1,
 						},
 						{
 							op: xLam,
-							kids: []*xexpr{
+							kids: {
 								{
 									op: xApply,
-									kids: []*xexpr{
+									kids: {
 										{
 											op: xApply,
-											kids: []*xexpr{
+											kids: {
 												{
 													op: xVar,
 													num: 1,
@@ -688,13 +688,13 @@ func vmFix() *xexpr {
 		}
 	}
 
-	return &xexpr{
+	return {
 		op: xLam,
 		fix: true,
-		kids: []*xexpr{
+		kids: {
 			{
 				op: xApply,
-				kids: []*xexpr{inner(), inner()},
+				kids: {inner(), inner()},
 			},
 		},
 	}
@@ -709,24 +709,24 @@ func codeToExpr(v Value) *xexpr {
 
 	switch c.Tag {
 	case 0: // QInt n
-		return &xexpr{
+		return {
 			op: xQuote,
 			value: convInt(c.Payload),
 		}
 	case 1: // QNil
-		return &xexpr{
+		return {
 			op: xQuote,
 			value: NIL,
 		}
 	case 2: // CVar i
-		return &xexpr{
+		return {
 			op: xVar,
 			num: convIndex(c.Payload),
 		}
 	case 3: // CLam body
-		return &xexpr{
+		return {
 			op: xLam,
-			kids: []*xexpr{codeToExpr(c.Payload)},
+			kids: {codeToExpr(c.Payload)},
 		}
 	case 4: // CApp (f . x): a fixed point applied to its function is the machine's fixed point
 		p := convPair(c.Payload)
@@ -736,77 +736,77 @@ func codeToExpr(v Value) *xexpr {
 			f = vmFix()
 		}
 
-		return &xexpr{
+		return {
 			op: xApply,
-			kids: []*xexpr{f, codeToExpr(p.Tail)},
+			kids: {f, codeToExpr(p.Tail)},
 		}
 	case 5: // CCell (a . b)
 		p := convPair(c.Payload)
 
-		return &xexpr{
+		return {
 			op: xCell,
-			kids: []*xexpr{codeToExpr(p.Head), codeToExpr(p.Tail)},
+			kids: {codeToExpr(p.Head), codeToExpr(p.Tail)},
 		}
 	case 6: // CIndex (n . e)
 		p := convPair(c.Payload)
 
-		return &xexpr{
+		return {
 			op: xIndex,
 			num: convIndex(p.Head),
-			kids: []*xexpr{codeToExpr(p.Tail)},
+			kids: {codeToExpr(p.Tail)},
 		}
 	case 7: // CIf (c . (t . e))
 		p := convPair(c.Payload)
 		rest := convPair(p.Tail)
 
-		return &xexpr{
+		return {
 			op: xIf,
-			kids: []*xexpr{codeToExpr(p.Head), codeToExpr(rest.Head), codeToExpr(rest.Tail)},
+			kids: {codeToExpr(p.Head), codeToExpr(rest.Head), codeToExpr(rest.Tail)},
 		}
 	case 8: // CPin e
-		return &xexpr{
+		return {
 			op: xPin,
-			kids: []*xexpr{codeToExpr(c.Payload)},
+			kids: {codeToExpr(c.Payload)},
 		}
 	case 9: // CForce e
-		return &xexpr{
+		return {
 			op: xForce,
-			kids: []*xexpr{codeToExpr(c.Payload)},
+			kids: {codeToExpr(c.Payload)},
 		}
 	case 10: // CConstruct (tag . e)
 		p := convPair(c.Payload)
 
-		return &xexpr{
+		return {
 			op: xConstruct,
 			num: convIndex(p.Head),
-			kids: []*xexpr{codeToExpr(p.Tail)},
+			kids: {codeToExpr(p.Tail)},
 		}
 	case 11: // CTagof e
-		return &xexpr{
+		return {
 			op: xTagof,
-			kids: []*xexpr{codeToExpr(c.Payload)},
+			kids: {codeToExpr(c.Payload)},
 		}
 	case 12: // CPayload e
-		return &xexpr{
+		return {
 			op: xPayload,
-			kids: []*xexpr{codeToExpr(c.Payload)},
+			kids: {codeToExpr(c.Payload)},
 		}
 	case 13: // CPrim1 (tag . a)
 		p := convPair(c.Payload)
 
-		return &xexpr{
+		return {
 			op: xPrim,
 			num: convIndex(p.Head),
-			kids: []*xexpr{codeToExpr(p.Tail)},
+			kids: {codeToExpr(p.Tail)},
 		}
 	case 14: // CPrim2 (tag . (a . b))
 		p := convPair(c.Payload)
 		rest := convPair(p.Tail)
 
-		return &xexpr{
+		return {
 			op: xPrim,
 			num: convIndex(p.Head),
-			kids: []*xexpr{codeToExpr(rest.Head), codeToExpr(rest.Tail)},
+			kids: {codeToExpr(rest.Head), codeToExpr(rest.Tail)},
 		}
 	}
 
@@ -841,8 +841,8 @@ func ConvertLaw(code Value) (*Law, error) {
 		return nil, err
 	}
 
-	return &Law{
+	return {
 		Arity: 1,
-		Body: callNode(form, []*Node{argNode(1)}),
+		Body: callNode(form, {argNode(1)}),
 	}, nil
 }

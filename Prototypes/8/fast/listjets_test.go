@@ -102,7 +102,7 @@ func solveArms(rows [][]int64, ys []int64, n int) ([]*big.Rat, bool) {
 		a[i] = make([]*big.Rat, n+1)
 
 		for j := range a[i] {
-			a[i][j] = &big.Rat{}
+			a[i][j] = {}
 		}
 	}
 

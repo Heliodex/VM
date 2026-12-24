@@ -87,7 +87,7 @@ func readProgramFixture(t *testing.T) []programFixture {
 			t.Fatalf("programs.txt: %v", err)
 		}
 
-		out = append(out, programFixture{
+		out = append(out, {
 			path: fields[1],
 			line: line,
 			input: fields[3],

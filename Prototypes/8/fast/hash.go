@@ -14,7 +14,7 @@ func LawHash(l *Law) ([32]byte, error) {
 
 	b, err := EncodeValue(l)
 	if err != nil {
-		return [32]byte{}, err
+		return {}, err
 	}
 
 	l.hash = sha256.Sum256(b[1:])
@@ -56,7 +56,7 @@ func hashOf(v Value) ([32]byte, bool, error) {
 
 		lh, _, err := hashOf(x.Law)
 		if err != nil {
-			return [32]byte{}, false, err
+			return {}, false, err
 		}
 
 		parts = append(parts, lh[:], leb(uint64(len(x.Args))))
@@ -64,7 +64,7 @@ func hashOf(v Value) ([32]byte, bool, error) {
 		for _, a := range x.Args {
 			ah, _, err := hashOf(a)
 			if err != nil {
-				return [32]byte{}, false, err
+				return {}, false, err
 			}
 
 			parts = append(parts, ah[:])
@@ -82,15 +82,15 @@ func hashOf(v Value) ([32]byte, bool, error) {
 
 		hh, hd, err := hashOf(x.Head)
 		if err != nil {
-			return [32]byte{}, false, err
+			return {}, false, err
 		}
 
 		th, td, err := hashOf(x.Tail)
 		if err != nil {
-			return [32]byte{}, false, err
+			return {}, false, err
 		}
 
-		x.hash = sha256.Sum256(concat([]byte{'C'}, hh[:], th[:]))
+		x.hash = sha256.Sum256(concat({'C'}, hh[:], th[:]))
 		x.data = hd && td
 		x.hashed = true
 
@@ -102,10 +102,10 @@ func hashOf(v Value) ([32]byte, bool, error) {
 
 		ph, pd, err := hashOf(x.Payload)
 		if err != nil {
-			return [32]byte{}, false, err
+			return {}, false, err
 		}
 
-		x.hash = sha256.Sum256(concat([]byte{'K'}, leb(uint64(x.Tag)), ph[:]))
+		x.hash = sha256.Sum256(concat({'K'}, leb(uint64(x.Tag)), ph[:]))
 		x.data = pd
 		x.hashed = true
 
@@ -115,17 +115,17 @@ func hashOf(v Value) ([32]byte, bool, error) {
 
 		return h, false, err
 	case *Thunk:
-		return [32]byte{}, false, errors.New("binary: a thunk has no binary form")
+		return {}, false, errors.New("binary: a thunk has no binary form")
 	case *big.Int, NilT, Small:
 		b, err := EncodeValue(v)
 		if err != nil {
-			return [32]byte{}, false, err
+			return {}, false, err
 		}
 
 		return sha256.Sum256(b[1:]), true, nil
 	}
 
-	return [32]byte{}, false, errors.New("binary: a value of no kind")
+	return {}, false, errors.New("binary: a value of no kind")
 }
 
 // Hash is the content hash of a value (fast/README.md "Keys").

@@ -590,7 +590,7 @@ func (s Stages) Compile(text, name string, load Loader) (*Compiled, error) {
 		return nil, err
 	}
 
-	return &Compiled{
+	return {
 		Law: law,
 		stages: s,
 		parsed: parsed,

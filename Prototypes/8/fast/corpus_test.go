@@ -266,7 +266,7 @@ func readCorpus(t *testing.T) corpusData {
 	defer f.Close()
 
 	data := corpusData{
-		programs: map[string]*Law{},
+		programs: {},
 	}
 
 	var cur *corpusFile
@@ -292,15 +292,15 @@ func readCorpus(t *testing.T) corpusData {
 			data.lines, _ = strconv.Atoi(fields[4])
 		case strings.HasPrefix(line, "file "):
 			fields := strings.Fields(line)
-			cur = &corpusFile{
+			cur = {
 				name: fields[1],
 				raw: unhex(t, fields[2]),
-				expect: map[string]string{},
+				expect: {},
 			}
 			data.files = append(data.files, cur)
 		case strings.HasPrefix(line, "import "):
 			fields := strings.Fields(line)
-			cur.imports = append(cur.imports, corpusImport{
+			cur.imports = append(cur.imports, {
 				name: fields[2],
 				file: fields[3],
 				raw: unhex(t, fields[4]),

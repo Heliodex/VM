@@ -100,7 +100,7 @@ func TestCorpusProfile(t *testing.T) {
 	StepHook = nil
 
 	for k, v := range counts {
-		rows = append(rows, row{k, v})
+		rows = append(rows, {k, v})
 	}
 
 	sort.Slice(rows, func(i, j int) bool {

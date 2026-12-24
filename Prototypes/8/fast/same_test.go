@@ -67,7 +67,7 @@ func solveN(rows [][sameArms]int64, ys []int64) ([sameArms]*big.Rat, bool) {
 
 	for i := range a {
 		for j := range a[i] {
-			a[i][j] = &big.Rat{}
+			a[i][j] = {}
 		}
 	}
 
@@ -92,7 +92,7 @@ func solveN(rows [][sameArms]int64, ys []int64) ([sameArms]*big.Rat, bool) {
 		}
 
 		if pivot < 0 {
-			return [sameArms]*big.Rat{}, false
+			return {}, false
 		}
 
 		a[col], a[pivot] = a[pivot], a[col]

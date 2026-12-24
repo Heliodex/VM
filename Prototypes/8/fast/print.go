@@ -345,7 +345,7 @@ func patText(v Value) string {
 // exprSeq is the lines of an expression in a block at a depth: a let or an if takes the lines after it as its body, so a block is a sequence of lines.
 func exprSeq(v Value, depth int) []pnode {
 	if s, ok := fitInline(v, depth); ok {
-		return []pnode{
+		return {
 			{
 				text: s,
 			},
@@ -393,10 +393,10 @@ func exprSeq(v Value, depth int) []pnode {
 			head.kids = append(head.kids, armNodes(ap[0], ap[1], depth+1)...)
 		}
 
-		return []pnode{head}
+		return {head}
 	}
 
-	return []pnode{exprNode(v, depth)}
+	return {exprNode(v, depth)}
 }
 
 // ifNodes is an if as lines at a depth: the if line, its then-branch below it, any elseif lines, and the else.
@@ -466,14 +466,14 @@ func arrowNodes(pat string, body Value, depth int) []pnode {
 	}
 
 	if s, ok := inlineExpr(body); ok && fits(head+" "+s, depth) {
-		return []pnode{
+		return {
 			{
 				text: head + " " + s,
 			},
 		}
 	}
 
-	return []pnode{
+	return {
 		{
 			text: head,
 			kids: exprSeq(body, depth+1),
@@ -484,7 +484,7 @@ func arrowNodes(pat string, body Value, depth int) []pnode {
 // bindingNode is head = value, a let or a binding at a depth. A value that fits follows the = on the line; a fn takes its body below it; any other block is the lines below the line.
 func bindingNode(head string, value Value, depth int) pnode {
 	if s, ok := inlineExpr(value); ok && fits(head+" = "+s, depth) {
-		return pnode{
+		return {
 			text: head + " = " + s,
 		}
 	}
@@ -493,13 +493,13 @@ func bindingNode(head string, value Value, depth int) pnode {
 	if c.Tag == 7 { // EFn
 		p := tuple(c.Payload, 4)
 
-		return pnode{
+		return {
 			text: head + " = fn " + paramsText(items(p[0])),
 			kids: exprSeq(p[1], depth+1),
 		}
 	}
 
-	return pnode{
+	return {
 		text: head + " =",
 		kids: exprSeq(value, depth+1),
 	}
@@ -508,7 +508,7 @@ func bindingNode(head string, value Value, depth int) pnode {
 // exprNode is an expression as one line at a depth, with the lines below it when it has a block: an application across lines, a fn, a record, or a with.
 func exprNode(v Value, depth int) pnode {
 	if s, ok := fitInline(v, depth); ok {
-		return pnode{
+		return {
 			text: s,
 		}
 	}
@@ -530,7 +530,7 @@ func exprNode(v Value, depth int) pnode {
 	case 7: // EFn
 		p := tuple(c.Payload, 4)
 
-		return pnode{
+		return {
 			text: "fn " + paramsText(items(p[0])),
 			kids: exprSeq(p[1], depth+1),
 		}

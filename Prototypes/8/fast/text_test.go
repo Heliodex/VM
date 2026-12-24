@@ -85,11 +85,11 @@ func TestPipeSourceDecodesCodepoints(t *testing.T) {
 		want []int64
 	}{
 		{"", nil},
-		{"ab", []int64{97, 98}},
-		{"é", []int64{233}},
-		{"⟨a⟩", []int64{0x27E8, 97, 0x27E9}},
-		{"𝔸", []int64{0x1D538}},
-		{"a b", []int64{97, 0xA0, 98}},
+		{"ab", {97, 98}},
+		{"é", {233}},
+		{"⟨a⟩", {0x27E8, 97, 0x27E9}},
+		{"𝔸", {0x1D538}},
+		{"a b", {97, 0xA0, 98}},
 	}
 
 	for _, c := range cases {

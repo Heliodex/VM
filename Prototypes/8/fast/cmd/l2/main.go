@@ -128,7 +128,6 @@ func exec(args []string) {
 		}
 
 		input, err = fast.DecodeValue(payload)
-
 		if err != nil {
 			fail(fmt.Errorf("%s: %w", args[1], err))
 		}
@@ -156,8 +155,8 @@ func run(args []string) {
 
 	stages, _ := loadCompiler(*compiler)
 	c, text := compile(stages, *root, fs.Arg(0))
-	file, err := fast.ParseProgramFile(text)
 
+	file, err := fast.ParseProgramFile(text)
 	if err != nil {
 		fail(err)
 	}
@@ -236,8 +235,8 @@ func build(args []string) {
 
 	stages, gen := loadCompiler(*compiler)
 	c, _ := compile(stages, *root, fs.Arg(0))
-	b, err := fast.ProgramBundle(c.Law, gen)
 
+	b, err := fast.ProgramBundle(c.Law, gen)
 	if err != nil {
 		fail(err)
 	}
@@ -259,8 +258,8 @@ func eval(args []string) {
 
 	stages, _ := loadCompiler(*compiler)
 	c, _ := compile(stages, *root, fs.Arg(0))
-	v, err := c.Eval(fs.Arg(1))
 
+	v, err := c.Eval(fs.Arg(1))
 	if err != nil {
 		fail(err)
 	}

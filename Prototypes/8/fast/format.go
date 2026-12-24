@@ -478,7 +478,7 @@ func (r *reader) form() (*Node, error) {
 			return nil, err
 		}
 
-		return r.node(Node{
+		return r.node({
 			Op: OpLit,
 			Lit: v,
 		}), nil
@@ -488,7 +488,7 @@ func (r *reader) form() (*Node, error) {
 			return nil, err
 		}
 
-		return r.node(Node{
+		return r.node({
 			Op: OpArg,
 			Index: i,
 		}), nil
@@ -511,13 +511,13 @@ func (r *reader) form() (*Node, error) {
 		}
 
 		if t == fDelay {
-			return r.node(Node{
+			return r.node({
 				Op: OpDelay,
 				Kids: kids,
 			}), nil
 		}
 
-		return r.node(Node{
+		return r.node({
 			Op: OpCall,
 			Kids: kids,
 		}), nil
@@ -532,10 +532,10 @@ func (r *reader) form() (*Node, error) {
 			return nil, err
 		}
 
-		return r.node(Node{
+		return r.node({
 			Op: OpCon,
 			Tag: tag,
-			Kids: []*Node{e},
+			Kids: {e},
 		}), nil
 	case fIf:
 		kids := r.kids(3)
@@ -546,7 +546,7 @@ func (r *reader) form() (*Node, error) {
 			}
 		}
 
-		return r.node(Node{
+		return r.node({
 			Op: OpIf,
 			Kids: kids,
 		}), nil
@@ -561,9 +561,9 @@ func (r *reader) form() (*Node, error) {
 			return nil, err
 		}
 
-		return r.node(Node{
+		return r.node({
 			Op: OpLet,
-			Kids: []*Node{e, b},
+			Kids: {e, b},
 		}), nil
 	case fForce:
 		e, err := r.form()
@@ -571,9 +571,9 @@ func (r *reader) form() (*Node, error) {
 			return nil, err
 		}
 
-		return r.node(Node{
+		return r.node({
 			Op: OpForce,
-			Kids: []*Node{e},
+			Kids: {e},
 		}), nil
 	case fPrim:
 		op, err := r.pos("a primitive")
@@ -593,7 +593,7 @@ func (r *reader) form() (*Node, error) {
 			}
 		}
 
-		return r.node(Node{
+		return r.node({
 			Op: OpPrim,
 			Tag: op,
 			Kids: kids,
@@ -632,7 +632,7 @@ func DecodeProgram(s []byte) (*Law, error) {
 		return nil, errors.New("binary: there are bytes after the program")
 	}
 
-	return &Law{
+	return {
 		Arity: 1,
 		Body: body,
 	}, nil
@@ -668,7 +668,7 @@ func EncodeProgram(l *Law) ([]byte, error) {
 	}
 
 	w := &writer{
-		buf: []byte{programHeader},
+		buf: {programHeader},
 	}
 
 	w.mag(1)
@@ -683,7 +683,7 @@ func EncodeProgram(l *Law) ([]byte, error) {
 // EncodeValue writes a value, with the value header (SPEC.md section 12.1).
 func EncodeValue(v Value) ([]byte, error) {
 	w := &writer{
-		buf: []byte{valueHeader},
+		buf: {valueHeader},
 	}
 
 	if err := w.value(v); err != nil {

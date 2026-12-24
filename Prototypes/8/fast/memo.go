@@ -36,7 +36,7 @@ func MemoSize() int {
 // ResetMemo empties the memo and its counts.
 func ResetMemo() {
 	memo = map[string]memoEntry{}
-	MemoCounts = MemoStats{}
+	MemoCounts = {}
 }
 
 // memoKey gives the key of a call of l with args, and whether the call is memoised. Every argument must have a content hash: a thunk does not (it is a delayed call, and it has no binary form).

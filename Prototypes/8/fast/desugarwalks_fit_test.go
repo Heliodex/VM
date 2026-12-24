@@ -37,7 +37,7 @@ func randomWalkCase(r *rand.Rand, pairs bool) walkCase {
 		}
 	}
 
-	return walkCase{
+	return {
 		input: listOf(items),
 		key: nameValue(key),
 	}
@@ -54,7 +54,7 @@ func sameResult(a, b Value) bool {
 func walkCall(law, hd, same *Law, input, key Value, jets bool) Outcome {
 	body := &Node{
 		Op: OpCall,
-		Kids: []*Node{
+		Kids: {
 			{
 				Op: OpLit,
 				Lit: law,
@@ -67,7 +67,7 @@ func walkCall(law, hd, same *Law, input, key Value, jets bool) Outcome {
 				Op: OpLit,
 				Lit: &App{
 					Law: same,
-					Args: []Value{hd},
+					Args: {hd},
 				},
 			},
 			{

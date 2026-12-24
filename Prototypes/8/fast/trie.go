@@ -82,17 +82,17 @@ func kids4(v Value) ([4]Value, bool) {
 func node(v Value) (Value, [4]Value, bool) {
 	c, ok := v.(*Con)
 	if !ok || c.Tag != 1 {
-		return nil, [4]Value{}, false
+		return nil, {}, false
 	}
 
 	p, ok := c.Payload.(*Cell)
 	if !ok {
-		return nil, [4]Value{}, false
+		return nil, {}, false
 	}
 
 	k, ok := kids4(p.Tail)
 	if !ok {
-		return nil, [4]Value{}, false
+		return nil, {}, false
 	}
 
 	return p.Head, k, true
@@ -152,7 +152,7 @@ func setBWalk(bs Value, id int64, b Value, w *[6]int64) (Value, bool) {
 			Tag: 1,
 			Payload: &Cell{
 				Head: unboundZero,
-				Tail: build4([4]Value{emptyTrie, emptyTrie, emptyTrie, emptyTrie}),
+				Tail: build4({emptyTrie, emptyTrie, emptyTrie, emptyTrie}),
 			},
 		}
 

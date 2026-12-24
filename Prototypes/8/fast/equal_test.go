@@ -18,10 +18,10 @@ func TestEqIsTagSix(t *testing.T) {
 
 // eqBody is the body: a = b, both literals.
 func eqBody(a, b Value) *Node {
-	return &Node{
+	return {
 		Op: OpPrim,
 		Tag: primEq,
-		Kids: []*Node{
+		Kids: {
 			{
 				Op: OpLit,
 				Lit: a,
@@ -35,8 +35,8 @@ func eqBody(a, b Value) *Node {
 }
 
 func TestEqualAtoms(t *testing.T) {
-	big1 := norm(new(big.Int).Lsh(big.NewInt(1), 100))
-	big2 := norm(new(big.Int).Lsh(big.NewInt(1), 100))
+	big1 := norm((&big.Int{}).Lsh(big.NewInt(1), 100))
+	big2 := norm((&big.Int{}).Lsh(big.NewInt(1), 100))
 	cases := []struct {
 		name string
 		a, b Value
@@ -181,7 +181,7 @@ func TestEqualLongListCostsOneStep(t *testing.T) {
 func TestEqualRefusesFunctionsAndThunks(t *testing.T) {
 	law := &Law{
 		Arity: 1,
-		Body: &Node{
+		Body: {
 			Op: OpArg,
 			Index: 1,
 		},

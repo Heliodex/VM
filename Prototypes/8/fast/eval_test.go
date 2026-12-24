@@ -7,7 +7,7 @@ func countdown() *Law {
 	cond := &Node{
 		Op: OpPrim,
 		Tag: 6,
-		Kids: []*Node{
+		Kids: {
 			{
 				Op: OpArg,
 				Index: 1,
@@ -21,7 +21,7 @@ func countdown() *Law {
 	sub := &Node{
 		Op: OpPrim,
 		Tag: 1,
-		Kids: []*Node{
+		Kids: {
 			{
 				Op: OpArg,
 				Index: 1,
@@ -34,7 +34,7 @@ func countdown() *Law {
 	}
 	rec := &Node{
 		Op: OpCall,
-		Kids: []*Node{
+		Kids: {
 			{
 				Op: OpArg,
 				Index: 0,
@@ -44,7 +44,7 @@ func countdown() *Law {
 	}
 	body := &Node{
 		Op: OpIf,
-		Kids: []*Node{
+		Kids: {
 			cond,
 			{
 				Op: OpLit,
@@ -54,7 +54,7 @@ func countdown() *Law {
 		},
 	}
 
-	return &Law{
+	return {
 		Arity: 1,
 		Body: body,
 	}
@@ -74,7 +74,7 @@ func total() *Law {
 	cond := &Node{
 		Op: OpPrim,
 		Tag: 6,
-		Kids: []*Node{
+		Kids: {
 			{
 				Op: OpArg,
 				Index: 1,
@@ -88,7 +88,7 @@ func total() *Law {
 	sub := &Node{
 		Op: OpPrim,
 		Tag: 1,
-		Kids: []*Node{
+		Kids: {
 			{
 				Op: OpArg,
 				Index: 1,
@@ -101,7 +101,7 @@ func total() *Law {
 	}
 	rec := &Node{
 		Op: OpCall,
-		Kids: []*Node{
+		Kids: {
 			{
 				Op: OpArg,
 				Index: 0,
@@ -112,7 +112,7 @@ func total() *Law {
 	add := &Node{
 		Op: OpPrim,
 		Tag: 0,
-		Kids: []*Node{
+		Kids: {
 			{
 				Op: OpArg,
 				Index: 1,
@@ -122,7 +122,7 @@ func total() *Law {
 	}
 	body := &Node{
 		Op: OpIf,
-		Kids: []*Node{
+		Kids: {
 			cond,
 			{
 				Op: OpLit,
@@ -132,7 +132,7 @@ func total() *Law {
 		},
 	}
 
-	return &Law{
+	return {
 		Arity: 1,
 		Body: body,
 	}

@@ -21,7 +21,7 @@ func TestCasesWithMemo(t *testing.T) {
 	checkCases(t)
 	t.Logf("cold: %d hits, %d misses, %d stores, memo %d entries", MemoCounts.Hits, MemoCounts.Misses, MemoCounts.Stores, MemoSize())
 
-	MemoCounts = MemoStats{}
+	MemoCounts = {}
 
 	checkCases(t)
 	t.Logf("warm: %d hits, %d misses, %d stores, %d fuel charged by hits", MemoCounts.Hits, MemoCounts.Misses, MemoCounts.Stores, MemoCounts.ChargedFuel)

@@ -105,7 +105,7 @@ func layoutInputs(t *testing.T, root string) (out []layoutInput) {
 			continue
 		}
 
-		out = append(out, layoutInput{
+		out = append(out, {
 			name: name + " as written",
 			src: strings.Join(lines, "\n"),
 		})
@@ -113,21 +113,21 @@ func layoutInputs(t *testing.T, root string) (out []layoutInput) {
 
 		for i := 1; i <= len(lines); i += stride {
 			l := lines[i-1]
-			out = append(out, layoutInput{
+			out = append(out, {
 				name: fmt.Sprintf("%s line %d deleted", name, i),
 				src: copyWithout(lines, i-1, nil),
 			})
 
 			if strings.HasPrefix(l, "\t") {
 				dedented := l[1:]
-				out = append(out, layoutInput{
+				out = append(out, {
 					name: fmt.Sprintf("%s line %d dedented", name, i),
 					src: copyWithout(lines, i-1, &dedented),
 				})
 			}
 
 			indented := "\t" + l
-			out = append(out, layoutInput{
+			out = append(out, {
 				name: fmt.Sprintf("%s line %d indented", name, i),
 				src: copyWithout(lines, i-1, &indented),
 			})
@@ -135,7 +135,7 @@ func layoutInputs(t *testing.T, root string) (out []layoutInput) {
 	}
 
 	for i, src := range layoutSnippets {
-		out = append(out, layoutInput{
+		out = append(out, {
 			name: fmt.Sprintf("snippet %d", i+1),
 			src: src,
 		})
@@ -186,8 +186,8 @@ func TestLayoutParity(t *testing.T) {
 		var got string
 
 		n++
-		source, err := pipeSource(in.src)
 
+		source, err := pipeSource(in.src)
 		if err != nil {
 			t.Fatalf("%s: %v", in.name, err)
 		}
