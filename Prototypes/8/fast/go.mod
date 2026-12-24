@@ -1,3 +1,3 @@
 module proto8fast
 
-go 1.27.2
+go 1.28rc1
