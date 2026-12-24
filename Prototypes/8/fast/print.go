@@ -20,21 +20,60 @@ type pnode struct {
 // printWidth is the widest line the printer writes, counting a tab as four columns and a codepoint as one.
 const printWidth = 80
 
-// tuple reads the first n items of a payload that is a right-nested tuple (⟨a b c⟩ is (a . (b . c))).
-func tuple(v Value, n int) []Value {
-	out := make([]Value, 0, n)
-
-	for i := 0; i < n-1; i++ {
-		c, ok := v.(*Cell)
-		if !ok {
-			panic(fmt.Sprintf("print: a payload of %d items is not a tuple", n))
-		}
-
-		out = append(out, c.Head)
-		v = c.Tail
+// ParseSection is the parse tree of a program section, Ok of (decls . expr) as the parse stage gives it, after the layout that a file named .l2 gets (Compile does the same). It gives the payload of the Ok.
+func (s Stages) ParseSection(text string) (Value, error) {
+	section, err := pipeSource(text)
+	if err != nil {
+		return nil, err
 	}
 
-	return append(out, v)
+	payload, err := s.run("layout", section, stageFuelLayout)
+	if err != nil {
+		return nil, err
+	}
+
+	if section, err = resultPayload(payload); err != nil {
+		return nil, fmt.Errorf("layout: %w", err)
+	}
+
+	payload, err = s.run("lex", section, stageFuelLex)
+	if err != nil {
+		return nil, err
+	}
+
+	if section, err = resultPayload(payload); err != nil {
+		return nil, fmt.Errorf("lex: %w", err)
+	}
+
+	payload, err = s.run("parse", section, stageFuelParse)
+	if err != nil {
+		return nil, err
+	}
+
+	return resultPayload(payload)
+}
+
+func conOf(v Value) *Con {
+	c, ok := v.(*Con)
+	if !ok {
+		panic(fmt.Sprintf("print: a %T, not a constructor", v))
+	}
+
+	return c
+}
+
+// fits is whether a line of text, at a depth of indentation, is within the print width.
+func fits(text string, depth int) bool {
+	return 4*depth+utf8.RuneCountInString(text) <= printWidth
+}
+
+func intOf(v Value) int64 {
+	s, ok := v.(Small)
+	if !ok {
+		panic(fmt.Sprintf("print: a %T, not an integer", v))
+	}
+
+	return int64(s)
 }
 
 // items reads a list.
@@ -52,27 +91,24 @@ func items(v Value) []Value {
 	}
 }
 
-func conOf(v Value) *Con {
-	c, ok := v.(*Con)
-	if !ok {
-		panic(fmt.Sprintf("print: a %T, not a constructor", v))
-	}
-
-	return c
-}
-
-func intOf(v Value) int64 {
-	s, ok := v.(Small)
-	if !ok {
-		panic(fmt.Sprintf("print: a %T, not an integer", v))
-	}
-
-	return int64(s)
-}
-
 // nameOf is the text of a name (a list of codepoints).
 func nameOf(v Value) string {
 	return pipeText(v)
+}
+
+// paramsText is the parameters of a fn: one name, or several in brackets.
+func paramsText(names []Value) string {
+	var parts []string
+
+	for _, n := range names {
+		parts = append(parts, nameOf(n))
+	}
+
+	if len(parts) == 1 {
+		return parts[0]
+	}
+
+	return "(" + strings.Join(parts, " ") + ")"
 }
 
 // quoteString is a string literal, with the escapes the lexer reads.
@@ -94,7 +130,10 @@ func quoteString(v Value) string {
 		case 0:
 			b.WriteString(`\0`)
 		default:
-			b.WriteString(pipeText(&Cell{Head: Small(c), Tail: NIL}))
+			b.WriteString(pipeText(&Cell{
+				Head: Small(c),
+				Tail: NIL,
+			}))
 		}
 	}
 
@@ -103,9 +142,31 @@ func quoteString(v Value) string {
 	return b.String()
 }
 
-// fits is whether a line of text, at a depth of indentation, is within the print width.
-func fits(text string, depth int) bool {
-	return 4*depth+utf8.RuneCountInString(text) <= printWidth
+// serializeNodes writes lines, with one tab for each level of depth.
+func serializeNodes(nodes []pnode, depth int, b *strings.Builder) {
+	for _, n := range nodes {
+		b.WriteString(strings.Repeat("\t", depth))
+		b.WriteString(n.text)
+		b.WriteByte('\n')
+		serializeNodes(n.kids, depth+1, b)
+	}
+}
+
+// tuple reads the first n items of a payload that is a right-nested tuple (⟨a b c⟩ is (a . (b . c))).
+func tuple(v Value, n int) []Value {
+	out := make([]Value, 0, n)
+
+	for range n - 1 {
+		c, ok := v.(*Cell)
+		if !ok {
+			panic(fmt.Sprintf("print: a payload of %d items is not a tuple", n))
+		}
+
+		out = append(out, c.Head)
+		v = c.Tail
+	}
+
+	return append(out, v)
 }
 
 // inlineExpr is an expression written on one line, if it has no block: ok is false when it needs lines below it.
@@ -136,8 +197,8 @@ func inlineExpr(v Value) (string, bool) {
 		return "[" + strings.Join(parts, " ") + "]", true
 	case 5: // EPair
 		p := tuple(c.Payload, 4)
-
 		a, ok := inlineAtom(p[0])
+
 		if !ok {
 			return "", false
 		}
@@ -150,8 +211,8 @@ func inlineExpr(v Value) (string, bool) {
 		return "⟨" + a + " " + b + "⟩", true
 	case 6: // EApp
 		p := tuple(c.Payload, 4)
-
 		f, ok := inlineAtom(p[0])
+
 		if !ok {
 			return "", false
 		}
@@ -185,8 +246,8 @@ func inlineExpr(v Value) (string, bool) {
 		return "(if " + strings.Join(parts, " ") + ")", true
 	case 12: // ETry: an application already has its brackets, so the ? follows them
 		p := tuple(c.Payload, 3)
-
 		e, ok := inlineAtom(p[0])
+
 		if !ok {
 			return "", false
 		}
@@ -198,8 +259,8 @@ func inlineExpr(v Value) (string, bool) {
 		return "(" + e + ")?", true
 	case 13: // ECheck
 		p := tuple(c.Payload, 3)
-
 		e, ok := inlineAtom(p[0])
+
 		if !ok {
 			return "", false
 		}
@@ -207,8 +268,8 @@ func inlineExpr(v Value) (string, bool) {
 		return "(check " + e + ")", true
 	case 14: // EUntyped
 		p := tuple(c.Payload, 3)
-
 		e, ok := inlineAtom(p[0])
+
 		if !ok {
 			return "", false
 		}
@@ -281,6 +342,231 @@ func patText(v Value) string {
 	panic("print: a record pattern is written with lines below it")
 }
 
+// exprSeq is the lines of an expression in a block at a depth: a let or an if takes the lines after it as its body, so a block is a sequence of lines.
+func exprSeq(v Value, depth int) []pnode {
+	if s, ok := fitInline(v, depth); ok {
+		return []pnode{
+			{
+				text: s,
+			},
+		}
+	}
+
+	c := conOf(v)
+
+	switch c.Tag {
+	case 8: // ELet
+		p := tuple(c.Payload, 6)
+		kw := "let "
+
+		if intOf(p[3]) == 1 {
+			kw = "letrec "
+		}
+
+		head := bindingNode(kw+nameOf(p[0]), p[1], depth)
+
+		return append([]pnode{head}, exprSeq(p[2], depth)...)
+	case 9: // EMutual: a letrec block of bindings, then the body
+		p := tuple(c.Payload, 4)
+		block := pnode{
+			text: "letrec",
+		}
+
+		for _, b := range items(p[0]) {
+			bp := tuple(b, 4)
+			block.kids = append(block.kids, bindingNode(nameOf(bp[0]), bp[1], depth+1))
+		}
+
+		return append([]pnode{block}, exprSeq(p[1], depth)...)
+	case 10: // EIf: a block if
+		p := tuple(c.Payload, 5)
+
+		return ifNodes(p[0], p[1], p[2], depth)
+	case 11: // EMatch
+		p := tuple(c.Payload, 4)
+		head := pnode{
+			text: "match " + mustInline(p[0]),
+		}
+
+		for _, arm := range items(p[1]) {
+			ap := tuple(arm, 4)
+			head.kids = append(head.kids, armNodes(ap[0], ap[1], depth+1)...)
+		}
+
+		return []pnode{head}
+	}
+
+	return []pnode{exprNode(v, depth)}
+}
+
+// ifNodes is an if as lines at a depth: the if line, its then-branch below it, any elseif lines, and the else.
+func ifNodes(cond, then, els Value, depth int) []pnode {
+	nodes := []pnode{
+		{
+			text: "if " + mustInline(cond),
+			kids: exprSeq(then, depth+1),
+		},
+	}
+
+	for {
+		c := conOf(els)
+		if c.Tag != 10 {
+			break
+		}
+
+		p := tuple(c.Payload, 5)
+		nodes = append(nodes, pnode{
+			text: "elseif " + mustInline(p[0]),
+			kids: exprSeq(p[1], depth+1),
+		})
+		els = p[2]
+	}
+
+	return append(nodes, pnode{
+		text: "else",
+		kids: exprSeq(els, depth+1),
+	})
+}
+
+// armNodes is a match arm at a depth: its pattern and its body, on one line if the body fits there, else with the body below.
+func armNodes(pat, body Value, depth int) []pnode {
+	pc := conOf(pat)
+	if pc.Tag == 3 { // PRec: the constructor with its fields below, then the body at the same level
+		p := tuple(pc.Payload, 4)
+		head := pnode{
+			text: nameOf(p[0]),
+		}
+
+		for _, f := range items(p[1]) {
+			fp := tuple(f, 4)
+
+			if _, isNil := fp[1].(NilT); isNil {
+				head.kids = append(head.kids, pnode{
+					text: nameOf(fp[0]),
+				})
+			} else {
+				head.kids = append(head.kids, pnode{
+					text: nameOf(fp[0]) + " = " + nameOf(fp[1]),
+				})
+			}
+		}
+
+		return append([]pnode{head}, arrowNodes("", body, depth)...)
+	}
+
+	return arrowNodes(patText(pat), body, depth)
+}
+
+// arrowNodes is the line of an arm, pat -> body, at a depth, with the body below when it does not fit on the line.
+func arrowNodes(pat string, body Value, depth int) []pnode {
+	head := "->"
+
+	if pat != "" {
+		head = pat + " ->"
+	}
+
+	if s, ok := inlineExpr(body); ok && fits(head+" "+s, depth) {
+		return []pnode{
+			{
+				text: head + " " + s,
+			},
+		}
+	}
+
+	return []pnode{
+		{
+			text: head,
+			kids: exprSeq(body, depth+1),
+		},
+	}
+}
+
+// bindingNode is head = value, a let or a binding at a depth. A value that fits follows the = on the line; a fn takes its body below it; any other block is the lines below the line.
+func bindingNode(head string, value Value, depth int) pnode {
+	if s, ok := inlineExpr(value); ok && fits(head+" = "+s, depth) {
+		return pnode{
+			text: head + " = " + s,
+		}
+	}
+
+	c := conOf(value)
+	if c.Tag == 7 { // EFn
+		p := tuple(c.Payload, 4)
+
+		return pnode{
+			text: head + " = fn " + paramsText(items(p[0])),
+			kids: exprSeq(p[1], depth+1),
+		}
+	}
+
+	return pnode{
+		text: head + " =",
+		kids: exprSeq(value, depth+1),
+	}
+}
+
+// exprNode is an expression as one line at a depth, with the lines below it when it has a block: an application across lines, a fn, a record, or a with.
+func exprNode(v Value, depth int) pnode {
+	if s, ok := fitInline(v, depth); ok {
+		return pnode{
+			text: s,
+		}
+	}
+
+	c := conOf(v)
+
+	switch c.Tag {
+	case 6: // EApp across lines: the head on the line, one argument to a line below
+		p := tuple(c.Payload, 4)
+		n := pnode{
+			text: mustInline(p[0]),
+		}
+
+		for _, a := range items(p[1]) {
+			n.kids = append(n.kids, exprNode(a, depth+1))
+		}
+
+		return n
+	case 7: // EFn
+		p := tuple(c.Payload, 4)
+
+		return pnode{
+			text: "fn " + paramsText(items(p[0])),
+			kids: exprSeq(p[1], depth+1),
+		}
+	case 15: // ERec: a constructor with its fields below
+		p := tuple(c.Payload, 4)
+		n := pnode{
+			text: nameOf(p[0]),
+		}
+
+		for _, f := range items(p[1]) {
+			fp := tuple(f, 4)
+			n.kids = append(n.kids, pnode{
+				text: nameOf(fp[0]) + " = " + mustInline(fp[1]),
+			})
+		}
+
+		return n
+	case 16: // EWith: the expression, then the fields below it
+		p := tuple(c.Payload, 4)
+		n := pnode{
+			text: "with " + mustInline(p[0]),
+		}
+
+		for _, f := range items(p[1]) {
+			fp := tuple(f, 4)
+			n.kids = append(n.kids, pnode{
+				text: nameOf(fp[0]) + " = " + mustInline(fp[1]),
+			})
+		}
+
+		return n
+	}
+
+	panic(fmt.Sprintf("print: an expression of tag %d has lines below it in a place the layer does not take", c.Tag))
+}
+
 // tyText is a type on one line.
 func tyText(v Value) string {
 	c := conOf(v)
@@ -315,204 +601,9 @@ func tyText(v Value) string {
 	panic("print: a record type is written with lines below it")
 }
 
-// paramsText is the parameters of a fn: one name, or several in brackets.
-func paramsText(names []Value) string {
-	var parts []string
-
-	for _, n := range names {
-		parts = append(parts, nameOf(n))
-	}
-
-	if len(parts) == 1 {
-		return parts[0]
-	}
-
-	return "(" + strings.Join(parts, " ") + ")"
-}
-
-// exprSeq is the lines of an expression in a block at a depth: a let or an if takes the lines after it as its body, so a block is a sequence of lines.
-func exprSeq(v Value, depth int) []pnode {
-	if s, ok := fitInline(v, depth); ok {
-		return []pnode{{text: s}}
-	}
-
-	c := conOf(v)
-
-	switch c.Tag {
-	case 8: // ELet
-		p := tuple(c.Payload, 6)
-		kw := "let "
-
-		if intOf(p[3]) == 1 {
-			kw = "letrec "
-		}
-
-		head := bindingNode(kw+nameOf(p[0]), p[1], depth)
-
-		return append([]pnode{head}, exprSeq(p[2], depth)...)
-	case 9: // EMutual: a letrec block of bindings, then the body
-		p := tuple(c.Payload, 4)
-
-		block := pnode{text: "letrec"}
-
-		for _, b := range items(p[0]) {
-			bp := tuple(b, 4)
-			block.kids = append(block.kids, bindingNode(nameOf(bp[0]), bp[1], depth+1))
-		}
-
-		return append([]pnode{block}, exprSeq(p[1], depth)...)
-	case 10: // EIf: a block if
-		p := tuple(c.Payload, 5)
-
-		return ifNodes(p[0], p[1], p[2], depth)
-	case 11: // EMatch
-		p := tuple(c.Payload, 4)
-
-		head := pnode{text: "match " + mustInline(p[0])}
-
-		for _, arm := range items(p[1]) {
-			ap := tuple(arm, 4)
-			head.kids = append(head.kids, armNodes(ap[0], ap[1], depth+1)...)
-		}
-
-		return []pnode{head}
-	}
-
-	return []pnode{exprNode(v, depth)}
-}
-
-// ifNodes is an if as lines at a depth: the if line, its then-branch below it, any elseif lines, and the else.
-func ifNodes(cond, then, els Value, depth int) []pnode {
-	nodes := []pnode{{text: "if " + mustInline(cond), kids: exprSeq(then, depth+1)}}
-
-	for {
-		c := conOf(els)
-
-		if c.Tag != 10 {
-			break
-		}
-
-		p := tuple(c.Payload, 5)
-
-		nodes = append(nodes, pnode{text: "elseif " + mustInline(p[0]), kids: exprSeq(p[1], depth+1)})
-		els = p[2]
-	}
-
-	return append(nodes, pnode{text: "else", kids: exprSeq(els, depth+1)})
-}
-
-// armNodes is a match arm at a depth: its pattern and its body, on one line if the body fits there, else with the body below.
-func armNodes(pat, body Value, depth int) []pnode {
-	pc := conOf(pat)
-
-	if pc.Tag == 3 { // PRec: the constructor with its fields below, then the body at the same level
-		p := tuple(pc.Payload, 4)
-
-		head := pnode{text: nameOf(p[0])}
-
-		for _, f := range items(p[1]) {
-			fp := tuple(f, 4)
-
-			if _, isNil := fp[1].(NilT); isNil {
-				head.kids = append(head.kids, pnode{text: nameOf(fp[0])})
-			} else {
-				head.kids = append(head.kids, pnode{text: nameOf(fp[0]) + " = " + nameOf(fp[1])})
-			}
-		}
-
-		return append([]pnode{head}, arrowNodes("", body, depth)...)
-	}
-
-	return arrowNodes(patText(pat), body, depth)
-}
-
-// arrowNodes is the line of an arm, pat -> body, at a depth, with the body below when it does not fit on the line.
-func arrowNodes(pat string, body Value, depth int) []pnode {
-	head := "->"
-	if pat != "" {
-		head = pat + " ->"
-	}
-
-	if s, ok := inlineExpr(body); ok && fits(head+" "+s, depth) {
-		return []pnode{{text: head + " " + s}}
-	}
-
-	return []pnode{{text: head, kids: exprSeq(body, depth+1)}}
-}
-
-// bindingNode is head = value, a let or a binding at a depth. A value that fits follows the = on the line; a fn takes its body below it; any other block is the lines below the line.
-func bindingNode(head string, value Value, depth int) pnode {
-	if s, ok := inlineExpr(value); ok && fits(head+" = "+s, depth) {
-		return pnode{text: head + " = " + s}
-	}
-
-	c := conOf(value)
-
-	if c.Tag == 7 { // EFn
-		p := tuple(c.Payload, 4)
-
-		return pnode{text: head + " = fn " + paramsText(items(p[0])), kids: exprSeq(p[1], depth+1)}
-	}
-
-	return pnode{text: head + " =", kids: exprSeq(value, depth+1)}
-}
-
-// exprNode is an expression as one line at a depth, with the lines below it when it has a block: an application across lines, a fn, a record, or a with.
-func exprNode(v Value, depth int) pnode {
-	if s, ok := fitInline(v, depth); ok {
-		return pnode{text: s}
-	}
-
-	c := conOf(v)
-
-	switch c.Tag {
-	case 6: // EApp across lines: the head on the line, one argument to a line below
-		p := tuple(c.Payload, 4)
-
-		n := pnode{text: mustInline(p[0])}
-
-		for _, a := range items(p[1]) {
-			n.kids = append(n.kids, exprNode(a, depth+1))
-		}
-
-		return n
-	case 7: // EFn
-		p := tuple(c.Payload, 4)
-
-		return pnode{text: "fn " + paramsText(items(p[0])), kids: exprSeq(p[1], depth+1)}
-	case 15: // ERec: a constructor with its fields below
-		p := tuple(c.Payload, 4)
-
-		n := pnode{text: nameOf(p[0])}
-
-		for _, f := range items(p[1]) {
-			fp := tuple(f, 4)
-
-			n.kids = append(n.kids, pnode{text: nameOf(fp[0]) + " = " + mustInline(fp[1])})
-		}
-
-		return n
-	case 16: // EWith: the expression, then the fields below it
-		p := tuple(c.Payload, 4)
-
-		n := pnode{text: "with " + mustInline(p[0])}
-
-		for _, f := range items(p[1]) {
-			fp := tuple(f, 4)
-
-			n.kids = append(n.kids, pnode{text: nameOf(fp[0]) + " = " + mustInline(fp[1])})
-		}
-
-		return n
-	}
-
-	panic(fmt.Sprintf("print: an expression of tag %d has lines below it in a place the layer does not take", c.Tag))
-}
-
 // typeDecl is a type declaration: a sum, one | line per constructor, or a record with its fields below it. A record constructor, in a sum or on its own, has its fields below its line.
 func typeDecl(d Value) pnode {
 	p := tuple(d, 4)
-
 	head := nameOf(p[0])
 
 	if ps := items(p[1]); len(ps) > 0 {
@@ -526,23 +617,23 @@ func typeDecl(d Value) pnode {
 	}
 
 	cons := items(p[2])
-
 	recordLines := func(cp []Value) pnode {
-		n := pnode{text: nameOf(cp[0])}
+		n := pnode{
+			text: nameOf(cp[0]),
+		}
 
 		for _, f := range items(conOf(cp[1]).Payload) {
 			fp := tuple(f, 4)
-
-			n.kids = append(n.kids, pnode{text: nameOf(fp[0]) + ": " + tyText(fp[1])})
+			n.kids = append(n.kids, pnode{
+				text: nameOf(fp[0]) + ": " + tyText(fp[1]),
+			})
 		}
 
 		return n
 	}
 
 	if len(cons) == 1 {
-		cp := tuple(cons[0], 3)
-
-		if conOf(cp[1]).Tag == 6 {
+		if cp := tuple(cons[0], 3); conOf(cp[1]).Tag == 6 {
 			n := recordLines(cp)
 			n.text = "type " + head + " = " + n.text
 
@@ -550,11 +641,12 @@ func typeDecl(d Value) pnode {
 		}
 	}
 
-	n := pnode{text: "type " + head + " ="}
+	n := pnode{
+		text: "type " + head + " =",
+	}
 
 	for _, cn := range cons {
 		cp := tuple(cn, 3)
-
 		if conOf(cp[1]).Tag == 6 {
 			r := recordLines(cp)
 			r.text = "| " + r.text
@@ -569,21 +661,12 @@ func typeDecl(d Value) pnode {
 			line += " " + t
 		}
 
-		n.kids = append(n.kids, pnode{text: line})
+		n.kids = append(n.kids, pnode{
+			text: line,
+		})
 	}
 
 	return n
-}
-
-// serializeNodes writes lines, with one tab for each level of depth.
-func serializeNodes(nodes []pnode, depth int, b *strings.Builder) {
-	for _, n := range nodes {
-		b.WriteString(strings.Repeat("\t", depth))
-		b.WriteString(n.text)
-		b.WriteByte('\n')
-
-		serializeNodes(n.kids, depth+1, b)
-	}
 }
 
 // PrintSection is the indented spelling of a program section: its type declarations, then its body. It takes the parse tree, Ok of (decls . expr) as the parse stage gives it, without the Ok.
@@ -609,37 +692,4 @@ func PrintSection(parsed Value) (text string, err error) {
 	serializeNodes(nodes, 0, &b)
 
 	return b.String(), nil
-}
-
-// ParseSection is the parse tree of a program section, Ok of (decls . expr) as the parse stage gives it, after the layout that a file named .l2 gets (Compile does the same). It gives the payload of the Ok.
-func (s Stages) ParseSection(text string) (Value, error) {
-	section, err := pipeSource(text)
-	if err != nil {
-		return nil, err
-	}
-
-	payload, err := s.run("layout", section, stageFuelLayout)
-	if err != nil {
-		return nil, err
-	}
-
-	if section, err = resultPayload(payload); err != nil {
-		return nil, fmt.Errorf("layout: %w", err)
-	}
-
-	payload, err = s.run("lex", section, stageFuelLex)
-	if err != nil {
-		return nil, err
-	}
-
-	if section, err = resultPayload(payload); err != nil {
-		return nil, fmt.Errorf("lex: %w", err)
-	}
-
-	payload, err = s.run("parse", section, stageFuelParse)
-	if err != nil {
-		return nil, err
-	}
-
-	return resultPayload(payload)
 }

@@ -40,52 +40,11 @@ var (
 	costAssocLookup = [assocArms]int64{50, 50, 8}
 
 	// ctorNone is CNone, the first constructor of the desugarer's Ctor: tag 0, with payload ~.
-	ctorNone = &Con{Tag: 0, Payload: NIL}
+	ctorNone = &Con{
+		Tag: 0,
+		Payload: NIL,
+	}
 )
-
-// inListWalk is inList on a list of names and the name s: the result, the arms its walk takes, and the cost of its calls of same. It gives up on anything the body would not compare.
-func inListWalk(names, s Value) (res Value, arms [inArms]int64, sameCost int64, ok bool) {
-	if !isListValue(s) {
-		return nil, arms, 0, false
-	}
-
-	for {
-		c, isCell := names.(*Cell)
-		if !isCell {
-			if _, isNil := names.(NilT); !isNil {
-				return nil, arms, 0, false
-			}
-
-			arms[inNil]++
-
-			return Small(0), arms, sameCost, true
-		}
-
-		if !isListValue(c.Head) {
-			return nil, arms, 0, false
-		}
-
-		var w [sameArms]int64
-
-		found, ok := sameWalk(c.Head, s, &w)
-		if !ok {
-			return nil, arms, 0, false
-		}
-
-		for k := range w {
-			sameCost += w[k] * costDesugarSame[k]
-		}
-
-		if found == Small(1) {
-			arms[inFound]++
-
-			return Small(1), arms, sameCost, true
-		}
-
-		arms[inNext]++
-		names = c.Tail
-	}
-}
 
 // assocWalk is primIn or lookupCtorFrom on a table of (key . value) entries and the name key: the value of the first entry whose key is the name, or nilRes when there is none, with the arms its walk takes and the cost of its calls of same.
 func assocWalk(tbl, key, nilRes Value) (res Value, arms [assocArms]int64, sameCost int64, ok bool) {
@@ -129,6 +88,50 @@ func assocWalk(tbl, key, nilRes Value) (res Value, arms [assocArms]int64, sameCo
 
 		arms[assocNext]++
 		tbl = c.Tail
+	}
+}
+
+// inListWalk is inList on a list of names and the name s: the result, the arms its walk takes, and the cost of its calls of same. It gives up on anything the body would not compare.
+func inListWalk(names, s Value) (res Value, arms [inArms]int64, sameCost int64, ok bool) {
+	if !isListValue(s) {
+		return nil, arms, 0, false
+	}
+
+	for {
+		c, isCell := names.(*Cell)
+		if !isCell {
+			if _, isNil := names.(NilT); !isNil {
+				return nil, arms, 0, false
+			}
+
+			arms[inNil]++
+
+			return Small(0), arms, sameCost, true
+		}
+
+		if !isListValue(c.Head) {
+			return nil, arms, 0, false
+		}
+
+		var w [sameArms]int64
+
+		found, ok := sameWalk(c.Head, s, &w)
+		if !ok {
+			return nil, arms, 0, false
+		}
+
+		for k := range w {
+			sameCost += w[k] * costDesugarSame[k]
+		}
+
+		if found == Small(1) {
+			arms[inFound]++
+
+			return Small(1), arms, sameCost, true
+		}
+
+		arms[inNext]++
+		names = c.Tail
 	}
 }
 

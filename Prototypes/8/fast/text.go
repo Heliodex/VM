@@ -34,7 +34,7 @@ func pipeText(v Value) string {
 		}
 
 		s, ok := c.Head.(Small)
-		if !ok || s < 0 || s > utf8.MaxRune || (s >= 0xD800 && s <= 0xDFFF) {
+		if !ok || s < 0 || s > utf8.MaxRune || s >= 0xD800 && s <= 0xDFFF {
 			b.WriteString("?")
 		} else {
 			b.WriteRune(rune(s))

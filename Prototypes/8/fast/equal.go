@@ -31,8 +31,7 @@ func deepEqual(a, b Value) (bool, string) {
 		case 2:
 			ca, cb := a.(*Cell), b.(*Cell)
 
-			same, msg := deepEqual(ca.Head, cb.Head)
-			if msg != "" || !same {
+			if same, msg := deepEqual(ca.Head, cb.Head); msg != "" || !same {
 				return false, msg
 			}
 

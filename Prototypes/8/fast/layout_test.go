@@ -186,8 +186,8 @@ func TestLayoutParity(t *testing.T) {
 		var got string
 
 		n++
-
 		source, err := pipeSource(in.src)
+
 		if err != nil {
 			t.Fatalf("%s: %v", in.name, err)
 		}

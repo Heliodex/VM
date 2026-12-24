@@ -7,6 +7,25 @@ import (
 	"testing"
 )
 
+var errNotFourSections = os.ErrInvalid
+
+// programLaw is the encoding of a file's compiled program, the law the machine runs.
+func programLaw(t *testing.T, stages Stages, path, text string) string {
+	t.Helper()
+
+	c, err := stages.Compile(text, path, FileLoader(programsRoot))
+	if err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+
+	b, err := EncodeProgram(c.Law)
+	if err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+
+	return string(b)
+}
+
 // splitProgram splits a program file into the text before its program section (its description, imports, and the --- that opens the program), the program section, and the text after it (the --- that closes it, and the tests). It fails when the file does not have four sections.
 func splitProgram(text string) (head, program, tail string, ok bool) {
 	lines := strings.Split(text, "\n")
@@ -50,25 +69,6 @@ func printFile(stages Stages, path, text string) (string, error) {
 	return head + printed + tail, nil
 }
 
-var errNotFourSections = os.ErrInvalid
-
-// programLaw is the encoding of a file's compiled program, the law the machine runs.
-func programLaw(t *testing.T, stages Stages, path, text string) string {
-	t.Helper()
-
-	c, err := stages.Compile(text, path, FileLoader(programsRoot))
-	if err != nil {
-		t.Fatalf("%s: %v", path, err)
-	}
-
-	b, err := EncodeProgram(c.Law)
-	if err != nil {
-		t.Fatalf("%s: %v", path, err)
-	}
-
-	return string(b)
-}
-
 // TestPrintProgramFiles prints each program file in the indented form and checks that it compiles to the same program. With PRINT_MIGRATE=1 the printed files are written, which is the migration.
 func TestPrintProgramFiles(t *testing.T) {
 	stages, err := SeedStages()
@@ -90,7 +90,8 @@ func TestPrintProgramFiles(t *testing.T) {
 	}
 
 	migrate := os.Getenv("PRINT_MIGRATE") == "1"
-	failed := 0
+
+	var failed int
 
 	for _, path := range files {
 		raw, err := os.ReadFile(path)
@@ -99,26 +100,32 @@ func TestPrintProgramFiles(t *testing.T) {
 		}
 
 		text := string(raw)
-
 		printed, err := printFile(stages, path, text)
+
 		if err != nil {
 			failed++
+
 			t.Errorf("%s: print: %v", path, err)
+
 			continue
 		}
 
 		if programLaw(t, stages, path, printed) != programLaw(t, stages, path, text) {
 			failed++
+
 			t.Errorf("%s: the printed file compiles to a different program", path)
+
 			continue
 		}
 
 		if out := os.Getenv("PRINT_OUT"); out != "" {
 			rel, _ := filepath.Rel(programsRoot, path)
 			dst := filepath.Join(out, rel)
+
 			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 				t.Fatal(err)
 			}
+
 			if err := os.WriteFile(dst, []byte(printed), 0o644); err != nil {
 				t.Fatal(err)
 			}
