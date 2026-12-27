@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 type (
@@ -58,6 +59,9 @@ var (
 	// The compiler is five stage programs, each a law: the layout, the tokenizer, the parser, the checker and the desugarer (Prototypes/8/l2/programs/boot). A program file is compiled by running them in turn, as boot_pipeline.luau does: its imports first, each compiled the same way; then the program's own section. The desugarer's output is a Code value, which converter.go turns into the law the machine runs.
 	//
 	// The stage programs are the seed (testdata/seed.p8, a P8 file, Prototypes/8/FORMAT.md): the compiler's second generation, compiled from the stage sources. A stage source compiled by the seed gives the same bytes as the seed, which is the fixed point that pipeline_test.go checks.
+
+	// stageHook, when set, is told the cost of each stage that Compile and Eval run. It is for the benchmark.
+	stageHook func(stage string, steps int64, elapsed time.Duration)
 
 	//go:embed testdata/seed.p8
 	seedSource []byte
@@ -218,14 +222,25 @@ func SeedStages() (Stages, error) {
 	return seedStages, nil
 }
 
+// exec runs a stage that is there, and tells the hook what it cost.
+func (s Stages) exec(name string, input Value, fuel int64) Outcome {
+	start := time.Now()
+	o := RunBody(s[name].Body, input, fuel)
+
+	if stageHook != nil {
+		stageHook(name, o.Steps, time.Since(start))
+	}
+
+	return o
+}
+
 // run runs a stage on its input, with its fuel, and gives its result.
 func (s Stages) run(name string, input Value, fuel int64) (Value, error) {
-	law := s[name]
-	if law == nil {
+	if law := s[name]; law == nil {
 		return nil, fmt.Errorf("no %s stage", name)
 	}
 
-	o := RunBody(law.Body, input, fuel)
+	o := s.exec(name, input, fuel)
 	if o.Status != "value" {
 		return nil, fmt.Errorf("the %s stage is %s", name, o.Status)
 	}
@@ -548,7 +563,7 @@ func (s Stages) Compile(text, name string, load Loader) (*Compiled, error) {
 			Tail: parsed,
 		},
 	}
-	checked := RunBody(s["check"].Body, request, stageFuelCheck)
+	checked := s.exec("check", request, stageFuelCheck)
 
 	if checked.Status != "value" {
 		return nil, fmt.Errorf("the checker is %s", checked.Status)
