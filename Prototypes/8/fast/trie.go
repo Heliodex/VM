@@ -1,29 +1,10 @@
 package fast
 
-// The jets for findB and setB, the radix-4 trie of the checker (measure/boot/types.l2). A node is TNode (binding . (c0 . (c1 . (c2 . c3)))), and the empty trie is TEmpty; TEmpty is tag 0 and TNode tag 1 in the trie's type. A binding is Unbound i (tag 0) or Bound t (tag 1), and the lookup of id 0 gives the node's own binding.
+// The jets for findB and setB, the radix-4 trie of the checker (boot/types.l2). A node is TNode (binding . (c0 . (c1 . (c2 . c3)))), and the empty trie is TEmpty; TEmpty is tag 0 and TNode tag 1 in the trie's type. A binding is Unbound i (tag 0) or Bound t (tag 1), and the lookup of id 0 gives the node's own binding. A walk goes to child id mod 4 with id / 4, so it ends on every id that is not negative.
 //
-// Each level of the recursion is one entry of the law, and each entry takes one of six arms, counted here as the body would take them:
-//
-//	armEmpty   the trie is empty (findB gives Unbound 0; setB makes a node and enters again)
-//	armZero    the id is 0 at a node (the node's own binding; setB replaces it)
-//	armR0 …    the id is r mod 4 at a node, with r = 0, 1, 2 or 3, so the recursion goes to child r
-//
-// A jet walks the same path and counts the arms. Its fuel is the sum of the arms' costs, which are fitted to the reference's steps (fast/gen and the fit in trie_test.go), so the cost of a call is exact on every case. A walk that meets anything the body would reject (a value that is not a trie, a negative id) gives up, and the body runs.
-
-const (
-	armEmpty = iota
-	armZero
-	armR0
-	armR1
-	armR2
-	armR3
-)
+// A walk that meets anything the body would reject (a value that is not a trie, a negative id) gives up, and the body runs.
 
 var (
-	// The costs of the arms, in steps, counting the entry of the law (fitted; see trie_test.go).
-
-	costFindB = [6]int64{37, 49, 69, 70, 71, 71}
-	costSetB = [6]int64{55, 53, 74, 83, 93, 93}
 	unboundZero Value = &Con{
 		Tag: 0,
 		Payload: Small(0),
@@ -33,15 +14,6 @@ var (
 		Payload: NIL,
 	}
 )
-
-// the cost of a walk: its arms times their costs.
-func armsCost(w, costs [6]int64) (total int64) {
-	for i := range w {
-		total += w[i] * costs[i]
-	}
-
-	return
-}
 
 // build4 is the node's children again, as (c0 . (c1 . (c2 . c3))).
 func build4(k [4]Value) Value {
@@ -98,8 +70,8 @@ func node(v Value) (Value, [4]Value, bool) {
 	return p.Head, k, true
 }
 
-// findBWalk is findB: the binding of id in the trie, and the arms its path takes. The id is a non-negative integer (a negative one would not end, and the body decides that).
-func findBWalk(bs Value, id int64, w *[6]int64) (Value, bool) {
+// findBWalk is findB: the binding of id in the trie. The id is a non-negative integer (a negative one would not end, and the body decides that).
+func findBWalk(bs Value, id int64) (Value, bool) {
 	if id < 0 {
 		return nil, false
 	}
@@ -112,8 +84,6 @@ func findBWalk(bs Value, id int64, w *[6]int64) (Value, bool) {
 
 		switch c.Tag {
 		case 0:
-			w[armEmpty]++
-
 			return unboundZero, true
 		case 1:
 			binding, k, ok := node(bs)
@@ -122,14 +92,11 @@ func findBWalk(bs Value, id int64, w *[6]int64) (Value, bool) {
 			}
 
 			if id == 0 {
-				w[armZero]++
-
 				return binding, true
 			}
 
 			q := id / 4
 			r := id - 4*q
-			w[armR0+int(r)]++
 			bs = k[r]
 			id = q
 		default:
@@ -138,8 +105,8 @@ func findBWalk(bs Value, id int64, w *[6]int64) (Value, bool) {
 	}
 }
 
-// setBWalk is setB: the trie with id set to b, and the arms its path takes.
-func setBWalk(bs Value, id int64, b Value, w *[6]int64) (Value, bool) {
+// setBWalk is setB: the trie with id set to b.
+func setBWalk(bs Value, id int64, b Value) (Value, bool) {
 	c, ok := bs.(*Con)
 	if !ok {
 		return nil, false
@@ -147,7 +114,6 @@ func setBWalk(bs Value, id int64, b Value, w *[6]int64) (Value, bool) {
 
 	switch c.Tag {
 	case 0:
-		w[armEmpty]++
 		fresh := &Con{
 			Tag: 1,
 			Payload: &Cell{
@@ -156,7 +122,7 @@ func setBWalk(bs Value, id int64, b Value, w *[6]int64) (Value, bool) {
 			},
 		}
 
-		return setBWalk(fresh, id, b, w)
+		return setBWalk(fresh, id, b)
 	case 1:
 		binding, k, ok := node(bs)
 		if !ok {
@@ -164,8 +130,6 @@ func setBWalk(bs Value, id int64, b Value, w *[6]int64) (Value, bool) {
 		}
 
 		if id == 0 {
-			w[armZero]++
-
 			return &Con{
 				Tag: 1,
 				Payload: &Cell{
@@ -177,8 +141,7 @@ func setBWalk(bs Value, id int64, b Value, w *[6]int64) (Value, bool) {
 
 		q := id / 4
 		r := id - 4*q
-		w[armR0+int(r)]++
-		child, ok := setBWalk(k[r], q, b, w)
+		child, ok := setBWalk(k[r], q, b)
 
 		if !ok {
 			return nil, false
@@ -199,37 +162,23 @@ func setBWalk(bs Value, id int64, b Value, w *[6]int64) (Value, bool) {
 }
 
 func init() {
-	// findB (fst of the lowered law of measure/boot/types.l2, owner findB@84): arity 2, the trie and the id. The fuel is the entry and the body, summed over the arms.
-	register("873affdce7765ba148a94774ab20277d2304aa9768d4aaaf146d4f7cabb3f2f4", func(args []Value) (Value, int64, bool) {
+	// findB: arity 2, the trie and the id.
+	register("873affdce7765ba148a94774ab20277d2304aa9768d4aaaf146d4f7cabb3f2f4", func(args []Value) (Value, bool) {
 		id, ok := args[1].(Small)
 		if !ok {
-			return nil, 0, false
+			return nil, false
 		}
 
-		var w [6]int64
-
-		res, ok := findBWalk(args[0], int64(id), &w)
-		if !ok {
-			return nil, 0, false
-		}
-
-		return res, armsCost(w, costFindB), true
+		return findBWalk(args[0], int64(id))
 	})
 
-	// setB (owner setB@100): arity 3, the trie, the id and the binding.
-	register("9d8c48d54a9318b0fc5419e9ea9534d8a22280272f03ddf9fd9fad320abafd5c", func(args []Value) (Value, int64, bool) {
+	// setB: arity 3, the trie, the id and the binding.
+	register("9d8c48d54a9318b0fc5419e9ea9534d8a22280272f03ddf9fd9fad320abafd5c", func(args []Value) (Value, bool) {
 		id, ok := args[1].(Small)
 		if !ok || id < 0 {
-			return nil, 0, false
+			return nil, false
 		}
 
-		var w [6]int64
-
-		res, ok := setBWalk(args[0], int64(id), args[2], &w)
-		if !ok {
-			return nil, 0, false
-		}
-
-		return res, armsCost(w, costSetB), true
+		return setBWalk(args[0], int64(id), args[2])
 	})
 }

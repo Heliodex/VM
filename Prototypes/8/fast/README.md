@@ -9,7 +9,7 @@ The machine:
 - `value.go`: the values, and the integer operations (`Small` for any integer that fits in int64, `*big.Int` for the rest; a result that fits is always a `Small`).
 - `node.go`: forms, with their parts resolved (children, alternatives, else branch). The reader builds them directly, so a law's body is in this form when it is read.
 - `format.go`: the writer and the reader of section 12, with the same messages as the Luau reader it replaced.
-- `eval.go`: the evaluator, the one machine. A node is evaluated by a call that returns its value; a call in tail position is returned to a loop (`runBody`), so a loop of any length uses the stack of one call. Operands are kept on one stack. The steps, fuel, errors and outcomes are the spec's, form for form. A body owns its frame and gives it back to a per-run pool when nothing refers to it any more (`getFrame`, `putFrame`).
+- `eval.go`: the evaluator, the one machine. A node is evaluated by a call that returns its value; a call in tail position is returned to a loop (`runBody`), so a loop of any length uses the stack of one call. Operands are kept on one stack. The errors and outcomes are the spec's, and so are the steps when the jets are off. A body owns its frame and gives it back to a per-run pool when nothing refers to it any more (`getFrame`, `putFrame`).
 - `machine.go`: the outcome type, `Run` and `RunBody`, and the step hook the profile uses.
 - `prim.go`: the thirteen primitives (pins were removed, SPEC.md decision 16).
 - `equal.go`: the deep equality that `=` (tag 6) runs, `deepEqual` (SPEC.md section 6, decision 12). It is one step, like every primitive, and its walk is not charged for the size of its operands.
@@ -35,7 +35,7 @@ The compiler, the file format and the driver:
 Tests, and their fixtures:
 
 - `eval_test.go`: a tail loop of three million calls, a call nested a hundred thousand deep, and the nesting limit.
-- `fast_test.go`: runs every case in `testdata/cases.txt` with the jets on and off, and times the checker.
+- `fast_test.go`: runs every case in `testdata/cases.txt` with the jets on and off.
 - `cases_test.go`: the case programs in `testdata/cases/` and `testdata/l2cases.txt`.
 - `programs_test.go`: the 148 tests of the 45 program files in `l2/programs/`, through the Go pipeline.
 - `pipeline_test.go`: the seed's fixed point and its generations.
@@ -45,15 +45,14 @@ Tests, and their fixtures:
 - `corpus_fixture_test.go`: reads the frozen programs that `convert_test.go` compiles.
 - `profile_test.go`: the checker's profile (`PROFILE=1`).
 - `jets_test.go`: checks that every jet names a law of the current compiler.
-- `trie_test.go`, `prune_test.go`: the fit of each jet's arm costs, with the shared helpers in `fit_test.go`.
 - `memo_test.go`, `hash_test.go`, `format_test.go`: the memo, the content hash, and the format.
 
 ## Running
 
 From this folder (`Prototypes/8/fast`):
 
-    go test ./...                       # every case, the parity fixtures, and the checker's steps and speed
-    go test -run TestChecker -v ./...   # the checker alone, with its speed
+    go test ./...                       # every case and the parity fixtures
+    go test -run '^$' -bench Build .     # the build benchmark
     forkmat -all -w .                   # the formatter for this folder
 
 The fixtures in `testdata/` are static: nothing regenerates them in this prototype. To change one, change the test that reads it, or the program it describes, and update the fixture by hand.
@@ -69,20 +68,14 @@ Each line of `testdata/cases.txt` is one case: a name, a mode (`body`: the body 
 
 ## Jets
 
-A jet is native code that replaces one law's body (SPEC.md section 3, decision 11). The machine picks it by the law's content hash (see "Keys" below), so a program never names a jet. A jet:
+A jet is native code that replaces one law's body (SPEC.md section 7). The machine picks it by the law's content hash (see "Keys" below), so a program never names a jet. A jet:
 
-- declares the fuel of the body it replaces, counting the entry, and the machine charges that fuel in one go;
-- handles only the inputs it has checked, and gives up on anything else, so errors and out-of-fuel points stay the spec's;
-- is used only when the whole call fits in the fuel left;
-- is fixed in the build. There are no work-only jets.
+- gives the body's value, handling only the inputs it has checked, and gives up on anything else, so errors stay the spec's;
+- ends on every input, bounding itself where the body could loop (`prune`);
+- costs one step (decision 19), so fuel is a safety limit and step counts do not include a jet's work;
+- is fixed in the build.
 
-There are four jets, each for a law of the current checker. A jet that stops matching the compiler fails `jets_test.go`.
-
-- `stP`, a small helper: a match on a constructor, 12 steps.
-- `prune`, the checker's chase of a type variable through the trie (`prune.go`): its own arms are a constructor (22 steps), an unbound variable (35) and a bound one (33), and each `findB` it calls is costed by the trie's table.
-- `findB` and `setB`, the radix-4 trie's lookup and update. Each is a whole recursion, not one level: a walk takes the same path as the body and counts the six arms (empty, a zero id, and the four children). The arm costs are fitted to the reference's steps (`trie_test.go`), and the fit is exact on every case, including the fuel edges (exactly the call's steps, and one less).
-
-The steps are unchanged, by design. The checker takes 68,125,825 core steps and about 0.18 s with the jets, on one host.
+There are four jets, each for a law of the current checker: `stP` (a match on a constructor, `jets.go`), `findB` and `setB` (the radix-4 trie's lookup and update, `trie.go`), and `prune` (the chase of a type variable, `prune.go`). A jet that stops matching the compiler fails `jets_test.go`. `testdata/cases.txt` runs their cases with the jets on and off.
 
 ## Limits of this version
 
@@ -95,7 +88,7 @@ The steps are unchanged, by design. The checker takes 68,125,825 core steps and 
 
 `go test -run '^$' -bench Build -benchtime 5x` compiles the sources in `l2/programs/boot/` and `l2/programs/lib/` with the seed, and reports the steps (in millions) and the time of each stage for one build. An import is compiled again by each file that imports it. Compare runs on the same host; the step counts are the same on any host.
 
-At the time it was added: 4,902 lines, 670.5M steps, about 8.6 s on the development laptop. Desugar 208.9M, check 253.2M, parse 92.8M, layout 75.9M, lex 40.0M.
+Jetted work is not counted (a jet costs one step), so compare step counts only between builds with the same jets. Current baseline: 4,902 lines, 515.9M steps, about 9 s on the development laptop. Desugar 208.9M, check 98.6M, parse 92.8M, layout 75.6M, lex 40.0M.
 
 ## The memo
 

@@ -124,7 +124,7 @@ A **program** is a law of arity 1. `run(program, input, fuel)` applies the progr
 
 ## 6. Fuel
 
-Fuel is the semantic step count, and it is part of the outcome, so it must be the same on every machine (Phase 4 checks this).
+Fuel is a safety limit: it ends a program that would not end, so that divergence can be tested. It counts steps by the rules below. Shortcuts (section 7) count differently, so the number of steps, and the point where a run is out of fuel, can differ between implementations (decision 19). A value or an error that a run does reach is the same on every implementation.
 
 - Each form evaluated costs one step.
 - Each law entry costs one step: a `call` that saturates a law, and a `force` that runs a thunk's call for the first time. A `call` that only builds a partial application is not a law entry.
@@ -133,17 +133,16 @@ Fuel is the semantic step count, and it is part of the outcome, so it must be th
 
 When the fuel is used up, the run stops with `out_of_fuel`. Fuel is checked before each step, so a run with fuel `n` takes at most `n` steps.
 
-The step count of a run is its fuel used. A run's steps are the same whatever the order in which an implementation does its work, because evaluation order is fixed by the rules in section 3.
+Without shortcuts, a run's steps are the same whatever the order in which an implementation does its work, because evaluation order is fixed by the rules in section 3.
 
 ## 7. Shortcuts: memo and jets
 
 An implementation may compute a call without running its body, in one of two ways: from a table of results it has already computed (a memo), or by a native routine for the law (a jet). A shortcut must give, for every input:
 
-- the body's result, or the body's error, or `out_of_fuel` at the step where the body would stop;
-- the body's fuel, exactly: a hit charges the fuel the call used when it was first computed, and a native routine declares the fuel the body uses, counting the entry (fuel-exact, decision 11). A shortcut that charges less is a change of the spec, not an optimisation.
-- the body's answer on an input that makes the body fail: a shortcut that cannot answer exactly as the body does gives up, and the body runs.
+- the body's value or the body's error, when it gives anything; on an input where it cannot do that exactly, it gives up, and the body runs;
+- an end: a shortcut never goes on for ever. Fuel does not count the work inside it, so it must bound itself.
 
-So a run's outcome and its fuel are the same with the shortcuts as without them. Which calls get a shortcut, and how a table of results or a routine is keyed and chosen, are the implementation's business: the spec defines no key (decision 18). Phase 5 (jets) and Phase 7 (memo) measure what they save.
+A shortcut costs at least one step, and is otherwise free to charge what it likes (decision 19). Which calls get a shortcut, and how a table of results or a routine is keyed and chosen, are the implementation's business: the spec defines no key (decision 18).
 
 ## 8. (Removed: the jets are in section 7, and the numbering of the rest is kept.)
 
@@ -214,7 +213,7 @@ These are left out on purpose, and each one has a place in a later phase:
 These are the defaults this spec takes. Each can be changed, and a change is recorded here with its reason.
 
 1. **Laziness is explicit.** `delay` and `force` are forms, so the cost of each thunk is in the fuel. The alternative (lazy by default) would hide that cost.
-2. **Jet fuel is a declared formula.** A law whose fuel cannot be stated as one gets no jet (decision 11).
+2. *Superseded by decision 19.* **Jet fuel is a declared formula.** A law whose fuel cannot be stated as one gets no jet (decision 11).
 3. **Strings stay lists of integers** in the core. A byte kind waits for Phase 6.
 4. *Superseded by decision 16.* **Pins are wrappers** with their own kind, read through `unpin`. A pin is transparent to nothing: it is a value whose identity is its content, which is what a memo key needs.
 5. **Errors end the run** and are not values. The surface language adds `Result` on top, by testing before the primitive.
@@ -223,7 +222,7 @@ These are the defaults this spec takes. Each can be changed, and a change is rec
 8. **Integers are unbounded.** The VM's integers have no size limit, and the ±(2^53 − 1) bound of Prototypes 5 and 6 is a limit of the Luau host (doubles), not of the VM. The reason: a bound in the VM would make the answer depend on the host. Consequence for Phase 3: the Luau reference needs a bignum representation for integers, and its tests must include values beyond 2^53.
 9. **Constructor tags are read by primitives.** `tagof` and `payload` are primitives 12 and 13 (10 and 11 after decision 16), not forms. Phase 3 found this gap: Prototype 6 reads a constructor's tag with forms, but a `case` cannot read a tag for an open set of tags, so the core needs a way to get the tag as a number. Adding two primitives keeps the form count at eleven.
 10. **A suspended expression is a thunk, kind 6.** Kind 4 was for pins (decision 16 removed them, and reserves the number). Prototype 5 reports a suspended expression as kind 4, and its example expects that; the core does not, so the example is superseded for the core. A thunk is not data (it has no binary form, and `pin` refuses it), so giving it the pin's kind would make `kind` unable to tell a stored value from an unevaluated call.
-11. **Jets are fuel-exact.** Every jet declares a fuel formula equal to the fuel of the law it replaces, and there are no work-only jets. Fuel is therefore the same on every machine, with or without jets. A work-only jet would make steps and out-of-fuel depend on which jets are installed, and jets are the part of the design most likely to make a run depend on something other than the spec. Jets are pure, and a jet that cannot match its law's fuel is not a jet.
+11. *Superseded by decision 19.* **Jets are fuel-exact.** Every jet declares a fuel formula equal to the fuel of the law it replaces, and there are no work-only jets. Fuel is therefore the same on every machine, with or without jets. A work-only jet would make steps and out-of-fuel depend on which jets are installed, and jets are the part of the design most likely to make a run depend on something other than the spec. Jets are pure, and a jet that cannot match its law's fuel is not a jet.
 12. **Jets replace laws only; primitives stay primitives.** A primitive is already one step of native work, and a jet would add a law entry and its argument forms to every use, raising the fuel for no gain, so a primitive gets no jet. A jet is for a law built from several forms. Work that fuel does not count (for example, the encoding of a whole value, or a big integer's size) is a known gap, and it is closed by a spec change, not by a jet. A new primitive also needs a spec change, with its reason.
 13. *Moved out of the spec by decision 18.* Compound values are hashed from their parts, so a memo key costs one hash per new node. The Go implementation keeps this, in `fast/README.md`.
 14. *Moved out of the spec by decision 18.* Functions are memo keys: a law is closed, so its content decides what it does, and a partial application is a law and its arguments.
@@ -234,6 +233,8 @@ These are the defaults this spec takes. Each can be changed, and a change is rec
 17. **`case` is removed.** The form read a constructor by its tag, and gave the payload as the next slot. Nothing in the pipeline builds it: the lowering of Prototypes 5 and 6 reads constructors with `tagof` and `payload` (decision 9), and their matches are chains of tests, so a `case` appears only in hand-written examples. Keeping it cost a rule, a reader, a writer and a machine case. A jump table would save a few steps per match (about 3% of the checker's steps, measured), and it can come back as a spec change with that measurement as its reason. The forms go from ten to nine. Form tag 21 is reserved, and a reader refuses it. The `case` mentioned in decisions 9 and 15 is this form.
 
 18. **Shortcuts are not part of the spec.** The content hash (once section 12.7) was the key of the memo and of the jet table, and the spec defined it only because they did. No result and no fuel depends on the hash: the rules that do are the fuel rules of section 7, which stay. So the hash, its SHA-256 definition and the law's name leave the spec, and `law` has an arity and a body. The Go implementation keeps the definition in `fast/README.md`, with its memo and its jets. The spec is shorter by a hash function and a section of keys.
+
+19. **Fuel is a safety limit, not part of the answer.** A jet no longer declares the fuel of the body it replaces. Exact fuel made each jet a table of costs per branch, fitted to the body's step counts and fitted again whenever the compiler changed, which cost far more than the jets themselves. The price: step counts, and whether a run near its limit is out of fuel, depend on which shortcuts an implementation has.
 
 ## 12. Binary format
 

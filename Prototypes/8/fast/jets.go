@@ -2,22 +2,20 @@ package fast
 
 import "encoding/hex"
 
-// Jets (SPEC.md section 3, decision 11). A jet is native code that replaces the body of one law. The machine chooses it by the law's content hash (fast/README.md "Keys"), so a program never names a jet: it has the law or it does not.
+// Jets (SPEC.md section 7). A jet is native code that replaces the body of one law. The machine chooses it by the law's content hash (fast/README.md "Keys"), so a program never names a jet: it has the law or it does not.
 //
-// The rules that keep a jet exact (decision 11):
+// The rules (decision 19):
 //
-//   - A jet declares the fuel of the law's body on the inputs it handles: the entry (one step) and every step of the body. The machine charges that fuel in one go.
-//   - A jet handles only the inputs it has checked, and gives up on anything else (ok false). The body then runs, so every error, and the point where a run runs out of fuel, are the spec's.
-//   - A jet is used only when the whole call fits in the fuel. If it does not, the body runs and stops at the same step the spec says.
+//   - A jet gives the body's value. It handles only the inputs it has checked, and gives up on anything else (ok false), so the body runs and every error is the spec's.
+//   - A jet ends on every input. Fuel is what stops a program that would not end, and a jet's loop is not charged, so a jet that could go round for ever bounds itself and gives up.
+//   - A jet costs one step, the entry, whatever it does.
 //   - The jet table is fixed in the build. A program cannot add to it.
-//
-// Each jet's fuel is measured on the reference (fast/gen/gen.luau writes the calls and their steps), and the tests check every one, so a wrong number fails there.
 
-// jetFn runs a law's body natively on its arguments. It gives the result and the fuel the body would use, counting the entry, or ok false when the body must run instead.
-type jetFn func(args []Value) (result Value, fuel int64, ok bool)
+// jetFn runs a law's body natively on its arguments. It gives the result, or ok false when the body must run instead.
+type jetFn func(args []Value) (result Value, ok bool)
 
 var (
-	// JetsOn turns the table on. The tests run with it off as well, to show that the spec code alone gives the same results and steps.
+	// JetsOn turns the table on. The tests run with it off as well, to show that the spec code alone gives the same results.
 	JetsOn = true
 
 	// jets is the table of jets, by the content hash of the law each replaces.
@@ -60,12 +58,12 @@ func register(lawHash string, fn jetFn) {
 }
 
 func init() {
-	// stP (line 63): match st, St p -> p. Measured (the lowering of its current law): a St constructor (tag 0) takes 12 steps with the entry. Any other value is an error in the body, so it is left to the body.
-	register("b3f7179f4bbb8eab72fca40836c377e63c856e3e621d7a5fda33ae6bd10b7f89", func(args []Value) (Value, int64, bool) {
+	// stP (the checker): match st, St p -> p. Any other value is an error in the body, so it is left to the body.
+	register("b3f7179f4bbb8eab72fca40836c377e63c856e3e621d7a5fda33ae6bd10b7f89", func(args []Value) (Value, bool) {
 		if c, ok := args[0].(*Con); ok && c.Tag == 0 {
-			return c.Payload, 12, true
+			return c.Payload, true
 		}
 
-		return nil, 0, false
+		return nil, false
 	})
 }

@@ -5,16 +5,35 @@ import (
 	"bytes"
 	"encoding/hex"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 )
 
-// The cases are written by gen/gen.luau, with the outcome the Luau reference gives for each. Every case must give the same status, the same steps, the same value bytes or the same message, and the program and input must read and write back to the same bytes.
+// The cases are written by gen/gen.luau, with the outcome the Luau reference gives for each. Every case must give the same status, the same value bytes or the same message, and with the jets off the same steps, and the program and input must read and write back to the same bytes.
 
 const casesFile = "testdata/cases.txt"
+
+// TestPruneJetEnds checks that the jet for prune gives up on a variable bound to itself, rather than going round for ever.
+func TestPruneJetEnds(t *testing.T) {
+	self := &Con{
+		Tag: 0,
+		Payload: Small(0),
+	}
+	bound := &Con{
+		Tag: 1,
+		Payload: self,
+	}
+	trie, ok := setBWalk(emptyTrie, 0, bound)
+
+	if !ok {
+		t.Fatal("setB gave up")
+	}
+
+	if _, ok := pruneWalk(trie, self); ok {
+		t.Fatal("the jet gave an answer for a cycle")
+	}
+}
 
 // readCases gives the lines of the cases file that are cases (not comments and not blank), as fields.
 func readCases(t *testing.T) [][]string {
@@ -63,62 +82,6 @@ func unhex(t *testing.T, s string) []byte {
 	}
 
 	return b
-}
-
-// TestChecker runs the checker benchmark on its own, and reports the steps per second against the reference's, as recorded in the cases file.
-func TestChecker(t *testing.T) {
-	var (
-		refSteps int64
-		refSeconds float64
-	)
-
-	f, err := os.ReadFile(casesFile)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	re := regexp.MustCompile(`# reference checker: \w+ after (\d+) steps in ([0-9.]+)s`)
-
-	if m := re.FindSubmatch(f); m != nil {
-		refSteps, _ = strconv.ParseInt(string(m[1]), 10, 64)
-		refSeconds, _ = strconv.ParseFloat(string(m[2]), 64)
-	} else {
-		t.Skip("no reference timing in the cases file")
-	}
-
-	for _, c := range readCases(t) {
-		if !strings.HasPrefix(c[0], "checker:") {
-			continue
-		}
-
-		prog, err := DecodeProgram(unhex(t, c[2]))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		input, err := DecodeValue(unhex(t, c[3]))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		fuel, _ := strconv.ParseInt(c[4], 10, 64)
-		start := time.Now()
-		out := RunBody(prog.Body, input, fuel)
-		elapsed := time.Since(start).Seconds()
-
-		if out.Status != c[5] {
-			t.Fatalf("checker status %s, want %s", out.Status, c[5])
-		}
-
-		if out.Steps != refSteps {
-			t.Fatalf("checker steps %d, reference %d", out.Steps, refSteps)
-		}
-
-		goRate := float64(out.Steps) / elapsed
-		refRate := float64(refSteps) / refSeconds
-
-		t.Logf("checker: %d steps in %.3fs, %.1f M steps/s; reference %.1f M steps/s; ratio %.1fx", out.Steps, elapsed, goRate/1e6, refRate/1e6, goRate/refRate)
-	}
 }
 
 func checkCases(t *testing.T) {
@@ -171,11 +134,16 @@ func checkCases(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			// A jet costs one step, so with the jets on a run may end where the spec's would be out of fuel.
+			if JetsOn && status == "out_of_fuel" {
+				return
+			}
+
 			if out.Status != status {
 				t.Fatalf("status %s, want %s (message %q)", out.Status, status, out.Message)
 			}
 
-			if out.Steps != wantSteps {
+			if !JetsOn && out.Steps != wantSteps {
 				t.Fatalf("steps %d, want %d", out.Steps, wantSteps)
 			}
 
@@ -205,7 +173,7 @@ func TestCases(t *testing.T) {
 	checkCases(t)
 }
 
-// TestCasesWithoutJets runs every case with the jets off: the spec code alone, which must give the same results and the same steps.
+// TestCasesWithoutJets runs every case with the jets off: the spec code alone, which must also give the same steps.
 func TestCasesWithoutJets(t *testing.T) {
 	JetsOn = false
 

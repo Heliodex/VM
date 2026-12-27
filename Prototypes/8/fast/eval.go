@@ -335,8 +335,8 @@ func (r *recRun) apply(fv Value, args []Value) Value {
 		// A saturated call with nothing already applied: a jet reads the arguments where they are, so no frame is built for it.
 		if JetsOn && len(have) == 0 && len(args) == law.Arity {
 			if fn := jetFor(law); fn != nil {
-				if res, cost, ok := fn(args); ok && r.steps+cost <= r.fuel {
-					r.steps += cost
+				if res, ok := fn(args); ok && r.steps < r.fuel {
+					r.steps++
 
 					return res
 				}
@@ -356,8 +356,8 @@ func (r *recRun) apply(fv Value, args []Value) Value {
 
 		if JetsOn && len(have) > 0 {
 			if fn := jetFor(law); fn != nil {
-				if res, cost, ok := fn(slots[1:]); ok && r.steps+cost <= r.fuel {
-					r.steps += cost
+				if res, ok := fn(slots[1:]); ok && r.steps < r.fuel {
+					r.steps++
 
 					return res
 				}
@@ -425,8 +425,8 @@ func (r *recRun) runBody(law *Law, frame []Value) Value {
 
 		if JetsOn && len(have) == 0 && len(args) == next.Arity {
 			if fn := jetFor(next); fn != nil {
-				if res, cost, ok := fn(args); ok && r.steps+cost <= r.fuel {
-					r.steps += cost
+				if res, ok := fn(args); ok && r.steps < r.fuel {
+					r.steps++
 
 					r.putFrame(frame)
 
@@ -448,8 +448,8 @@ func (r *recRun) runBody(law *Law, frame []Value) Value {
 
 		if JetsOn && len(have) > 0 {
 			if fn := jetFor(next); fn != nil {
-				if res, cost, ok := fn(slots[1:]); ok && r.steps+cost <= r.fuel {
-					r.steps += cost
+				if res, ok := fn(slots[1:]); ok && r.steps < r.fuel {
+					r.steps++
 
 					r.putFrame(slots)
 					r.putFrame(frame)

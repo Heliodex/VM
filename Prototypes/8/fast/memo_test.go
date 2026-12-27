@@ -10,9 +10,11 @@ import (
 // TestCasesWithMemo runs every case with the memo on: cold, and then again against the warm memo. Each run must give the same values and steps as the spec: the memo changes only the work.
 func TestCasesWithMemo(t *testing.T) {
 	MemoOn = true
+	JetsOn = false
 
 	defer func() {
 		MemoOn = false
+		JetsOn = true
 
 		ResetMemo()
 	}()
@@ -47,6 +49,13 @@ func TestMemoIncremental(t *testing.T) {
 	if testingEnv("MEMO") == "" {
 		t.Skip("set MEMO=1 to measure the memo")
 	}
+
+	// The wanted steps are the spec's, so the jets are off.
+	JetsOn = false
+
+	defer func() {
+		JetsOn = true
+	}()
 
 	base := map[string]string{}
 
