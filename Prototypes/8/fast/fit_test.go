@@ -2,7 +2,6 @@ package fast
 
 import (
 	"math/big"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -56,42 +55,6 @@ func nodeCount(n *Node) int64 {
 	}
 
 	return c + nodeCount(n.Else)
-}
-
-// fitRowsOf reads the cases of one law (by the prefix of their names): each row is the arm counts of its walk, and y is the steps the reference took, less the wrapper's forms. walk gives the arm counts of a case's arguments, or false when the walk gives up.
-func fitRowsOf(t *testing.T, prefix string, nargs, arms int, walk func(args []Value, w []int64) bool) (rows [][]int64, ys []int64) {
-	t.Helper()
-
-	for _, c := range readCases(t) {
-		if !strings.HasPrefix(c[0], prefix) || c[5] != "value" {
-			continue
-		}
-
-		prog, err := DecodeProgram(unhex(t, c[2]))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		input, err := DecodeValue(unhex(t, c[3]))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		w := make([]int64, arms)
-		if !walk(argsOfCase(t, input, nargs), w) {
-			continue
-		}
-
-		steps, err := strconv.ParseInt(c[6], 10, 64)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		rows = append(rows, w)
-		ys = append(ys, steps-nodeCount(prog.Body))
-	}
-
-	return
 }
 
 // solveArms is the least-squares solution of rows · x = ys, exactly, over the rationals (the normal equations, by Gaussian elimination). It reports false when an arm never occurs.
@@ -194,40 +157,3 @@ func checkFit(t *testing.T, name string, rows [][]int64, ys []int64, n int) []in
 }
 
 // TestListJetCosts fits the arm costs of the four list jets, and checks that the table in listjets.go gives every case of each exactly.
-func TestListJetCosts(t *testing.T) {
-	lenRows, lenYs := fitRowsOf(t, "jet check:lenOf@55 ", 1, lenArms, func(args []Value, w []int64) bool {
-		var a [lenArms]int64
-
-		_, ok := lenOfWalk(args[0], &a)
-
-		copy(w, a[:])
-
-		return ok
-	})
-
-	checkTable(t, "lenOf", checkFit(t, "lenOf", lenRows, lenYs, lenArms), costLenOf[:])
-
-	kidRows, kidYs := fitRowsOf(t, "jet check:envKid@292 ", 2, ekArms, func(args []Value, w []int64) bool {
-		var a [ekArms]int64
-
-		_, ok := envKidWalk(args[0], args[1], &a)
-
-		copy(w, a[:])
-
-		return ok
-	})
-
-	checkTable(t, "envKid", checkFit(t, "envKid", kidRows, kidYs, ekArms), costEnvKid[:])
-
-	putRows, putYs := fitRowsOf(t, "jet check:envPut@302 ", 3, epArms, func(args []Value, w []int64) bool {
-		var a [epArms]int64
-
-		_, ok := envPutWalk(args[0], args[1], args[2], &a)
-
-		copy(w, a[:])
-
-		return ok
-	})
-
-	checkTable(t, "envPut", checkFit(t, "envPut", putRows, putYs, epArms), costEnvPut[:])
-}

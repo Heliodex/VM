@@ -35,7 +35,7 @@ const (
 	stageFuelCheck = int64(1e10)
 	stageFuelDesugar = int64(1e11)
 
-	// The fuel of each stage, as the corpus build gives it (corpus_test.go).
+	// The fuel of each stage, as the converter test uses them (corpus_fixture_test.go).
 	stageFuelLayout = int64(1e10)
 	stageFuelLex = int64(1e8)
 	stageFuelParse = int64(5e8)

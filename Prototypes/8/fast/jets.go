@@ -60,30 +60,6 @@ func register(lawHash string, fn jetFn) {
 }
 
 func init() {
-	// tl (measure/boot/types.l2, line 24): match (tail l), Ok t -> t, Err -> nil. Measured (the lowering of its current law): a cell takes 21 steps with the entry, nil takes 67.
-	register("4fe38189203deaed2ca446f08c515cfd6d1eee1f79b38e05679f07e5ca332067", func(args []Value) (Value, int64, bool) {
-		switch l := args[0].(type) {
-		case *Cell:
-			return l.Tail, 12, true
-		case NilT:
-			return NIL, 53, true
-		}
-
-		return nil, 0, false
-	})
-
-	// hdOr (line 14), the inner law of two arguments (the list, then the default): match (head l), Ok x -> x, Err -> dflt. Measured (the lowering of its current law): a cell takes 21 steps with the entry, nil takes 67.
-	register("7dea60eed6b833b22695e1d7192478ba5d8bcd1c04497d4ada103c17a52fd5e6", func(args []Value) (Value, int64, bool) {
-		switch l := args[0].(type) {
-		case *Cell:
-			return l.Head, 12, true
-		case NilT:
-			return args[1], 53, true
-		}
-
-		return nil, 0, false
-	})
-
 	// stP (line 63): match st, St p -> p. Measured (the lowering of its current law): a St constructor (tag 0) takes 12 steps with the entry. Any other value is an error in the body, so it is left to the body.
 	register("b3f7179f4bbb8eab72fca40836c377e63c856e3e621d7a5fda33ae6bd10b7f89", func(args []Value) (Value, int64, bool) {
 		if c, ok := args[0].(*Con); ok && c.Tag == 0 {

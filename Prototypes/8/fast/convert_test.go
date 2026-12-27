@@ -156,9 +156,6 @@ func fileCodeOf(data corpusData, raw []byte, imports []corpusImport) (Value, Val
 // TestConvertMatchesLowering checks that the converter, given the desugarer's output for each file of the 2,500-line corpus, gives the program law the Luau lowering gives, byte for byte.
 func TestConvertMatchesLowering(t *testing.T) {
 	want := convertFixture(t)
-
-	t.Setenv("CORPUS", "testdata/corpus2500_desugar.txt")
-
 	data := readCorpus(t)
 
 	var checked int
