@@ -99,22 +99,6 @@ let mod10 = fn n
 	match (% n 10)
 		Ok r -> r
 		Err e -> 0
-letrec same = fn (a b)
-	match (head a)
-		Err e -> (if (= (@ b) 1) 1 0)
-		Ok x ->
-			match (head b)
-				Err f -> 0
-				Ok y ->
-					if (= x y)
-						match (tail a)
-							Err g -> 0
-							Ok ta ->
-								match (tail b)
-									Err h -> 0
-									Ok tb -> (same ta tb)
-					else
-						0
 letrec lenOf = fn l
 	(if (= (@ l) 1) 0 (+ 1 (lenOf (tl l))))
 letrec cat = fn (a b)
@@ -257,13 +241,13 @@ letrec render = fn (bs t)
 		else
 			(cat " " (cat (argText (hdOr args (TVar 0))) (argsText (tl args))))
 	letrec renderCon = fn (name args)
-		if (same name "->")
+		if (= name "->")
 			cat
 				"("
 				cat
 					(render bs (hdOr args (TVar 0)))
 					(cat " -> " (cat (render bs (hdOr (tl args) (TVar 0))) ")"))
-		elseif (same name "pair")
+		elseif (= name "pair")
 			cat
 				"⟨"
 				cat
@@ -273,7 +257,7 @@ letrec render = fn (bs t)
 						cat
 							(pairPart (render bs (hdOr (tl args) (TVar 0))))
 							"⟩"
-		elseif (same name "list")
+		elseif (= name "list")
 			(cat "[" (cat (render bs (hdOr args (TVar 0))) "]"))
 		elseif (= (@ args) 1)
 			name
@@ -313,11 +297,11 @@ letrec unify = fn (st a0 e0)
 			else
 				(unifyArgs st1 (tl aa) (tl ea))
 	let unifyCon = fn (st2 na aa ne ea a e)
-		if (if (same na "Dyn") (same ne "Dyn") 0)
+		if (if (= na "Dyn") (= ne "Dyn") 0)
 			st2
-		elseif (if (same na "Dyn") 1 (same ne "Dyn"))
+		elseif (if (= na "Dyn") 1 (= ne "Dyn"))
 			(mismatch st2 a e)
-		elseif (if (same na ne) (= (lenOf aa) (lenOf ea)) 0)
+		elseif (if (= na ne) (= (lenOf aa) (lenOf ea)) 0)
 			(unifyArgs st2 aa ea)
 		else
 			(mismatch st2 a e)
@@ -555,7 +539,7 @@ let lookupName = fn (st env p level)
 let badProgram = fn (bs t)
 	match (prune bs t)
 		TVar y -> 0
-		TCon p -> (if (same (fst p) "->") 0 1)
+		TCon p -> (if (= (fst p) "->") 0 1)
 let grew = fn (a b)
 	(if (< (lenOf (errsOf a)) (lenOf (errsOf b))) 1 0)
 let msP = fn ms
@@ -631,20 +615,20 @@ letrec payloadOfT = fn tys
 	else
 		(tPair (hdOr tys (TVar 0)) (payloadOfT (tl tys)))
 letrec nameIn = fn (n l)
-	(if (= (@ l) 1) 0 (if (same n (hdOr l ~)) 1 (nameIn n (tl l))))
+	(if (= (@ l) 1) 0 (if (= n (hdOr l ~)) 1 (nameIn n (tl l))))
 letrec nameIndex = fn (n l j)
-	(if (= (@ l) 1) 0 (if (same n (hdOr l ~)) j (nameIndex n (tl l) (+ j 1))))
+	(if (= (@ l) 1) 0 (if (= n (hdOr l ~)) j (nameIndex n (tl l) (+ j 1))))
 letrec initFor = fn (n inits)
 	if (= (@ inits) 1)
 		⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩
-	elseif (same (fst (hdOr inits ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) n)
+	elseif (= (fst (hdOr inits ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) n)
 		(hdOr inits ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)
 	else
 		(initFor n (tl inits))
 letrec hasInit = fn (n inits)
 	if (= (@ inits) 1)
 		0
-	elseif (same (fst (hdOr inits ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) n)
+	elseif (= (fst (hdOr inits ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) n)
 		1
 	else
 		(hasInit n (tl inits))
@@ -858,7 +842,7 @@ let recPat = fn (ms env p scrutTy scrutAt level)
 		let names = (fst (snd (snd (snd r))))
 		let pay = (snd (snd (snd (snd r))))
 		if (= (msFixed ms) 1)
-			if (same sumN (msName ms))
+			if (= sumN (msName ms))
 				(recBind ms env pats names ids pay tag name at)
 			else
 				⟨0 ⟨(withSt ms (addErr (msSt ms) (posMsg at (cat name (cat " belongs to " (cat sumN (cat ", but the match is on " (msName ms)))))))) env⟩⟩
@@ -898,7 +882,7 @@ let conPatGo = fn (ms env name bind at tagv hasPay pay params scrutTy level)
 		⟨1 ⟨ms1 (envCons env ⟨bind (EVar (Scheme ⟨~ pt⟩))⟩)⟩⟩
 let conCtor = fn (ms env c name bind at scrutTy scrutAt level)
 	if (= (msFixed ms) 1)
-		if (same (fst c) (msName ms))
+		if (= (fst c) (msName ms))
 			conPatGo
 				ms
 				env
@@ -1233,7 +1217,7 @@ letrec zipNM = fn (names ids)
 letrec pmFind = fn (pm name)
 	if (= (@ pm) 1)
 		⟨0 (TVar 0)⟩
-	elseif (same (fst (hdOr pm ⟨~ (TVar 0)⟩)) name)
+	elseif (= (fst (hdOr pm ⟨~ (TVar 0)⟩)) name)
 		⟨1 (snd (hdOr pm ⟨~ (TVar 0)⟩))⟩
 	else
 		(pmFind (tl pm) name)
@@ -1263,7 +1247,7 @@ let sumApplied = fn (env name at args)
 		Missing -> (Err (posMsg at (cat name " is not a type")))
 let convName = fn (env pm name at)
 	if (isCapB name)
-		(if (same name "Int") (Ok tInt) (sumApplied env name at ~))
+		(if (= name "Int") (Ok tInt) (sumApplied env name at ~))
 	else
 		let f = (pmFind pm name)
 		if (= (fst f) 1)
@@ -1354,7 +1338,7 @@ letrec prepSums = fn (st env ds)
 	else
 		let d = (hdOr ds ⟨~ ⟨~ ⟨~ ⟨0 0⟩⟩⟩⟩)
 		let name = (fst d)
-		if (if (same name "Int") 1 (findIs env (cat "#" name)))
+		if (if (= name "Int") 1 (findIs env (cat "#" name)))
 			(Err (posMsg (snd (snd (snd d))) (cat name " is already declared")))
 		else
 			let fr = (freshN st (lenOf (fst (snd d))) (- 0 1))
@@ -1509,7 +1493,7 @@ let inferProgramI = fn (imps prog)
 	else
 		⟨"" (snd ie)⟩
 letrec memberB = fn (k l)
-	(if (= (@ l) 1) 0 (if (same (hdOr l ~) k) 1 (memberB k (tl l))))
+	(if (= (@ l) 1) 0 (if (= (hdOr l ~) k) 1 (memberB k (tl l))))
 let sumIdsOf = fn e
 	match e
 		ESum s -> (fst (snd s))
@@ -1526,27 +1510,27 @@ let describeTop = fn (bs env t)
 				TVar y -> ⟨KAny used⟩
 				TCon p -> (describeCon bs env stack used (fst p) (snd p))
 		describeCon = fn (bs env stack used name args)
-			if (same name "Dyn")
+			if (= name "Dyn")
 				⟨KAny used⟩
 			else
 				(describeCon2 bs env stack used name args)
 		describeCon2 = fn (bs env stack used name args)
-			if (same name "Int")
+			if (= name "Int")
 				⟨KInt used⟩
 			else
 				(describeCon3 bs env stack used name args)
 		describeCon3 = fn (bs env stack used name args)
-			if (same name "->")
+			if (= name "->")
 				⟨KFn used⟩
 			else
 				(describeCon4 bs env stack used name args)
 		describeCon4 = fn (bs env stack used name args)
-			if (same name "Pin")
+			if (= name "Pin")
 				⟨KPin used⟩
 			else
 				(describeCon5 bs env stack used name args)
 		describeCon5 = fn (bs env stack used name args)
-			if (same name "pair")
+			if (= name "pair")
 				(describePair bs env stack used args)
 			else
 				(describeNamed bs env stack used name args)
@@ -1568,7 +1552,7 @@ let describeTop = fn (bs env t)
 		addB = fn (k l)
 			(if (= (memberB k l) 1) l (cons k l))
 		describeBody = fn (bs env stack used name args)
-			if (same name "list")
+			if (= name "list")
 				(describeList bs env stack used name args)
 			else
 				(describeSum bs env stack used name args)
@@ -1617,7 +1601,7 @@ letrec canonSkip = fn l
 letrec canonFind = fn (m key)
 	if (= (@ m) 1)
 		-1
-	elseif (same (fst (hdOr m ⟨~ 0⟩)) key)
+	elseif (= (fst (hdOr m ⟨~ 0⟩)) key)
 		(snd (hdOr m ⟨~ 0⟩))
 	else
 		(canonFind (tl m) key)

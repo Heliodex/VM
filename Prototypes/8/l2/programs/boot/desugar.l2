@@ -82,15 +82,6 @@ letrec revL = fn (l acc)
 		Err e -> acc
 letrec cat = fn (a b)
 	(if (= (@ a) 1) b (cons (hd a 0) (cat (tl a) b)))
-letrec same = fn (a b)
-	if (= (@ a) 1)
-		(= (@ b) 1)
-	elseif (= (@ b) 1)
-		0
-	elseif (= (hd a 0) (hd b 0))
-		(same (tl a) (tl b))
-	else
-		0
 letrec countL = fn l
 	(if (= (@ l) 1) 0 (+ 1 (countL (tl l))))
 letrec buildCells = fn codes
@@ -104,14 +95,14 @@ letrec pushNames = fn (scope names)
 letrec indexFrom = fn (scope name i)
 	if (= (@ scope) 1)
 		-1
-	elseif (same (hd scope ~) name)
+	elseif (= (hd scope ~) name)
 		i
 	else
 		(indexFrom (tl scope) name (+ i 1))
 let indexIn = fn (scope name)
 	(indexFrom scope name 0)
 letrec inList = fn (names s)
-	(if (= (@ names) 1) 0 (if (same (hd names ~) s) 1 (inList (tl names) s)))
+	(if (= (@ names) 1) 0 (if (= (hd names ~) s) 1 (inList (tl names) s)))
 letrec showInt = fn n
 	if (< n 10)
 		(Ok (cons (+ 48 n) ~))
@@ -131,7 +122,7 @@ let primTable =
 letrec primIn = fn (tbl s)
 	if (= (@ tbl) 1)
 		-1
-	elseif (same (fst (hd tbl ⟨~ 0⟩)) s)
+	elseif (= (fst (hd tbl ⟨~ 0⟩)) s)
 		(snd (hd tbl ⟨~ 0⟩))
 	else
 		(primIn (tl tbl) s)
@@ -145,7 +136,7 @@ let isUnary = fn s
 let isCap = fn name
 	(if (< 64 (hd name 0)) (if (< (hd name 0) 91) 1 0) 0)
 let blankName = fn name
-	(if (same name "_") 1 (same name "~"))
+	(if (= name "_") 1 (= name "~"))
 let dummyE = (ENil ⟨0 0⟩)
 let dummyArm = ⟨(PWild ⟨0 0⟩) ⟨dummyE ⟨0 0⟩⟩⟩
 let dummyBinding = ⟨~ ⟨dummyE ⟨0 0⟩⟩⟩
@@ -210,7 +201,7 @@ letrec checkNames = fn (names seen at)
 letrec lookupCtorFrom = fn (tbl name)
 	if (= (@ tbl) 1)
 		CNone
-	elseif (same (fst (hd tbl ⟨~ CNone⟩)) name)
+	elseif (= (fst (hd tbl ⟨~ CNone⟩)) name)
 		(snd (hd tbl ⟨~ CNone⟩))
 	else
 		(lookupCtorFrom (tl tbl) name)
@@ -299,7 +290,7 @@ let appKind3 = fn (name n tbl)
 let appKind2 = fn (name n tbl)
 	(if (= (isUnary name) 1) (if (< n 1) 0 2) (appKind3 name n tbl))
 let appKind = fn (name n tbl)
-	(if (same name "cons") (if (< n 2) 0 1) (appKind2 name n tbl))
+	(if (= name "cons") (if (< n 2) 0 1) (appKind2 name n tbl))
 let fixInner =
 	(CLam (CApp ⟨(CVar 1) (CLam (CApp ⟨(CApp ⟨(CVar 1) (CVar 1)⟩) (CVar 0)⟩))⟩))
 let fixCode = (CLam (CApp ⟨fixInner fixInner⟩))
@@ -369,7 +360,7 @@ letrec pairsOf = fn codes
 letrec posIn = fn (names n i)
 	if (= (@ names) 1)
 		-1
-	elseif (same (hd names ~) n)
+	elseif (= (hd names ~) n)
 		i
 	else
 		(posIn (tl names) n (+ i 1))
@@ -385,17 +376,17 @@ let tailCheck = fn x
 	CApp
 		⟨(CLam (CIf ⟨(CPrim2 ⟨17 ⟨(CPrim1 ⟨18 (CVar 0)⟩) (QInt 2)⟩⟩) ⟨(CConstruct ⟨0 (stepIndex 1 (CVar 0))⟩) (CConstruct ⟨1 (textCode "tail of an empty list")⟩)⟩⟩)) x⟩
 let unaryOf6 = fn (name e)
-	(if (same name "force") (CForce e) (CApp ⟨fixCode e⟩))
+	(if (= name "force") (CForce e) (CApp ⟨fixCode e⟩))
 let unaryOf5 = fn (name e)
-	(if (same name "pin") (CPin e) (unaryOf6 name e))
+	(if (= name "pin") (CPin e) (unaryOf6 name e))
 let unaryOf4 = fn (name e)
-	(if (same name "snd") (stepIndex 1 e) (unaryOf5 name e))
+	(if (= name "snd") (stepIndex 1 e) (unaryOf5 name e))
 let unaryOf3 = fn (name e)
-	(if (same name "fst") (stepIndex 0 e) (unaryOf4 name e))
+	(if (= name "fst") (stepIndex 0 e) (unaryOf4 name e))
 let unaryOf2 = fn (name e)
-	(if (same name "tail") (tailCheck e) (unaryOf3 name e))
+	(if (= name "tail") (tailCheck e) (unaryOf3 name e))
 let unaryOf = fn (name e)
-	(if (same name "head") (headCheck e) (unaryOf2 name e))
+	(if (= name "head") (headCheck e) (unaryOf2 name e))
 let plainValue = fn p
 	if (= (snd p) 1)
 		(CLam (CConstruct ⟨(fst p) (CVar 0)⟩))
@@ -417,7 +408,7 @@ let resolveNonPrim2 = fn (name at tbl)
 	else
 		(resolveNonPrim3 name at tbl)
 let resolveNonPrim = fn (name at tbl)
-	if (same name "cons")
+	if (= name "cons")
 		(Ok (CLam (CLam (CCell ⟨(CVar 1) (CVar 0)⟩))))
 	else
 		(resolveNonPrim2 name at tbl)
@@ -653,7 +644,7 @@ let dummyInit = ⟨~ ⟨dummyE ⟨0 0⟩⟩⟩
 letrec findInitR = fn (fields n)
 	if (= (@ fields) 1)
 		(Err "no such field")
-	elseif (same (fst (hd fields dummyInit)) n)
+	elseif (= (fst (hd fields dummyInit)) n)
 		(Ok (hd fields dummyInit))
 	else
 		(findInitR (tl fields) n)
