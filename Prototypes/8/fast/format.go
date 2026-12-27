@@ -43,8 +43,6 @@ const (
 	fCon = 0x14
 	fIf = 0x16
 	fLet = 0x17
-	fDelay = 0x18
-	fForce = 0x19
 	fPrim = 0x1a
 
 	// maxPos is 2^53 - 1: the largest position a reader accepts (SPEC.md section 12.2).
@@ -265,8 +263,6 @@ func (w *writer) value(v Value) error {
 		}
 
 		return w.form(x.Body)
-	case *Thunk:
-		return errors.New("binary: a thunk has no binary form")
 	case *big.Int, Small:
 		w.integer(v)
 	case NilT:
@@ -286,12 +282,8 @@ func (w *writer) form(n *Node) error {
 		w.buf = append(w.buf, fArg)
 
 		return w.pos(n.Index)
-	case OpCall, OpDelay:
-		if n.Op == OpDelay {
-			w.buf = append(w.buf, fDelay)
-		} else {
-			w.buf = append(w.buf, fCall)
-		}
+	case OpCall:
+		w.buf = append(w.buf, fCall)
 
 		if err := w.pos(len(n.Kids) - 1); err != nil {
 			return err
@@ -332,10 +324,6 @@ func (w *writer) form(n *Node) error {
 		}
 
 		return nil
-	case OpForce:
-		w.buf = append(w.buf, fForce)
-
-		return w.form(n.Kids[0])
 	case OpPrim:
 		if n.Tag < 0 || n.Tag >= len(primArity) {
 			return fmt.Errorf("binary: primitive %d does not exist", n.Tag)
@@ -492,7 +480,7 @@ func (r *reader) form() (*Node, error) {
 			Op: OpArg,
 			Index: i,
 		}), nil
-	case fCall, fDelay:
+	case fCall:
 		n, err := r.pos("a count")
 		if err != nil {
 			return nil, err
@@ -508,13 +496,6 @@ func (r *reader) form() (*Node, error) {
 			}
 
 			kids = append(kids, k)
-		}
-
-		if t == fDelay {
-			return r.node({
-				Op: OpDelay,
-				Kids: kids,
-			}), nil
 		}
 
 		return r.node({
@@ -564,16 +545,6 @@ func (r *reader) form() (*Node, error) {
 		return r.node({
 			Op: OpLet,
 			Kids: {e, b},
-		}), nil
-	case fForce:
-		e, err := r.form()
-		if err != nil {
-			return nil, err
-		}
-
-		return r.node({
-			Op: OpForce,
-			Kids: {e},
 		}), nil
 	case fPrim:
 		op, err := r.pos("a primitive")

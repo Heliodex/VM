@@ -42,10 +42,8 @@ const (
 	xQuote xop = iota
 	xVar
 	xLam
-	xPin
 	xCell
 	xIndex
-	xForce
 	xIf
 	xApply
 	xPrim
@@ -141,20 +139,6 @@ func convPair(v Value) *Cell {
 	}
 
 	return c
-}
-
-func delayNode(f *Node, args []*Node) *Node {
-	return {
-		Op: OpDelay,
-		Kids: append([]*Node{f}, args...),
-	}
-}
-
-func forceNode(e *Node) *Node {
-	return {
-		Op: OpForce,
-		Kids: {e},
-	}
 }
 
 // freeLevels adds to acc the levels below base that the expression refers to, at a depth of binders.
@@ -513,26 +497,6 @@ func (w *lowerer) lower(e *xexpr, depth int, m slots) *Node {
 		}
 
 		return w.lawForm(law, free, m)
-	case xPin:
-		free := capturedLevels(e.kids[0], depth, depth, m)
-		inner := slots{}
-
-		inheritConsts(m, inner)
-
-		// The law's first argument is a dummy (slot 1), and the free variables are its arguments after it.
-		for i, lvl := range free {
-			inner[lvl] = i + 2
-		}
-
-		inner[-2] = len(free) + 2
-		law := &Law{
-			Arity: len(free) + 1,
-			Body: w.lower(e.kids[0], depth, inner),
-		}
-		args := []*Node{litNode(NIL)}
-		args = append(args, argsOf(free, m)...)
-
-		return delayNode(litNode(law), args)
 	case xCell:
 		return primNode(12, w.lower(e.kids[0], depth, m), w.lower(e.kids[1], depth, m))
 	case xIndex:
@@ -549,8 +513,6 @@ func (w *lowerer) lower(e *xexpr, depth int, m slots) *Node {
 		}
 
 		return form
-	case xForce:
-		return forceNode(w.lower(e.kids[0], depth, m))
 	case xIf:
 		return ifNode(w.lower(e.kids[0], depth, m), w.lower(e.kids[1], depth, m), w.lower(e.kids[2], depth, m))
 	case xApply:
@@ -762,16 +724,6 @@ func codeToExpr(v Value) *xexpr {
 		return {
 			op: xIf,
 			kids: {codeToExpr(p.Head), codeToExpr(rest.Head), codeToExpr(rest.Tail)},
-		}
-	case 8: // CPin e
-		return {
-			op: xPin,
-			kids: {codeToExpr(c.Payload)},
-		}
-	case 9: // CForce e
-		return {
-			op: xForce,
-			kids: {codeToExpr(c.Payload)},
 		}
 	case 10: // CConstruct (tag . e)
 		p := convPair(c.Payload)

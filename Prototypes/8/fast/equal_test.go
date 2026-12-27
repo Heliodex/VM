@@ -101,11 +101,15 @@ func TestEqualAtoms(t *testing.T) {
 func TestEqualStopsAtFirstDifference(t *testing.T) {
 	a := &Cell{
 		Head: Small(1),
-		Tail: &Thunk{},
+		Tail: &Law{
+			Arity: 1,
+		},
 	}
 	b := &Cell{
 		Head: Small(2),
-		Tail: &Thunk{},
+		Tail: &Law{
+			Arity: 1,
+		},
 	}
 
 	if out := RunBody(eqBody(a, b), NIL, 1e6); out.Status != "value" || out.Value != Small(0) {
@@ -178,7 +182,7 @@ func TestEqualLongListCostsOneStep(t *testing.T) {
 	}
 }
 
-func TestEqualRefusesFunctionsAndThunks(t *testing.T) {
+func TestEqualRefusesFunctions(t *testing.T) {
 	law := &Law{
 		Arity: 1,
 		Body: {
@@ -189,13 +193,12 @@ func TestEqualRefusesFunctionsAndThunks(t *testing.T) {
 	cases := map[string][2]Value{
 		"a law against an integer": {law, Small(1)},
 		"a law against a law": {law, law},
-		"a thunk against an integer": {&Thunk{}, Small(1)},
-		"a thunk inside a list": {list(Small(1), &Thunk{}), list(Small(1), Small(1))},
+		"a law inside a list": {list(Small(1), law), list(Small(1), Small(1))},
 	}
 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			if out := RunBody(eqBody(c[0], c[1]), NIL, 1e6); out.Status != "error" || out.Message != "equal of a function or a suspended value" {
+			if out := RunBody(eqBody(c[0], c[1]), NIL, 1e6); out.Status != "error" || out.Message != "equal of a function" {
 				t.Fatalf("got %s (%q), want an error", out.Status, out.Message)
 			}
 		})

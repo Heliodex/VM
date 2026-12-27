@@ -2,7 +2,7 @@
 
 Status: in force for Phases 3 to 8. Every rule the reference interpreter and the Go machine need is here. Where the plan left a choice open, the default the plan recommends is taken and listed under "Decisions taken" at the end. A later change is recorded there with its reason.
 
-The core is what a surface language compiles to. It has nine forms and thirteen primitives, and nothing else. Recursion, data structures, strings and effects are built on top of these, or are added later with a rule of their own.
+The core is what a surface language compiles to. It has seven forms and thirteen primitives, and nothing else. Recursion, data structures, strings and effects are built on top of these, or are added later with a rule of their own.
 
 ## 1. Values
 
@@ -16,7 +16,7 @@ Every value is one of these kinds. The kind number is what the primitive `kind` 
 | 3 | function | A law, or a partial application of a law (a law with fewer arguments than its arity). |
 | 4 | (unused) | Reserved: a pin in Prototypes 5 and 6, removed by decision 16. The other kinds keep their numbers. |
 | 5 | con | A constructor: a tag (an integer from 0 up) and a payload value. |
-| 6 | thunk | A delayed call: a function and its arguments, not yet run. |
+| 6 | (unused) | Reserved: a suspended call, removed by decision 20. |
 
 The integer kind is arbitrary precision. It is a property of the VM, not of any host: an integer of a thousand digits is as much an integer as 3. The bound of ±(2^53 − 1) that Prototypes 5 and 6 had is a limit of the Luau host, whose numbers are doubles. It is not part of the design, and an implementation on a host with a different limit must not reintroduce it.
 
@@ -32,11 +32,11 @@ A law's body runs in a frame, a list of slots, numbered from 0:
 - slots 1 to `arity` are the arguments, in order;
 - each `let` form pushes one slot. Slots are numbered from the first one pushed after the arguments.
 
-A slot is fixed once it is pushed. The frame of a call is its own; a call does not see its caller's frame. A thunk holds the values of its call, not the frame it was made in.
+A slot is fixed once it is pushed. The frame of a call is its own; a call does not see its caller's frame.
 
 ## 3. Forms
 
-There are nine forms. Each has a rule and an example. A form's evaluation is one step (section 6). The snippets in this section are the body of a law of arity 1 unless they say otherwise, so `arg 1` is the input.
+There are seven forms. Each has a rule and an example. A form's evaluation is one step (section 6). The snippets in this section are the body of a law of arity 1 unless they say otherwise, so `arg 1` is the input.
 
 **`lit v`** gives the value `v` (an integer, nil, a law, or any other value written into the program).
 
@@ -68,14 +68,6 @@ If `f` is not a function, the outcome is an error.
 
     let (lit 3) (prim add (arg 2) (arg 2))    gives 6, in a law of arity 1 (the let's slot is 2)
 
-**`delay (call f e1 … en)`** evaluates `f` and `e1` to `en` (strictly, as a call would), and gives a thunk holding them. It does not run the call. The argument must be a `call` form, which is checked when the program is built.
-
-    delay (call (lit inc) (lit 1))  gives a thunk (kind 6) of inc on 1; inc does not run yet
-
-**`force e`** evaluates `e`, which must be a thunk. It runs the thunk's call, once: the result is stored in the thunk, and a later `force` of the same thunk gives the stored result without running the call again. If `e` is not a thunk, the outcome is an error.
-
-    force (delay (call (lit inc) (lit 1)))      gives 2
-
 **`prim op a1 … an`** applies a primitive (section 4) to the values of its arguments, evaluated in order. The number of arguments is the primitive's arity.
 
     prim add (lit 2) (lit 3)       gives 5
@@ -106,14 +98,14 @@ Three rules about primitives:
 
 - **There is no `Result`.** `div` and `mod` by zero, and `head` or `tail` of a non-cell, are errors of the whole run, not values. A program that must handle them tests first, with `kind` or `eq`. This is the rule that the Phase 1 measurements asked for: the checker paid for a `Result` at every division and every list access, and in the core those tests are one primitive each, with no wrapping.
 - **Integers are never out of range.** Every integer result is exact, at any size, so there is no overflow outcome. An implementation whose host cannot hold a large integer represents it in another way (a bignum, a list of limbs), and does not fail or round. An implementation that rounds or stops on a large integer is not conformant.
-- **Kind reads any value**, including a function and a thunk, so a program can always check what it has before it reads it.
+- **Kind reads any value**, including a function, so a program can always check what it has before it reads it.
 
 ## 5. Outcomes
 
 A run gives one of three outcomes:
 
 - `value v`: the program's result;
-- `error m`: the run cannot continue, with a message `m` (a division by zero, a non-cell `head`, an unbound slot, a `force` of a non-thunk, and the like);
+- `error m`: the run cannot continue, with a message `m` (a division by zero, a non-cell `head`, an unbound slot, and the like);
 - `out_of_fuel`: the run used up its fuel.
 
 An implementation may also end a run when it runs out of a resource of its own, such as the depth of nested evaluations the host can hold. That is not an outcome of the program: the spec does not define it, the reference never gives it, and a program that ends this way has no value, error or out-of-fuel result. The Go machine's limit is documented in `fast/README.md` (`host_limit`).
@@ -127,9 +119,7 @@ A **program** is a law of arity 1. `run(program, input, fuel)` applies the progr
 Fuel is a safety limit: it ends a program that would not end, so that divergence can be tested. It counts steps by the rules below. Shortcuts (section 7) count differently, so the number of steps, and the point where a run is out of fuel, can differ between implementations (decision 19). A value or an error that a run does reach is the same on every implementation.
 
 - Each form evaluated costs one step.
-- Each law entry costs one step: a `call` that saturates a law, and a `force` that runs a thunk's call for the first time. A `call` that only builds a partial application is not a law entry.
-- A `delay` costs its own form and the forms of its parts; the call it holds costs nothing until it is forced.
-- A `force` of a thunk that has already run costs its own form and nothing else.
+- Each law entry costs one step: a `call` that saturates a law. A `call` that only builds a partial application is not a law entry.
 
 When the fuel is used up, the run stops with `out_of_fuel`. Fuel is checked before each step, so a run with fuel `n` takes at most `n` steps.
 
@@ -182,11 +172,6 @@ Each example is a whole program and its expected outcome. Phase 3 runs them. An 
 
     call (lit unwrap) (con 0 (lit 9))               value 9
 
-**Laziness.** A thunk is made once and forced twice. The second force gives the stored result:
-
-    let (delay (call (lit inc) (lit 1)))
-      prim add (force (arg 2)) (force (arg 2))      value 4, and the call of inc runs once
-
 **An error.** Division by zero ends the run:
 
     prim div (lit 1) (lit 0)                         error: division by zero
@@ -212,16 +197,16 @@ These are left out on purpose, and each one has a place in a later phase:
 
 These are the defaults this spec takes. Each can be changed, and a change is recorded here with its reason.
 
-1. **Laziness is explicit.** `delay` and `force` are forms, so the cost of each thunk is in the fuel. The alternative (lazy by default) would hide that cost.
+1. *Superseded by decision 20.* **Laziness is explicit.** `delay` and `force` are forms, so the cost of each thunk is in the fuel. The alternative (lazy by default) would hide that cost.
 2. *Superseded by decision 19.* **Jet fuel is a declared formula.** A law whose fuel cannot be stated as one gets no jet (decision 11).
 3. **Strings stay lists of integers** in the core. A byte kind waits for Phase 6.
 4. *Superseded by decision 16.* **Pins are wrappers** with their own kind, read through `unpin`. A pin is transparent to nothing: it is a value whose identity is its content, which is what a memo key needs.
 5. **Errors end the run** and are not values. The surface language adds `Result` on top, by testing before the primitive.
-6. **Calls are strict** in their arguments. Laziness is only through `delay`.
+6. **Calls are strict** in their arguments. There is no laziness (decision 20).
 7. **The step rule** is one step per form and one per law entry. Phase 3 writes the step counts of the examples into its tests, so a change to this rule is visible.
 8. **Integers are unbounded.** The VM's integers have no size limit, and the ±(2^53 − 1) bound of Prototypes 5 and 6 is a limit of the Luau host (doubles), not of the VM. The reason: a bound in the VM would make the answer depend on the host. Consequence for Phase 3: the Luau reference needs a bignum representation for integers, and its tests must include values beyond 2^53.
 9. **Constructor tags are read by primitives.** `tagof` and `payload` are primitives 12 and 13 (10 and 11 after decision 16), not forms. Phase 3 found this gap: Prototype 6 reads a constructor's tag with forms, but a `case` cannot read a tag for an open set of tags, so the core needs a way to get the tag as a number. Adding two primitives keeps the form count at eleven.
-10. **A suspended expression is a thunk, kind 6.** Kind 4 was for pins (decision 16 removed them, and reserves the number). Prototype 5 reports a suspended expression as kind 4, and its example expects that; the core does not, so the example is superseded for the core. A thunk is not data (it has no binary form, and `pin` refuses it), so giving it the pin's kind would make `kind` unable to tell a stored value from an unevaluated call.
+10. *Superseded by decision 20.* **A suspended expression is a thunk, kind 6.** Kind 4 was for pins (decision 16 removed them, and reserves the number). Prototype 5 reports a suspended expression as kind 4, and its example expects that; the core does not, so the example is superseded for the core. A thunk is not data (it has no binary form, and `pin` refuses it), so giving it the pin's kind would make `kind` unable to tell a stored value from an unevaluated call.
 11. *Superseded by decision 19.* **Jets are fuel-exact.** Every jet declares a fuel formula equal to the fuel of the law it replaces, and there are no work-only jets. Fuel is therefore the same on every machine, with or without jets. A work-only jet would make steps and out-of-fuel depend on which jets are installed, and jets are the part of the design most likely to make a run depend on something other than the spec. Jets are pure, and a jet that cannot match its law's fuel is not a jet.
 12. **Jets replace laws only; primitives stay primitives.** A primitive is already one step of native work, and a jet would add a law entry and its argument forms to every use, raising the fuel for no gain, so a primitive gets no jet. A jet is for a law built from several forms. Work that fuel does not count (for example, the encoding of a whole value, or a big integer's size) is a known gap, and it is closed by a spec change, not by a jet. A new primitive also needs a spec change, with its reason.
 13. *Moved out of the spec by decision 18.* Compound values are hashed from their parts, so a memo key costs one hash per new node. The Go implementation keeps this, in `fast/README.md`.
@@ -235,6 +220,8 @@ These are the defaults this spec takes. Each can be changed, and a change is rec
 18. **Shortcuts are not part of the spec.** The content hash (once section 12.7) was the key of the memo and of the jet table, and the spec defined it only because they did. No result and no fuel depends on the hash: the rules that do are the fuel rules of section 7, which stay. So the hash, its SHA-256 definition and the law's name leave the spec, and `law` has an arity and a body. The Go implementation keeps the definition in `fast/README.md`, with its memo and its jets. The spec is shorter by a hash function and a section of keys.
 
 19. **Fuel is a safety limit, not part of the answer.** A jet no longer declares the fuel of the body it replaces. Exact fuel made each jet a table of costs per branch, fitted to the body's step counts and fitted again whenever the compiler changed, which cost far more than the jets themselves. The price: step counts, and whether a run near its limit is out of fuel, depend on which shortcuts an implementation has.
+
+20. **Laziness is removed.** Nothing used it: no L2 program, library or compiler stage called `pin` or `force`, and the lowering made a thunk for nothing else. The `delay` and `force` forms and the thunk value go, so there are seven forms. Kind 6 and form tags 24 and 25 are reserved, and a reader refuses the tags.
 
 ## 12. Binary format
 
@@ -274,7 +261,7 @@ A value is a prefix sequence of parts. Each part starts with a tag byte:
 | 6 | partial application | the law, then the number of arguments (a magnitude, at least 1 and less than the law's arity), then the arguments |
 | 7 | (reserved) | nothing: a pin in Prototypes 5 and 6, removed by decision 16; a reader refuses it |
 
-A thunk (kind 6 in section 1) has no binary form, and a writer refuses it. A reader refuses a law whose body is not a form of section 12.4, and a part with tag 7.
+A reader refuses a law whose body is not a form of section 12.4, and a part with tag 7.
 
 The integer tags are the only place a sign is written. Zero is always tag 2, so tag 3 with a zero magnitude is refused as negative zero.
 
@@ -294,17 +281,16 @@ A law is its arity, then its body. A body is a form, written with one tag byte p
 | 21 (`15`) | not a form: `case` was removed (decision 17) | |
 | 22 (`16`) | `if c t e` | `c`, then `t`, then `e` |
 | 23 (`17`) | `let e b` | `e`, then `b` |
-| 24 (`18`) | `delay (call f e1 … en)` | `n`, a magnitude, then `f`, then `e1` to `en`; the call is not a separate form, so it has no tag of its own |
-| 25 (`19`) | `force e` | `e` |
+| 24 (`18`) | not a form: `delay` was removed (decision 20) | |
+| 25 (`19`) | not a form: `force` was removed (decision 20) | |
 | 26 (`1a`) | `prim op a1 … an` | the primitive's tag `op` (a magnitude, less than 13), then its arguments; the number of arguments is the primitive's arity (section 4), so it is not written |
 
-Form tags are in their own range, 16 to 26 (19 and 21 are unused), and never appear as values, so a reader knows from its position whether it is reading a value or a form. A form's parts are read in the order of the table.
+Form tags are in their own range, 16 to 26 (19, 21, 24 and 25 are unused), and never appear as values, so a reader knows from its position whether it is reading a value or a form. A form's parts are read in the order of the table.
 
 A **program** is header 2, then a law of arity 1 (its arity, which must be 1, then its body). A reader refuses a program whose arity is not 1.
 
 Rules a reader enforces, beyond the encoding itself:
 
-- A `delay` form's call has the arguments it declares, and nothing else.
 - A `prim` tag is less than 13.
 - A partial application has fewer arguments than its law's arity.
 
@@ -337,13 +323,13 @@ A reader refuses, with a message that gives the reason:
 - bytes that end before the value or program is complete;
 - bytes after the value or program;
 - a form with a missing part;
-- a `prim` tag of 13 or more, a form tag that is unused (19 or 21), a partial application with too many arguments, and a program whose arity is not 1;
+- a `prim` tag of 13 or more, a form tag that is unused (19, 21, 24 or 25), a partial application with too many arguments, and a program whose arity is not 1;
 - a position past what the implementation can index (at least 2^53 − 1 in every implementation, section 12.2).
 
 The reference's reader and writer have no limit on the depth of a program: they keep their own stack (the reference tests a program 20,000 forms deep). An implementation with a host stack may have a limit of its own, which it reports as a host limit (section 5), not as a program outcome.
 
-A writer refuses a thunk, and any other value without a binary form.
+A writer refuses a value without a binary form.
 
 ## 13. Form count
 
-The forms are `lit`, `arg`, `call`, `con`, `if`, `let`, `delay`, `force` and `prim`. That is nine, within the limit of twelve in Phase 2's exit test. The thirteen primitives are not forms: they are the table in section 4, so the form count does not grow when a primitive is added.
+The forms are `lit`, `arg`, `call`, `con`, `if`, `let` and `prim`. That is seven, within the limit of twelve in Phase 2's exit test. The thirteen primitives are not forms: they are the table in section 4, so the form count does not grow when a primitive is added.

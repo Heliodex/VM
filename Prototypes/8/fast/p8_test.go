@@ -129,8 +129,8 @@ func TestSeedFile(t *testing.T) {
 		t.Error("the seed does not encode to its own bytes")
 	}
 
-	if b.Generation != 13 {
-		t.Errorf("the seed is generation %d, want 13", b.Generation)
+	if b.Generation != 14 {
+		t.Errorf("the seed is generation %d, want 14", b.Generation)
 	}
 
 	if _, err := SeedStages(); err != nil {

@@ -28,7 +28,7 @@ type (
 	// Small is an integer that fits in an int64.
 	Small int64
 
-	// Value is one of: Small, *big.Int, NilT, *Cell, *Con, *Law, *App or *Thunk.
+	// Value is one of: Small, *big.Int, NilT, *Cell, *Con, *Law or *App.
 	Value any
 
 	// App is a partial application of Law to Args, which are fewer than the law's arity.
@@ -59,14 +59,6 @@ type (
 		hash [32]byte
 		data, hashed bool
 	}
-
-	// Thunk is a delayed call of F to Args. It runs once; its result is kept in Result.
-	Thunk struct {
-		F Value
-		Args []Value
-		Done bool
-		Result Value
-	}
 )
 
 // NIL is the nil value.
@@ -81,8 +73,6 @@ func KindOf(v Value) int {
 		return 2
 	case *Con:
 		return 5
-	case *Thunk:
-		return 6
 	case *big.Int, Small:
 		return 0
 	case NilT:

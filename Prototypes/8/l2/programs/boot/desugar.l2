@@ -42,8 +42,8 @@ type Code =
 	| CCell ⟨Code Code⟩
 	| CIndex ⟨Int Code⟩
 	| CIf ⟨Code ⟨Code Code⟩⟩
-	| CPin Code
-	| CForce Code
+	| CReserved8 Code
+	| CReserved9 Code
 	| CConstruct ⟨Int Code⟩
 	| CTagof Code
 	| CPayload Code
@@ -62,7 +62,6 @@ type Test =
 	| KNil
 	| KInt
 	| KFn
-	| KPin
 	| KPair ⟨Test Test⟩
 	| KList ⟨Test Test⟩
 	| KSum [⟨Int Test⟩]
@@ -130,7 +129,7 @@ let primOf = fn s
 	(primIn primTable s)
 let primArity = fn p
 	(if (= p 18) 1 2)
-let unaryNames = ["head" "tail" "fst" "snd" "pin" "force" "fix"]
+let unaryNames = ["head" "tail" "fst" "snd" "fix"]
 let isUnary = fn s
 	(inList unaryNames s)
 let isCap = fn name
@@ -331,7 +330,6 @@ letrec compilePred = fn (test base path scope)
 		KNil -> (kindIs base path scope 1)
 		KInt -> (kindIs base path scope 0)
 		KFn -> (kindIs base path scope 3)
-		KPin -> (kindIs base path scope 4)
 		KPair p ->
 			CIf
 				⟨(kindIs base path scope 2) ⟨(CIf ⟨(compilePred (fst p) base (appendOp path 0) scope) ⟨(compilePred (snd p) base (appendOp path 1) scope) (QInt 0)⟩⟩) (QInt 0)⟩⟩
@@ -375,12 +373,8 @@ let headCheck = fn x
 let tailCheck = fn x
 	CApp
 		⟨(CLam (CIf ⟨(CPrim2 ⟨17 ⟨(CPrim1 ⟨18 (CVar 0)⟩) (QInt 2)⟩⟩) ⟨(CConstruct ⟨0 (stepIndex 1 (CVar 0))⟩) (CConstruct ⟨1 (textCode "tail of an empty list")⟩)⟩⟩)) x⟩
-let unaryOf6 = fn (name e)
-	(if (= name "force") (CForce e) (CApp ⟨fixCode e⟩))
-let unaryOf5 = fn (name e)
-	(if (= name "pin") (CPin e) (unaryOf6 name e))
 let unaryOf4 = fn (name e)
-	(if (= name "snd") (stepIndex 1 e) (unaryOf5 name e))
+	(if (= name "snd") (stepIndex 1 e) (CApp ⟨fixCode e⟩))
 let unaryOf3 = fn (name e)
 	(if (= name "fst") (stepIndex 0 e) (unaryOf4 name e))
 let unaryOf2 = fn (name e)

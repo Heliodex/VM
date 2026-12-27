@@ -24,7 +24,7 @@ A definition with arity 1 or more is a function. One with arity 0 is a top-level
 
 One new form, `global n`, gives definition `n`. A function calls itself or any other the same way, so mutual recursion needs no special support, and frame slot 0 (the law itself) goes: arguments start at slot 0.
 
-The forms are `lit`, `arg`, `global`, `call`, `con`, `if`, `let`, `delay`, `force` and `prim`.
+The forms are `lit`, `arg`, `global`, `call`, `con`, `if`, `let` and `prim`.
 
 ### Function values
 
@@ -67,7 +67,7 @@ A jet found by content hash is fragile here, because a definition's numbers chan
 
 Proposed instead: **no jets**, and one new value kind, an immutable map from integers to values, with `empty`, `get` and `put` primitives. The four jets today are the checker's integer trie (`findB`, `setB`), a loop over it (`prune`) and a one-line match (`stP`). The map replaces the first two, and the others are cheap enough to interpret, though that needs measuring.
 
-This removes the jet table, the content hash, and the memo that uses it. The price is a seventh value kind, which needs a binary form, equality and a type in L2.
+This removes the jet table, the content hash, and the memo that uses it. The price is another value kind, which needs a binary form, equality and a type in L2.
 
 ## Fuel
 
@@ -89,4 +89,3 @@ Bootstrapping is once: Prototype 8 runs the new compiler to produce modules, and
 
 1. **No jets, with a map in their place?** Recommended.
 2. **Should a file be able to export several names and types?** Today it exports one value, and a type cannot be shared between files. A real program needs both. Recommended: yes, designed now and built after step 2, because it changes the module's `export` and `interface`.
-3. **Are `delay` and `force` still wanted?** If no L2 program needs them, removing them takes out two forms and a value kind. Not yet checked.

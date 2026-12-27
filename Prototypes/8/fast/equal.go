@@ -5,17 +5,17 @@ const primEq = 6
 
 // deepEqual compares two values, and gives whether they are the same, or an error message when the comparison reaches a value it cannot compare. It visits the heads and the tails in order, and stops at the first difference, so a value after the difference is not reached.
 //
-// Two values are the same when they have the same kind and the same contents: integers by value, nil, cells by head and tail, constructors by tag and payload. A law, a partial application or a suspended value (a thunk) is an error when the walk reaches it: none of them has a comparison that is well defined on the values it stands for.
+// Two values are the same when they have the same kind and the same contents: integers by value, nil, cells by head and tail, constructors by tag and payload. A law or a partial application is an error when the walk reaches it: neither has a comparison that is well defined on the values it stands for.
 //
 // The walk is a loop over tails, so a long list uses no more Go stack than a short one.
 func deepEqual(a, b Value) (bool, string) {
 	for {
-		if k := KindOf(a); k == 3 || k == 6 {
-			return false, "equal of a function or a suspended value"
+		if KindOf(a) == 3 {
+			return false, "equal of a function"
 		}
 
-		if k := KindOf(b); k == 3 || k == 6 {
-			return false, "equal of a function or a suspended value"
+		if KindOf(b) == 3 {
+			return false, "equal of a function"
 		}
 
 		ka, kb := KindOf(a), KindOf(b)

@@ -93,7 +93,6 @@ Every value has a kind, which `@` reports (section 6). The kinds are:
 | 1    | Nil: the empty list, written `~`          |
 | 2    | Pair: a cell with a head and a tail       |
 | 3    | Fn: a function (closure)                  |
-| 4    | Pin: a suspended expression (section 7)   |
 | 5    | Con: a constructor, a tag and a payload (section 8) |
 
 A string is a list of Int values, each a Unicode codepoint: from 0 to 0x10FFFF, except the surrogates 0xD800 to 0xDFFF. So `"ab"` is `[97 98]`, and `"é"` is `[233]`. nil is `~`.
@@ -106,19 +105,19 @@ A list `[a b c]` is the pair chain `⟨a ⟨b ⟨c ~⟩⟩⟩`. A pair `⟨a b�
 
 Primitives are the functions the machine provides. They are written as names, with the symbols from the table in `interpreter/primitives.luau`: `+ - * / % < = @`. Their full names are `add sub mul div mod lt eq kind`. Primitives take values with their tags checked by the surface layer (section 8). The raw opcodes take untagged values.
 
-`@` (kind) returns the tag of a value as an integer, using the same numbers as L1: 0 Int, 1 Nil, 2 Pair, 3 Fn, 4 Pin.
+`@` (kind) returns the tag of a value as an integer, using the same numbers as L1: 0 Int, 1 Nil, 2 Pair, 3 Fn. Kind 4 is not used.
 
 `=` (`eq`, tag 6) is deep equality, and gives 1 or 0. Two values are equal when they have the same kind and the same contents: integers by value, nil, pairs by head and tail, and constructors by tag and payload. A function (kind 3) or a suspended value (kind 6) is an error when the comparison reaches it. The comparison stops at the first difference, so a value after the difference is not reached.
 
 Its steps: `=` is one step, like every primitive, whatever its operands. The comparison of two large values is not charged for its size, so it costs what the comparison of two integers costs. That is a gap in the fuel rule (decision 12): a program that compares two large values does work that its fuel does not count.
 
-## 7. Pins and fix
+## 7. Fix
 
-`pin e` suspends `e`. `force p` runs a suspended expression. `fix f` gives the fixed point of a function, as in L1. These are the only operations on suspended expressions.
+`fix f` gives the fixed point of a function, as in L1.
 
 ## 8. Tagged values and the layers
 
-Constructors are tagged in the machine. Integers, nil, pairs, functions and pins keep their representations, and their kinds are as in L1. A constructor is a value of kind 5, with a tag and a payload. An integer costs nothing extra, and a constructor cannot be mistaken for a pair.
+Constructors are tagged in the machine. Integers, nil, pairs and functions keep their representations, and their kinds are as in L1. A constructor is a value of kind 5, with a tag and a payload. An integer costs nothing extra, and a constructor cannot be mistaken for a pair.
 
 The machine has three expressions for constructors:
 
@@ -191,7 +190,7 @@ The machine changes made for L2, each in its own commit:
 - `head` and `tail` are one `index` expression, an address from 2 up.
 - Constructors: a value kind 5 with a tag and a payload, and the expressions `construct`, `tagof` and `payload`.
 
-Early return needs no machine change: `?` is a rewrite (section 9.2). The expressions that L1 already has stay: `quote`, `var`, `lam`, `pin`, `cell`, `index`, `force`, `if`, `apply`, `prim`, and the three constructor expressions.
+Early return needs no machine change: `?` is a rewrite (section 9.2). The expressions that L1 already has stay: `quote`, `var`, `lam`, `cell`, `index`, `if`, `apply`, `prim`, and the three constructor expressions.
 
 ## 11. Compilation and tests
 
@@ -269,7 +268,6 @@ The first version has a small static type system for surface programs. Quoted an
 t ::= Int                 an integer
     | ⟨t t⟩              a pair
     | t -> t              a function, curried
-    | Pin t               a suspended value (section 7)
     | a                   a type variable
     | Name t*             a declared sum, such as Result t e
     | Dyn                 a value from untyped code (13.4)
@@ -310,7 +308,6 @@ Recursive functions (`letrec`) are checked monomorphically within their own body
 - `fst` and `snd` have type `⟨a b⟩ -> a` and `⟨a b⟩ -> b`. A pair is never nil, so they give the part with no Result. A pair whose parts have different types is taken apart this way, so `⟨1 ⟨2 3⟩⟩` has `fst` of `1` and `snd` of `⟨2 3⟩`.
 - `cons` has type `a -> [a] -> [a]`: `cons x xs` is the list with x in front of xs.
 - `if c t e` needs `c : Int`, and `t` and `e` must have the same type.
-- `pin e` has type `Pin t` when `e : t`, and `force` has type `Pin t -> t`.
 - `fix` has type `(a -> a) -> a`.
 
 ### 13.4 Sums and constructors
@@ -351,7 +348,6 @@ Only constructors carry a tag of their own. Every other value's kind comes from 
 | `⟨a b⟩` or `⟨a b⟩` | 2, a pair | none | kind 2, then check `a` and `b` |
 | `[a]` | 1 for nil, or 2 for a pair | none | kind 1, or kind 2 then check the item and the rest of the list |
 | `a -> b` | 3, a function | none | kind 3; arity is not checked |
-| `Pin a` | 4, a pin | none | kind 4 |
 | a declared sum | 5, a constructor | the constructor's tag, from 0 up | kind 5, the tag belongs to this sum, then check the payload |
 
 Tags are numbered per declaration, so the same number can mean different constructors in different sums. The expected type says which tags are valid, so a `Dyn` value is only checked against the sum it is being used as.

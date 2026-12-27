@@ -42,7 +42,7 @@ func leb(n uint64) []byte {
 
 // The content hash of a value (this implementation's key, fast/README.md "Keys"). An integer, nil or a law is the SHA-256 of its binary encoding without the header byte. A cell, a constructor or a partial application is the SHA-256 of a tag byte and its parts' hashes, so a new node costs one hash, once its parts are hashed; the result is kept on the node.
 //
-// Each hash also tells whether the value is data (SPEC.md section 7): an integer, nil, or a cell or constructor of data. A law, a partial application or a thunk is not data.
+// Each hash also tells whether the value is data (SPEC.md section 7): an integer, nil, or a cell or constructor of data. A law or a partial application is not data.
 
 // hashOf gives the content hash of v, and whether v is data.
 func hashOf(v Value) ([32]byte, bool, error) {
@@ -114,8 +114,6 @@ func hashOf(v Value) ([32]byte, bool, error) {
 		h, err := LawHash(x)
 
 		return h, false, err
-	case *Thunk:
-		return {}, false, errors.New("binary: a thunk has no binary form")
 	case *big.Int, NilT, Small:
 		b, err := EncodeValue(v)
 		if err != nil {

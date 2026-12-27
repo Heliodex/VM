@@ -39,7 +39,7 @@ func ResetMemo() {
 	MemoCounts = {}
 }
 
-// memoKey gives the key of a call of l with args, and whether the call is memoised. Every argument must have a content hash: a thunk does not (it is a delayed call, and it has no binary form).
+// memoKey gives the key of a call of l with args, and whether the call is memoised. Every argument must have a content hash.
 func memoKey(l *Law, args []Value) (string, bool) {
 	lh, err := LawHash(l)
 	if err != nil {

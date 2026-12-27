@@ -8,12 +8,10 @@ type (
 	//
 	//	lit:   Lit
 	//	arg:   Index
-	//	call:  Kids = f, e1 … en (also delay, which holds a call)
-	//	cell:  Kids = a, b
+	//	call:  Kids = f, e1 … en
 	//	con:   Tag, Kids = e
 	//	if:    Kids = c, t, e
 	//	let:   Kids = e, b
-	//	force: Kids = e
 	//	prim:  Tag, Kids = the arguments
 	Node struct {
 		Op Op
@@ -31,8 +29,6 @@ const (
 	OpCon
 	OpIf
 	OpLet
-	OpDelay
-	OpForce
 	OpPrim
 )
 
@@ -42,7 +38,7 @@ var primArity = []int{2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 2}
 // items are the children a form evaluates, in order, before it finishes. A case, an if, a let and a con evaluate only their first child first; the rest are used when it finishes.
 func (n *Node) items() []*Node {
 	switch n.Op {
-	case OpCall, OpDelay, OpPrim:
+	case OpCall, OpPrim:
 		return n.Kids
 	}
 

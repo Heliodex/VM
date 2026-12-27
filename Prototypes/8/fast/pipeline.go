@@ -126,7 +126,7 @@ func FormatValue(v Value) string {
 	return fmt.Sprintf("<%T>", v)
 }
 
-// FormatCode is a Code value (the desugarer's output) in the notation of the parity run (measure/desugar_run.luau's showCode): Q n, N, V i, (L body), (A f a), (C h t), (I n e), (IF c t e), (P e), (F e), (K tag e), (T e), (Y e), (R tag a) or (R tag a b).
+// FormatCode is a Code value (the desugarer's output) in the notation of the parity run (measure/desugar_run.luau's showCode): Q n, N, V i, (L body), (A f a), (C h t), (I n e), (IF c t e), (K tag e), (T e), (Y e), (R tag a) or (R tag a b).
 func FormatCode(v Value) string {
 	con, ok := v.(*Con)
 	if !ok {
@@ -165,10 +165,6 @@ func FormatCode(v Value) string {
 		rest := p.Tail.(*Cell)
 
 		return "(IF " + FormatCode(p.Head) + " " + FormatCode(rest.Head) + " " + FormatCode(rest.Tail) + ")"
-	case 8:
-		return "(P " + FormatCode(con.Payload) + ")"
-	case 9:
-		return "(F " + FormatCode(con.Payload) + ")"
 	case 10:
 		p := pair()
 

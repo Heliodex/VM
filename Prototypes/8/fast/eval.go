@@ -174,10 +174,6 @@ func (r *recRun) eval(node *Node, env []Value, tail bool) (Value, bool) {
 		v, t = r.ifOf(node, env, tail)
 	case OpLet:
 		v, t = r.letOf(node, env, tail)
-	case OpDelay:
-		v = r.delay(node, env)
-	case OpForce:
-		v = r.force(node, env)
 	case OpPrim:
 		v = r.prim(node, env)
 	default:
@@ -275,39 +271,6 @@ func (r *recRun) call(node *Node, env []Value, tail bool) (Value, bool) {
 	r.vs = r.vs[:base]
 
 	return v, false
-}
-
-// delay gives the thunk of a call: its function and its arguments, evaluated now.
-func (r *recRun) delay(node *Node, env []Value) Value {
-	base := len(r.vs)
-	vals := r.operands(node.Kids, env)
-	th := &Thunk{
-		F: vals[0],
-		Args: append([]Value(nil), vals[1:]...),
-	}
-	r.vs = r.vs[:base]
-
-	return th
-}
-
-// force gives the value of a thunk: its stored result, or the call that computes it, which is stored.
-func (r *recRun) force(node *Node, env []Value) Value {
-	v := r.operand(node.Kids[0], env)
-	th, ok := v.(*Thunk)
-
-	if !ok {
-		r.fail("force of a value that is not a thunk")
-	}
-
-	if th.Done {
-		return th.Result
-	}
-
-	res := r.apply(th.F, th.Args)
-	th.Done = true
-	th.Result = res
-
-	return res
 }
 
 // prim evaluates a primitive on its operands.

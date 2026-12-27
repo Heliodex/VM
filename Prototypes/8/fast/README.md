@@ -101,7 +101,6 @@ The memo and the jet table (SPEC.md section 7) are keyed by the content hash of 
 - The content hash of a value that has a binary form is 32 bytes, and two values have the same hash exactly when they have the same binary form (with overwhelming probability).
 - An integer, nil or a law: the SHA-256 of the value's encoding in SPEC.md section 12.3, without the header byte. A law's hash is that of its own encoding: its tag, its arity and its body.
 - A cell, a constructor or a partial application: the SHA-256 of a one-byte tag and the content hashes of its parts, so a new node costs one hash once its parts' hashes are known. The tags are `C` for a cell (head, then tail), `K` for a constructor (its tag as a magnitude, then its payload) and `A` for a partial application (the law, then the arguments in order, each preceded by the count).
-- A value with no binary form (a thunk) has no hash, and a primitive that needs one is an error.
 - The header byte is left out so that a value's hash is the same whether it is written alone or inside another value. Example: the law `inc` (SPEC.md section 9) is `05 01 1a 00 11 01 10 02 01`, and its hash is `1b4ec34d dd5d101a ad9fd988 9cdf35b5 68a2b93f 2a2061cc 9819af67 768bb2dd`.
 
 A memo key is the law's hash and the hashes of its arguments (`memo.go`). A jet is picked by the law's hash (`jets.go`).
