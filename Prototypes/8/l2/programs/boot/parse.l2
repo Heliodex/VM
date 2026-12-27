@@ -66,15 +66,6 @@ let first = fn l
 	match (head l)
 		Ok c -> c
 		Err e -> -1
-letrec same = fn (a b)
-	if (= (@ a) 1)
-		(= (@ b) 1)
-	elseif (= (@ b) 1)
-		0
-	elseif (= (first a) (first b))
-		(same (after a) (after b))
-	else
-		0
 let kn = fn t
 	match (fst t)
 		LParen -> 0
@@ -124,28 +115,32 @@ let bytesOf = fn t
 let isSymT = fn t
 	(= (kn t) 13)
 let isWord = fn (t w)
-	(if (= (kn t) 13) (same (symOf t) w) 0)
+	(if (= (kn t) 13) (= (symOf t) w) 0)
 let isKw = fn t
-	if (isWord t "fn")
-		1
-	elseif (isWord t "let")
-		1
-	elseif (isWord t "letrec")
-		1
-	elseif (isWord t "if")
-		1
-	elseif (isWord t "match")
-		1
-	elseif (isWord t "check")
-		1
-	elseif (isWord t "untyped")
-		1
-	elseif (isWord t "type")
-		1
-	elseif (isWord t "cond")
-		1
+	if (= (kn t) 13)
+		let w = (symOf t)
+		if (= w "fn")
+			1
+		elseif (= w "let")
+			1
+		elseif (= w "letrec")
+			1
+		elseif (= w "if")
+			1
+		elseif (= w "match")
+			1
+		elseif (= w "check")
+			1
+		elseif (= w "untyped")
+			1
+		elseif (= w "type")
+			1
+		elseif (= w "cond")
+			1
+		else
+			(= w "with")
 	else
-		(isWord t "with")
+		0
 let isCapB = fn w
 	(if (< (first w) 65) 0 (if (< 90 (first w)) 0 1))
 let atomStartT = fn t
