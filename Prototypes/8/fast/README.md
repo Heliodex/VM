@@ -21,10 +21,8 @@ The jets (see "Jets" below):
 - `jets.go`: the jet table, and the helper jets. It also keeps each law's jet on the law, looked up once.
 - `trie.go`: the jets for `findB` and `setB`, the radix-4 trie's lookup and update.
 - `prune.go`: the jet for `prune`, the checker's chase of a type variable.
-- `listjets.go`: the jets for `lenOf`, `envKid`, `envPut` and the parser's `same`.
-- `same.go`: the jet for the name comparison `same`.
+- `listjets.go`: the jets for `lenOf`, `envKid` and `envPut`.
 - `corpusjets.go`: the jets for the corpus's helpers `first`, `hd` and `kn`.
-- `desugarjets.go`: the jets for the desugarer's `same` and `posIn`.
 
 The compiler, the file format and the driver:
 
@@ -48,7 +46,7 @@ Tests, and their fixtures:
 - `corpus_test.go`: the corpus build, against `testdata/corpus.txt` or the file named by `CORPUS`.
 - `corpus_profile_test.go`, `profile_test.go`: the profiles (`PROFILE_CORPUS=1`, `PROFILE=1`).
 - `jets_test.go`: checks that every jet still names a law of the checker's program or the corpus's.
-- `trie_test.go`, `prune_test.go`, `listjets_test.go`, `same_test.go`, `desugarfit_test.go`: the fit of each jet's arm costs.
+- `trie_test.go`, `prune_test.go`, `listjets_test.go`: the fit of each jet's arm costs.
 - `memo_test.go`, `hash_test.go`, `format_test.go`: the memo, the content hash, and the format.
 
 ## Running
@@ -79,13 +77,12 @@ A jet is native code that replaces one law's body (SPEC.md section 3, decision 1
 - is used only when the whole call fits in the fuel left;
 - is fixed in the build. There are no work-only jets.
 
-There are seven jets on the checker and on the corpus's helpers, and nine more on the corpus's list helpers:
+Most of these jets match only laws in the frozen programs of the test fixtures. The current compiler matches five: `stP`, `findB`, `setB`, `prune` and `envKid`. The `same` functions are gone from the compiler, which uses `=`, and their jets (with the desugarer's list walks, which called `same`) are removed.
 
 - `tl`, `hdOr` and `stP`, the small helpers, with their fuel measured on the reference (a cell takes 12 steps for `tl` and `hdOr`, anything else 53; `stP` takes 12 for a constructor). Their laws use `head` or `tail` as a match on the kind of the list, so they must be re-measured whenever the desugarer changes.
-- `same`, the name comparison: a walk of two lists of bytes, with the arm costs fitted to the reference's steps (`same_test.go`).
 - `first` (the checker's and the parser's) and `hd` (the layout's), a match on a cell, 12 steps, and 53 on anything else; `kn` (the parser's token kinds), 10 + 5k for kind k, and it gives up past 15 (`corpusjets.go`).
 - `prune`, the checker's chase of a type variable through the trie (`prune.go`): its own arms are a constructor (22 steps), an unbound variable (35) and a bound one (33), and each `findB` it calls is costed by the trie's table.
-- `lenOf` (the checker's length), `envKid` and `envPut` (the name environment's lookup and insertion), and the parser's `same` (a different body from the checker's `same`: its test on a list is a nil test, so a value that is not a list is refused): each walks its list and counts its arms (`listjets.go`).
+- `lenOf` (the checker's length), `envKid` and `envPut` (the name environment's lookup and insertion): each walks its list and counts its arms (`listjets.go`).
 - `findB` and `setB`, the radix-4 trie's lookup and update. Each is a whole recursion, not one level: a walk takes the same path as the body and counts the six arms (empty, a zero id, and the four children). The arm costs are fitted to the reference's steps (`trie_test.go`), and the fit is exact on every case, including the fuel edges (exactly the call's steps, and one less).
 
 The steps are unchanged, by design. The checker takes 68,125,825 core steps and about 0.18 s with the jets, on one host.
@@ -101,7 +98,7 @@ The steps are unchanged, by design. The checker takes 68,125,825 core steps and 
 
 The corpus is the four boot files and the 20 standard-library files (24 files, 2,590 lines), in `testdata/corpus.txt`. The build runs each file through its imports and then layout, lex, parse and check, on four core programs, and checks every stage against the fixture. It takes 263,212,747 core steps and 0.905 s, median of five (0.891 s best), with the jets on (2.46 s with them off), against a 1 s target for 2,500 lines. The 2,500-line corpus is the boot files and 13 of the libraries (17 files), and it is the one the target is measured on; the build meets the target by linear extrapolation (about 0.91 s at 2,500 lines), not by a run of that size. With the memo on, a cold build takes 2.5 s, and an unchanged rebuild takes 0.04 s.
 
-With the desugarer, the build of the 17 files (`testdata/corpus2500_desugar.txt`) also runs the desugarer on each library, which gives the import expressions, and on each file, after its check: 437,289,529 core steps, a median of about 1.82 s over five runs (against 1.28 s and 298,923,075 steps without it). The desugarer is 119,813,160 steps of the build (46% more). Its two hottest laws have jets (`desugarjets.go`): desugar:same@25 and desugar:posIn@241, which together were 37M of its interpreted steps. It still misses the 1 s target for 2,500 lines by about 26%: most of the desugarer's remaining interpreted steps are in desugar:top (27M), which has no jet. The desugarer's input is the parse, the import names and expressions, with no checks, so the input boundary's cost is left out.
+The timings in this section were taken on the frozen programs, with the `same` jets that have since been removed. With the desugarer, the build of the 17 files (`testdata/corpus2500_desugar.txt`) also runs the desugarer on each library, which gives the import expressions, and on each file, after its check: 437,289,529 core steps, a median of about 1.82 s over five runs (against 1.28 s and 298,923,075 steps without it). The desugarer is 119,813,160 steps of the build (46% more). It still misses the 1 s target for 2,500 lines by about 26%: most of the desugarer's remaining interpreted steps are in desugar:top (27M), which has no jet. The desugarer's input is the parse, the import names and expressions, with no checks, so the input boundary's cost is left out.
 
 The memo (decisions 13 and 14) is off by default. Turn it on with `MemoOn`, and it stores only calls of at least `MemoMinFuel` (1,000) steps. A one-declaration change to the checker re-checks 270 calls.
 

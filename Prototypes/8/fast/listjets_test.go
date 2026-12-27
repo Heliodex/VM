@@ -230,16 +230,4 @@ func TestListJetCosts(t *testing.T) {
 	})
 
 	checkTable(t, "envPut", checkFit(t, "envPut", putRows, putYs, epArms), costEnvPut[:])
-
-	sameRows, sameYs := fitRowsOf(t, "jet parse:same@20 ", 2, psArms, func(args []Value, w []int64) bool {
-		var a [psArms]int64
-
-		_, ok := parseSameWalk(args[0], args[1], &a)
-
-		copy(w, a[:])
-
-		return ok
-	})
-
-	checkTable(t, "parse same", checkFit(t, "parse same", sameRows, sameYs, psArms), costParseSame[:])
 }

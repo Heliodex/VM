@@ -31,15 +31,6 @@ const (
 	epArms
 )
 
-const (
-	psNilNil = iota // both are nil: 1
-	psNilOther // a is nil, b is not: 0
-	psCellNil // a is a cell, b is nil: 0
-	psDiffer // both cells, their heads differ: 0
-	psStep // both cells, their heads are equal: on to the tails
-	psArms
-)
-
 var (
 	// costEnvKid is the cost of each arm of envKid, in steps, counting its entry.
 	costEnvKid = [ekArms]int64{61, 23, 35}
@@ -49,9 +40,6 @@ var (
 
 	// costLenOf is the cost of each arm of lenOf, in steps, counting its entry.
 	costLenOf = [lenArms]int64{7, 25, 66}
-
-	// costParseSame is the cost of each arm of the parser's same, in steps, counting its entry.
-	costParseSame = [psArms]int64{10, 10, 12, 44, 75}
 )
 
 // armsCostN is the cost of the arms of a walk, with the costs of each arm.
@@ -115,46 +103,6 @@ func lenOfWalk(l Value, w *[lenArms]int64) (Value, bool) {
 			w[lenNil]++
 
 			return Small(n + 1), true
-		}
-	}
-}
-
-// parseSameWalk is the parser's same (parse.l2, same@20): the body is a nil test on the first name, so a value that is not a list is not handled here (the walk gives up on it, and the body runs).
-func parseSameWalk(a, b Value, w *[psArms]int64) (Value, bool) {
-	for {
-		switch av := a.(type) {
-		case *Cell:
-			if _, bNil := b.(NilT); bNil {
-				w[psCellNil]++
-
-				return Small(0), true
-			}
-
-			bc, bCell := b.(*Cell)
-			if !bCell || !isInt(av.Head) || !isInt(bc.Head) {
-				return nil, false
-			}
-
-			if compare(av.Head, bc.Head) != 0 {
-				w[psDiffer]++
-
-				return Small(0), true
-			}
-
-			w[psStep]++
-			a, b = av.Tail, bc.Tail
-		case NilT:
-			if _, bNil := b.(NilT); bNil {
-				w[psNilNil]++
-
-				return Small(1), true
-			}
-
-			w[psNilOther]++
-
-			return Small(0), true
-		default:
-			return nil, false
 		}
 	}
 }
@@ -251,17 +199,5 @@ func init() {
 		}
 
 		return res, armsCostN(w[:], costEnvPut[:]), true
-	})
-
-	// parse:same@20: arity 2.
-	register("d98b2114cd71937bc44aa03e208de0bc6c2e5171947e9464c2135eba12a7f6d1", func(args []Value) (Value, int64, bool) {
-		var w [psArms]int64
-
-		res, ok := parseSameWalk(args[0], args[1], &w)
-		if !ok {
-			return nil, 0, false
-		}
-
-		return res, armsCostN(w[:], costParseSame[:]), true
 	})
 }
