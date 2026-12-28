@@ -1,6 +1,6 @@
 # Prototype 9: the function table
 
-Status: a proposal for review. Nothing here is implemented.
+Status: agreed. Being built in the order below.
 
 ## Why
 
@@ -43,11 +43,23 @@ Each source file compiles once, to a module:
     imports   = the paths it imports
     defs      = its own definitions
     export    = the number of the definition that is its value
-    interface = the export's type, and the sum and record types that type names
+    interface = the export's type, the types the file declares, and any others those name
 
 Inside a module, `global n` is one of its own definitions and `import k` is the export of its k-th import. **Linking** joins the modules into one table and rewrites both to `global`. The machine never sees `import`.
 
 The input check that wraps a program today is added only to the entry, at link time, not to a module that is imported.
+
+### One value per file
+
+A file has one value, its last expression. The value can be anything: a function, a number, or a record holding several functions. The rule that a program must be a function of its input applies only to the program that is run, not to a file that is imported.
+
+### Shared types
+
+Types are not returned. Every `type` a file declares is visible to the files that import it, along with its constructors.
+
+- Two imports that declare the same type name or constructor name are an error.
+- A file reached by two routes declares one type, not two.
+- Only direct imports' names are visible. A type that comes from further away is checked, but not named.
 
 ## Caching
 
@@ -61,11 +73,11 @@ So changing a function's body recompiles one file. Changing its type also recomp
 
 This reaches "rebuild in under 1 s" only while files stay small. Building takes about 1 to 2 s per 1,000 lines today, so a file needs to be under about 500 lines. Caching single functions would remove that limit and is much more work. Not proposed.
 
-## Jets: replace them with a map
+## No jets: a map instead
 
 A jet found by content hash is fragile here, because a definition's numbers change when a program is linked. A jet found by name is worse: edit the function and the jet silently gives the old answer.
 
-Proposed instead: **no jets**, and one new value kind, an immutable map from integers to values, with `empty`, `get` and `put` primitives. The four jets today are the checker's integer trie (`findB`, `setB`), a loop over it (`prune`) and a one-line match (`stP`). The map replaces the first two, and the others are cheap enough to interpret, though that needs measuring.
+Instead there are **no jets**, and one new value kind, an immutable map from integers to values, with `empty`, `get` and `put` primitives. The four jets today are the checker's integer trie (`findB`, `setB`), a loop over it (`prune`) and a one-line match (`stP`). The map replaces the first two, and the others are cheap enough to interpret, though that needs measuring.
 
 This removes the jet table, the content hash, and the memo that uses it. The price is another value kind, which needs a binary form, equality and a type in L2.
 
@@ -83,9 +95,5 @@ Bootstrapping is once: Prototype 8 runs the new compiler to produce modules, and
 
 1. The machine: table, `global`, the map, and the binary format. Tests from Prototype 8's cases.
 2. The desugarer's new output and the linker. Exit: all program tests pass, and the compiler is its own fixed point.
+   Sharing types and importing values that are not functions come next, because they change the module's `export` and `interface`.
 3. The module cache. Exit: rebuild times measured after a body edit and after a type edit.
-
-## To decide
-
-1. **No jets, with a map in their place?** Recommended.
-2. **Should a file be able to export several names and types?** Today it exports one value, and a type cannot be shared between files. A real program needs both. Recommended: yes, designed now and built after step 2, because it changes the module's `export` and `interface`.
