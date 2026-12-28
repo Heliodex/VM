@@ -6,7 +6,7 @@ text = forth/text.l2
 ---
 type M = M
 	stack: [Int]
-	mem: Map Int
+	mem: Map Int Int
 	out: [Int]
 	index: Int
 let fail = fn (line msg)

@@ -11,7 +11,7 @@ The machine of `DESIGN.md`. It is Prototype 7's core (`../7/SPEC.md`, called "th
 | 2 | cell | A pair of values. |
 | 3 | function | A definition of arity 1 or more, with the arguments it has so far (fewer than its arity). |
 | 5 | con | A constructor: a tag and a payload. |
-| 7 | map | An immutable map from integers to values. |
+| 7 | map | An immutable map from keys to values. |
 
 The other numbers are unused.
 
@@ -48,7 +48,7 @@ Tags 0 to 12 are the old spec's. Three more work on maps:
 | 14 | get | 3 | `get m k d`: the value of key `k` in `m`, or `d` when it has none |
 | 15 | put | 3 | `put m k v`: `m` with key `k` set to `v`; `m` is unchanged |
 
-`m` must be a map and `k` an integer, or the run ends with an error.
+`m` must be a map and `k` a key, or the run ends with an error. A key is any value with no function and no map in it. Keys are ordered by kind (integers, then nil, cells, constructors), then by contents: integers by value, cells by head and then tail, constructors by tag and then payload.
 
 `eq` compares two maps by their keys and values, whatever order they were put in.
 
@@ -60,7 +60,7 @@ Fuel is a safety limit, not part of the answer (old spec, decision 19). Each for
 
 Magnitudes and data are as in the old spec (section 12). A value starts with the byte 1, a program with the byte 2.
 
-Values: tags 0 to 4 are the old spec's (nil, cell, the two integers, constructor). Tag 8 is a map: the number of keys, then each key (an integer) and its value, with the keys in increasing order. So a map has one encoding. Tags 5 to 7 are refused.
+Values: tags 0 to 4 are the old spec's (nil, cell, the two integers, constructor). Tag 8 is a map: the number of keys, then each key and its value, with the keys in increasing order. So a map has one encoding. Tags 5 to 7 are refused.
 
 A program is the number of definitions, then each definition's arity and body, then the number of the entry.
 

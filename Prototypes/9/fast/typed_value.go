@@ -278,11 +278,11 @@ func (p typePrinter) print(v Value, t *valueType, atom bool) string {
 
 		return wrap(name + " " + p.print(x.Payload, payload[0], true))
 	case *Map:
-		if t.name == "Map" && len(t.args) == 1 {
+		if t.name == "Map" && len(t.args) == 2 {
 			var items []string
 
 			x.Each(func(key, val Value) bool {
-				items = append(items, FormatValue(key)+": "+p.print(val, t.args[0], false))
+				items = append(items, p.print(key, t.args[0], false)+": "+p.print(val, t.args[1], false))
 
 				return true
 			})

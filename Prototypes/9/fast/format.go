@@ -328,11 +328,11 @@ func (r *reader) value() (Value, error) {
 				return nil, err
 			}
 
-			if !isInt(key) {
-				return nil, errors.New("binary: a map key is an integer")
+			if !isKey(key) {
+				return nil, errors.New("binary: a map key has no function or map in it")
 			}
 
-			if last != nil && compare(last, key) >= 0 {
+			if last != nil && order(last, key) >= 0 {
 				return nil, errors.New("binary: the keys of a map are in increasing order")
 			}
 

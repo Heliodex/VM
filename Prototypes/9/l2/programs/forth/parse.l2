@@ -1,4 +1,4 @@
-Turns words into a tree of operations. Names of words and variables become numbers, since a map's keys are integers.
+Turns words into a tree of operations.
 ---
 lex = forth/lex.l2
 reverse = lib/reverse.l2
@@ -7,18 +7,18 @@ text = forth/text.l2
 type Op =
 	| Push Int
 	| Prim ⟨Int Int⟩
-	| Call ⟨Int Int⟩
+	| Call ⟨[Int] Int⟩
 	| Say [Int]
 	| Branch ⟨[Op] [Op]⟩
 	| Until ⟨[Op] Int⟩
 	| Count ⟨[Op] Int⟩
 type Grammar = Grammar
-	parse: [Int] -> Result ⟨[Op] (Map [Op])⟩ [Int]
+	parse: [Int] -> Result ⟨[Op] (Map [Int] [Op])⟩ [Int]
 type Parse = Parse
 	toks: [Token]
-	names: [⟨[Int] Op⟩]
-	next: Int
-	words: Map [Op]
+	names: Map [Int] [Op] ; what a name the program defines stands for
+	next: Int ; the address of the next variable
+	words: Map [Int] [Op]
 let rev = fn l
 	match (reverse l)
 		Ok r -> r
@@ -28,10 +28,11 @@ let tl = fn l
 	match (tail l)
 		Ok t -> t
 		Err _ -> ~
-letrec find = fn (table name)
-	match (head table)
-		Err _ -> ~
-		Ok e -> (if (= (fst e) name) [(snd e)] (find (tl table) name))
+letrec tableOf = fn (entries table)
+	match (head entries)
+		Err _ -> table
+		Ok e -> (tableOf (tl entries) (mapPut table (fst e) (snd e)))
+let primCodes = (tableOf prims mapEmpty)
 let digit = fn c
 	(if (< c 48) 0 (< c 58))
 letrec number = fn (w acc)
@@ -111,17 +112,15 @@ letrec
 			(Ok ⟨[(Count ⟨(fst body) at⟩)] (snd (snd body))⟩)
 		elseif (= name ":")
 			let n = (nameAfter p at)?
-			let id = (next p)
 			let q = (snd n)
 			let named =
 				with q
-					names = (cons ⟨(fst n) (Call ⟨id at⟩)⟩ (names q))
-					next = (+ id 1)
+					names = (mapPut (names q) (fst n) [(Call ⟨(fst n) at⟩)])
 			let body = (block named [";"] ~ at)?
 			let after = (snd (snd body))
 			let done =
 				with after
-					words = (mapPut (words after) id (fst body))
+					words = (mapPut (words after) (fst n) (fst body))
 			(Ok ⟨~ done⟩)
 		elseif (= name "variable")
 			let n = (nameAfter p at)?
@@ -129,19 +128,20 @@ letrec
 			let q = (snd n)
 			let named =
 				with q
-					names = (cons ⟨(fst n) (Push id)⟩ (names q))
+					names = (mapPut (names q) (fst n) [(Push id)])
 					next = (+ id 1)
 			(Ok ⟨~ named⟩)
 		else
-			match (head (find (names p) name))
-				Ok op -> (Ok ⟨[op] p⟩)
-				Err _ ->
-					match (head (find prims name))
-						Ok n -> (Ok ⟨[(Prim ⟨n at⟩)] p⟩)
-						Err _ ->
-							match (head (literal name))
-								Ok n -> (Ok ⟨[(Push n)] p⟩)
-								Err _ -> (fail at ((concat text) "unknown word " name))
+			let own = (mapGet (names p) name ~)
+			let code = (mapGet primCodes name -1)
+			if (if (= own ~) 0 1)
+				(Ok ⟨own p⟩)
+			elseif (< -1 code)
+				(Ok ⟨[(Prim ⟨code at⟩)] p⟩)
+			else
+				match (head (literal name))
+					Ok n -> (Ok ⟨[(Push n)] p⟩)
+					Err _ -> (fail at ((concat text) "unknown word " name))
 let parseSource = fn src
 	match (lex src)
 		Err e -> (fail (snd e) (fst e))
@@ -149,7 +149,7 @@ let parseSource = fn src
 			let start =
 				Parse
 					toks = ts
-					names = ~
+					names = mapEmpty
 					next = 0
 					words = mapEmpty
 			let r = (block start ~ ~ 1)?

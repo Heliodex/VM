@@ -133,7 +133,7 @@ func TestImports(t *testing.T) {
 // The map primitives, applied in full and one argument at a time, and a map as a field's type.
 func TestMapsInL2(t *testing.T) {
 	const program string = `type Seen = Seen
-	map: Map Int
+	map: Map Int Int
 fn x
 	let put = (mapPut mapEmpty)
 	let m = (put x 40)

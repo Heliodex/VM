@@ -88,8 +88,8 @@ func prim(tag int, vals []Value) (Value, string) {
 			return nil, "a map operation on a value that is not a map"
 		}
 
-		if !isInt(vals[1]) {
-			return nil, "a map key that is not an integer"
+		if !isKey(vals[1]) {
+			return nil, "a map key with a function or a map in it"
 		}
 
 		if tag == primPut {

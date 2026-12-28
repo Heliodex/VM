@@ -9,6 +9,7 @@ func TestFormat(t *testing.T) {
 		"a list of constructors": {"fn x\n\t[(Ok x) (Err \"no\")]", `[(Ok 1) (Err "no")]`},
 		"a list of small numbers": {"fn x\n\t[x 2 3]", "[1 2 3]"},
 		"a map": {"fn x\n\t(mapPut mapEmpty 7 (Ok x))", "{7: Ok 1}"},
+		"a map with string keys": {"fn x\n\t(mapPut (mapPut mapEmpty \"b\" x) \"a\" 2)", `{"a": 2, "b": 1}`},
 		"a pair": {"fn x\n\t⟨x \"hi\"⟩", `⟨1 "hi"⟩`},
 		"a record": {
 			"type R = R\n\tone: Int\n\ttwo: [Int]\nfn x\n\tR\n\t\tone = x\n\t\ttwo = \"ab\"",

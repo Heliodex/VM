@@ -1,6 +1,6 @@
 package fast
 
-// Map is an immutable map from integers to values: an AVL tree ordered by key. A nil *Map is the empty map. put shares every subtree it does not change.
+// Map is an immutable map from keys (key.go) to values: an AVL tree ordered by key. A nil *Map is the empty map. put shares every subtree it does not change.
 type Map struct {
 	key, val Value
 	left, right *Map
@@ -12,10 +12,10 @@ func (m *Map) Each(f func(key, val Value) bool) bool {
 	return m == nil || m.left.Each(f) && f(m.key, m.val) && m.right.Each(f)
 }
 
-// Get gives the value of the integer key.
+// Get gives the value of the key.
 func (m *Map) Get(key Value) (Value, bool) {
 	for m != nil {
-		switch c := compare(key, m.key); {
+		switch c := order(key, m.key); {
 		case c < 0:
 			m = m.left
 		case c > 0:
@@ -80,13 +80,13 @@ func balance(key, val Value, left, right *Map) *Map {
 	return node(key, val, left, right)
 }
 
-// Put gives the map with the integer key set to val. m itself is unchanged.
+// Put gives the map with the key set to val. m itself is unchanged.
 func (m *Map) Put(key, val Value) *Map {
 	if m == nil {
 		return node(key, val, nil, nil)
 	}
 
-	switch c := compare(key, m.key); {
+	switch c := order(key, m.key); {
 	case c < 0:
 		return balance(m.key, m.val, m.left.Put(key, val), m.right)
 	case c > 0:

@@ -34,7 +34,7 @@ Errors give the line and column in the file. The layout stage marks its output w
 
 The language is Prototype 8's (`../../8/l2/SPEC.md`), with these differences:
 
-- A map from integers to values, of type `Map a`: `mapEmpty`, `mapGet m key default` and `mapPut m key value`. A program's input check tests that a map is a map, not what its values are.
+- A map, of type `Map k v`: `mapEmpty`, `mapGet m key default` and `mapPut m key value`. A key is any data: integers, strings, pairs, constructors, but no function or map. A program's input check tests that a map is a map, not what is in it.
 - An imported file's value may be anything, and the types it declares are visible to its importers.
 - A top-level value is computed only when it is used.
 

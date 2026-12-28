@@ -98,7 +98,7 @@ func TestMapBytes(t *testing.T) {
 func TestReaderRefuses(t *testing.T) {
 	for name, b := range map[string][]byte{
 		"a function value": {1, 5},
-		"a key that is nil": {1, vMap, 1, vNil, vNil},
+		"a key that is a map": {1, vMap, 1, vMap, 0, vNil},
 		"a key twice": {1, vMap, 2, vPos, 1, vNil, vPos, 1, vNil},
 		"keys out of order": {1, vMap, 2, vPos, 2, vNil, vPos, 1, vNil},
 	} {
@@ -223,7 +223,7 @@ func TestMapPrimitives(t *testing.T) {
 
 	for name, body := range map[string]*Node{
 		"not a map": op(primGet, lit(NIL), lit(Small(1)), lit(NIL)),
-		"not an integer": op(primPut, empty, lit(NIL), lit(NIL)),
+		"a map as a key": op(primPut, empty, empty, lit(NIL)),
 		"a function inside": op(primEq, op(primPut, empty, lit(Small(1)), ref(d[0])), op(primPut, empty, lit(Small(1)), lit(NIL))),
 	} {
 		t.Run(name, func(t *testing.T) {
