@@ -43,7 +43,7 @@ Each source file compiles once, to a module:
     imports   = the paths it imports
     defs      = its own definitions
     export    = the number of the definition that is its value
-    interface = the export's type, the types the file declares, and any others those name
+    interface = the export's type, and the types the file sees: its own and its imports'
 
 Inside a module, `global n` is one of its own definitions and `import k` is the export of its k-th import. **Linking** joins the modules into one table and rewrites both to `global`. The machine never sees `import`.
 
@@ -59,7 +59,7 @@ Types are not returned. Every `type` a file declares is visible to the files tha
 
 - Two imports that declare the same type name or constructor name are an error.
 - A file reached by two routes declares one type, not two.
-- Only direct imports' names are visible. A type that comes from further away is checked, but not named.
+- The types a file sees include those of its imports' imports, since a value it imports may have one. So they can clash too.
 
 ## Caching
 
@@ -94,6 +94,5 @@ Bootstrapping is once: Prototype 8 runs the new compiler to produce modules, and
 ## Order of work
 
 1. The machine: table, `global`, the map, and the binary format. Tests from Prototype 8's cases. **Done** (`SPEC.md`, `fast/`).
-2. The desugarer's new output and the linker. Exit: all program tests pass, and the compiler is its own fixed point. **Done**: the desugarer is unchanged (it leaves imports free when given no code for them), and a new stage, `lift`, turns its output into a module.
-   Sharing types and importing values that are not functions come next, because they change the module's `export` and `interface`.
+2. The desugarer's new output and the linker. Exit: all program tests pass, and the compiler is its own fixed point. **Done**, with shared types and values that are not functions. The desugarer is unchanged (it leaves imports free when given no code for them), and a new stage, `lift`, turns its output into a module.
 3. The module cache. Exit: rebuild times measured after a body edit and after a type edit.

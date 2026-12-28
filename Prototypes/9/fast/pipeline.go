@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -25,14 +26,22 @@ type (
 		units map[string]*unit
 	}
 
-	// unit is a compiled file.
+	// unit is a compiled file. Its interface, what an importer checks against, is scheme and decls.
 	unit struct {
 		module *Module
-		parsed, // the file's parse: (declarations . expression)
-		inputTest Value
+		parsed *Cell // the file's parse: (declarations . expression)
+		inputTest, // only for the program that is run
+		scheme Value // the type of the file's value, only for an imported file
+		decls []declared // the types the file can see: those of its imports, then its own
 		importNames []Value
 		imports []*Module
 		indented bool
+	}
+
+	// declared is one `type` declaration and the file that makes it.
+	declared struct {
+		path string
+		decl Value
 	}
 
 	// Compiled is a program file compiled and linked.
@@ -233,6 +242,16 @@ func (c *Compiler) module(decls, expr, checks, inputTest Value, names []Value, i
 	return ModuleOf(lifted, imports)
 }
 
+func (u *unit) declList() Value {
+	items := make([]Value, len(u.decls))
+
+	for i, d := range u.decls {
+		items[i] = d.decl
+	}
+
+	return pipeList(items)
+}
+
 // Eval evaluates an expression with the file's declarations and imports in scope.
 func (c *Compiled) Eval(text string) (Value, error) {
 	u := c.unit
@@ -242,7 +261,7 @@ func (c *Compiled) Eval(text string) (Value, error) {
 		return nil, err
 	}
 
-	m, err := c.compiler.module(u.parsed.(*Cell).Head, parsed.Tail, NIL, noInputCheck, u.importNames, u.imports)
+	m, err := c.compiler.module(u.declList(), parsed.Tail, NIL, noInputCheck, u.importNames, u.imports)
 	if err != nil {
 		return nil, err
 	}
@@ -263,8 +282,30 @@ func (c *Compiled) Eval(text string) (Value, error) {
 	return out.Value, nil
 }
 
-// compile gives the unit of a file's text.
-func (c *Compiler) compile(text, name string) (*unit, error) {
+// see adds a declaration to those a file can see, once for each file that makes it. A name that two files declare is an error.
+func (u *unit) see(d declared, names map[string]string) error {
+	decl := d.decl.(*Cell) // (name . (parameters . (constructors . position)))
+	declaredNames := []string{"type " + pipeText(decl.Head)}
+
+	for c := decl.Tail.(*Cell).Tail.(*Cell).Head; c != NIL; c = c.(*Cell).Tail {
+		declaredNames = append(declaredNames, "constructor "+pipeText(c.(*Cell).Head.(*Cell).Head))
+	}
+
+	for _, name := range declaredNames {
+		if other, ok := names[name]; ok && other != d.path {
+			return fmt.Errorf("%s is declared by both %s and %s", name, other, d.path)
+		}
+
+		names[name] = d.path
+	}
+
+	u.decls = append(u.decls, d)
+
+	return nil
+}
+
+// compile gives the unit of a file's text. isRoot is whether it is the program that is run, which must be a function; an imported file may have any value.
+func (c *Compiler) compile(text, name string, isRoot bool) (*unit, error) {
 	file, err := ParseProgramFile(text)
 	if err != nil {
 		return nil, err
@@ -272,16 +313,17 @@ func (c *Compiler) compile(text, name string) (*unit, error) {
 
 	u := &unit{
 		indented: strings.HasSuffix(name, ".l2"),
+		inputTest: noInputCheck,
 	}
 
-	parsed, err := c.parse(file.Program, u.indented)
-	if err != nil {
+	if u.parsed, err = c.parse(file.Program, u.indented); err != nil {
 		return nil, err
 	}
 
-	u.parsed = parsed
+	var schemes []Value
 
-	var libraries []Value
+	names := map[string]string{}
+	seenFiles := map[string]bool{}
 
 	for _, imp := range file.Imports {
 		lib, err := c.file(imp.File)
@@ -296,13 +338,43 @@ func (c *Compiler) compile(text, name string) (*unit, error) {
 
 		u.importNames = append(u.importNames, importName)
 		u.imports = append(u.imports, lib.module)
-		libraries = append(libraries, tuple(importName, lib.parsed))
+		schemes = append(schemes, tuple(importName, lib.scheme))
+
+		// A file reached by two routes declares its types once.
+		added := map[string]bool{}
+
+		for _, d := range lib.decls {
+			if !seenFiles[d.path] {
+				added[d.path] = true
+
+				if err := u.see(d, names); err != nil {
+					return nil, err
+				}
+			}
+		}
+
+		maps.Copy(seenFiles, added)
 	}
 
-	// The checker's request InferT (tag 5): the libraries, then the program. Its result is (text . (errors . (checks . input test))).
+	for d := u.parsed.Head; d != NIL; d = d.(*Cell).Tail {
+		if err := u.see({
+			path: name,
+			decl: d.(*Cell).Head,
+		}, names); err != nil {
+			return nil, err
+		}
+	}
+
+	root := Small(0)
+
+	if isRoot {
+		root = 1
+	}
+
+	// The checker's request InferM (tag 6). Its result is (text . (errors . (checks . (input test . schemes)))).
 	checked, err := c.run("check", &Con{
-		Tag: 5,
-		Payload: tuple(pipeList(libraries), parsed),
+		Tag: 6,
+		Payload: tuple(root, pipeList(schemes), tuple(u.declList(), u.parsed.Tail)),
 	})
 	if err != nil {
 		return nil, err
@@ -327,8 +399,18 @@ func (c *Compiler) compile(text, name string) (*unit, error) {
 		return nil, fmt.Errorf("the checker's result has no checks")
 	}
 
-	u.inputTest = rest.Tail
-	u.module, err = c.module(parsed.Head, parsed.Tail, rest.Head, noInputCheck, u.importNames, u.imports)
+	info, ok := rest.Tail.(*Cell)
+	if !ok {
+		return nil, fmt.Errorf("the checker's result has no interface")
+	}
+
+	u.inputTest = info.Head
+
+	if list, ok := info.Tail.(*Cell); ok {
+		u.scheme = list.Head
+	}
+
+	u.module, err = c.module(u.declList(), u.parsed.Tail, rest.Head, noInputCheck, u.importNames, u.imports)
 
 	return u, err
 }
@@ -350,7 +432,7 @@ func (c *Compiler) file(path string) (*unit, error) {
 
 	c.units[path] = nil
 
-	u, err := c.compile(text, path)
+	u, err := c.compile(text, path, false)
 	if err != nil {
 		delete(c.units, path)
 		return nil, err
@@ -363,7 +445,17 @@ func (c *Compiler) file(path string) (*unit, error) {
 
 // Compile compiles a program file and links it, with its input check when it has one.
 func (c *Compiler) Compile(path string) (*Compiled, error) {
-	u, err := c.file(path)
+	text, ok := c.load(path)
+	if !ok {
+		return nil, fmt.Errorf("cannot find %s", path)
+	}
+
+	// Marked as being compiled, so that a file that imports it is a cycle. It is not kept: as a program it is compiled differently.
+	c.units[path] = nil
+	u, err := c.compile(text, path, true)
+
+	delete(c.units, path)
+
 	if err != nil {
 		return nil, err
 	}
@@ -377,7 +469,7 @@ func (c *Compiler) Compile(path string) (*Compiled, error) {
 			return nil, err
 		}
 
-		check, err = c.module(u.parsed.(*Cell).Head, parsed.Tail, NIL, u.inputTest, nil, nil)
+		check, err = c.module(u.declList(), parsed.Tail, NIL, u.inputTest, nil, nil)
 		if err != nil {
 			return nil, fmt.Errorf("the input check: %w", err)
 		}

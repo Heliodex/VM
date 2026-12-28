@@ -6,6 +6,8 @@ import (
 	"testing"
 )
 
+const programsRoot = "../l2/programs/"
+
 // testStages are the compiler's stages: those of testdata/seed.p9, or of the file P9_SEED names.
 func testStages(tb testing.TB) Stages {
 	tb.Helper()

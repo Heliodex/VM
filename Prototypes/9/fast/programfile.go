@@ -160,10 +160,6 @@ func ParseProgramFile(text string) (*ProgramFile, error) {
 		file.Tests = append(file.Tests, test)
 	}
 
-	if len(file.Tests) == 0 {
-		return nil, fmt.Errorf("a program file needs at least one test")
-	}
-
 	file.Program = strings.Join(lines[second+1:third], "\n")
 
 	return file, nil
