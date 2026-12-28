@@ -1557,7 +1557,7 @@ let inferBodyT = fn (st env ex)
 					cat
 						"the program must be a function of its input, but it is "
 						(render (bindsOf st1) (fst r))
-		⟨(render (bindsOf st3) (fst r)) ⟨(errsOf st3) ⟨~ NoInputCheck⟩⟩⟩
+		⟨(render (bindsOf st3) (fst r)) ⟨(errsOf st3) ⟨~ ⟨NoInputCheck ~⟩⟩⟩⟩
 	else
 		let inp = (fresh st1 0)
 		let outp = (fresh (snd inp) 0)
@@ -1567,7 +1567,9 @@ let inferBodyT = fn (st env ex)
 				(atOfE ex)
 				(fst r)
 				(tArrow (fst inp) (fst outp))
-		⟨(render (bindsOf st2) (fst r)) ⟨(errsOf st2) ⟨(checksOf (bindsOf st2) env (pendOf st2)) (inputInfo (bindsOf st2) env (fst inp))⟩⟩⟩
+		; The program's type goes with the result, so that its output can be printed.
+		let scheme = (Scheme ⟨~ (zonk (bindsOf st2) (fst r))⟩)
+		⟨(render (bindsOf st2) (fst r)) ⟨(errsOf st2) ⟨(checksOf (bindsOf st2) env (pendOf st2)) ⟨(inputInfo (bindsOf st2) env (fst inp)) [scheme]⟩⟩⟩⟩
 ; The variables of an interface are numbered from 1, as the builtins' are: below every variable of the file that imports it, whose bindings an instantiation reads first.
 letrec numberVars = fn (vars n)
 	if (= (@ vars) 1)
@@ -1596,15 +1598,13 @@ letrec bindImports = fn (imps env)
 	else
 		let imp = (hdOr imps ⟨~ (Scheme ⟨~ (TVar 0)⟩)⟩)
 		(bindImports (tl imps) (envCons env ⟨(fst imp) (EVar (snd imp))⟩))
-let withScheme = fn r
-	⟨(fst r) ⟨(fst (snd r)) ⟨(fst (snd (snd r))) ⟨(snd (snd (snd r))) ~⟩⟩⟩⟩
 ; The request InferM: whether the file is the program that is run, the schemes of its imports by name, and its parse, whose declarations include those it imports.
 let inferModule = fn (isRoot imps prog)
 	match (declareAll (mkSt 1000 mapEmpty ~) (bindImports imps builtinEnv) (fst prog))
 		Err msg -> ⟨"" ⟨(cons msg ~) ⟨~ ⟨NoInputCheck ~⟩⟩⟩⟩
 		Ok d ->
 			if isRoot
-				(withScheme (inferBodyT (fst d) (snd d) (snd prog)))
+				(inferBodyT (fst d) (snd d) (snd prog))
 			else
 				(libraryBody (fst d) (snd d) (snd prog))
 let padR = fn r

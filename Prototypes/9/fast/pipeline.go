@@ -50,6 +50,10 @@ type (
 
 	// Compiled is a program file compiled and linked.
 	Compiled struct {
+		// InputCheck, when the program has one, gives Ok of an input or Err of why it is refused. Program does this itself.
+		InputCheck *Program
+		types typePrinter
+		output *valueType
 		Program *Program
 		compiler *Compiler
 		unit *unit
@@ -605,8 +609,19 @@ func (c *Compiler) Compile(path string) (*Compiled, error) {
 		return nil, err
 	}
 
+	var inputCheck *Program
+
+	if check != nil {
+		if inputCheck, err = Link(check, nil); err != nil {
+			return nil, err
+		}
+	}
+
 	return {
 		Program: p,
+		InputCheck: inputCheck,
+		types: readDecls(u.declList()),
+		output: outputType(u.scheme),
 		compiler: c,
 		unit: u,
 	}, nil

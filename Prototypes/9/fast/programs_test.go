@@ -58,7 +58,7 @@ func TestPrograms(t *testing.T) {
 				continue
 			}
 
-			if out := Run(c.Program, input, Unlimited); out.Status != "value" {
+			if out := Run(c.Program, input, test.Fuel); out.Status != "value" {
 				t.Errorf("%s:%d: the program is %s: %s", path, test.Line, out.Status, out.Message)
 			} else if same, msg := deepEqual(out.Value, want); !same {
 				t.Errorf("%s:%d: the program does not give %s %s", path, test.Line, test.Output, msg)

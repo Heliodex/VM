@@ -20,11 +20,11 @@ func fail(err error) {
 	os.Exit(1)
 }
 
-// outcome is a run as text: the value, or why there is none.
-func outcome(o fast.Outcome) string {
+// outcome is a run of the program as text: the value, or why there is none.
+func outcome(c *fast.Compiled, o fast.Outcome) string {
 	switch o.Status {
 	case "value":
-		return fast.FormatValue(o.Value)
+		return c.Format(o.Value)
 	case "error":
 		return "error: " + o.Message
 	}
@@ -82,9 +82,19 @@ func main() {
 			fail(fmt.Errorf("the input: %w", err))
 		}
 
+		// An input the program refuses gives Err of why, which is not of the program's result type.
+		if c.InputCheck != nil {
+			o := fast.Run(c.InputCheck, input, fast.Unlimited)
+
+			if con, ok := o.Value.(*fast.Con); ok && con.Tag == 1 {
+				fmt.Println("the input is refused:", fast.FormatText(con.Payload))
+				os.Exit(1)
+			}
+		}
+
 		o := fast.Run(c.Program, input, fast.Unlimited)
 
-		fmt.Println(outcome(o))
+		fmt.Println(outcome(c, o))
 
 		if o.Status != "value" {
 			os.Exit(1)
@@ -113,10 +123,16 @@ func main() {
 			continue
 		}
 
-		// A test that expects no value runs with its own fuel, so that one that does not end does.
+		// Every test runs with its own fuel, so that a program that does not end does.
+		o := fast.Run(c.Program, input, test.Fuel)
+		if o.Status == "out_of_fuel" && test.Outcome != "out_of_fuel" {
+			report("still running after its fuel of %d steps: it may not end", test.Fuel)
+			continue
+		}
+
 		if test.Outcome != "value" {
-			if o := fast.Run(c.Program, input, test.Fuel); o.Status != test.Outcome {
-				report("%s, the test expects %s", outcome(o), test.Outcome)
+			if o.Status != test.Outcome {
+				report("%s, the test expects %s", outcome(c, o), test.Outcome)
 				continue
 			}
 
@@ -131,10 +147,8 @@ func main() {
 			continue
 		}
 
-		o := fast.Run(c.Program, input, fast.Unlimited)
-
-		if got := outcome(o); got != fast.FormatValue(want) {
-			report("%s, the test expects %s", got, fast.FormatValue(want))
+		if o.Status != "value" || fast.FormatValue(o.Value) != fast.FormatValue(want) {
+			report("%s, the test expects %s", outcome(c, o), c.Format(want))
 			continue
 		}
 

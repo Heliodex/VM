@@ -24,6 +24,10 @@ The compiler:
 
 Imports are read under the file's folder, or under `-root`. An imported file's value may be anything, and it needs no tests; the `type`s it declares are visible to its importers.
 
+A test runs with the fuel it states, and one that is still running when that is spent is reported. A run on an input has no limit.
+
+Results are printed by the program's type, so constructors have their names. A string's type is that of a list of integers, so a non-empty list of integers that are all printable characters is printed as a string: `[72 105]` shows as `"Hi"`.
+
 ## L2 in this prototype
 
 The language is Prototype 8's (`../../8/l2/SPEC.md`), with these differences:
