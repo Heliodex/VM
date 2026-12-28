@@ -20,7 +20,7 @@ func build(t *testing.T, files map[string]string) (Value, error) {
 		return nil, err
 	}
 
-	out := Run(c.Program, Small(1), stageFuel)
+	out := Run(c.Program, Small(1), Unlimited)
 	if out.Status != "value" {
 		t.Fatal(out.Status, out.Message)
 	}

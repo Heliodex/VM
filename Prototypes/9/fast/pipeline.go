@@ -52,7 +52,8 @@ type (
 	}
 )
 
-const stageFuel = int64(1 << 60)
+// Unlimited is more fuel than a run can use.
+const Unlimited = int64(1 << 60)
 
 var (
 	// stageNames are the stages, in the order the pipeline runs them, which is also their order in a seed.
@@ -72,7 +73,7 @@ var (
 )
 
 func (c *Compiler) run(stage string, input Value) (Value, error) {
-	o := RunBody(c.stages[stage], input, stageFuel)
+	o := RunBody(c.stages[stage], input, Unlimited)
 	if o.Status != "value" {
 		return nil, fmt.Errorf("the %s stage is %s: %s", stage, o.Status, o.Message)
 	}
@@ -273,7 +274,7 @@ func (c *Compiled) Eval(text string) (Value, error) {
 
 	// The entry calls the value; here the value itself is wanted.
 	p.Defs[p.Entry].Body = p.Defs[p.Entry].Body.Kids[0]
-	out := RunBody(p, NIL, stageFuel)
+	out := RunBody(p, NIL, Unlimited)
 
 	if out.Status != "value" {
 		return nil, fmt.Errorf("the expression is %s: %s", out.Status, out.Message)

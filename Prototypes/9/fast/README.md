@@ -16,6 +16,13 @@ The compiler:
 - `programfile.go`, `text.go`: the program file's sections, and text as values (Prototype 8's).
 - `testdata/seed.p9`: the six stages, each a program, each preceded by its length. After a change to the compiler's sources, `P9_SEED_WRITE=1 go test -run Seed` rebuilds it.
 
+## Running a program
+
+    go run ./cmd/p9 file.l2            # runs its tests
+    go run ./cmd/p9 file.l2 '[1 2 3]'  # runs it on an input
+
+Imports are read under the file's folder, or under `-root`. An imported file's value may be anything, and it needs no tests; the `type`s it declares are visible to its importers.
+
 ## Tests
 
 From this folder:
@@ -24,4 +31,4 @@ From this folder:
     go test -run '^$' -bench Build .
     forkmat -all -w .
 
-`seed_test.go` checks the fixed point, and `programs_test.go` runs the 148 tests of the program files (`testdata/programs.txt`, from Prototype 8). `table_test.go` tests the table, top-level values and the map. `p8_test.go` turns each of Prototype 8's cases into a table and requires the same result, message and step count. `bootstrap_test.go` made the first seed from Prototype 8 (`P9_BOOTSTRAP=1`). These two are the only things that import Prototype 8, and they go when Prototype 8's cases are no longer the reference.
+`seed_test.go` checks the fixed point, and `programs_test.go` runs the tests of the program files, and `import_test.go` tests imports. `table_test.go` tests the table, top-level values and the map. `p8_test.go` turns each of Prototype 8's cases into a table and requires the same result, message and step count. It is the only thing that imports Prototype 8, and it goes when Prototype 8's cases are no longer the reference.

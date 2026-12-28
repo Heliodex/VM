@@ -1424,8 +1424,6 @@ let inferProgram = fn prog
 	match (declareAll (mkSt 1000 TEmpty ~) builtinEnv (fst prog))
 		Err msg -> ⟨"" (cons msg ~)⟩
 		Ok d -> (inferBody (fst d) (snd d) (snd prog))
-letrec appendE = fn (a b)
-	(if (= (@ a) 1) b (cons (hdOr a ~) (appendE (tl a) b)))
 letrec zonk = fn (bs t)
 	letrec zargs = fn args
 		if (= (@ args) 1)
