@@ -42,7 +42,7 @@ type Code =
 	| CCell ⟨Code Code⟩
 	| CIndex ⟨Int Code⟩
 	| CIf ⟨Code ⟨Code Code⟩⟩
-	| CReserved8 Code
+	| CPrimN ⟨Int [Code]⟩
 	| CReserved9 Code
 	| CConstruct ⟨Int Code⟩
 	| CTagof Code
@@ -67,6 +67,7 @@ type Test =
 	| KSum [⟨Int Test⟩]
 	| KRec [Int]
 	| KFixdef ⟨[Int] Test⟩
+	| KMap
 let hd = fn (l d)
 	match (head l)
 		Ok c -> c
@@ -288,8 +289,13 @@ let appKind3 = fn (name n tbl)
 		3
 let appKind2 = fn (name n tbl)
 	(if (= (isUnary name) 1) (if (< n 1) 0 2) (appKind3 name n tbl))
+let appKindMap = fn (name n tbl)
+	if (if (= name "mapGet") 1 (= name "mapPut"))
+		(if (< n 3) 0 7)
+	else
+		(appKind2 name n tbl)
 let appKind = fn (name n tbl)
-	(if (= name "cons") (if (< n 2) 0 1) (appKind2 name n tbl))
+	(if (= name "cons") (if (< n 2) 0 1) (appKindMap name n tbl))
 let fixInner =
 	(CLam (CApp ⟨(CVar 1) (CLam (CApp ⟨(CApp ⟨(CVar 1) (CVar 1)⟩) (CVar 0)⟩))⟩))
 let fixCode = (CLam (CApp ⟨fixInner fixInner⟩))
@@ -330,6 +336,7 @@ letrec compilePred = fn (test base path scope)
 		KNil -> (kindIs base path scope 1)
 		KInt -> (kindIs base path scope 0)
 		KFn -> (kindIs base path scope 3)
+		KMap -> (kindIs base path scope 7)
 		KPair p ->
 			CIf
 				⟨(kindIs base path scope 2) ⟨(CIf ⟨(compilePred (fst p) base (appendOp path 0) scope) ⟨(compilePred (snd p) base (appendOp path 1) scope) (QInt 0)⟩⟩) (QInt 0)⟩⟩
@@ -401,11 +408,25 @@ let resolveNonPrim2 = fn (name at tbl)
 		(Ok (CLam (unaryOf name (CVar 0))))
 	else
 		(resolveNonPrim3 name at tbl)
+; The map's primitives: mapEmpty is a value, mapGet and mapPut take a map, a key and a value.
+let mapValue = fn name
+	if (= name "mapEmpty")
+		(CPrimN ⟨13 ~⟩)
+	else
+		let tag = (if (= name "mapGet") 14 15)
+		(CLam (CLam (CLam (CPrimN ⟨tag [(CVar 2) (CVar 1) (CVar 0)]⟩))))
+let isMapName = fn name
+	(if (= name "mapEmpty") 1 (if (= name "mapGet") 1 (= name "mapPut")))
+let resolveNonCons = fn (name at tbl)
+	if (= (isMapName name) 1)
+		(Ok (mapValue name))
+	else
+		(resolveNonPrim2 name at tbl)
 let resolveNonPrim = fn (name at tbl)
 	if (= name "cons")
 		(Ok (CLam (CLam (CCell ⟨(CVar 1) (CVar 0)⟩))))
 	else
-		(resolveNonPrim2 name at tbl)
+		(resolveNonCons name at tbl)
 let primValue3 = fn p
 	if (= p 15)
 		(Ok (CLam (CLam (divCheck 15 (CVar 1) (CVar 0) "remainder by zero"))))
@@ -794,6 +815,15 @@ fn input
 		appByKind6 = fn (kind callee name args scope)
 			if (= kind 6)
 				(nullApp (ctorTag ctors name) args scope)
+			else
+				(appByKind7 kind callee name args scope)
+		appByKind7 = fn (kind callee name args scope)
+			if (= kind 7)
+				let m = (desugar (hd args dummyE) scope)?
+				let k = (desugar (hd (tl args) dummyE) scope)?
+				let v = (desugar (hd (tl (tl args)) dummyE) scope)?
+				let tag = (if (= name "mapGet") 14 15)
+				(applyArgs (CPrimN ⟨tag [m k v]⟩) (tl (tl (tl args))) scope)
 			else
 				(genericApp callee args scope)
 		nameApp = fn (callee name args scope)

@@ -10,7 +10,7 @@ type Code =
 	| CCell ⟨Code Code⟩
 	| CIndex ⟨Int Code⟩
 	| CIf ⟨Code ⟨Code Code⟩⟩
-	| CReserved8 Code
+	| CPrimN ⟨Int [Code]⟩
 	| CReserved9 Code
 	| CConstruct ⟨Int Code⟩
 	| CTagof Code
@@ -76,6 +76,11 @@ letrec union = fn (a b)
 		else
 			(cons x (union (tl a) (tl b)))
 letrec freeVars = fn (code depth)
+	letrec freeAll = fn (codes d)
+		if (= (@ codes) 1)
+			~
+		else
+			(union (freeVars (hd codes QNil) d) (freeAll (tl codes) d))
 	match code
 		QInt _ -> ~
 		QNil -> ~
@@ -88,7 +93,7 @@ letrec freeVars = fn (code depth)
 			union
 				(freeVars (fst p) depth)
 				(union (freeVars (fst (snd p)) depth) (freeVars (snd (snd p)) depth))
-		CReserved8 b -> ~
+		CPrimN p -> (freeAll (snd p) depth)
 		CReserved9 b -> ~
 		CConstruct p -> (freeVars (snd p) depth)
 		CTagof b -> (freeVars b depth)
@@ -189,7 +194,9 @@ fn input
 					let t = (lift (fst (snd p)) env next (snd c))
 					let e = (lift (snd (snd p)) env next (snd t))
 					⟨(FIf ⟨(fst c) ⟨(fst t) (fst e)⟩⟩) (snd e)⟩
-				CReserved8 _ -> ⟨FNil st⟩
+				CPrimN p ->
+					let all = (liftAll (snd p) env next st)
+					⟨(FPrim ⟨(fst p) (fst all)⟩) (snd all)⟩
 				CReserved9 _ -> ⟨FNil st⟩
 				CConstruct p ->
 					let e = (lift (snd p) env next st)
@@ -199,6 +206,13 @@ fn input
 				CPrim1 p -> (prim1 (- (fst p) 11) (snd p) env next st)
 				CPrim2 p ->
 					(prim2 (- (fst p) 11) (fst (snd p)) (snd (snd p)) env next st)
+		liftAll = fn (codes env next st)
+			if (= (@ codes) 1)
+				⟨~ st⟩
+			else
+				let x = (lift (hd codes QNil) env next st)
+				let rest = (liftAll (tl codes) env next (snd x))
+				⟨(cons (fst x) (fst rest)) (snd rest)⟩
 		prim1 = fn (op a env next st)
 			let x = (lift a env next st)
 			⟨(FPrim ⟨op [(fst x)]⟩) (snd x)⟩

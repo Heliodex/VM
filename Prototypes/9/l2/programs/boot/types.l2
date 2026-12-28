@@ -8,7 +8,7 @@ type Bind =
 	| Unbound Int
 	| Bound Ty
 type St =
-	| St ⟨Int ⟨Tr ⟨[[Int]] [⟨⟨Int Int⟩ Ty⟩]⟩⟩⟩
+	| St ⟨Int ⟨(Map Bind) ⟨[[Int]] [⟨⟨Int Int⟩ Ty⟩]⟩⟩⟩
 type Scheme =
 	| Scheme ⟨[Int] Ty⟩
 type Entry =
@@ -40,6 +40,7 @@ type Test =
 	| KSum [⟨Int Test⟩]
 	| KRec [Int]
 	| KFixdef ⟨[Int] Test⟩
+	| KMap
 type InputCheck =
 	| NoInputCheck
 	| HasInputCheck ⟨Test [Int]⟩
@@ -71,9 +72,6 @@ type Expr =
 	| EUntyped ⟨Expr ⟨Int Int⟩⟩
 	| ERec ⟨[Int] ⟨[⟨[Int] ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| EWith ⟨Expr ⟨[⟨[Int] ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
-type Tr =
-	| TEmpty
-	| TNode ⟨Bind ⟨Tr ⟨Tr ⟨Tr Tr⟩⟩⟩⟩
 type Pat =
 	| PCon ⟨[Int] ⟨[Int] ⟨Int Int⟩⟩⟩
 	| PBind ⟨[Int] ⟨Int Int⟩⟩
@@ -136,54 +134,11 @@ letrec snoc = fn (l x)
 			Err e -> (cons x ~)
 let addErr = fn (st msg)
 	(restate st (nextOf st) (bindsOf st) (snoc (errsOf st) msg))
-letrec findB = fn (bs id)
-	match (/ id 4)
-		Ok q ->
-			match bs
-				TEmpty -> (Unbound 0)
-				TNode p ->
-					if (= id 0)
-						(fst p)
-					else
-						let r = (- id (* 4 q))
-						let kids = (snd p)
-						if (< r 2)
-							if (= r 0)
-								(findB (fst kids) q)
-							else
-								(findB (fst (snd kids)) q)
-						elseif (= r 2)
-							(findB (fst (snd (snd kids))) q)
-						else
-							(findB (snd (snd (snd kids))) q)
-		Err e -> (Unbound 0)
-letrec setB = fn (bs id b)
-	match (/ id 4)
-		Ok q ->
-			match bs
-				TEmpty ->
-					setB
-						(TNode ⟨(Unbound 0) ⟨TEmpty ⟨TEmpty ⟨TEmpty TEmpty⟩⟩⟩⟩)
-						id
-						b
-				TNode p ->
-					if (= id 0)
-						(TNode ⟨b (snd p)⟩)
-					else
-						let r = (- id (* 4 q))
-						let kids = (snd p)
-						if (= r 0)
-							(TNode ⟨(fst p) ⟨(setB (fst kids) q b) (snd kids)⟩⟩)
-						elseif (= r 1)
-							TNode
-								⟨(fst p) ⟨(fst kids) ⟨(setB (fst (snd kids)) q b) (snd (snd kids))⟩⟩⟩
-						elseif (= r 2)
-							TNode
-								⟨(fst p) ⟨(fst kids) ⟨(fst (snd kids)) ⟨(setB (fst (snd (snd kids))) q b) (snd (snd (snd kids)))⟩⟩⟩⟩
-						else
-							TNode
-								⟨(fst p) ⟨(fst kids) ⟨(fst (snd kids)) ⟨(fst (snd (snd kids))) (setB (snd (snd (snd kids))) q b)⟩⟩⟩⟩
-		Err e -> bs
+; The bindings are a map from a variable's number to what it is bound to.
+let findB = fn (bs id)
+	(mapGet bs id (Unbound 0))
+let setB = fn (bs id b)
+	(mapPut bs id b)
 let levelOf = fn b
 	match b
 		Unbound lv -> lv
@@ -379,14 +334,14 @@ let schemeText = fn (bs s)
 			"forall "
 			(cat (idsText (schemeVars s)) (cat ". " (render bs (schemeTy s))))
 let runUnify = fn q
-	let st = (unify (mkSt 1000 TEmpty ~) (fst q) (snd q))
+	let st = (unify (mkSt 1000 mapEmpty ~) (fst q) (snd q))
 	⟨(render (bindsOf st) (fst q)) (errsOf st)⟩
 let runGen = fn q
-	let st = (mkSt 1000 TEmpty ~)
+	let st = (mkSt 1000 mapEmpty ~)
 	let s = (generalize st (fst q) (snd q))
 	⟨(schemeText (bindsOf st) s) ~⟩
 let runInst = fn q
-	let st = (mkSt 1000 TEmpty ~)
+	let st = (mkSt 1000 mapEmpty ~)
 	let r = (instantiate st (fst q) (snd q))
 	⟨(render (bindsOf (snd r)) (fst r)) (errsOf (snd r))⟩
 let atOfE = fn e
@@ -424,6 +379,8 @@ let tList = fn a
 	(TCon ⟨"list" [a]⟩)
 let tPair = fn (a b)
 	(TCon ⟨"pair" [a b]⟩)
+let tMap = fn a
+	(TCon ⟨"Map" [a]⟩)
 let tRes = fn (a e)
 	(TCon ⟨"Result" [a e]⟩)
 let mono = fn (name ty)
@@ -431,7 +388,7 @@ let mono = fn (name ty)
 let poly = fn (vars name ty)
 	⟨name (EVar (Scheme ⟨vars ty⟩))⟩
 let builtinList =
-	[(mono "+" (tArrow tInt (tArrow tInt tInt))) (mono "-" (tArrow tInt (tArrow tInt tInt))) (mono "*" (tArrow tInt (tArrow tInt tInt))) (mono "<" (tArrow tInt (tArrow tInt tInt))) (poly [1] "=" (tArrow (TVar 1) (tArrow (TVar 1) tInt))) (mono "/" (tArrow tInt (tArrow tInt (tRes tInt (tList tInt))))) (mono "%" (tArrow tInt (tArrow tInt (tRes tInt (tList tInt))))) (poly [1] "@" (tArrow (TVar 1) tInt)) (poly [1] "head" (tArrow (tList (TVar 1)) (tRes (TVar 1) (tList tInt)))) (poly [1] "tail" (tArrow (tList (TVar 1)) (tRes (tList (TVar 1)) (tList tInt)))) (poly [1 2] "fst" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 1))) (poly [1 2] "snd" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 2))) (poly [1] "cons" (tArrow (TVar 1) (tArrow (tList (TVar 1)) (tList (TVar 1))))) (poly [1] "fix" (tArrow (tArrow (TVar 1) (TVar 1)) (TVar 1))) ⟨"Ok" (ECtor ⟨"Result" ⟨[1 2] ⟨0 ⟨1 (TVar 1)⟩⟩⟩⟩)⟩ ⟨"Err" (ECtor ⟨"Result" ⟨[1 2] ⟨1 ⟨1 (TVar 2)⟩⟩⟩⟩)⟩ ⟨"#Result" (ESum ⟨"Result" ⟨[1 2] [⟨"Ok" ⟨0 1⟩⟩ ⟨"Err" ⟨1 1⟩⟩]⟩⟩)⟩]
+	[(mono "+" (tArrow tInt (tArrow tInt tInt))) (mono "-" (tArrow tInt (tArrow tInt tInt))) (mono "*" (tArrow tInt (tArrow tInt tInt))) (mono "<" (tArrow tInt (tArrow tInt tInt))) (poly [1] "=" (tArrow (TVar 1) (tArrow (TVar 1) tInt))) (mono "/" (tArrow tInt (tArrow tInt (tRes tInt (tList tInt))))) (mono "%" (tArrow tInt (tArrow tInt (tRes tInt (tList tInt))))) (poly [1] "@" (tArrow (TVar 1) tInt)) (poly [1] "head" (tArrow (tList (TVar 1)) (tRes (TVar 1) (tList tInt)))) (poly [1] "tail" (tArrow (tList (TVar 1)) (tRes (tList (TVar 1)) (tList tInt)))) (poly [1 2] "fst" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 1))) (poly [1 2] "snd" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 2))) (poly [1] "cons" (tArrow (TVar 1) (tArrow (tList (TVar 1)) (tList (TVar 1))))) (poly [1] "fix" (tArrow (tArrow (TVar 1) (TVar 1)) (TVar 1))) (poly [1] "mapEmpty" (tMap (TVar 1))) (poly [1] "mapGet" (tArrow (tMap (TVar 1)) (tArrow tInt (tArrow (TVar 1) (TVar 1))))) (poly [1] "mapPut" (tArrow (tMap (TVar 1)) (tArrow tInt (tArrow (TVar 1) (tMap (TVar 1)))))) ⟨"#Map" (ESum ⟨"Map" ⟨[1] ~⟩⟩)⟩ ⟨"Ok" (ECtor ⟨"Result" ⟨[1 2] ⟨0 ⟨1 (TVar 1)⟩⟩⟩⟩)⟩ ⟨"Err" (ECtor ⟨"Result" ⟨[1 2] ⟨1 ⟨1 (TVar 2)⟩⟩⟩⟩)⟩ ⟨"#Result" (ESum ⟨"Result" ⟨[1 2] [⟨"Ok" ⟨0 1⟩⟩ ⟨"Err" ⟨1 1⟩⟩]⟩⟩)⟩]
 let envEmpty = (EN ⟨~ ~⟩)
 letrec envKid = fn (kids b)
 	match (head kids)
@@ -1421,7 +1378,7 @@ let inferBody = fn (st env ex)
 				(tArrow (fst inp) (fst outp))
 		⟨(render (bindsOf st2) (fst r)) (errsOf st2)⟩
 let inferProgram = fn prog
-	match (declareAll (mkSt 1000 TEmpty ~) builtinEnv (fst prog))
+	match (declareAll (mkSt 1000 mapEmpty ~) builtinEnv (fst prog))
 		Err msg -> ⟨"" (cons msg ~)⟩
 		Ok d -> (inferBody (fst d) (snd d) (snd prog))
 letrec zonk = fn (bs t)
@@ -1468,6 +1425,12 @@ let describeTop = fn (bs env t)
 		describeCon4 = fn (bs env stack used name args)
 			if (= name "pair")
 				(describePair bs env stack used args)
+			else
+				(describeCon5 bs env stack used name args)
+		describeCon5 = fn (bs env stack used name args)
+			; A map's values are not tested: only that the input is a map.
+			if (= name "Map")
+				⟨KMap used⟩
 			else
 				(describeNamed bs env stack used name args)
 		describePair = fn (bs env stack used args)
@@ -1625,7 +1588,7 @@ let libraryBody = fn (st env ex)
 	let bs = (bindsOf st1)
 	let ty = (zonk bs (fst r))
 	let numbered = (numberVars (freeAbove bs (- 0 1) ty ~) 1)
-	let scheme = (Scheme ⟨(fst numbered) (subst TEmpty (snd numbered) ty)⟩)
+	let scheme = (Scheme ⟨(fst numbered) (subst mapEmpty (snd numbered) ty)⟩)
 	⟨(render bs (fst r)) ⟨(errsOf st1) ⟨(checksOf bs env (pendOf st1)) ⟨NoInputCheck [scheme]⟩⟩⟩⟩
 letrec bindImports = fn (imps env)
 	if (= (@ imps) 1)
@@ -1637,7 +1600,7 @@ let withScheme = fn r
 	⟨(fst r) ⟨(fst (snd r)) ⟨(fst (snd (snd r))) ⟨(snd (snd (snd r))) ~⟩⟩⟩⟩
 ; The request InferM: whether the file is the program that is run, the schemes of its imports by name, and its parse, whose declarations include those it imports.
 let inferModule = fn (isRoot imps prog)
-	match (declareAll (mkSt 1000 TEmpty ~) (bindImports imps builtinEnv) (fst prog))
+	match (declareAll (mkSt 1000 mapEmpty ~) (bindImports imps builtinEnv) (fst prog))
 		Err msg -> ⟨"" ⟨(cons msg ~) ⟨~ ⟨NoInputCheck ~⟩⟩⟩⟩
 		Ok d ->
 			if isRoot

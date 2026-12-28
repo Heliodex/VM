@@ -129,3 +129,28 @@ func TestImports(t *testing.T) {
 		})
 	}
 }
+
+// The map primitives, applied in full and one argument at a time, and a map as a field's type.
+func TestMapsInL2(t *testing.T) {
+	const program string = `type Seen = Seen
+	map: Map Int
+fn x
+	let put = (mapPut mapEmpty)
+	let m = (put x 40)
+	let s =
+		Seen
+			map = (mapPut m 7 2)
+	let get = (mapGet (map s))
+	(+ (get x 0) (mapGet (map s) 7 0))`
+
+	v, err := build(t, {
+		"main.l2": source("", program),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if v != Small(42) {
+		t.Fatal(v)
+	}
+}
