@@ -1,6 +1,7 @@
 package fast
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -24,12 +25,15 @@ type (
 		stages Stages
 		load Loader
 		units map[string]*unit
+		// Cache, when not nil, keeps compiled files between builds. Hits and Misses count the files that were in it and those compiled.
+		Cache *Cache
+		Hits, Misses int
+		stagesKey []byte
 	}
 
 	// unit is a compiled file. Its interface, what an importer checks against, is scheme and decls.
 	unit struct {
 		module *Module
-		parsed *Cell // the file's parse: (declarations . expression)
 		inputTest, // only for the program that is run
 		scheme Value // the type of the file's value, only for an imported file
 		decls []declared // the types the file can see: those of its imports, then its own
@@ -173,6 +177,44 @@ func EncodeStages(s Stages) ([]byte, error) {
 	return out, nil
 }
 
+// key is the cache key of a file: what its compiled form depends on.
+func (c *Compiler) key(file *ProgramFile, text string, isRoot bool, u *unit, libs []*unit) (string, error) {
+	if c.stagesKey == nil {
+		b, err := EncodeStages(c.stages)
+		if err != nil {
+			return "", err
+		}
+
+		sum := sha256.Sum256(b)
+		c.stagesKey = sum[:]
+	}
+
+	k := newKeyHash()
+
+	k.add({cacheVersion})
+	k.add(c.stagesKey)
+	k.add([]byte(fmt.Sprint(isRoot, u.indented)))
+	k.add([]byte(text))
+
+	for i := range libs {
+		k.add([]byte(file.Imports[i].File))
+
+		if err := k.value(libs[i].scheme); err != nil {
+			return "", err
+		}
+	}
+
+	for _, d := range u.decls {
+		k.add([]byte(d.path))
+
+		if err := k.value(d.decl); err != nil {
+			return "", err
+		}
+	}
+
+	return k.String(), nil
+}
+
 // FileLoader reads the files under a programs folder.
 func FileLoader(root string) Loader {
 	if root != "" && !strings.HasSuffix(root, "/") {
@@ -224,8 +266,8 @@ func tuple(items ...Value) Value {
 	return v
 }
 
-// module desugars and lifts an expression with these declarations and imports into a module. The desugarer is given the imports' names and no code for them, so they stay free in its output, and lift makes them the module's imports.
-func (c *Compiler) module(decls, expr, checks, inputTest Value, names []Value, imports []*Module) (*Module, error) {
+// lift desugars and lifts an expression with these declarations and imports. The desugarer is given the imports' names and no code for them, so they stay free in its output, and lift makes them the module's imports.
+func (c *Compiler) lift(decls, expr, checks, inputTest Value, names []Value) (Value, error) {
 	code, err := c.result("desugar", tuple(pipeList(names), decls, expr, checks, NIL, inputTest))
 	if err != nil {
 		return nil, err
@@ -238,6 +280,15 @@ func (c *Compiler) module(decls, expr, checks, inputTest Value, names []Value, i
 
 	if con, ok := lifted.(*Con); ok {
 		return nil, fmt.Errorf("lift: %s", pipeText(con.Payload))
+	}
+
+	return lifted, nil
+}
+
+func (c *Compiler) module(decls, expr, checks, inputTest Value, names []Value, imports []*Module) (*Module, error) {
+	lifted, err := c.lift(decls, expr, checks, inputTest, names)
+	if err != nil {
+		return nil, err
 	}
 
 	return ModuleOf(lifted, imports)
@@ -305,65 +356,37 @@ func (u *unit) see(d declared, names map[string]string) error {
 	return nil
 }
 
-// compile gives the unit of a file's text. isRoot is whether it is the program that is run, which must be a function; an imported file may have any value.
-func (c *Compiler) compile(text, name string, isRoot bool) (*unit, error) {
-	file, err := ParseProgramFile(text)
+// build compiles a file whose imports are compiled, giving its cache entry. u holds what the imports give it.
+func (c *Compiler) build(file *ProgramFile, name string, u *unit, libs []*unit, isRoot bool) (Value, error) {
+	parsed, err := c.parse(file.Program, u.indented)
 	if err != nil {
 		return nil, err
 	}
 
-	u := &unit{
-		indented: strings.HasSuffix(name, ".l2"),
-		inputTest: noInputCheck,
-	}
-
-	if u.parsed, err = c.parse(file.Program, u.indented); err != nil {
-		return nil, err
-	}
-
-	var schemes []Value
-
 	names := map[string]string{}
-	seenFiles := map[string]bool{}
 
-	for _, imp := range file.Imports {
-		lib, err := c.file(imp.File)
-		if err != nil {
-			return nil, fmt.Errorf("import %s: %w", imp.File, err)
-		}
+	// The declarations the file sees: the imports', then its own. A clash is found before the checker sees them, with the files that make it.
+	seen := &unit{}
 
-		importName, err := pipeSource(imp.Name)
-		if err != nil {
+	for _, d := range u.decls {
+		if err := seen.see(d, names); err != nil {
 			return nil, err
 		}
-
-		u.importNames = append(u.importNames, importName)
-		u.imports = append(u.imports, lib.module)
-		schemes = append(schemes, tuple(importName, lib.scheme))
-
-		// A file reached by two routes declares its types once.
-		added := map[string]bool{}
-
-		for _, d := range lib.decls {
-			if !seenFiles[d.path] {
-				added[d.path] = true
-
-				if err := u.see(d, names); err != nil {
-					return nil, err
-				}
-			}
-		}
-
-		maps.Copy(seenFiles, added)
 	}
 
-	for d := u.parsed.Head; d != NIL; d = d.(*Cell).Tail {
-		if err := u.see({
+	for d := parsed.Head; d != NIL; d = d.(*Cell).Tail {
+		if err := seen.see({
 			path: name,
 			decl: d.(*Cell).Head,
 		}, names); err != nil {
 			return nil, err
 		}
+	}
+
+	var schemes []Value
+
+	for i, lib := range libs {
+		schemes = append(schemes, tuple(u.importNames[i], lib.scheme))
 	}
 
 	root := Small(0)
@@ -375,7 +398,7 @@ func (c *Compiler) compile(text, name string, isRoot bool) (*unit, error) {
 	// The checker's request InferM (tag 6). Its result is (text . (errors . (checks . (input test . schemes)))).
 	checked, err := c.run("check", &Con{
 		Tag: 6,
-		Payload: tuple(root, pipeList(schemes), tuple(u.declList(), u.parsed.Tail)),
+		Payload: tuple(root, pipeList(schemes), tuple(seen.declList(), parsed.Tail)),
 	})
 	if err != nil {
 		return nil, err
@@ -405,13 +428,114 @@ func (c *Compiler) compile(text, name string, isRoot bool) (*unit, error) {
 		return nil, fmt.Errorf("the checker's result has no interface")
 	}
 
-	u.inputTest = info.Head
+	scheme := NIL
 
 	if list, ok := info.Tail.(*Cell); ok {
-		u.scheme = list.Head
+		scheme = list.Head
 	}
 
-	u.module, err = c.module(u.declList(), u.parsed.Tail, rest.Head, noInputCheck, u.importNames, u.imports)
+	lifted, err := c.lift(seen.declList(), parsed.Tail, rest.Head, noInputCheck, u.importNames)
+	if err != nil {
+		return nil, err
+	}
+
+	return tuple(parsed.Head, info.Head, scheme, lifted), nil
+}
+
+// compile gives the unit of a file's text. isRoot is whether it is the program that is run, which must be a function; an imported file may have any value.
+func (c *Compiler) compile(text, name string, isRoot bool) (*unit, error) {
+	file, err := ParseProgramFile(text)
+	if err != nil {
+		return nil, err
+	}
+
+	u := &unit{
+		indented: strings.HasSuffix(name, ".l2"),
+	}
+
+	var libs []*unit
+
+	names := map[string]string{}
+
+	// The declarations of the imports, each file's once, though it may be reached by two routes.
+	seenFiles := map[string]bool{}
+
+	for _, imp := range file.Imports {
+		lib, err := c.file(imp.File)
+		if err != nil {
+			return nil, fmt.Errorf("import %s: %w", imp.File, err)
+		}
+
+		importName, err := pipeSource(imp.Name)
+		if err != nil {
+			return nil, err
+		}
+
+		libs = append(libs, lib)
+		u.importNames = append(u.importNames, importName)
+		u.imports = append(u.imports, lib.module)
+		added := map[string]bool{}
+
+		for _, d := range lib.decls {
+			if !seenFiles[d.path] {
+				added[d.path] = true
+
+				if err := u.see(d, names); err != nil {
+					return nil, err
+				}
+			}
+		}
+
+		maps.Copy(seenFiles, added)
+	}
+
+	var (
+		key string
+		entry Value
+		hit bool
+	)
+
+	if c.Cache != nil {
+		if key, err = c.key(file, text, isRoot, u, libs); err != nil {
+			return nil, err
+		}
+
+		entry, hit = c.Cache.get(key)
+	}
+
+	if hit {
+		c.Hits++
+	} else {
+		c.Misses++
+
+		if entry, err = c.build(file, name, u, libs, isRoot); err != nil {
+			return nil, err
+		}
+
+		if c.Cache != nil {
+			c.Cache.put(key, entry)
+		}
+	}
+
+	// An entry is (declarations . (input test . (scheme . module))).
+	own, ok := entry.(*Cell)
+	if !ok {
+		return nil, fmt.Errorf("a compiled file is %T", entry)
+	}
+
+	for d := own.Head; d != NIL; d = d.(*Cell).Tail {
+		if err := u.see({
+			path: name,
+			decl: d.(*Cell).Head,
+		}, names); err != nil {
+			return nil, err
+		}
+	}
+
+	rest := own.Tail.(*Cell)
+	result := rest.Tail.(*Cell)
+	u.inputTest, u.scheme = rest.Head, result.Head
+	u.module, err = ModuleOf(result.Tail, u.imports)
 
 	return u, err
 }

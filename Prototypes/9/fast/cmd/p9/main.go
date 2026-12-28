@@ -3,7 +3,7 @@
 //	p9 [-root dir] file.l2          runs the file's tests
 //	p9 [-root dir] file.l2 input    runs the program on the input, an L2 expression, and prints the result
 //
-// Imports are read under the root, which is the file's folder unless -root says otherwise.
+// Imports are read under the root, which is the file's folder unless -root says otherwise. Compiled files are kept in the user's cache folder, under p9; -nocache turns that off.
 package main
 
 import (
@@ -34,8 +34,9 @@ func outcome(o fast.Outcome) string {
 
 func main() {
 	root := flag.String("root", "", "the folder imports are read under (default: the file's)")
+	noCache := flag.Bool("nocache", false, "compile every file, and keep nothing")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: p9 [-root dir] file.l2 [input]")
+		fmt.Fprintln(os.Stderr, "usage: p9 [-root dir] [-nocache] file.l2 [input]")
 	}
 
 	flag.Parse()
@@ -62,8 +63,15 @@ func main() {
 	}
 
 	load := fast.FileLoader(*root)
+	compiler := fast.NewCompiler(stages, load)
 
-	c, err := fast.NewCompiler(stages, load).Compile(filepath.ToSlash(name))
+	if dir, err := os.UserCacheDir(); err == nil && !*noCache {
+		compiler.Cache = {
+			Dir: filepath.Join(dir, "p9"),
+		}
+	}
+
+	c, err := compiler.Compile(filepath.ToSlash(name))
 	if err != nil {
 		fail(err)
 	}
