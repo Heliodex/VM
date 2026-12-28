@@ -1,0 +1,283 @@
+package fast
+
+// The parts of the machine that Prototype 8 did not have: a table of definitions, top-level values and the map.
+
+import (
+	"bytes"
+	"math/rand/v2"
+	"strings"
+	"testing"
+)
+
+// Puts and gets against Go's map, with keys on both sides of int64, and the tree stays balanced.
+func TestMapAgainstGo(t *testing.T) {
+	var (
+		m *Map
+		olds []*Map
+	)
+
+	model := map[int]int{}
+
+	for i := range 5000 {
+		k := rand.IntN(700) - 350
+		m = m.Put(Small(k), Small(i))
+		model[k] = i
+
+		if i%500 == 0 {
+			olds = append(olds, m)
+		}
+	}
+
+	if m.Len() != len(model) {
+		t.Fatalf("%d keys, want %d", m.Len(), len(model))
+	}
+
+	for k := -360; k < 360; k++ {
+		v, ok := m.Get(Small(k))
+		if w, in := model[k]; ok != in || ok && v != Small(w) {
+			t.Fatalf("key %d: %v %v, want %v %v", k, v, ok, w, in)
+		}
+	}
+
+	var balanced func(m *Map)
+
+	balanced = func(m *Map) {
+		if m == nil {
+			return
+		}
+
+		if d := m.left.depth() - m.right.depth(); d > 1 || d < -1 {
+			t.Fatalf("unbalanced by %d", d)
+		}
+
+		balanced(m.left)
+		balanced(m.right)
+	}
+
+	balanced(m)
+
+	// An earlier map is unchanged by later puts.
+	if olds[0].Len() != 1 {
+		t.Fatalf("the first map has %d keys", olds[0].Len())
+	}
+
+	big := mul(Small(1<<62), Small(1<<62))
+	v, ok := m.Put(big, Small(9)).Get(big)
+
+	if !ok || v != Small(9) {
+		t.Fatal("a big key")
+	}
+}
+
+func TestMapBytes(t *testing.T) {
+	var m *Map
+
+	for _, k := range []int{3, -1, 2} {
+		m = m.Put(Small(k), &Cell{
+			Head: Small(k),
+			Tail: (*Map)(nil),
+		})
+	}
+
+	b, err := EncodeValue(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	back, err := DecodeValue(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := EncodeValue(back)
+	if err != nil || !bytes.Equal(b, again) {
+		t.Fatalf("%x then %x %v", b, again, err)
+	}
+}
+
+func TestReaderRefuses(t *testing.T) {
+	for name, b := range map[string][]byte{
+		"a function value": {1, 5},
+		"a key that is nil": {1, vMap, 1, vNil, vNil},
+		"a key twice": {1, vMap, 2, vPos, 1, vNil, vPos, 1, vNil},
+		"keys out of order": {1, vMap, 2, vPos, 2, vNil, vPos, 1, vNil},
+	} {
+		if _, err := DecodeValue(b); err == nil {
+			t.Errorf("%s is read", name)
+		}
+	}
+
+	for name, b := range map[string][]byte{
+		"a global past the table": {2, 1, 1, fGlobal, 1, 0},
+		"a huge table": {2, 0xff, 0xff, 0xff, 0x7f},
+		"an entry of arity 0": {2, 1, 0, fArg, 0, 0},
+		"an entry past the table": {2, 1, 1, fArg, 0, 1},
+		"bytes after": {2, 1, 1, fArg, 0, 0, 0},
+	} {
+		if _, err := DecodeProgram(b); err == nil {
+			t.Errorf("%s is read", name)
+		}
+	}
+}
+
+func arg(i int) *Node {
+	return {
+		Op: OpArg,
+		Index: i,
+	}
+}
+
+func call(f *Node, args ...*Node) *Node {
+	return {
+		Op: OpCall,
+		Kids: append([]*Node{f}, args...),
+	}
+}
+
+func lit(v Value) *Node {
+	return {
+		Op: OpLit,
+		Lit: v,
+	}
+}
+
+func op(tag int, kids ...*Node) *Node {
+	return {
+		Op: OpPrim,
+		Tag: tag,
+		Kids: kids,
+	}
+}
+
+func ref(d *Def) *Node {
+	return {
+		Op: OpGlobal,
+		Def: d,
+	}
+}
+
+func runTable(t *testing.T, defs []*Def, input Value) Outcome {
+	t.Helper()
+
+	b, err := EncodeProgram({
+		Defs: defs,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := DecodeProgram(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return Run(p, input, 1_000_000)
+}
+
+func table(arities ...int) (defs []*Def) {
+	for i, a := range arities {
+		defs = append(defs, NewDef(i, a, nil))
+	}
+
+	return
+}
+
+func want(t *testing.T, out Outcome, v Value) {
+	t.Helper()
+
+	if out.Status != "value" || show(out.Value) != show(v) {
+		t.Fatalf("%s %q %v, want %s", out.Status, out.Message, out.Value, show(v))
+	}
+}
+
+func TestMapPrimitives(t *testing.T) {
+	type result struct {
+		body *Node
+		want Value
+	}
+
+	put := func(m *Node, k, v int) *Node {
+		return op(primPut, m, lit(Small(k)), lit(Small(v)))
+	}
+	empty := op(primEmpty)
+	ab := put(put(empty, 1, 10), 2, 20)
+	ba := put(put(empty, 2, 20), 1, 10)
+	d := table(1)
+
+	for name, c := range map[string]result{
+		"get": {op(primGet, ab, lit(Small(2)), lit(NIL)), Small(20)},
+		"missing": {op(primGet, ab, lit(Small(3)), lit(NIL)), NIL},
+		"replaced": {op(primGet, put(ab, 1, 11), lit(Small(1)), lit(NIL)), Small(11)},
+		"kind": {op(7, empty), Small(7)},
+		"equal in any order": {op(primEq, ab, ba), Small(1)},
+		"other value": {op(primEq, ab, put(ba, 1, 11)), Small(0)},
+		"other keys": {op(primEq, ab, put(put(empty, 1, 10), 3, 20)), Small(0)},
+		"fewer keys": {op(primEq, ab, put(empty, 1, 10)), Small(0)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d[0].Body = c.body
+
+			want(t, runTable(t, d, NIL), c.want)
+		})
+	}
+
+	for name, body := range map[string]*Node{
+		"not a map": op(primGet, lit(NIL), lit(Small(1)), lit(NIL)),
+		"not an integer": op(primPut, empty, lit(NIL), lit(NIL)),
+		"a function inside": op(primEq, op(primPut, empty, lit(Small(1)), ref(d[0])), op(primPut, empty, lit(Small(1)), lit(NIL))),
+	} {
+		t.Run(name, func(t *testing.T) {
+			d[0].Body = body
+
+			if out := runTable(t, d, NIL); out.Status != "error" {
+				t.Fatal(out.Status, out.Message)
+			}
+		})
+	}
+}
+
+// Two functions that call each other: whether the input is even.
+func TestMutualRecursion(t *testing.T) {
+	d := table(1, 1)
+	even, odd := d[0], d[1]
+	step := func(other *Def, atZero Value) *Node {
+		return {
+			Op: OpIf,
+			Kids: {op(primEq, arg(0), lit(Small(0))), lit(atZero), call(ref(other), op(1, arg(0), lit(Small(1))))},
+		}
+	}
+	even.Body = step(odd, Small(1))
+	odd.Body = step(even, Small(0))
+
+	want(t, runTable(t, d, Small(1000)), Small(1))
+	want(t, runTable(t, d, Small(1001)), Small(0))
+}
+
+func TestTopLevelValue(t *testing.T) {
+	d := table(1, 0)
+	d[1].Body = op(0, lit(Small(40)), lit(Small(2)))
+	d[0].Body = op(0, ref(d[1]), ref(d[1]))
+	out := runTable(t, d, NIL)
+
+	want(t, out, Small(84))
+
+	// The entry, its add and two globals, then the value once: its entry, its add and two literals.
+	if out.Steps != 8 {
+		t.Fatalf("%d steps, want 8: the value is computed once", out.Steps)
+	}
+}
+
+func TestTopLevelValueThatDependsOnItself(t *testing.T) {
+	d := table(1, 0)
+	d[1].Body = op(0, ref(d[1]), lit(Small(1)))
+	d[0].Body = ref(d[1])
+
+	if out := runTable(t, d, NIL); out.Status != "error" || !strings.Contains(out.Message, "depends on itself") {
+		t.Fatal(out.Status, out.Message)
+	}
+
+	// Unused, it is never computed.
+	d[0].Body = arg(0)
+
+	want(t, runTable(t, d, Small(7)), Small(7))
+}
