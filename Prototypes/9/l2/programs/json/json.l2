@@ -1,0 +1,52 @@
+A JSON pretty-printer. The input is a JSON text; the output is Ok of it written indented, or Err of the line and column of the first mistake, and what it is. A column counts code points.
+---
+parse = json/parse.l2
+print = json/print.l2
+---
+let tl = fn l
+	match (tail l)
+		Ok t -> t
+		Err _ -> ~
+let peek = fn l
+	match (head l)
+		Ok c -> c
+		Err _ -> -1
+letrec count = fn (l n)
+	(if (= l ~) n (count (tl l) (+ n 1)))
+; The line and column of the character that many in.
+letrec place = fn (l n line col)
+	if (= n 0)
+		⟨line col⟩
+	elseif (= (peek l) 10)
+		(place (tl l) (- n 1) (+ line 1) 1)
+	else
+		(place (tl l) (- n 1) line (+ col 1))
+letrec digits = fn (n acc)
+	match (/ n 10)
+		Err _ -> acc
+		Ok q ->
+			match (% n 10)
+				Err _ -> acc
+				Ok r ->
+					let out = (cons (+ 48 r) acc)
+					(if (= q 0) out (digits q out))
+letrec onto = fn (l rest)
+	(if (= l ~) rest (cons (peek l) (onto (tl l) rest)))
+fn src
+	let cs = (chars src)
+	match (parse cs)
+		Ok v -> (Ok (print v))
+		Err e ->
+			let at = (place cs (- (count cs 0) (count (fst e) 0)) 1 1)
+			let why = (chars (snd e))
+			let column = (onto (chars ", column ") (digits (snd at) (onto (chars ": ") why)))
+			(Err (str (onto (chars "line ") (digits (fst at) column))))
+---
+"{\"a\": [1, 2.5, \"x\\u00e9\"], \"b\": {}}" => Ok "{\n  \"a\": [\n    1,\n    2.5,\n    \"xé\"\n  ],\n  \"b\": {}\n}\n" fuel 200000
+"\"\\ud83d\\ude00\"" => Ok "\"😀\"\n" fuel 100000
+"  -12e3  " => Ok "-12e3\n" fuel 100000
+"" => Err "line 1, column 1: a value is missing" fuel 100000
+"[1,\n 2,\n x]" => Err "line 3, column 2: a value is missing" fuel 100000
+"{\"é\": tru}" => Err "line 1, column 7: a value is missing" fuel 100000
+"\"abc" => Err "line 1, column 5: the string is never closed" fuel 100000
+"[1]]" => Err "line 1, column 4: more text after the value" fuel 100000

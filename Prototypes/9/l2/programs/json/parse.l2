@@ -1,0 +1,168 @@
+Reads a whole JSON text. The input is its code points; the output is Ok of the tree, or Err of what was left where it went wrong and why.
+---
+string = json/string.l2
+value = json/value.l2
+reverse = lib/reverse.l2
+---
+let rev = fn l
+	match (reverse l)
+		Ok r -> r
+		Err _ -> ~
+let peek = fn l
+	match (head l)
+		Ok c -> c
+		Err _ -> -1
+let tl = fn l
+	match (tail l)
+		Ok t -> t
+		Err _ -> ~
+letrec ws = fn l
+	let c = (peek l)
+	if (if (= c 32) 1 (if (= c 10) 1 (if (= c 9) 1 (= c 13))))
+		(ws (tl l))
+	else
+		l
+let isDigit = fn c
+	(if (< c 48) 0 (< c 58))
+; The number's characters are gathered, the last first.
+letrec more = fn (l acc)
+	if (isDigit (peek l))
+		(more (tl l) (cons (peek l) acc))
+	else
+		⟨acc l⟩
+let digits = fn (l acc)
+	if (isDigit (peek l))
+		(Ok (more l acc))
+	else
+		(Err ⟨l "a digit is missing"⟩)
+let integer = fn (l acc)
+	if (= (peek l) 48)
+		(Ok ⟨(cons 48 acc) (tl l)⟩)
+	else
+		(digits l acc)
+let fraction = fn (l acc)
+	if (= (peek l) 46)
+		(digits (tl l) (cons 46 acc))
+	else
+		(Ok ⟨acc l⟩)
+let exponent = fn (l acc)
+	let c = (peek l)
+	if (if (= c 101) 1 (= c 69))
+		let after = (tl l)
+		let s = (peek after)
+		if (if (= s 43) 1 (= s 45))
+			(digits (tl after) (cons s (cons c acc)))
+		else
+			(digits after (cons c acc))
+	else
+		(Ok ⟨acc l⟩)
+let number = fn l
+	let signed = (if (= (peek l) 45) ⟨(tl l) [45]⟩ ⟨l ~⟩)
+	let i = (integer (fst signed) (snd signed))?
+	let f = (fraction (snd i) (fst i))?
+	let e = (exponent (snd f) (fst f))?
+	(Ok ⟨(JNum (str (rev (fst e)))) (snd e)⟩)
+letrec after = fn (l want)
+	if (= want ~)
+		(Ok l)
+	elseif (= (peek l) (peek want))
+		(after (tl l) (tl want))
+	else
+		(Err 0)
+let word = fn (l text v)
+	match (after l (chars text))
+		Ok rest -> (Ok ⟨v rest⟩)
+		Err _ -> (Err ⟨l "a value is missing"⟩)
+letrec
+	; A value that starts at l, inside depth arrays and objects. It gives the value and what follows it.
+	item = fn (l depth)
+		let c = (peek l)
+		if (= c 34)
+			let s = (string (tl l))?
+			(Ok ⟨(JStr (fst s)) (snd s)⟩)
+		elseif (= c 91)
+			if (< depth 5000)
+				let in = (ws (tl l))
+				if (= (peek in) 93)
+					(Ok ⟨(JArr ~) (tl in)⟩)
+				else
+					(elements in (+ depth 1) ~)
+			else
+				(Err ⟨l "nested too deeply"⟩)
+		elseif (= c 123)
+			if (< depth 5000)
+				let in = (ws (tl l))
+				if (= (peek in) 125)
+					(Ok ⟨(JObj ~) (tl in)⟩)
+				else
+					(members in (+ depth 1) ~)
+			else
+				(Err ⟨l "nested too deeply"⟩)
+		elseif (if (= c 45) 1 (isDigit c))
+			(number l)
+		elseif (= c 110)
+			(word l "null" JNull)
+		elseif (= c 116)
+			(word l "true" (JBool 1))
+		elseif (= c 102)
+			(word l "false" (JBool 0))
+		else
+			(Err ⟨l "a value is missing"⟩)
+	elements = fn (l depth acc)
+		let v = (item l depth)?
+		let next = (ws (snd v))
+		let all = (cons (fst v) acc)
+		if (= (peek next) 44)
+			(elements (ws (tl next)) depth all)
+		elseif (= (peek next) 93)
+			(Ok ⟨(JArr (rev all)) (tl next)⟩)
+		else
+			(Err ⟨next "expected , or ]"⟩)
+	members = fn (l depth acc)
+		if (= (peek l) 34)
+			let name = (string (tl l))?
+			let colon = (ws (snd name))
+			if (= (peek colon) 58)
+				let v = (item (ws (tl colon)) depth)?
+				let next = (ws (snd v))
+				let all = (cons ⟨(fst name) (fst v)⟩ acc)
+				if (= (peek next) 44)
+					(members (ws (tl next)) depth all)
+				elseif (= (peek next) 125)
+					(Ok ⟨(JObj (rev all)) (tl next)⟩)
+				else
+					(Err ⟨next "expected , or }"⟩)
+			else
+				(Err ⟨colon "expected :"⟩)
+		else
+			(Err ⟨l "expected a name in quotes"⟩)
+fn l
+	let v = (item (ws l) 0)?
+	let end = (ws (snd v))
+	if (= end ~)
+		(Ok (fst v))
+	else
+		(Err ⟨end "more text after the value"⟩)
+---
+(chars "null") => Ok JNull fuel 100000
+(chars " \n true ") => Ok (JBool 1) fuel 100000
+(chars "false") => Ok (JBool 0) fuel 100000
+(chars "0") => Ok (JNum "0") fuel 100000
+(chars "-0.5e+10") => Ok (JNum "-0.5e+10") fuel 100000
+(chars "123456789012345678901234567890E-2") => Ok (JNum "123456789012345678901234567890E-2") fuel 100000
+(chars "\"a\"") => Ok (JStr "a") fuel 100000
+(chars "[ ]") => Ok (JArr ~) fuel 100000
+(chars "[1,[2],{}]") => Ok (JArr [(JNum "1") (JArr [(JNum "2")]) (JObj ~)]) fuel 100000
+(chars "{ \"a\" : 1 , \"b\":null}") => Ok (JObj [⟨"a" (JNum "1")⟩ ⟨"b" JNull⟩]) fuel 100000
+(chars "") => Err ⟨~ "a value is missing"⟩ fuel 100000
+(chars "nul") => Err ⟨(chars "nul") "a value is missing"⟩ fuel 100000
+(chars "01") => Err ⟨(chars "1") "more text after the value"⟩ fuel 100000
+(chars "1.") => Err ⟨~ "a digit is missing"⟩ fuel 100000
+(chars "-") => Err ⟨~ "a digit is missing"⟩ fuel 100000
+(chars "1e+") => Err ⟨~ "a digit is missing"⟩ fuel 100000
+(chars "[1,]") => Err ⟨(chars "]") "a value is missing"⟩ fuel 100000
+(chars "[1 2]") => Err ⟨(chars "2]") "expected , or ]"⟩ fuel 100000
+(chars "{a:1}") => Err ⟨(chars "a:1}") "expected a name in quotes"⟩ fuel 100000
+(chars "{\"a\" 1}") => Err ⟨(chars "1}") "expected :"⟩ fuel 100000
+(chars "{\"a\":1,}") => Err ⟨(chars "}") "expected a name in quotes"⟩ fuel 100000
+(chars "{\"a\":1") => Err ⟨~ "expected , or }"⟩ fuel 100000

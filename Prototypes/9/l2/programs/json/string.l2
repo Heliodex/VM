@@ -1,0 +1,106 @@
+Reads the rest of a JSON string, after its opening quote. The input is the code points; the output is Ok of the string and what follows its closing quote, or Err of where it went wrong (what was left there) and why. A surrogate written alone as \u stays in the string as it is, since JSON allows it.
+---
+reverse = lib/reverse.l2
+---
+let rev = fn l
+	match (reverse l)
+		Ok r -> r
+		Err _ -> ~
+let peek = fn l
+	match (head l)
+		Ok c -> c
+		Err _ -> -1
+let tl = fn l
+	match (tail l)
+		Ok t -> t
+		Err _ -> ~
+let within = fn (lo hi c)
+	(if (< c lo) 0 (< c (+ hi 1)))
+let hexDigit = fn c
+	if (within 48 57 c)
+		(- c 48)
+	elseif (within 97 102 c)
+		(- c 87)
+	elseif (within 65 70 c)
+		(- c 55)
+	else
+		-1
+letrec hex = fn (l n acc)
+	if (= n 0)
+		(Ok ⟨acc l⟩)
+	else
+		let d = (hexDigit (peek l))
+		if (< d 0)
+			(Err ⟨l "\\u needs four hex digits"⟩)
+		else
+			(hex (tl l) (- n 1) (+ (* acc 16) d))
+; The code point of a \u escape, after the u. A high surrogate takes the low one that follows it.
+let unicode = fn l
+	let first = (hex l 4 0)?
+	let c = (fst first)
+	let after = (snd first)
+	if (if (within 55296 56319 c) (if (= (peek after) 92) (= (peek (tl after)) 117) 0) 0)
+		let second = (hex (tl (tl after)) 4 0)?
+		let low = (fst second)
+		if (within 56320 57343 low)
+			(Ok ⟨(+ 65536 (+ (* (- c 55296) 1024) (- low 56320))) (snd second)⟩)
+		else
+			(Ok ⟨c after⟩)
+	else
+		(Ok ⟨c after⟩)
+; The character a one-letter escape stands for, or -1.
+let simple = fn c
+	if (= c 34)
+		34
+	elseif (= c 92)
+		92
+	elseif (= c 47)
+		47
+	elseif (= c 98)
+		8
+	elseif (= c 102)
+		12
+	elseif (= c 110)
+		10
+	elseif (= c 114)
+		13
+	elseif (= c 116)
+		9
+	else
+		-1
+letrec body = fn (l acc)
+	let c = (peek l)
+	if (< c 0)
+		(Err ⟨l "the string is never closed"⟩)
+	elseif (= c 34)
+		(Ok ⟨(str (rev acc)) (tl l)⟩)
+	elseif (< c 32)
+		(Err ⟨l "a control character in a string must be escaped"⟩)
+	elseif (= c 92)
+		let e = (peek (tl l))
+		if (= e 117)
+			let u = (unicode (tl (tl l)))?
+			(body (snd u) (cons (fst u) acc))
+		else
+			let s = (simple e)
+			if (< s 0)
+				(Err ⟨(tl l) "unknown escape"⟩)
+			else
+				(body (tl (tl l)) (cons s acc))
+	else
+		(body (tl l) (cons c acc))
+fn l
+	(body l ~)
+---
+(chars "a\" x") => Ok ⟨"a" (chars " x")⟩ fuel 100000
+(chars "\\n\\t\\\\\\\"\\/\"") => Ok ⟨"\n\t\\\"/" ~⟩ fuel 100000
+(chars "\\b\\f\\r\"") => Ok ⟨(str [8 12 13]) ~⟩ fuel 100000
+(chars "\\u0041\\u00e9\\u20AC\"") => Ok ⟨"Aé€" ~⟩ fuel 100000
+(chars "\\uD83D\\ude00\"") => Ok ⟨"😀" ~⟩ fuel 100000
+(chars "\\ud800x\"") => Ok ⟨(str [55296 120]) ~⟩ fuel 100000
+(chars "\\ud800\\u0041\"") => Ok ⟨(str [55296 65]) ~⟩ fuel 100000
+(chars "\\udc00\"") => Ok ⟨(str [56320]) ~⟩ fuel 100000
+(chars "\\q\"") => Err ⟨(chars "q\"") "unknown escape"⟩ fuel 100000
+(chars "\\u12g4\"") => Err ⟨(chars "g4\"") "\\u needs four hex digits"⟩ fuel 100000
+(chars "ab") => Err ⟨~ "the string is never closed"⟩ fuel 100000
+(cons 10 (chars "\"")) => Err ⟨(cons 10 (chars "\"")) "a control character in a string must be escaped"⟩ fuel 100000
