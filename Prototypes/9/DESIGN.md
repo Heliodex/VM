@@ -116,3 +116,31 @@ The first program written to be used, a stack language interpreter (`l2/programs
 Speed: a loop of six stack operations takes about 30 µs per iteration (a million iterations in 30 s).
 
 **Faster since**, to 13 s, by two changes. A frame is sized for the `let`s in its body, so a `let` no longer copies it. A mutual group is compiled to one definition for each member, which call each other directly; before, it was one function that chose a member by a tag, at about 8 times the cost of a plain call and 32 allocations. The second also took a build of the compiler and libraries from about 10 s to 3.8 s. Without a cache, `types.l2` now takes 1.268s and `desugar.l2` 0.821s, with their tests.
+
+### The second program
+
+A JSON pretty-printer (`l2/programs/json/`, about 400 lines in five files with its tests) reads its input as a `Str`, calls `chars`, and works on the list. Every file passed its tests on the first run.
+
+Measured with `p9 -stdin` on generated records (nested objects, escapes, some non-ASCII), on a 4-core Linux container; wall time and peak resident memory from `wait4`, three runs, which agreed within 3%:
+
+| Input | Output | Time | Peak memory |
+| --- | --- | --- | --- |
+| 100 KB | 153 KB | 0.56 s | 28 MB |
+| 1 MB | 1.5 MB | 4.9 s | 170 MB |
+| 10 MB | 15 MB | 49 s | 1.6 GB |
+
+Where 1 MB goes, running each part by itself inside one Go process: reading and making the `Str` 0.06 s; the input check 0.42 s (21 million steps); parsing 2.3 s; printing 2.2 s; turning the result into UTF-8 0.02 s. In all, 280 steps for each input byte. The evaluator is nearly all of the time, and the collector about 13% of it. Heap still live after a 10 MB run, with input, tree and output held: the input list 310 MB, the tree about 280 MB, the output list about 480 MB.
+
+**Fixed:** `p9` checked a `Str` input twice, walking every character each time (about 20 steps each), though it had just made the `Str` from UTF-8. It now does not check it, and checks other inputs once. 1 MB went from 5.5 s to 4.9 s and 10 MB from 54 s to 49 s. A program run another way still has the check.
+
+**`chars` up front** is comfortable: it is one call, and `str` is needed only where a string is kept and at the end. What is not comfortable is what follows. There are no character literals, so the code is full of 34 and 92. A string literal to match against is `(chars "null")`. String literals have no `\r`.
+
+**Lists are the friction.** `head` and `tail` give a `Result`, so looking at a list is four to six lines, and every file begins with its own `peek`, `tl` and `rev`. They cannot be shared through a record, whose fields have one type each, and one file has one value. The `Ok`s are also made and thrown away at each character: constructors are more than half of the bytes allocated (not all of them these). Either list patterns in `match` or accessors with a default would remove both; this is a change to the language and is not made.
+
+**The library** has `show_int`, `join` and `reverse`, and lacks: a `reverse` that gives the list, not a `Result`; the head with a default and the tail of a list; appending lists (`concat` is for two `Str`s, taken as a pair); the length of a list without a `Result`; whether a list starts with another.
+
+**Nesting.** A call that is not a tail call nests the run, and a run that nests past its limit ends with `host_limit`. So a long array must be walked in tail calls and reversed, and the parser refuses input nested more than 5,000 deep. `p9` prints `host_limit` to the standard output with no explanation.
+
+**Also:** a file whose value is a record cannot have tests, since tests apply the value to an input.
+
+**Packed strings** would not by themselves lower the peak here. `chars` makes the whole list again, and the program keeps it to find the line and column of an error. The output is built as a list before `str` sees it. The gain would need a way to walk a `Str` without `chars`, and to build one without a list. Short strings in the tree would shrink.

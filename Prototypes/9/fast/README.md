@@ -36,7 +36,7 @@ A run that stops early lists the functions it was in, innermost first, by the li
 
     go run ./cmd/p9 -stdin file.l2 < data.txt
 
-The program's input is the whole standard input as a `Str`, and it must be valid UTF-8. A result that is a `Str`, or `Ok` of one, is written as it is; `Err` of a `Str` goes to the standard error, with exit status 1; anything else is printed as usual. A character takes about 60 bytes of memory.
+The program's input is the whole standard input as a `Str`, and it must be valid UTF-8. A result that is a `Str`, or `Ok` of one, is written as it is; `Err` of a `Str` goes to the standard error, with exit status 1; anything else is printed as usual. A character takes about 32 bytes of memory in the input (40 above U+00FF), and a run needs several times that. A program that takes a `Str` is run without the input check, which would walk all of it.
 
 ## L2 in this prototype
 
