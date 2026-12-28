@@ -19,69 +19,64 @@ type Parse = Parse
 	names: Map Str [Op] ; what a name the program defines stands for
 	next: Int ; the address of the next variable
 	words: Map Str [Op]
-let rev = fn l
-	match (reverse l)
-		Ok r -> r
-		Err _ -> ~
 let prims = [⟨"+" 0⟩ ⟨"-" 1⟩ ⟨"*" 2⟩ ⟨"/" 3⟩ ⟨"mod" 4⟩ ⟨"=" 5⟩ ⟨"<" 6⟩ ⟨">" 7⟩ ⟨"dup" 8⟩ ⟨"drop" 9⟩ ⟨"swap" 10⟩ ⟨"over" 11⟩ ⟨"rot" 12⟩ ⟨"." 13⟩ ⟨"emit" 14⟩ ⟨"cr" 15⟩ ⟨"@" 16⟩ ⟨"!" 17⟩ ⟨"i" 18⟩]
-let tl = fn l
-	match (tail l)
-		Ok t -> t
-		Err _ -> ~
 letrec tableOf = fn (entries table)
-	match (head entries)
-		Err _ -> table
-		Ok e -> (tableOf (tl entries) (mapPut table (fst e) (snd e)))
+	match entries
+		~ -> table
+		cons e more -> (tableOf more (mapPut table (fst e) (snd e)))
 let primCodes = (tableOf prims mapEmpty)
 let digit = fn c
 	(if (< c 48) 0 (< c 58))
 letrec number = fn (w acc)
-	match (head w)
-		Err _ -> [acc]
-		Ok c ->
-			(if (digit c) (number (tl w) (+ (* acc 10) (- c 48))) ~)
+	match w
+		~ -> [acc]
+		cons c more ->
+			(if (digit c) (number more (+ (* acc 10) (- c 48))) ~)
 let literal = fn name
 	let w = (chars name)
-	match (head w)
-		Err _ -> ~
-		Ok c ->
+	match w
+		~ -> ~
+		cons c digits ->
 			if (= c 45)
-				if (= (tl w) ~)
+				if (= digits ~)
 					~
 				else
-					match (head (number (tl w) 0))
-						Ok n -> [(- 0 n)]
-						Err _ -> ~
+					match (number digits 0)
+						cons n _ -> [(- 0 n)]
+						~ -> ~
 			else
 				(number w 0)
 let fail = fn (line msg)
 	let a = ((concat text) "line " ((decimal text) line))
 	(Err ((concat text) a ((concat text) ": " msg)))
 let advance = fn p
-	with p
-		toks = (tl (toks p))
+	match (toks p)
+		~ -> p
+		cons _ more ->
+			with p
+				toks = more
 ; The word after the current one, for : and variable, which name something.
 let nameAfter = fn (p line)
-	match (head (toks p))
-		Err _ -> (fail line "a name is missing")
-		Ok t ->
+	match (toks p)
+		~ -> (fail line "a name is missing")
+		cons t _ ->
 			match t
 				Word w -> (Ok ⟨(fst w) (advance p)⟩)
 				Quote _ -> (fail line "a string cannot be a name")
 letrec member = fn (x l)
-	match (head l)
-		Err _ -> 0
-		Ok y -> (if (= x y) 1 (member x (tl l)))
+	match l
+		~ -> 0
+		cons y more -> (if (= x y) 1 (member x more))
 letrec
 	; A block ends at one of the stop words, and gives its operations, that word and the parser after it.
 	block = fn (p stops acc line)
-		match (head (toks p))
-			Err _ ->
+		match (toks p)
+			~ ->
 				if (= stops ~)
-					(Ok ⟨(rev acc) ⟨"" p⟩⟩)
+					(Ok ⟨(reverse acc) ⟨"" p⟩⟩)
 				else
 					(fail line "a block is never closed")
-			Ok t ->
+			cons t _ ->
 				let q = (advance p)
 				match t
 					Quote s -> (block q stops (cons (Say (fst s)) acc) line)
@@ -89,13 +84,13 @@ letrec
 						let name = (fst w)
 						let at = (snd w)
 						if (member name stops)
-							(Ok ⟨(rev acc) ⟨name q⟩⟩)
+							(Ok ⟨(reverse acc) ⟨name q⟩⟩)
 						else
 							let r = (form q name at)?
 							let p2 = (snd r)
-							match (head (fst r))
-								Ok op -> (block p2 stops (cons op acc) line)
-								Err _ -> (block p2 stops acc line)
+							match (fst r)
+								cons op _ -> (block p2 stops (cons op acc) line)
+								~ -> (block p2 stops acc line)
 	; One word, with whatever it opens. It gives at most one operation.
 	form = fn (p name at)
 		if (= name "if")
@@ -140,9 +135,9 @@ letrec
 			elseif (< -1 code)
 				(Ok ⟨[(Prim ⟨code at⟩)] p⟩)
 			else
-				match (head (literal name))
-					Ok n -> (Ok ⟨[(Push n)] p⟩)
-					Err _ -> (fail at ((concat text) "unknown word " name))
+				match (literal name)
+					cons n _ -> (Ok ⟨[(Push n)] p⟩)
+					~ -> (fail at ((concat text) "unknown word " name))
 let parseSource = fn src
 	match (lex src)
 		Err e -> (fail (snd e) (fst e))

@@ -5,24 +5,22 @@ print = json/print.l2
 show = lib/show_int.l2
 join = lib/join.l2
 ---
-let tl = fn l
-	match (tail l)
-		Ok t -> t
-		Err _ -> ~
-let peek = fn l
-	match (head l)
-		Ok c -> c
-		Err _ -> -1
 letrec count = fn (l n)
-	(if (= l ~) n (count (tl l) (+ n 1)))
+	match l
+		~ -> n
+		cons _ rest -> (count rest (+ n 1))
 ; The line and column of the character that many in.
 letrec place = fn (l n line col)
 	if (= n 0)
 		⟨line col⟩
-	elseif (= (peek l) 10)
-		(place (tl l) (- n 1) (+ line 1) 1)
 	else
-		(place (tl l) (- n 1) line (+ col 1))
+		match l
+			~ -> ⟨line col⟩
+			cons c rest ->
+				if (= c 10)
+					(place rest (- n 1) (+ line 1) 1)
+				else
+					(place rest (- n 1) line (+ col 1))
 fn src
 	let cs = (chars src)
 	match (parse cs)

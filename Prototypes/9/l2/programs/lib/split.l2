@@ -2,23 +2,16 @@ The parts of a Str between each occurrence of a code point. The input is the pai
 ---
 reverse = lib/reverse.l2
 ---
-let rev = fn l
-	match (reverse l)
-		Ok r -> r
-		Err _ -> ~
 fn p
 	let sep = (fst p)
 	letrec go = fn (l part parts)
-		match (head l)
-			Err _ -> (rev (cons (str (rev part)) parts))
-			Ok c ->
-				match (tail l)
-					Err _ -> (rev parts)
-					Ok t ->
-						if (= c sep)
-							(go t ~ (cons (str (rev part)) parts))
-						else
-							(go t (cons c part) parts)
+		match l
+			~ -> (reverse (cons (str (reverse part)) parts))
+			cons c t ->
+				if (= c sep)
+					(go t ~ (cons (str (reverse part)) parts))
+				else
+					(go t (cons c part) parts)
 	(go (chars (snd p)) ~ ~)
 ---
 ⟨44 "a,bc,d"⟩ => ["a" "bc" "d"] fuel 100000

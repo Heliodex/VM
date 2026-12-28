@@ -16,13 +16,9 @@ let push = fn (m v)
 	with m
 		stack = (cons v (stack m))
 let pop = fn (m line)
-	match (head (stack m))
-		Err _ -> (fail line "the stack is empty")
-		Ok v ->
-			let below =
-				match (tail (stack m))
-					Ok t -> t
-					Err _ -> ~
+	match (stack m)
+		~ -> (fail line "the stack is empty")
+		cons v below ->
 			let n =
 				with m
 					stack = below
@@ -30,12 +26,9 @@ let pop = fn (m line)
 ; The output is kept as code points, the last first.
 let emit = fn (m text)
 	letrec onto = fn (l acc)
-		match (head l)
-			Err _ -> acc
-			Ok c ->
-				match (tail l)
-					Ok t -> (onto t (cons c acc))
-					Err _ -> acc
+		match l
+			~ -> acc
+			cons c t -> (onto t (cons c acc))
 	with m
 		out = (onto (chars text) (out m))
 let binary = fn (m code a b line)
@@ -103,13 +96,11 @@ fn src
 	let words = (snd program)
 	letrec
 		run = fn (ops m)
-			match (head ops)
-				Err _ -> (Ok m)
-				Ok op ->
+			match ops
+				~ -> (Ok m)
+				cons op more ->
 					let n = (step op m)?
-					match (tail ops)
-						Ok more -> (run more n)
-						Err _ -> (Ok n)
+					(run more n)
 		step = fn (op m)
 			match op
 				Push v -> (Ok (push m v))
@@ -148,9 +139,7 @@ fn src
 			out = ~
 			index = 0
 	let end = (run (fst program) start)?
-	match (reverse (out end))
-		Ok printed -> (Ok (str printed))
-		Err e -> (Err e)
+	(Ok (str (reverse (out end))))
 ---
 "2 3 + ." => Ok "5 " fuel 5000000
 ": square dup * ; 7 square ." => Ok "49 " fuel 5000000

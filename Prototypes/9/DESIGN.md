@@ -137,7 +137,17 @@ Where 1 MB goes, running each part by itself inside one Go process: reading and 
 
 **Lists are the friction.** `head` and `tail` give a `Result`, so looking at a list is four to six lines, and every file begins with its own `peek`, `tl` and `rev`. They cannot be shared through a record, whose fields have one type each, and one file has one value. The `Ok`s are also made and thrown away at each character: constructors are more than half of the bytes allocated (not all of them these). Either list patterns in `match` or accessors with a default would remove both; this is a change to the language and is not made.
 
-**The library** has `show_int`, `join` and `reverse`, and lacks: a `reverse` that gives the list, not a `Result`; the head with a default and the tail of a list; appending lists (`concat` is for two `Str`s, taken as a pair); the length of a list without a `Result`; whether a list starts with another.
+**Since made:** `match` takes `~` and `cons h t` (`fast/README.md`). `head` and `tail` stay, and give a `Result`. The library's list functions now give plain values, so the private `rev` wrappers went, and the JSON program's helpers went but for `peek` and `tl` in the parser, which tests one character against several codes, so a sentinel is still shorter than a `match` at each place. On the same machine, `p9 -stdin` on generated records, old and new, three runs each, the outputs identical:
+
+| Input | Before | After | Peak memory before | After |
+| --- | --- | --- | --- | --- |
+| 100 KB | 0.68 s | 0.43 s | 30 MB | 27 MB |
+| 1 MB | 5.4 s | 3.4 s | 200 MB | 175 MB |
+| 10 MB | 53 s | 33 s | 1.84 GB | 1.73 GB |
+
+The program's run on 1 MB, inside one Go process, went from 275 million steps to 181 million, from 4.9 s to 3.1 s, and from 330 MB allocated to 181 MB: every look at a list had made an `Ok`. With only the helpers rewritten and the rest of the program as it was, it took 4.0 s.
+
+**The library** (at the time) had `show_int`, `join` and `reverse`, and lacks: a `reverse` that gives the list, not a `Result`; the head with a default and the tail of a list; appending lists (`concat` is for two `Str`s, taken as a pair); the length of a list without a `Result`; whether a list starts with another.
 
 **Nesting.** A call that is not a tail call nests the run, and a run that nests past its limit ends with `host_limit`. So a long array must be walked in tail calls and reversed, and the parser refuses input nested more than 5,000 deep. `p9` prints `host_limit` to the standard output with no explanation.
 

@@ -7,57 +7,49 @@ type Token =
 	| Quote ⟨Str Int⟩
 let isSpace = fn c
 	(if (= c 32) 1 (if (= c 10) 1 (= c 9)))
-let rev = fn l
-	match (reverse l)
-		Ok r -> r
-		Err _ -> ~
-let headOr = fn (l d)
-	match (head l)
-		Ok c -> c
-		Err _ -> d
-let rest = fn l
-	match (tail l)
-		Ok t -> t
-		Err _ -> ~
+; What follows the space after ."
+let skip = fn l
+	match l
+		~ -> ~
+		cons _ rest -> rest
 ; Gives the characters up to the stop character, and what follows it.
 letrec upTo = fn (src stop acc line)
-	if (= src ~)
-		(Err line)
-	else
-		let c = (headOr src 0)
-		if (= c stop)
-			(Ok ⟨(str (rev acc)) ⟨(rest src) line⟩⟩)
-		else
-			(upTo (rest src) stop (cons c acc) (if (= c 10) (+ line 1) line))
-letrec word = fn (src acc)
-	if (= src ~)
-		⟨(rev acc) src⟩
-	elseif (isSpace (headOr src 0))
-		⟨(rev acc) src⟩
-	else
-		(word (rest src) (cons (headOr src 0) acc))
-letrec scan = fn (src line acc)
-	if (= src ~)
-		(Ok (rev acc))
-	else
-		let c = (headOr src 0)
-		if (isSpace c)
-			(scan (rest src) (if (= c 10) (+ line 1) line) acc)
-		else
-			let w = (word src ~)
-			let name = (str (fst w))
-			let after = (snd w)
-			if (= name "(")
-				match (upTo after 41 ~ line)
-					Err l -> (Err ⟨"a comment is never closed" l⟩)
-					Ok p -> (scan (fst (snd p)) (snd (snd p)) acc)
-			elseif (= name ".\"")
-				match (upTo (rest after) 34 ~ line)
-					Err l -> (Err ⟨"a string is never closed" l⟩)
-					Ok p ->
-						(scan (fst (snd p)) (snd (snd p)) (cons (Quote ⟨(fst p) line⟩) acc))
+	match src
+		~ -> (Err line)
+		cons c rest ->
+			if (= c stop)
+				(Ok ⟨(str (reverse acc)) ⟨rest line⟩⟩)
 			else
-				(scan after line (cons (Word ⟨name line⟩) acc))
+				(upTo rest stop (cons c acc) (if (= c 10) (+ line 1) line))
+letrec word = fn (src acc)
+	match src
+		~ -> ⟨(reverse acc) src⟩
+		cons c rest ->
+			if (isSpace c)
+				⟨(reverse acc) src⟩
+			else
+				(word rest (cons c acc))
+letrec scan = fn (src line acc)
+	match src
+		~ -> (Ok (reverse acc))
+		cons c rest ->
+			if (isSpace c)
+				(scan rest (if (= c 10) (+ line 1) line) acc)
+			else
+				let w = (word src ~)
+				let name = (str (fst w))
+				let after = (snd w)
+				if (= name "(")
+					match (upTo after 41 ~ line)
+						Err l -> (Err ⟨"a comment is never closed" l⟩)
+						Ok p -> (scan (fst (snd p)) (snd (snd p)) acc)
+				elseif (= name ".\"")
+					match (upTo (skip after) 34 ~ line)
+						Err l -> (Err ⟨"a string is never closed" l⟩)
+						Ok p ->
+							(scan (fst (snd p)) (snd (snd p)) (cons (Quote ⟨(fst p) line⟩) acc))
+				else
+					(scan after line (cons (Word ⟨name line⟩) acc))
 fn src
 	(scan (chars src) 1 ~)
 ---

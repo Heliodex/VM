@@ -2,10 +2,6 @@ Reads the rest of a JSON string, after its opening quote. The input is the code 
 ---
 reverse = lib/reverse.l2
 ---
-let rev = fn l
-	match (reverse l)
-		Ok r -> r
-		Err _ -> ~
 let peek = fn l
 	match (head l)
 		Ok c -> c
@@ -73,7 +69,7 @@ letrec body = fn (l acc)
 	if (< c 0)
 		(Err ⟨l "the string is never closed"⟩)
 	elseif (= c 34)
-		(Ok ⟨(str (rev acc)) (tl l)⟩)
+		(Ok ⟨(str (reverse acc)) (tl l)⟩)
 	elseif (< c 32)
 		(Err ⟨l "a control character in a string must be escaped"⟩)
 	elseif (= c 92)

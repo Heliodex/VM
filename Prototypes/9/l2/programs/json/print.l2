@@ -3,25 +3,12 @@ Writes a JSON tree indented by two spaces, with a newline at the end. The output
 value = json/value.l2
 reverse = lib/reverse.l2
 ---
-let rev = fn l
-	match (reverse l)
-		Ok r -> r
-		Err _ -> ~
-let peek = fn l
-	match (head l)
-		Ok c -> c
-		Err _ -> -1
-let tl = fn l
-	match (tail l)
-		Ok t -> t
-		Err _ -> ~
 letrec backOnto = fn (back rest)
-	if (= back ~)
-		rest
-	else
-		(backOnto (tl back) (cons (peek back) rest))
+	match back
+		~ -> rest
+		cons c more -> (backOnto more (cons c rest))
 let text = fn (s rest)
-	(backOnto (rev (chars s)) rest)
+	(backOnto (reverse (chars s)) rest)
 letrec spaces = fn (n rest)
 	(if (= n 0) rest (spaces (- n 1) (cons 32 rest)))
 let hexChar = fn d
@@ -62,12 +49,11 @@ let escape = fn (c rest)
 	else
 		(cons c rest)
 letrec escapes = fn (back rest)
-	if (= back ~)
-		rest
-	else
-		(escapes (tl back) (escape (peek back) rest))
+	match back
+		~ -> rest
+		cons c more -> (escapes more (escape c rest))
 let quoted = fn (s rest)
-	(cons 34 (escapes (rev (chars s)) (cons 34 rest)))
+	(cons 34 (escapes (reverse (chars s)) (cons 34 rest)))
 letrec
 	write = fn (v ind rest)
 		match v
@@ -80,30 +66,28 @@ letrec
 					(text "[]" rest)
 				else
 					let close = (cons 10 (spaces ind (cons 93 rest)))
-					(cons 91 (cons 10 (elements (rev items) (+ ind 2) close)))
+					(cons 91 (cons 10 (elements (reverse items) (+ ind 2) close)))
 			JObj items ->
 				if (= items ~)
 					(text "{}" rest)
 				else
 					let close = (cons 10 (spaces ind (cons 125 rest)))
-					(cons 123 (cons 10 (members (rev items) (+ ind 2) close)))
+					(cons 123 (cons 10 (members (reverse items) (+ ind 2) close)))
 	elements = fn (back ind rest)
-		match (head back)
-			Err _ -> rest
-			Ok v ->
+		match back
+			~ -> rest
+			cons v others ->
 				let line = (spaces ind (write v ind rest))
-				let others = (tl back)
 				if (= others ~)
 					line
 				else
 					(elements others ind (cons 44 (cons 10 line)))
 	members = fn (back ind rest)
-		match (head back)
-			Err _ -> rest
-			Ok m ->
+		match back
+			~ -> rest
+			cons m others ->
 				let after = (cons 58 (cons 32 (write (snd m) ind rest)))
 				let line = (spaces ind (quoted (fst m) after))
-				let others = (tl back)
 				if (= others ~)
 					line
 				else

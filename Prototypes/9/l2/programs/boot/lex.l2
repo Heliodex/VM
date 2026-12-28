@@ -128,11 +128,9 @@ letrec showInt = fn n
 		let q = (/ n 10)?
 		let r = (% n 10)?
 		let s = (showInt q)?
-		(append ⟨s (cons (+ 48 r) ~)⟩)
+		(Ok (append ⟨s (cons (+ 48 r) ~)⟩))
 let cat = fn (a b)
-	match (append ⟨(chars a) (chars b)⟩)
-		Ok s -> (str s)
-		Err e -> e
+	(str (append ⟨(chars a) (chars b)⟩))
 let lineCol = fn (ln cl)
 	let a = (showInt ln)?
 	let b = (showInt cl)?
@@ -153,8 +151,7 @@ letrec scanStr = fn (r n ln c0 bs)
 	else
 		let c = (first r)
 		if (= c 34)
-			let bytes = (reverse bs)?
-			(Ok ⟨bytes ⟨(after r) (+ n 1)⟩⟩)
+			(Ok ⟨(reverse bs) ⟨(after r) (+ n 1)⟩⟩)
 		elseif (= c 10)
 			(failAt ln (+ c0 n) "a string cannot run over a line")
 		elseif (= c 92)
@@ -172,7 +169,7 @@ letrec scanStr = fn (r n ln c0 bs)
 fn src
 	letrec go = fn (r p ln cl sp acc cm)
 		if (= (@ r) 1)
-			(reverse (cons ⟨Eof ⟨ln ⟨cl sp⟩⟩⟩ acc))
+			(Ok (reverse (cons ⟨Eof ⟨ln ⟨cl sp⟩⟩⟩ acc)))
 		else
 			let c = (first r)
 			if (= cm 1)
@@ -245,7 +242,7 @@ fn src
 			else
 				let res = (scanWord r ~ 0)
 				let lastc = (first (fst res))
-				let ws = (reverse (fst res))?
+				let ws = (reverse (fst res))
 				let rest2 = (fst (snd res))
 				let n = (snd (snd res))
 				if (if (isDigit (first ws)) 1 (if (= (first ws) 45) (isDigit (second ws)) 0))

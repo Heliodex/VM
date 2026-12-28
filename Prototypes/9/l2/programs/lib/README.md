@@ -7,30 +7,30 @@ This is the L2 counterpart of the L1 standard library it was ported from (in an 
 ## Conventions
 
 - **One argument.** A function takes one input. Several values are passed as a pair, written `(a . b)`, so `gcd` takes `(a . b)` and `take` takes `(n . xs)`. A list is written `[a b c]`, a `Str` `"abc"` (`chars` gives its code points, `str` makes one of a list of them), and a pair is never a list, so `(1 . ~)` is a pair and `[1]` is a list.
-- **Results.** `head` and `tail` give a `Result`, since nil has no head. A function that takes a list apart therefore gives a `Result` too: `Ok` of its value, or `Err` with a message. `unwrap_or` turns a result into a plain value.
+- **Lists are taken apart with `match`**, with the patterns `~` and `cons h t`, so a function on a list gives a plain value. A `Result` is for what can fail: `nth` past the end, and `parse_int` on a `Str` that writes no number. `unwrap_or` turns a result into a plain value.
 - **Lists end in `~`.** `~` is nil, and a list is built with `cons` or with the list literal.
 
 ## What is here
 
 | File | Input | Output |
 |---|---|---|
-| `length` | list | `Ok` of the number of items |
-| `append` | `(xs . ys)` | `Ok` of xs followed by ys |
-| `reverse` | list | `Ok` of the items in reverse |
-| `sum` | list of integers | `Ok` of their sum |
+| `length` | list | the number of items |
+| `append` | `(xs . ys)` | xs followed by ys |
+| `reverse` | list | the items in reverse |
+| `sum` | list of integers | their sum |
 | `max`, `min` | `(a . b)` | the larger, or the smaller |
 | `abs` | integer | its absolute value |
 | `gcd` | `(a . b)` | `Ok` of the greatest common divisor |
 | `range` | n | the list 0 to n - 1 |
-| `take` | `(n . xs)` | `Ok` of the first n items |
+| `take` | `(n . xs)` | the first n items |
 | `nth` | `(n . xs)` | `Ok` of the item, or `Err "index out of range"` |
-| `contains` | `(x . xs)` | `Ok 1` if x is in xs, else `Ok 0` |
+| `contains` | `(x . xs)` | 1 if x is in xs, else 0 |
 | `unwrap_or` | `(r . default)` | the `Ok` value, or the default |
-| `insert` | `(x . xs)` | `Ok` of xs, sorted, with x inserted |
-| `sort` | list of integers | `Ok` of the sorted list (imports `insert`) |
-| `map` | `(f . xs)` | `Ok` of the results of f on each item |
-| `filter` | `(pred . xs)` | `Ok` of the items that pred accepts |
-| `fold` | `(f . (init . xs))` | `Ok` of f applied from the left, starting from init |
+| `insert` | `(x . xs)` | xs, sorted, with x inserted |
+| `sort` | list of integers | the sorted list (imports `insert`) |
+| `map` | `(f . xs)` | the results of f on each item |
+| `filter` | `(pred . xs)` | the items that pred accepts |
+| `fold` | `(f . (init . xs))` | f applied from the left, starting from init |
 | `concat` | `(a . b)`, two Strs | the Str of a followed by b |
 | `str_length` | Str | the number of its code points |
 | `join` | `(separator . strs)` | the Strs with the separator between them, in linear time |

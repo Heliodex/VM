@@ -3,20 +3,18 @@ The number a Str writes in decimal: digits, after a - for a negative one. The ou
 ---
 fn s
 	letrec go = fn (l acc)
-		match (head l)
-			Err _ -> (Ok acc)
-			Ok c ->
+		match l
+			~ -> (Ok acc)
+			cons c t ->
 				if (if (< c 48) 1 (< 57 c))
 					(Err "not a number")
 				else
-					let t = (tail l)?
 					(go t (+ (* acc 10) (- c 48)))
 	let cs = (chars s)
-	match (head cs)
-		Err _ -> (Err "not a number")
-		Ok c ->
+	match cs
+		~ -> (Err "not a number")
+		cons c digits ->
 			if (= c 45)
-				let digits = (tail cs)?
 				if (= digits ~)
 					(Err "not a number")
 				else

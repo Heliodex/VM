@@ -5,23 +5,17 @@ fn p
 	let sep = (chars (fst p))
 	letrec
 		onto = fn (l rest)
-			match (head l)
-				Err _ -> rest
-				Ok c ->
-					match (tail l)
-						Ok t -> (cons c (onto t rest))
-						Err _ -> rest
+			match l
+				~ -> rest
+				cons c t -> (cons c (onto t rest))
 		from = fn strs
-			match (head strs)
-				Err _ -> ~
-				Ok s ->
-					match (tail strs)
-						Err _ -> ~
-						Ok more ->
-							if (= more ~)
-								(chars s)
-							else
-								(onto (chars s) (onto sep (from more)))
+			match strs
+				~ -> ~
+				cons s more ->
+					if (= more ~)
+						(chars s)
+					else
+						(onto (chars s) (onto sep (from more)))
 	(str (from (snd p)))
 ---
 ⟨", " ["a" "bc" "d"]⟩ => "a, bc, d" fuel 100000

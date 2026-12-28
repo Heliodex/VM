@@ -4,32 +4,30 @@ string = json/string.l2
 value = json/value.l2
 reverse = lib/reverse.l2
 ---
-let rev = fn l
-	match (reverse l)
-		Ok r -> r
-		Err _ -> ~
+; The next character, or -1 at the end, and what follows it.
 let peek = fn l
-	match (head l)
-		Ok c -> c
-		Err _ -> -1
+	match l
+		cons c _ -> c
+		~ -> -1
 let tl = fn l
-	match (tail l)
-		Ok t -> t
-		Err _ -> ~
+	match l
+		cons _ rest -> rest
+		~ -> ~
 letrec ws = fn l
-	let c = (peek l)
-	if (if (= c 32) 1 (if (= c 10) 1 (if (= c 9) 1 (= c 13))))
-		(ws (tl l))
-	else
-		l
+	match l
+		~ -> l
+		cons c rest ->
+			if (if (= c 32) 1 (if (= c 10) 1 (if (= c 9) 1 (= c 13))))
+				(ws rest)
+			else
+				l
 let isDigit = fn c
 	(if (< c 48) 0 (< c 58))
 ; The number's characters are gathered, the last first.
 letrec more = fn (l acc)
-	if (isDigit (peek l))
-		(more (tl l) (cons (peek l) acc))
-	else
-		⟨acc l⟩
+	match l
+		~ -> ⟨acc l⟩
+		cons c rest -> (if (isDigit c) (more rest (cons c acc)) ⟨acc l⟩)
 let digits = fn (l acc)
 	if (isDigit (peek l))
 		(Ok (more l acc))
@@ -61,14 +59,14 @@ let number = fn l
 	let i = (integer (fst signed) (snd signed))?
 	let f = (fraction (snd i) (fst i))?
 	let e = (exponent (snd f) (fst f))?
-	(Ok ⟨(JNum (str (rev (fst e)))) (snd e)⟩)
+	(Ok ⟨(JNum (str (reverse (fst e)))) (snd e)⟩)
 letrec after = fn (l want)
-	if (= want ~)
-		(Ok l)
-	elseif (= (peek l) (peek want))
-		(after (tl l) (tl want))
-	else
-		(Err 0)
+	match want
+		~ -> (Ok l)
+		cons w more ->
+			match l
+				~ -> (Err 0)
+				cons c rest -> (if (= c w) (after rest more) (Err 0))
 let word = fn (l text v)
 	match (after l (chars text))
 		Ok rest -> (Ok ⟨v rest⟩)
@@ -115,7 +113,7 @@ letrec
 		if (= (peek next) 44)
 			(elements (ws (tl next)) depth all)
 		elseif (= (peek next) 93)
-			(Ok ⟨(JArr (rev all)) (tl next)⟩)
+			(Ok ⟨(JArr (reverse all)) (tl next)⟩)
 		else
 			(Err ⟨next "expected , or ]"⟩)
 	members = fn (l depth acc)
@@ -129,7 +127,7 @@ letrec
 				if (= (peek next) 44)
 					(members (ws (tl next)) depth all)
 				elseif (= (peek next) 125)
-					(Ok ⟨(JObj (rev all)) (tl next)⟩)
+					(Ok ⟨(JObj (reverse all)) (tl next)⟩)
 				else
 					(Err ⟨next "expected , or }"⟩)
 			else

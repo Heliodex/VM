@@ -3,12 +3,9 @@ The code points of one Str followed by those of another. The input is the pair (
 ---
 fn p
 	letrec onto = fn (l rest)
-		match (head l)
-			Err _ -> rest
-			Ok c ->
-				match (tail l)
-					Ok t -> (cons c (onto t rest))
-					Err _ -> rest
+		match l
+			~ -> rest
+			cons c t -> (cons c (onto t rest))
 	(str (onto (chars (fst p)) (chars (snd p))))
 ---
 ⟨"ab" "cd"⟩ => "abcd" fuel 100000
