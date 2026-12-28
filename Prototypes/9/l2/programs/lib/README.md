@@ -31,6 +31,13 @@ This is the L2 counterpart of the L1 standard library it was ported from (in an 
 | `map` | `(f . xs)` | `Ok` of the results of f on each item |
 | `filter` | `(pred . xs)` | `Ok` of the items that pred accepts |
 | `fold` | `(f . (init . xs))` | `Ok` of f applied from the left, starting from init |
+| `concat` | `(a . b)`, two Strs | the Str of a followed by b |
+| `str_length` | Str | the number of its code points |
+| `join` | `(separator . strs)` | the Strs with the separator between them, in linear time |
+| `split` | `(code . s)` | the parts of s between each occurrence of the code point |
+| `lines` | Str | its lines, without newlines |
+| `show_int` | integer | it in decimal, as a Str |
+| `parse_int` | Str | `Ok` of the number it writes in decimal, or `Err` |
 | `triple` | integer | three times it (imported by `ninefold`) |
 | `ninefold` | integer | nine times it (imports `triple`) |
 

@@ -1,0 +1,13 @@
+The number of code points in a Str.
+---
+---
+fn s
+	letrec count = fn (l n)
+		match (tail l)
+			Err _ -> n
+			Ok t -> (count t (+ n 1))
+	(count (chars s) 0)
+---
+"" => 0 fuel 100000
+"abc" => 3 fuel 100000
+"h\n" => 2 fuel 100000

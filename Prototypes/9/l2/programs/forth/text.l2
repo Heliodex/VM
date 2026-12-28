@@ -1,28 +1,14 @@
-Text helpers.
+Text helpers, over the string library.
 ---
-append = lib/append.l2
+append = lib/concat.l2
+show = lib/show_int.l2
 ---
 type Text = Text
 	concat: Str -> Str -> Str
 	decimal: Int -> Str
-let join = fn (a b)
-	match (append ⟨(chars a) (chars b)⟩)
-		Ok s -> (str s)
-		Err e -> e
-letrec digits = fn (n acc)
-	let d =
-		match (% n 10)
-			Ok r -> r
-			Err _ -> 0
-	let q =
-		match (/ n 10)
-			Ok v -> v
-			Err _ -> 0
-	let out = (cons (+ 48 d) acc)
-	(if (= q 0) out (digits q out))
-let showInt = fn n
-	(str (if (< n 0) (cons 45 (digits (- 0 n) ~)) (digits n ~)))
+let both = fn (a b)
+	(append ⟨a b⟩)
 Text
-	concat = join
-	decimal = showInt
+	concat = both
+	decimal = show
 ---

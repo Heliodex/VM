@@ -1,0 +1,17 @@
+The code points of one Str followed by those of another. The input is the pair (a . b).
+---
+---
+fn p
+	letrec onto = fn (l rest)
+		match (head l)
+			Err _ -> rest
+			Ok c ->
+				match (tail l)
+					Ok t -> (cons c (onto t rest))
+					Err _ -> rest
+	(str (onto (chars (fst p)) (chars (snd p))))
+---
+⟨"ab" "cd"⟩ => "abcd" fuel 100000
+⟨"" "x"⟩ => "x" fuel 100000
+⟨"x" ""⟩ => "x" fuel 100000
+⟨"" ""⟩ => "" fuel 100000
