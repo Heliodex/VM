@@ -73,27 +73,35 @@ type Test =
 	| KMap
 	| KStr
 let hd = fn (l d)
-	match (head l)
-		Ok c -> c
-		Err e -> d
+	match l
+		cons c _ -> c
+		~ -> d
 let tl = fn l
-	match (tail l)
-		Ok t -> t
-		Err e -> ~
+	match l
+		cons _ t -> t
+		~ -> ~
 letrec revL = fn (l acc)
-	match (head l)
-		Ok c -> (revL (tl l) (cons c acc))
-		Err e -> acc
+	match l
+		~ -> acc
+		cons c t -> (revL t (cons c acc))
 letrec catL = fn (a b)
-	(if (= (@ a) 1) b (cons (hd a 0) (catL (tl a) b)))
+	match a
+		~ -> b
+		cons c t -> (cons c (catL t b))
 let cat = fn (a b)
 	(str (catL (chars a) (chars b)))
 letrec countL = fn l
-	(if (= (@ l) 1) 0 (+ 1 (countL (tl l))))
+	match l
+		~ -> 0
+		cons _ t -> (+ 1 (countL t))
 letrec buildCells = fn codes
-	(if (= (@ codes) 1) QNil (CCell ⟨(hd codes QNil) (buildCells (tl codes))⟩))
+	match codes
+		~ -> QNil
+		cons c t -> (CCell ⟨c (buildCells t)⟩)
 letrec textCode = fn bs
-	(if (= (@ bs) 1) QNil (CCell ⟨(QInt (hd bs 0)) (textCode (tl bs))⟩))
+	match bs
+		~ -> QNil
+		cons c t -> (CCell ⟨(QInt c) (textCode t)⟩)
 ; A Str is a constructor whose payload is the list of its code points. The tag is one no sum reaches. Only this file knows it; Go has the same number (../../fast/value.go).
 let strTag = 1073741824
 let strOf = fn c
@@ -103,18 +111,19 @@ let strCode = fn bs
 letrec wrapLams = fn (n b)
 	(if (< n 1) b (wrapLams (- n 1) (CLam b)))
 letrec pushNames = fn (scope names)
-	(if (= (@ names) 1) scope (pushNames (cons (hd names "") scope) (tl names)))
+	match names
+		~ -> scope
+		cons n t -> (pushNames (cons n scope) t)
 letrec indexFrom = fn (scope name i)
-	if (= (@ scope) 1)
-		-1
-	elseif (= (hd scope "") name)
-		i
-	else
-		(indexFrom (tl scope) name (+ i 1))
+	match scope
+		~ -> -1
+		cons n t -> (if (= n name) i (indexFrom t name (+ i 1)))
 let indexIn = fn (scope name)
 	(indexFrom scope name 0)
 letrec inList = fn (names s)
-	(if (= (@ names) 1) 0 (if (= (hd names "") s) 1 (inList (tl names) s)))
+	match names
+		~ -> 0
+		cons n t -> (if (= n s) 1 (inList t s))
 letrec showInt = fn n
 	if (< n 10)
 		(Ok (str [(+ 48 n)]))
@@ -339,9 +348,9 @@ let valueOf = fn (base path scope)
 let kindIs = fn (base path scope k)
 	(CPrim2 ⟨17 ⟨(CPrim1 ⟨18 (valueOf base path scope)⟩) (QInt k)⟩⟩)
 letrec revC = fn (l acc)
-	match (head l)
-		Ok c -> (revC (tl l) (cons c acc))
-		Err e -> acc
+	match l
+		~ -> acc
+		cons c t -> (revC t (cons c acc))
 letrec sumFold = fn (cs base path scope chain pred)
 	if (= (@ cs) 1)
 		chain
@@ -391,12 +400,9 @@ letrec pairsOf = fn codes
 	else
 		(CCell ⟨(hd codes QNil) (pairsOf (tl codes))⟩)
 letrec posIn = fn (names n i)
-	if (= (@ names) 1)
-		-1
-	elseif (= (hd names "") n)
-		i
-	else
-		(posIn (tl names) n (+ i 1))
+	match names
+		~ -> -1
+		cons m t -> (if (= m n) i (posIn t n (+ i 1)))
 let divBody = fn (tag reason)
 	CIf
 		⟨(CPrim2 ⟨17 ⟨(CVar 0) (QInt 0)⟩⟩) ⟨(CConstruct ⟨1 (strCode reason)⟩) (CConstruct ⟨0 (CPrim2 ⟨tag ⟨(CVar 1) (CVar 0)⟩⟩)⟩)⟩⟩

@@ -36,19 +36,21 @@ type Bind =
 	| BSelf ⟨Int Int⟩
 	| BClosure ⟨Int [Form]⟩
 let hd = fn (l d)
-	match (head l)
-		Ok c -> c
-		Err e -> d
+	match l
+		cons c _ -> c
+		~ -> d
 let tl = fn l
-	match (tail l)
-		Ok t -> t
-		Err e -> ~
+	match l
+		cons _ t -> t
+		~ -> ~
 letrec cat = fn (a b)
-	match (head a)
-		Ok x -> (cons x (cat (tl a) b))
-		Err e -> b
+	match a
+		~ -> b
+		cons x t -> (cons x (cat t b))
 letrec countL = fn l
-	(if (= (@ l) 1) 0 (+ 1 (countL (tl l))))
+	match l
+		~ -> 0
+		cons _ t -> (+ 1 (countL t))
 letrec nth = fn (l i d)
 	if (= (@ l) 1)
 		d

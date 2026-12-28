@@ -13,34 +13,34 @@ type Raw = Raw
 	rtext: [Int]
 	rline: Int
 let hd = fn l
-	match (head l)
-		Ok x -> x
-		Err e -> 0
+	match l
+		cons x _ -> x
+		~ -> 0
 let hdN = fn l
-	match (head l)
-		Ok x -> x
-		Err e ->
+	match l
+		cons x _ -> x
+		~ ->
 			Node
 				ntext = ~
 				nline = 0
 				ncol = 0
 				kids = ~
 let hdR = fn l
-	match (head l)
-		Ok x -> x
-		Err e ->
+	match l
+		cons x _ -> x
+		~ ->
 			Raw
 				rindent = 0
 				rtext = ~
 				rline = 0
 let hdL = fn l
-	match (head l)
-		Ok x -> x
-		Err e -> ~
+	match l
+		cons x _ -> x
+		~ -> ~
 let tlOf = fn l
-	match (tail l)
-		Ok t -> t
-		Err e -> ~
+	match l
+		cons _ t -> t
+		~ -> ~
 letrec lenL = fn l
 	(if (= (@ l) 1) 0 (+ 1 (lenL (tlOf l))))
 let mkNode = fn (t ln cl ks)
@@ -64,9 +64,9 @@ let dcat = fn (f g)
 let flatD = fn d
 	(d ~)
 let hdD = fn l
-	match (head l)
-		Ok x -> x
-		Err e -> emptyD
+	match l
+		cons x _ -> x
+		~ -> emptyD
 let divN = fn n
 	match (/ n 10)
 		Ok q -> q

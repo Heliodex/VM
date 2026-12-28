@@ -23,13 +23,13 @@ type Kind =
 	| LAngle
 	| RAngle
 let first = fn l
-	match (head l)
-		Ok c -> c
-		Err e -> -1
+	match l
+		cons c _ -> c
+		~ -> -1
 let after = fn l
-	match (tail l)
-		Ok t -> t
-		Err e -> ~
+	match l
+		cons _ t -> t
+		~ -> ~
 let second = fn l
 	(first (after l))
 let isDigit = fn c

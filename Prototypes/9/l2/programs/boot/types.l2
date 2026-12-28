@@ -81,17 +81,17 @@ type Pat =
 	| PNil ⟨Int Int⟩
 	| PCons ⟨Str ⟨Str ⟨Int Int⟩⟩⟩
 let hdOr = fn (l dflt)
-	match (head l)
-		Ok x -> x
-		Err e -> dflt
+	match l
+		cons x _ -> x
+		~ -> dflt
 let first = fn l
-	match (head l)
-		Ok c -> c
-		Err e -> -1
+	match l
+		cons c _ -> c
+		~ -> -1
 let tl = fn l
-	match (tail l)
-		Ok t -> t
-		Err e -> ~
+	match l
+		cons _ t -> t
+		~ -> ~
 let div10 = fn n
 	match (/ n 10)
 		Ok q -> q
@@ -101,9 +101,13 @@ let mod10 = fn n
 		Ok r -> r
 		Err e -> 0
 letrec lenOf = fn l
-	(if (= (@ l) 1) 0 (+ 1 (lenOf (tl l))))
+	match l
+		~ -> 0
+		cons _ t -> (+ 1 (lenOf t))
 letrec catL = fn (a b)
-	(if (= (@ a) 1) b (cons (first a) (catL (tl a) b)))
+	match a
+		~ -> b
+		cons x t -> (cons x (catL t b))
 let cat = fn (a b)
 	(str (catL (chars a) (chars b)))
 letrec digits = fn n
@@ -133,12 +137,9 @@ let restate = fn (st n bs es)
 let addPend = fn (st at ty)
 	(St ⟨(nextOf st) ⟨(bindsOf st) ⟨(errsOf st) (cons ⟨at ty⟩ (pendOf st))⟩⟩⟩)
 letrec snoc = fn (l x)
-	if (= (@ l) 1)
-		(cons x ~)
-	else
-		match (head l)
-			Ok h -> (cons h (snoc (tl l) x))
-			Err e -> (cons x ~)
+	match l
+		~ -> (cons x ~)
+		cons h t -> (cons h (snoc t x))
 let addErr = fn (st msg)
 	(restate st (nextOf st) (bindsOf st) (snoc (errsOf st) msg))
 ; The bindings are a map from a variable's number to what it is bound to.
@@ -281,9 +282,9 @@ letrec unify = fn (st a0 e0)
 				TVar y -> (bindVar st y a)
 				TCon q -> (unifyCon st (fst p) (snd p) (fst q) (snd q) a e)
 letrec memberI = fn (x l)
-	match (head l)
-		Err e -> 0
-		Ok y -> (if (= y x) 1 (memberI x (tl l)))
+	match l
+		~ -> 0
+		cons y t -> (if (= y x) 1 (memberI x t))
 letrec freeAbove = fn (bs level t acc)
 	letrec argsFree = fn (acc2 args)
 		if (= (@ args) 1)
@@ -306,9 +307,9 @@ let schemeTy = fn s
 	match s
 		Scheme p -> (snd p)
 letrec lookupM = fn (m id dflt)
-	match (head m)
-		Err e -> dflt
-		Ok c -> (if (= (fst c) id) (snd c) (lookupM (tl m) id dflt))
+	match m
+		~ -> dflt
+		cons c t -> (if (= (fst c) id) (snd c) (lookupM t id dflt))
 letrec subst = fn (bs m t)
 	letrec substArgs = fn args
 		if (= (@ args) 1)
@@ -400,27 +401,17 @@ let builtinList =
 	[(mono "+" (tArrow tInt (tArrow tInt tInt))) (mono "-" (tArrow tInt (tArrow tInt tInt))) (mono "*" (tArrow tInt (tArrow tInt tInt))) (mono "<" (tArrow tInt (tArrow tInt tInt))) (poly [1] "=" (tArrow (TVar 1) (tArrow (TVar 1) tInt))) (mono "/" (tArrow tInt (tArrow tInt (tRes tInt tStr)))) (mono "%" (tArrow tInt (tArrow tInt (tRes tInt tStr)))) (poly [1] "@" (tArrow (TVar 1) tInt)) (poly [1] "head" (tArrow (tList (TVar 1)) (tRes (TVar 1) tStr))) (poly [1] "tail" (tArrow (tList (TVar 1)) (tRes (tList (TVar 1)) tStr))) (poly [1 2] "fst" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 1))) (poly [1 2] "snd" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 2))) (poly [1] "cons" (tArrow (TVar 1) (tArrow (tList (TVar 1)) (tList (TVar 1))))) (mono "chars" (tArrow tStr (tList tInt))) (mono "str" (tArrow (tList tInt) tStr)) (poly [1] "fix" (tArrow (tArrow (TVar 1) (TVar 1)) (TVar 1))) (poly [1 2] "mapEmpty" (tMap (TVar 1) (TVar 2))) (poly [1 2] "mapGet" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (TVar 2))))) (poly [1 2] "mapPut" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (tMap (TVar 1) (TVar 2)))))) ⟨"#Map" (ESum ⟨"Map" ⟨[1 2] ~⟩⟩)⟩ ⟨"Ok" (ECtor ⟨"Result" ⟨[1 2] ⟨0 ⟨1 (TVar 1)⟩⟩⟩⟩)⟩ ⟨"Err" (ECtor ⟨"Result" ⟨[1 2] ⟨1 ⟨1 (TVar 2)⟩⟩⟩⟩)⟩ ⟨"#Result" (ESum ⟨"Result" ⟨[1 2] [⟨"Ok" ⟨0 1⟩⟩ ⟨"Err" ⟨1 1⟩⟩]⟩⟩)⟩ ⟨"#list" (ESum ⟨"list" ⟨[1] [⟨"~" ⟨0 0⟩⟩ ⟨"cons" ⟨1 1⟩⟩]⟩⟩)⟩]
 let envEmpty = (EN ⟨~ ~⟩)
 letrec envKid = fn (kids b)
-	match (head kids)
-		Err e -> (EN ⟨~ ~⟩)
-		Ok c ->
-			if (= (fst c) b)
-				(snd c)
-			else
-				match (tail kids)
-					Err g -> (envKid ~ b)
-					Ok t -> (envKid t b)
+	match kids
+		~ -> (EN ⟨~ ~⟩)
+		cons c t -> (if (= (fst c) b) (snd c) (envKid t b))
 letrec envPut = fn (kids b child)
-	match (head kids)
-		Err e -> (cons ⟨b child⟩ ~)
-		Ok c ->
+	match kids
+		~ -> (cons ⟨b child⟩ ~)
+		cons c t ->
 			if (= (fst c) b)
-				match (tail kids)
-					Err g -> (cons ⟨b child⟩ ~)
-					Ok t -> (cons ⟨b child⟩ t)
+				(cons ⟨b child⟩ t)
 			else
-				match (tail kids)
-					Err g -> (cons c (envPut ~ b child))
-					Ok t -> (cons c (envPut t b child))
+				(cons c (envPut t b child))
 letrec envBind = fn (node name e)
 	match node
 		EN p ->

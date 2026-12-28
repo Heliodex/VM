@@ -57,17 +57,17 @@ type Ty =
 	| NoType
 	| TRec [⟨Str ⟨Ty ⟨Int Int⟩⟩⟩]
 let tok = fn ts
-	match (head ts)
-		Ok t -> t
-		Err e -> ⟨Eof ⟨0 ⟨0 0⟩⟩⟩
+	match ts
+		cons t _ -> t
+		~ -> ⟨Eof ⟨0 ⟨0 0⟩⟩⟩
 let after = fn ts
-	match (tail ts)
-		Ok t -> t
-		Err e -> ~
+	match ts
+		cons _ t -> t
+		~ -> ~
 let first = fn l
-	match (head l)
-		Ok c -> c
-		Err e -> -1
+	match l
+		cons c _ -> c
+		~ -> -1
 let kn = fn t
 	match (fst t)
 		LParen -> 0
@@ -208,13 +208,13 @@ let kindText = fn c
 	else
 		"sym"
 let rest = fn l
-	match (tail l)
-		Ok t -> t
-		Err e -> ~
+	match l
+		cons _ t -> t
+		~ -> ~
 letrec catL = fn (a b)
-	match (head a)
-		Ok x -> (cons x (catL (rest a) b))
-		Err e -> b
+	match a
+		~ -> b
+		cons x t -> (cons x (catL t b))
 let cat = fn (a b)
 	(str (catL (chars a) (chars b)))
 letrec showInt = fn n
@@ -413,9 +413,9 @@ let atOf = fn e
 		ERec p -> (snd (snd p))
 		EWith p -> (snd (snd p))
 let hdI = fn l
-	match (head l)
-		Ok i -> i
-		Err e -> ⟨0 ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩⟩
+	match l
+		cons i _ -> i
+		~ -> ⟨0 ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩⟩
 let itemName = fn i
 	(fst (snd i))
 let itemExpr = fn i
@@ -423,9 +423,9 @@ let itemExpr = fn i
 let itemAt = fn i
 	(snd (snd (snd i)))
 let hdC = fn l
-	match (head l)
-		Ok c -> c
-		Err e -> ⟨0 ⟨(ENil ⟨0 0⟩) ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩⟩
+	match l
+		cons c _ -> c
+		~ -> ⟨0 ⟨(ENil ⟨0 0⟩) ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩⟩
 let catchOf = fn c
 	(fst c)
 let testOf = fn c

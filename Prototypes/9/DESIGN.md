@@ -147,6 +147,8 @@ Where 1 MB goes, running each part by itself inside one Go process: reading and 
 
 The program's run on 1 MB, inside one Go process, went from 275 million steps to 181 million, from 4.9 s to 3.1 s, and from 330 MB allocated to 181 MB: every look at a list had made an `Ok`. With only the helpers rewritten and the rest of the program as it was, it took 4.0 s.
 
+The compiler's own list helpers and utility walkers use the patterns too, which removes the same `Ok`s from a build: compiling without a cache, `types.l2` went from 3.05 s to 2.1–2.3 s, `desugar.l2` from 2.07 s to 1.5 s and `parse.l2` from 1.50 s to 1.1 s. Many walkers in the compiler still test `(= (@ l) 1)` and use a helper with a default; they allocate nothing now, and were left.
+
 **The library** (at the time) had `show_int`, `join` and `reverse`, and lacks: a `reverse` that gives the list, not a `Result`; the head with a default and the tail of a list; appending lists (`concat` is for two `Str`s, taken as a pair); the length of a list without a `Result`; whether a list starts with another.
 
 **Nesting.** A call that is not a tail call nests the run, and a run that nests past its limit ends with `host_limit`. So a long array must be walked in tail calls and reversed, and the parser refuses input nested more than 5,000 deep. `p9` prints `host_limit` to the standard output with no explanation.
