@@ -14,7 +14,7 @@ The compiler:
 - `pipeline.go`: runs the six stages (layout, tokenizer, parser, checker, desugarer, lift) on the machine. A file is compiled once in a build.
 - `cache.go`: the module cache. A file is stored under a hash of the compiler, its text and its imports' interfaces. `p9` keeps it in the user's cache folder. It is never pruned.
 - `link.go`: reads a module (lift's output) and joins modules into one table. The input check is added here, to the program that is run only.
-- `programfile.go`, `text.go`: the program file's sections, and text as values (Prototype 8's).
+- `programfile.go`, `text.go`: the program file's sections, and text as `Str` values.
 - `testdata/seed.p9`: the six stages, each a program, each preceded by its length. After a change to the compiler's sources, `P9_SEED_WRITE=1 go test -run Seed` rebuilds it.
 
 ## Running a program
@@ -26,7 +26,7 @@ Imports are read under the file's folder, or under `-root`. An imported file's v
 
 A test runs with the fuel it states, and one that is still running when that is spent is reported. A run on an input has no limit.
 
-Results are printed by the program's type, so constructors have their names. A string's type is that of a list of integers, so a non-empty list of integers that are all printable characters is printed as a string: `[72 105]` shows as `"Hi"`.
+Results are printed by the program's type, so constructors have their names. A `Str` is printed in quotes, and a list of integers always as numbers.
 
 Errors give the line and column in the file. The layout stage marks its output with them (the code 1, a line and a column), and the tokenizer reads the marks.
 
@@ -36,12 +36,13 @@ A run that stops early lists the functions it was in, innermost first, by the li
 
     go run ./cmd/p9 -stdin file.l2 < data.txt
 
-The program's input is the whole standard input as a string, a list of code points, and it must be valid UTF-8. A result that is a string, or `Ok` of one, is written as it is; `Err` of a string goes to the standard error, with exit status 1; anything else is printed as usual. A character takes about 60 bytes of memory.
+The program's input is the whole standard input as a `Str`, and it must be valid UTF-8. A result that is a `Str`, or `Ok` of one, is written as it is; `Err` of a `Str` goes to the standard error, with exit status 1; anything else is printed as usual. A character takes about 60 bytes of memory.
 
 ## L2 in this prototype
 
 The language is Prototype 8's (`../../8/l2/SPEC.md`), with these differences:
 
+- Text is a type of its own, `Str`, not `[Int]`. A string literal is a `Str`. `chars` gives its code points and `str` makes one of a list of integers; both are values, and a binding may shadow them. `=` and map keys work on it, the error of `/`, `%`, `head`, `tail` and `check` is a `Str`, and a type declaration cannot take the name.
 - A map, of type `Map k v`: `mapEmpty`, `mapGet m key default` and `mapPut m key value`. A key is any data: integers, strings, pairs, constructors, but no function or map. A program's input check tests that a map is a map, not what is in it.
 - An imported file's value may be anything, and the types it declares are visible to its importers.
 - A top-level value is computed only when it is used.

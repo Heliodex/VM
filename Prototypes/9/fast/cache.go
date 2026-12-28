@@ -23,7 +23,7 @@ type (
 // The module cache (../DESIGN.md). A compiled file is stored under a key made from the compiler, the file's text, and the interfaces of its imports, not their code: an edit to a body compiles one file again, and an edit to a type also compiles the files that import it. An entry is a value in the machine's binary format.
 
 // cacheVersion changes when the pipeline or what an entry holds does; a change to the stages changes the key by itself.
-const cacheVersion = 2
+const cacheVersion = 3
 
 // get gives the entry under a key. An entry that is missing or does not read is compiled again.
 func (c *Cache) get(key string) (Value, bool) {

@@ -8,7 +8,7 @@ import (
 	"unicode/utf8"
 )
 
-// Printing a value by its type: the checker gives the type of the program, and the declarations give the constructors' names. Where the type says nothing, a value is printed as FormatValue prints it.
+// Printing a value by its type: the checker gives the type of the program, and the declarations give the constructors' names. Where the type says nothing, a value is printed as FormatValue prints it. A Str is known by its tag, so it needs no type, and a list of integers is always printed as numbers.
 
 type (
 	// valueType is a type: a variable, or a name applied to arguments. The checker's names include "->", "pair", "list", "Map" and "Result".
@@ -33,7 +33,7 @@ type (
 
 var unknownType = &valueType{}
 
-// StringValue is UTF-8 text as a string of L2: the list of its code points.
+// StringValue is UTF-8 text as a Str of L2.
 func StringValue(text []byte) (Value, error) {
 	if !utf8.Valid(text) {
 		return nil, errors.New("the text is not valid UTF-8")
@@ -50,7 +50,7 @@ func StringValue(text []byte) (Value, error) {
 		}
 	}
 
-	return v, nil
+	return strOf(v), nil
 }
 
 // codepoints gives a list of code points as text.
@@ -202,85 +202,42 @@ func programTypes(scheme Value) (in, out *valueType) {
 	return t.args[0], t.args[1]
 }
 
-// stringInput gives a type as it is when the input, of type in, is a string: a variable that the input's type then settles is replaced.
-func stringInput(t, in *valueType) *valueType {
-	bound := map[int]*valueType{}
-	char := &valueType{
-		name: "Int",
-	}
-
-	switch {
-	case in.name == "":
-		bound[in.variable] = &valueType{
-			name: "list",
-			args: {char},
-		}
-	case in.name == "list" && len(in.args) == 1 && in.args[0].name == "":
-		bound[in.args[0].variable] = char
-	}
-
-	var replace func(t *valueType) *valueType
-
-	replace = func(t *valueType) *valueType {
-		if t.name == "" {
-			if b, ok := bound[t.variable]; ok {
-				return b
-			}
-
-			return t
-		}
-
-		out := &valueType{
-			name: t.name,
-		}
-
-		for _, a := range t.args {
-			out.args = append(out.args, replace(a))
-		}
-
-		return out
-	}
-
-	return replace(t)
-}
-
-// Text gives a result of the program, run on a string, that is itself a string, by the program's type, as the text itself. A Result gives the string of its Ok, or failed and the string of its Err. isText is false for any other result, and for a list that holds a number that is no code point.
+// Text gives a result of the program that is a Str as the text itself. A Result gives the Str of its Ok, or failed and the Str of its Err. isText is false for any other result, and for a Str that holds a number that is no code point.
 func (c *Compiled) Text(v Value) (s string, isText, failed bool) {
-	t := stringInput(c.output, c.input)
-	if t.name == "Result" && len(t.args) == 2 {
+	if t := c.output; t.name == "Result" {
 		con, ok := v.(*Con)
 		if !ok {
 			return
 		}
 
-		t, v, failed = t.args[con.Tag], con.Payload, con.Tag == 1
+		v, failed = con.Payload, con.Tag == 1
 	}
 
-	if t.name == "list" && len(t.args) == 1 && t.args[0].name == "Int" {
-		s, isText = codepoints(v)
+	if codes, ok := codesOf(v); ok {
+		s, isText = codepoints(codes)
 	}
 
 	return s, isText, failed && isText
 }
 
-// text gives a list of codepoints as a quoted string, when it reads as text. The type of a string is that of a list of integers, so a list of integers that are all printable is taken for text.
-func text(v Value) (string, bool) {
+// quoted gives a Str as quoted text, with what does not print escaped by its number. It is false for a value that is not a Str, and for one that holds a number that is no code point.
+func quoted(v Value) (string, bool) {
+	codes, ok := codesOf(v)
+	if !ok {
+		return "", false
+	}
+
+	s, ok := codepoints(codes)
+	if !ok {
+		return "", false
+	}
+
 	var b strings.Builder
 
 	b.WriteByte('"')
 
-	for v != NIL {
-		c, ok := v.(*Cell)
-		if !ok {
-			return "", false
-		}
-
-		n, ok := c.Head.(Small)
-		if !ok || n < 0 || n > unicode.MaxRune || !utf8.ValidRune(rune(n)) {
-			return "", false
-		}
-
-		switch r := rune(n); {
+	for _, r := range s {
+		switch {
 		case r == '"' || r == '\\':
 			b.WriteByte('\\')
 			b.WriteRune(r)
@@ -288,27 +245,14 @@ func text(v Value) (string, bool) {
 			b.WriteString(`\n`)
 		case r == '\t':
 			b.WriteString(`\t`)
-		case unicode.IsPrint(r):
-			b.WriteRune(r)
 		default:
-			return "", false
+			b.WriteRune(r)
 		}
-
-		v = c.Tail
 	}
 
 	b.WriteByte('"')
 
 	return b.String(), true
-}
-
-// FormatText is a string value as quoted text, or as FormatValue writes it when it is not one.
-func FormatText(v Value) string {
-	if s, ok := text(v); ok {
-		return s
-	}
-
-	return FormatValue(v)
 }
 
 // constructor is the constructor with a tag of a sum type: its name and the type of its payload, or for a record the names of its fields and their types.
@@ -362,12 +306,6 @@ func (p typePrinter) print(v Value, t *valueType, atom bool) string {
 		}
 
 		if t.name == "list" && len(t.args) == 1 {
-			if t.args[0].name == "Int" {
-				if s, ok := text(x); ok {
-					return s
-				}
-			}
-
 			var items []string
 
 			for _, item := range listItems(x) {
@@ -377,6 +315,10 @@ func (p typePrinter) print(v Value, t *valueType, atom bool) string {
 			return "[" + strings.Join(items, " ") + "]"
 		}
 	case *Con:
+		if x.Tag == strTag {
+			break
+		}
+
 		name, payload, record, ok := p.constructor(x.Tag, t)
 		if !ok {
 			break

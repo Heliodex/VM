@@ -2,7 +2,7 @@
 //
 //	p9 [-root dir] file.l2          runs the file's tests
 //	p9 [-root dir] file.l2 input    runs the program on the input, an L2 expression, and prints the result
-//	p9 [-root dir] -stdin file.l2   runs it on the standard input, as a string, and writes a string result as it is
+//	p9 [-root dir] -stdin file.l2   runs it on the standard input, as a Str, and writes a Str result as it is
 //
 // Imports are read under the root, which is the file's folder unless -root says otherwise. Compiled files are kept in the user's cache folder, under p9; -nocache turns that off.
 package main
@@ -47,7 +47,7 @@ func printAt(load fast.Loader, at []*fast.Def) {
 func main() {
 	root := flag.String("root", "", "the folder imports are read under (default: the file's)")
 	noCache := flag.Bool("nocache", false, "compile every file, and keep nothing")
-	stdin := flag.Bool("stdin", false, "run the program on the standard input, as a string")
+	stdin := flag.Bool("stdin", false, "run the program on the standard input, as a Str")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: p9 [-root dir] [-nocache] file.l2 [input]\n       p9 [-root dir] [-nocache] -stdin file.l2")
 	}
@@ -110,14 +110,14 @@ func main() {
 			o := fast.Run(c.InputCheck, input, fast.Unlimited)
 
 			if con, ok := o.Value.(*fast.Con); ok && con.Tag == 1 {
-				fmt.Println("the input is refused:", fast.FormatText(con.Payload))
+				fmt.Println("the input is refused:", fast.FormatValue(con.Payload))
 				os.Exit(1)
 			}
 		}
 
 		o := fast.Run(c.Program, input, fast.Unlimited)
 
-		// With -stdin a string, or the string of an Ok, is written as it is, and an Err goes to the standard error.
+		// With -stdin a Str, or the Str of an Ok, is written as it is, and an Err goes to the standard error.
 		text, isText, failed := "", false, false
 
 		if *stdin && o.Status == "value" {

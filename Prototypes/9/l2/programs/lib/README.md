@@ -6,7 +6,7 @@ This is the L2 counterpart of the L1 standard library it was ported from (in an 
 
 ## Conventions
 
-- **One argument.** A function takes one input. Several values are passed as a pair, written `(a . b)`, so `gcd` takes `(a . b)` and `take` takes `(n . xs)`. A list is written `[a b c]`, and a pair is never a list, so `(1 . ~)` is a pair and `[1]` is a list.
+- **One argument.** A function takes one input. Several values are passed as a pair, written `(a . b)`, so `gcd` takes `(a . b)` and `take` takes `(n . xs)`. A list is written `[a b c]`, a `Str` `"abc"` (`chars` gives its code points, `str` makes one of a list of them), and a pair is never a list, so `(1 . ~)` is a pair and `[1]` is a list.
 - **Results.** `head` and `tail` give a `Result`, since nil has no head. A function that takes a list apart therefore gives a `Result` too: `Ok` of its value, or `Err` with a message. `unwrap_or` turns a result into a plain value.
 - **Lists end in `~`.** `~` is nil, and a list is built with `cons` or with the list literal.
 

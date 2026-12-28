@@ -91,6 +91,12 @@ The desugarer emits modules directly, including the lifting that `convert.go` do
 
 Bootstrapping is once: Prototype 8 runs the new compiler to produce modules, and a small temporary reader loads them into Prototype 9. From then on Prototype 9 compiles itself, to a fixed point, as Prototype 8 does.
 
+## Str
+
+A string is a type of its own in the checker, `Str`, and at run time an ordinary con (SPEC.md section 1): no new value kind and no new primitive. So a program can print text as text and lists of integers as numbers, without guessing. L2 sees inside only through `chars : Str -> [Int]` and `str : [Int] -> Str`, which leaves the representation free to change.
+
+`=`, map keys and `check` work on a `Str` as on any data. A string literal is a `Str`, and so are the messages of `/`, `%`, `head`, `tail`, `check` and the input check. The layout and tokenizer stages take the code points once and work on the list.
+
 ## Order of work
 
 1. The machine: table, `global`, the map, and the binary format. Tests from Prototype 8's cases. **Done** (`SPEC.md`, `fast/`).

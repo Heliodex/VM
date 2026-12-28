@@ -27,19 +27,17 @@ let pop = fn (m line)
 				with m
 					stack = below
 			(Ok ⟨v n⟩)
-let emit = fn (m chars)
-	match (reverse chars)
-		Err _ -> m
-		Ok r ->
-			letrec onto = fn (l acc)
-				match (head l)
+; The output is kept as code points, the last first.
+let emit = fn (m text)
+	letrec onto = fn (l acc)
+		match (head l)
+			Err _ -> acc
+			Ok c ->
+				match (tail l)
+					Ok t -> (onto t (cons c acc))
 					Err _ -> acc
-					Ok c ->
-						match (tail l)
-							Ok t -> (onto t (cons c acc))
-							Err _ -> acc
-			with m
-				out = (onto chars (out m))
+	with m
+		out = (onto (chars text) (out m))
 let binary = fn (m code a b line)
 	if (= code 0)
 		(Ok (push m (+ a b)))
@@ -81,7 +79,7 @@ let prim = fn (m code line)
 		elseif (= code 13)
 			(Ok (emit n ((concat text) ((decimal text) a) " ")))
 		elseif (= code 14)
-			(Ok (emit n [a]))
+			(Ok (emit n (str [a])))
 		elseif (= code 16)
 			(Ok (push n (mapGet (mem n) a 0)))
 		else
@@ -150,7 +148,9 @@ fn src
 			out = ~
 			index = 0
 	let end = (run (fst program) start)?
-	(reverse (out end))
+	match (reverse (out end))
+		Ok printed -> (Ok (str printed))
+		Err e -> (Err e)
 ---
 "2 3 + ." => Ok "5 " fuel 5000000
 ": square dup * ; 7 square ." => Ok "49 " fuel 5000000

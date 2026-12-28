@@ -10,7 +10,7 @@ func TestTrailingComments(t *testing.T) {
 	| Two Int ; c
 type R = R ; d
 	one: Int ; e
-	two: [Int] ; f
+	two: Str ; f
 fn x ; g
 	let r = ; h
 		R ; i

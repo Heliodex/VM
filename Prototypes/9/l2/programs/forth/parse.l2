@@ -7,18 +7,18 @@ text = forth/text.l2
 type Op =
 	| Push Int
 	| Prim ⟨Int Int⟩
-	| Call ⟨[Int] Int⟩
-	| Say [Int]
+	| Call ⟨Str Int⟩
+	| Say Str
 	| Branch ⟨[Op] [Op]⟩
 	| Until ⟨[Op] Int⟩
 	| Count ⟨[Op] Int⟩
 type Grammar = Grammar
-	parse: [Int] -> Result ⟨[Op] (Map [Int] [Op])⟩ [Int]
+	parse: Str -> Result ⟨[Op] (Map Str [Op])⟩ Str
 type Parse = Parse
 	toks: [Token]
-	names: Map [Int] [Op] ; what a name the program defines stands for
+	names: Map Str [Op] ; what a name the program defines stands for
 	next: Int ; the address of the next variable
-	words: Map [Int] [Op]
+	words: Map Str [Op]
 let rev = fn l
 	match (reverse l)
 		Ok r -> r
@@ -40,7 +40,8 @@ letrec number = fn (w acc)
 		Err _ -> [acc]
 		Ok c ->
 			(if (digit c) (number (tl w) (+ (* acc 10) (- c 48))) ~)
-let literal = fn w
+let literal = fn name
+	let w = (chars name)
 	match (head w)
 		Err _ -> ~
 		Ok c ->

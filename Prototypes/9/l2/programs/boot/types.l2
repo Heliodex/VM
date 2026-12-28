@@ -3,33 +3,33 @@ The first part of the L2 checker, written in L2 with no mutation. The state is a
 ---
 type Ty =
 	| TVar Int
-	| TCon ⟨[Int] [Ty]⟩
+	| TCon ⟨Str [Ty]⟩
 type Bind =
 	| Unbound Int
 	| Bound Ty
 type St =
-	| St ⟨Int ⟨(Map Int Bind) ⟨[[Int]] [⟨⟨Int Int⟩ Ty⟩]⟩⟩⟩
+	| St ⟨Int ⟨(Map Int Bind) ⟨[Str] [⟨⟨Int Int⟩ Ty⟩]⟩⟩⟩
 type Scheme =
 	| Scheme ⟨[Int] Ty⟩
 type Entry =
 	| EVar Scheme
-	| ECtor ⟨[Int] ⟨[Int] ⟨Int ⟨Int Ty⟩⟩⟩⟩
-	| ESum ⟨[Int] ⟨[Int] [⟨[Int] ⟨Int Int⟩⟩]⟩⟩
-	| ERecC ⟨[Int] ⟨[Int] ⟨Int ⟨[[Int]] Ty⟩⟩⟩⟩
-	| EAcc ⟨[Int] ⟨Int Int⟩⟩
+	| ECtor ⟨Str ⟨[Int] ⟨Int ⟨Int Ty⟩⟩⟩⟩
+	| ESum ⟨Str ⟨[Int] [⟨Str ⟨Int Int⟩⟩]⟩⟩
+	| ERecC ⟨Str ⟨[Int] ⟨Int ⟨[Str] Ty⟩⟩⟩⟩
+	| EAcc ⟨Str ⟨Int Int⟩⟩
 type Look =
 	| Found Entry
 	| Missing
 type EN =
 	| EN ⟨[Entry] [⟨Int EN⟩]⟩
 type PTy =
-	| TName ⟨[Int] ⟨Int Int⟩⟩
-	| TApp ⟨[Int] ⟨[PTy] ⟨Int Int⟩⟩⟩
+	| TName ⟨Str ⟨Int Int⟩⟩
+	| TApp ⟨Str ⟨[PTy] ⟨Int Int⟩⟩⟩
 	| TPair ⟨PTy ⟨PTy ⟨Int Int⟩⟩⟩
 	| TList ⟨PTy ⟨Int Int⟩⟩
 	| TFun ⟨PTy ⟨PTy ⟨Int Int⟩⟩⟩
 	| NoType
-	| TRec [⟨[Int] ⟨PTy ⟨Int Int⟩⟩⟩]
+	| TRec [⟨Str ⟨PTy ⟨Int Int⟩⟩⟩]
 type Test =
 	| KAny
 	| KNil
@@ -38,45 +38,46 @@ type Test =
 	| KPair ⟨Test Test⟩
 	| KList ⟨Test Test⟩
 	| KSum [⟨Int Test⟩]
-	| KRec [Int]
-	| KFixdef ⟨[Int] Test⟩
+	| KRec Str
+	| KFixdef ⟨Str Test⟩
 	| KMap
+	| KStr
 type InputCheck =
 	| NoInputCheck
-	| HasInputCheck ⟨Test [Int]⟩
+	| HasInputCheck ⟨Test Str⟩
 type Req =
 	| Unify ⟨Ty Ty⟩
 	| Gen ⟨Int Ty⟩
 	| Inst ⟨Int Scheme⟩
-	| Infer ⟨[⟨[Int] ⟨[[Int]] ⟨[⟨[Int] ⟨PTy ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩⟩] Expr⟩
+	| Infer ⟨[⟨Str ⟨[Str] ⟨[⟨Str ⟨PTy ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩⟩] Expr⟩
 	| Unused4 Int
 	| Unused5 Int
-	| InferM ⟨Int ⟨[⟨[Int] Scheme⟩] ⟨[⟨[Int] ⟨[[Int]] ⟨[⟨[Int] ⟨PTy ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩⟩] Expr⟩⟩⟩
+	| InferM ⟨Int ⟨[⟨Str Scheme⟩] ⟨[⟨Str ⟨[Str] ⟨[⟨Str ⟨PTy ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩⟩] Expr⟩⟩⟩
 type MS =
-	| MS ⟨St ⟨Int ⟨[Int] ⟨Ty ⟨[Ty] ⟨[Int] Int⟩⟩⟩⟩⟩⟩
+	| MS ⟨St ⟨Int ⟨Str ⟨Ty ⟨[Ty] ⟨[Int] Int⟩⟩⟩⟩⟩⟩
 type Expr =
 	| EInt ⟨Int ⟨Int Int⟩⟩
-	| EStr ⟨[Int] ⟨Int Int⟩⟩
+	| EStr ⟨Str ⟨Int Int⟩⟩
 	| ENil ⟨Int Int⟩
-	| EName ⟨[Int] ⟨Int Int⟩⟩
+	| EName ⟨Str ⟨Int Int⟩⟩
 	| EList ⟨[Expr] ⟨Int Int⟩⟩
 	| EPair ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩
 	| EApp ⟨Expr ⟨[Expr] ⟨Int Int⟩⟩⟩
-	| EFn ⟨[[Int]] ⟨Expr ⟨Int Int⟩⟩⟩
-	| ELet ⟨[Int] ⟨Expr ⟨Expr ⟨Int ⟨Int Int⟩⟩⟩⟩⟩
-	| EMutual ⟨[⟨[Int] ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Expr ⟨Int Int⟩⟩⟩
+	| EFn ⟨[Str] ⟨Expr ⟨Int Int⟩⟩⟩
+	| ELet ⟨Str ⟨Expr ⟨Expr ⟨Int ⟨Int Int⟩⟩⟩⟩⟩
+	| EMutual ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Expr ⟨Int Int⟩⟩⟩
 	| EIf ⟨Expr ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩⟩
 	| EMatch ⟨Expr ⟨[⟨Pat ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| ETry ⟨Expr ⟨Int Int⟩⟩
 	| ECheck ⟨Expr ⟨Int Int⟩⟩
 	| EUntyped ⟨Expr ⟨Int Int⟩⟩
-	| ERec ⟨[Int] ⟨[⟨[Int] ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
-	| EWith ⟨Expr ⟨[⟨[Int] ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| ERec ⟨Str ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| EWith ⟨Expr ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 type Pat =
-	| PCon ⟨[Int] ⟨[Int] ⟨Int Int⟩⟩⟩
-	| PBind ⟨[Int] ⟨Int Int⟩⟩
+	| PCon ⟨Str ⟨Str ⟨Int Int⟩⟩⟩
+	| PBind ⟨Str ⟨Int Int⟩⟩
 	| PWild ⟨Int Int⟩
-	| PRec ⟨[Int] ⟨[⟨[Int] ⟨[Int] ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| PRec ⟨Str ⟨[⟨Str ⟨Str ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 let hdOr = fn (l dflt)
 	match (head l)
 		Ok x -> x
@@ -99,13 +100,17 @@ let mod10 = fn n
 		Err e -> 0
 letrec lenOf = fn l
 	(if (= (@ l) 1) 0 (+ 1 (lenOf (tl l))))
-letrec cat = fn (a b)
-	(if (= (@ a) 1) b (cons (first a) (cat (tl a) b)))
-letrec showNat = fn n
+letrec catL = fn (a b)
+	(if (= (@ a) 1) b (cons (first a) (catL (tl a) b)))
+let cat = fn (a b)
+	(str (catL (chars a) (chars b)))
+letrec digits = fn n
 	if (< n 10)
 		(cons (+ 48 n) ~)
 	else
-		(cat (showNat (div10 n)) (cons (+ 48 (mod10 n)) ~))
+		(catL (digits (div10 n)) (cons (+ 48 (mod10 n)) ~))
+let showNat = fn n
+	(str (digits n))
 let varName = fn id
 	(cat "?" (showNat id))
 let stP = fn st
@@ -179,11 +184,12 @@ let hasArgs = fn (bs a)
 		TVar y -> 0
 		TCon p -> (if (= (@ (snd p)) 1) 0 1)
 let startsOpen = fn s
-	(if (= (hdOr s 0) 40) 1 (if (= (hdOr s 0) 91) 1 (= (hdOr s 0) 10216)))
+	let c = (hdOr (chars s) 0)
+	(if (= c 40) 1 (if (= c 91) 1 (= c 10216)))
 letrec hasSpaceL = fn s
 	(if (= (@ s) 1) 0 (if (= (hdOr s 0) 32) 1 (hasSpaceL (tl s))))
 let pairPart = fn s
-	(if (hasSpaceL s) (if (startsOpen s) s (cat "(" (cat s ")"))) s)
+	(if (hasSpaceL (chars s)) (if (startsOpen s) s (cat "(" (cat s ")"))) s)
 letrec render = fn (bs t)
 	letrec argText = fn a
 		if (= (hasArgs bs a) 1)
@@ -192,7 +198,7 @@ letrec render = fn (bs t)
 			(render bs a)
 	letrec argsText = fn args
 		if (= (@ args) 1)
-			~
+			""
 		else
 			(cat " " (cat (argText (hdOr args (TVar 0))) (argsText (tl args))))
 	letrec renderCon = fn (name args)
@@ -321,11 +327,11 @@ let instantiate = fn (st level s)
 	⟨(subst (bindsOf (fst r)) (snd r) (schemeTy s)) (fst r)⟩
 letrec idsText = fn l
 	if (= (@ l) 1)
-		~
+		""
 	else
 		cat
 			(varName (first l))
-			(if (= (@ (tl l)) 1) ~ (cat " " (idsText (tl l))))
+			(if (= (@ (tl l)) 1) "" (cat " " (idsText (tl l))))
 let schemeText = fn (bs s)
 	if (= (@ (schemeVars s)) 1)
 		(render bs (schemeTy s))
@@ -364,7 +370,7 @@ let atOfE = fn e
 		ECheck p -> (snd p)
 		EUntyped p -> (snd p)
 letrec lastMsg = fn l
-	(if (= (@ (tl l)) 1) (hdOr l ~) (lastMsg (tl l)))
+	(if (= (@ (tl l)) 1) (hdOr l "") (lastMsg (tl l)))
 let posMsg = fn (at msg)
 	cat
 		"line "
@@ -373,6 +379,7 @@ let posMsg = fn (at msg)
 			(cat ", column " (cat (showNat (snd at)) (cat ": " msg)))
 let tInt = (TCon ⟨"Int" ~⟩)
 let tDyn = (TCon ⟨"Dyn" ~⟩)
+let tStr = (TCon ⟨"Str" ~⟩)
 let tArrow = fn (a b)
 	(TCon ⟨"->" [a b]⟩)
 let tList = fn a
@@ -388,7 +395,7 @@ let mono = fn (name ty)
 let poly = fn (vars name ty)
 	⟨name (EVar (Scheme ⟨vars ty⟩))⟩
 let builtinList =
-	[(mono "+" (tArrow tInt (tArrow tInt tInt))) (mono "-" (tArrow tInt (tArrow tInt tInt))) (mono "*" (tArrow tInt (tArrow tInt tInt))) (mono "<" (tArrow tInt (tArrow tInt tInt))) (poly [1] "=" (tArrow (TVar 1) (tArrow (TVar 1) tInt))) (mono "/" (tArrow tInt (tArrow tInt (tRes tInt (tList tInt))))) (mono "%" (tArrow tInt (tArrow tInt (tRes tInt (tList tInt))))) (poly [1] "@" (tArrow (TVar 1) tInt)) (poly [1] "head" (tArrow (tList (TVar 1)) (tRes (TVar 1) (tList tInt)))) (poly [1] "tail" (tArrow (tList (TVar 1)) (tRes (tList (TVar 1)) (tList tInt)))) (poly [1 2] "fst" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 1))) (poly [1 2] "snd" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 2))) (poly [1] "cons" (tArrow (TVar 1) (tArrow (tList (TVar 1)) (tList (TVar 1))))) (poly [1] "fix" (tArrow (tArrow (TVar 1) (TVar 1)) (TVar 1))) (poly [1 2] "mapEmpty" (tMap (TVar 1) (TVar 2))) (poly [1 2] "mapGet" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (TVar 2))))) (poly [1 2] "mapPut" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (tMap (TVar 1) (TVar 2)))))) ⟨"#Map" (ESum ⟨"Map" ⟨[1 2] ~⟩⟩)⟩ ⟨"Ok" (ECtor ⟨"Result" ⟨[1 2] ⟨0 ⟨1 (TVar 1)⟩⟩⟩⟩)⟩ ⟨"Err" (ECtor ⟨"Result" ⟨[1 2] ⟨1 ⟨1 (TVar 2)⟩⟩⟩⟩)⟩ ⟨"#Result" (ESum ⟨"Result" ⟨[1 2] [⟨"Ok" ⟨0 1⟩⟩ ⟨"Err" ⟨1 1⟩⟩]⟩⟩)⟩]
+	[(mono "+" (tArrow tInt (tArrow tInt tInt))) (mono "-" (tArrow tInt (tArrow tInt tInt))) (mono "*" (tArrow tInt (tArrow tInt tInt))) (mono "<" (tArrow tInt (tArrow tInt tInt))) (poly [1] "=" (tArrow (TVar 1) (tArrow (TVar 1) tInt))) (mono "/" (tArrow tInt (tArrow tInt (tRes tInt tStr)))) (mono "%" (tArrow tInt (tArrow tInt (tRes tInt tStr)))) (poly [1] "@" (tArrow (TVar 1) tInt)) (poly [1] "head" (tArrow (tList (TVar 1)) (tRes (TVar 1) tStr))) (poly [1] "tail" (tArrow (tList (TVar 1)) (tRes (tList (TVar 1)) tStr))) (poly [1 2] "fst" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 1))) (poly [1 2] "snd" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 2))) (poly [1] "cons" (tArrow (TVar 1) (tArrow (tList (TVar 1)) (tList (TVar 1))))) (mono "chars" (tArrow tStr (tList tInt))) (mono "str" (tArrow (tList tInt) tStr)) (poly [1] "fix" (tArrow (tArrow (TVar 1) (TVar 1)) (TVar 1))) (poly [1 2] "mapEmpty" (tMap (TVar 1) (TVar 2))) (poly [1 2] "mapGet" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (TVar 2))))) (poly [1 2] "mapPut" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (tMap (TVar 1) (TVar 2)))))) ⟨"#Map" (ESum ⟨"Map" ⟨[1 2] ~⟩⟩)⟩ ⟨"Ok" (ECtor ⟨"Result" ⟨[1 2] ⟨0 ⟨1 (TVar 1)⟩⟩⟩⟩)⟩ ⟨"Err" (ECtor ⟨"Result" ⟨[1 2] ⟨1 ⟨1 (TVar 2)⟩⟩⟩⟩)⟩ ⟨"#Result" (ESum ⟨"Result" ⟨[1 2] [⟨"Ok" ⟨0 1⟩⟩ ⟨"Err" ⟨1 1⟩⟩]⟩⟩)⟩]
 let envEmpty = (EN ⟨~ ~⟩)
 letrec envKid = fn (kids b)
 	match (head kids)
@@ -422,7 +429,7 @@ letrec envBind = fn (node name e)
 				let child = (envKid (snd p) b)
 				(EN ⟨(fst p) (envPut (snd p) b (envBind child (tl name) e))⟩)
 let envCons = fn (env pr)
-	(envBind env (fst pr) (snd pr))
+	(envBind env (chars (fst pr)) (snd pr))
 letrec envFind = fn (node name)
 	match node
 		EN p ->
@@ -433,13 +440,13 @@ letrec envFind = fn (node name)
 					(Found (hdOr (fst p) (EVar (Scheme ⟨~ (TVar 0)⟩))))
 			else
 				(envFind (envKid (snd p) (hdOr name 0)) (tl name))
-letrec findE = fn (env name)
-	(envFind env name)
+let findE = fn (env name)
+	(envFind env (chars name))
 letrec envFromList = fn l
 	if (= (@ l) 1)
 		envEmpty
 	else
-		(envCons (envFromList (tl l)) (hdOr l ⟨~ (EVar (Scheme ⟨~ (TVar 0)⟩))⟩))
+		(envCons (envFromList (tl l)) (hdOr l ⟨"" (EVar (Scheme ⟨~ (TVar 0)⟩))⟩))
 let builtinEnv = (envFromList builtinList)
 let addPos = fn (st0 st1 at)
 	if (< (lenOf (errsOf st0)) (lenOf (errsOf st1)))
@@ -544,17 +551,17 @@ letrec missingNames = fn (ctors cov)
 		~
 	else
 		let rest = (missingNames (tl ctors) cov)
-		if (= (memberI (fst (snd (hdOr ctors ⟨~ ⟨0 0⟩⟩))) cov) 1)
+		if (= (memberI (fst (snd (hdOr ctors ⟨"" ⟨0 0⟩⟩))) cov) 1)
 			rest
 		else
-			(cons (fst (hdOr ctors ⟨~ ⟨0 0⟩⟩)) rest)
+			(cons (fst (hdOr ctors ⟨"" ⟨0 0⟩⟩)) rest)
 letrec joinNames = fn l
 	if (= (@ l) 1)
-		~
+		""
 	elseif (= (@ (tl l)) 1)
-		(hdOr l ~)
+		(hdOr l "")
 	else
-		(cat (hdOr l ~) (cat ", " (joinNames (tl l))))
+		(cat (hdOr l "") (cat ", " (joinNames (tl l))))
 let argsOfT = fn t
 	match t
 		TVar y -> ~
@@ -570,25 +577,25 @@ letrec payloadOfT = fn tys
 	else
 		(tPair (hdOr tys (TVar 0)) (payloadOfT (tl tys)))
 letrec nameIn = fn (n l)
-	(if (= (@ l) 1) 0 (if (= n (hdOr l ~)) 1 (nameIn n (tl l))))
+	(if (= (@ l) 1) 0 (if (= n (hdOr l "")) 1 (nameIn n (tl l))))
 letrec nameIndex = fn (n l j)
-	(if (= (@ l) 1) 0 (if (= n (hdOr l ~)) j (nameIndex n (tl l) (+ j 1))))
+	(if (= (@ l) 1) 0 (if (= n (hdOr l "")) j (nameIndex n (tl l) (+ j 1))))
 letrec initFor = fn (n inits)
 	if (= (@ inits) 1)
-		⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩
-	elseif (= (fst (hdOr inits ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) n)
-		(hdOr inits ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)
+		⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩
+	elseif (= (fst (hdOr inits ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) n)
+		(hdOr inits ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)
 	else
 		(initFor n (tl inits))
 letrec hasInit = fn (n inits)
 	if (= (@ inits) 1)
 		0
-	elseif (= (fst (hdOr inits ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) n)
+	elseif (= (fst (hdOr inits ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) n)
 		1
 	else
 		(hasInit n (tl inits))
-let recDefault = ⟨~ ⟨~ ⟨0 ⟨~ (TVar 0)⟩⟩⟩⟩
-let accDefault = ⟨~ ⟨0 0⟩⟩
+let recDefault = ⟨"" ⟨~ ⟨0 ⟨~ (TVar 0)⟩⟩⟩⟩
+let accDefault = ⟨"" ⟨0 0⟩⟩
 let recEntry = fn e
 	match e
 		ERecC r -> ⟨1 r⟩
@@ -617,12 +624,12 @@ letrec fieldNames = fn fs
 	if (= (@ fs) 1)
 		~
 	else
-		(cons (fst (hdOr fs ⟨~ ⟨NoType ⟨0 0⟩⟩⟩)) (fieldNames (tl fs)))
+		(cons (fst (hdOr fs ⟨"" ⟨NoType ⟨0 0⟩⟩⟩)) (fieldNames (tl fs)))
 letrec firstBadInit = fn (name names inits seen isWith)
 	if (= (@ inits) 1)
-		⟨0 ⟨⟨0 0⟩ ~⟩⟩
+		⟨0 ⟨⟨0 0⟩ ""⟩⟩
 	else
-		let it = (hdOr inits ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)
+		let it = (hdOr inits ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)
 		if (= (nameIn (fst it) names) 0)
 			⟨1 ⟨(snd (snd it)) (if (= isWith 1) (cat (fst it) (cat " is not a field of " (cat name ", which the with takes from its first field"))) (cat name (cat " has no field " (fst it))))⟩⟩
 		elseif (= (nameIn (fst it) seen) 1)
@@ -631,16 +638,16 @@ letrec firstBadInit = fn (name names inits seen isWith)
 			(firstBadInit name names (tl inits) (cons (fst it) seen) isWith)
 letrec firstMissing = fn (names inits)
 	if (= (@ names) 1)
-		⟨0 ~⟩
-	elseif (= (hasInit (hdOr names ~) inits) 1)
+		⟨0 ""⟩
+	elseif (= (hasInit (hdOr names "") inits) 1)
 		(firstMissing (tl names) inits)
 	else
-		⟨1 (hdOr names ~)⟩
+		⟨1 (hdOr names "")⟩
 letrec litVals = fn (inf st env level names inits payT j n)
 	if (= (@ names) 1)
 		⟨1 st⟩
 	else
-		let init = (initFor (hdOr names ~) inits)
+		let init = (initFor (hdOr names "") inits)
 		let fty = (fieldAtT payT j n)
 		let r = (inf st env (fst (snd init)) level)
 		let s1 = (unifyAt (snd r) (atOfE (fst (snd init))) (fst r) fty)
@@ -688,7 +695,7 @@ letrec withVals = fn (inf st env level names inits payT n)
 	if (= (@ inits) 1)
 		⟨1 st⟩
 	else
-		let init = (hdOr inits ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)
+		let init = (hdOr inits ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)
 		let fty = (fieldAtT payT (nameIndex (fst init) names 1) n)
 		let r = (inf st env (fst (snd init)) level)
 		let s1 = (unifyAt (snd r) (atOfE (fst (snd init))) (fst r) fty)
@@ -700,9 +707,9 @@ let withE = fn (inf st env node level)
 	let base = (fst node)
 	let inits = (fst (snd node))
 	let at = (snd (snd node))
-	let ao = (accOf env (fst (hdOr inits ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)))
+	let ao = (accOf env (fst (hdOr inits ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)))
 	if (= (fst ao) 0)
-		let first = (hdOr inits ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)
+		let first = (hdOr inits ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)
 		let fr = (fresh st level)
 		⟨(fst fr) (addErr (snd fr) (posMsg (snd (snd first)) (cat (fst first) " is not a field of any record: a with takes its record from its first field")))⟩
 	else
@@ -746,15 +753,15 @@ let withE = fn (inf st env node level)
 letrec recMissing = fn (ms env seen names name at)
 	if (= (@ names) 1)
 		⟨1 ⟨ms env⟩⟩
-	elseif (= (nameIn (hdOr names ~) seen) 1)
+	elseif (= (nameIn (hdOr names "") seen) 1)
 		(recMissing ms env seen (tl names) name at)
 	else
-		⟨0 ⟨(withSt ms (addErr (msSt ms) (posMsg at (cat name (cat " needs the field " (hdOr names ~)))))) env⟩⟩
+		⟨0 ⟨(withSt ms (addErr (msSt ms) (posMsg at (cat name (cat " needs the field " (hdOr names "")))))) env⟩⟩
 letrec recPats = fn (ms env seen pats names pt name at)
 	if (= (@ pats) 1)
 		(recMissing ms env seen names name at)
 	else
-		let pf = (hdOr pats ⟨~ ⟨~ ⟨0 0⟩⟩⟩)
+		let pf = (hdOr pats ⟨"" ⟨"" ⟨0 0⟩⟩⟩)
 		let fname = (fst pf)
 		let j = (nameIndex fname names 1)
 		if (= j 0)
@@ -763,7 +770,7 @@ letrec recPats = fn (ms env seen pats names pt name at)
 			⟨0 ⟨(withSt ms (addErr (msSt ms) (posMsg (snd (snd pf)) (cat fname " is given twice")))) env⟩⟩
 		else
 			let env2 =
-				if (= (@ (fst (snd pf))) 1)
+				if (= (fst (snd pf)) "")
 					env
 				else
 					envCons
@@ -829,7 +836,7 @@ let conPatGo = fn (ms env name bind at tagv hasPay pay params scrutTy level)
 			(cons tagv (msCov ms))
 			(msCatch ms)
 	let pt = (subst (bindsOf (msSt ms1)) (zipM params (msArgs ms1)) pay)
-	if (= (@ bind) 1)
+	if (= bind "")
 		⟨1 ⟨ms1 env⟩⟩
 	elseif (= hasPay 0)
 		⟨0 ⟨(withSt ms1 (addErr (msSt ms1) (posMsg at (cat name " has no payload to bind")))) env⟩⟩
@@ -1008,7 +1015,7 @@ letrec infer = fn (st env node level)
 		else
 			let p = (fresh st0 level)
 			let envF2 =
-				(envCons envF ⟨(hdOr names ~) (EVar (Scheme ⟨~ (fst p)⟩))⟩)
+				(envCons envF ⟨(hdOr names "") (EVar (Scheme ⟨~ (fst p)⟩))⟩)
 			let rest = (inferFn (snd p) envF2 (tl names) body)
 			⟨(fst rest) ⟨(tArrow (fst p) (fst (snd rest))) (snd (snd rest))⟩⟩
 	letrec bindVars = fn (st0 envB bs)
@@ -1021,14 +1028,14 @@ letrec infer = fn (st env node level)
 					(snd f)
 					envCons
 						envB
-						⟨(fst (hdOr bs ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) (EVar (Scheme ⟨~ (fst f)⟩))⟩
+						⟨(fst (hdOr bs ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) (EVar (Scheme ⟨~ (fst f)⟩))⟩
 					(tl bs)
 			⟨(fst rest) ⟨(fst (snd rest)) (cons (fst f) (snd (snd rest)))⟩⟩
 	letrec inferBinds = fn (st0 envI bs vs)
 		if (= (@ bs) 1)
 			st0
 		else
-			let b = (hdOr bs ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)
+			let b = (hdOr bs ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)
 			let v = (infer st0 envI (fst (snd b)) (+ level 1))
 			let s2 = (unifyAt (snd v) (snd (snd b)) (fst v) (hdOr vs (TVar 0)))
 			(inferBinds s2 envI (tl bs) (tl vs))
@@ -1040,12 +1047,12 @@ letrec infer = fn (st env node level)
 				sx
 				envCons
 					envB
-					⟨(fst (hdOr bs ⟨~ ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) (EVar (generalize sx level (hdOr vs (TVar 0))))⟩
+					⟨(fst (hdOr bs ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) (EVar (generalize sx level (hdOr vs (TVar 0))))⟩
 				(tl bs)
 				(tl vs)
 	match node
 		EInt p -> ⟨tInt st⟩
-		EStr p -> ⟨(tList tInt) st⟩
+		EStr p -> ⟨tStr st⟩
 		ENil p ->
 			let fr = (fresh st level)
 			⟨(tList (fst fr)) (snd fr)⟩
@@ -1134,7 +1141,7 @@ letrec infer = fn (st env node level)
 		ECheck p ->
 			let r = (infer st env (fst p) level)
 			let t = (fresh (snd r) (- 0 1))
-			⟨(tRes (fst t) (tList tInt)) (addPend (snd t) (atOfE node) (fst t))⟩
+			⟨(tRes (fst t) tStr) (addPend (snd t) (atOfE node) (fst t))⟩
 		EUntyped p ->
 			let r = (infer st env (fst p) level)
 			⟨tDyn (snd r)⟩
@@ -1162,22 +1169,23 @@ letrec ctorItems = fn (cs k)
 		~
 	else
 		cons
-			⟨(fst (hdOr cs ⟨~ ⟨NoType ⟨0 0⟩⟩⟩)) ⟨k (- 1 (isNoType (fst (snd (hdOr cs ⟨~ ⟨NoType ⟨0 0⟩⟩⟩)))))⟩⟩
+			⟨(fst (hdOr cs ⟨"" ⟨NoType ⟨0 0⟩⟩⟩)) ⟨k (- 1 (isNoType (fst (snd (hdOr cs ⟨"" ⟨NoType ⟨0 0⟩⟩⟩)))))⟩⟩
 			(ctorItems (tl cs) (+ k 1))
 letrec zipNM = fn (names ids)
 	if (= (@ names) 1)
 		~
 	else
-		(cons ⟨(hdOr names ~) (TVar (first ids))⟩ (zipNM (tl names) (tl ids)))
+		(cons ⟨(hdOr names "") (TVar (first ids))⟩ (zipNM (tl names) (tl ids)))
 letrec pmFind = fn (pm name)
 	if (= (@ pm) 1)
 		⟨0 (TVar 0)⟩
-	elseif (= (fst (hdOr pm ⟨~ (TVar 0)⟩)) name)
-		⟨1 (snd (hdOr pm ⟨~ (TVar 0)⟩))⟩
+	elseif (= (fst (hdOr pm ⟨"" (TVar 0)⟩)) name)
+		⟨1 (snd (hdOr pm ⟨"" (TVar 0)⟩))⟩
 	else
 		(pmFind (tl pm) name)
 let isCapB = fn w
-	(if (< (first w) 65) 0 (if (< 90 (first w)) 0 1))
+	let c = (first (chars w))
+	(if (< c 65) 0 (if (< 90 c) 0 1))
 let sumArity = fn (ids name at args)
 	if (= (lenOf ids) (lenOf args))
 		(Ok (TCon ⟨name args⟩))
@@ -1202,7 +1210,12 @@ let sumApplied = fn (env name at args)
 		Missing -> (Err (posMsg at (cat name " is not a type")))
 let convName = fn (env pm name at)
 	if (isCapB name)
-		(if (= name "Int") (Ok tInt) (sumApplied env name at ~))
+		if (= name "Int")
+			(Ok tInt)
+		elseif (= name "Str")
+			(Ok tStr)
+		else
+			(sumApplied env name at ~)
 	else
 		let f = (pmFind pm name)
 		if (= (fst f) 1)
@@ -1257,7 +1270,7 @@ letrec convFields = fn (env pm fs)
 	if (= (@ fs) 1)
 		(Ok ~)
 	else
-		let f = (hdOr fs ⟨~ ⟨NoType ⟨0 0⟩⟩⟩)
+		let f = (hdOr fs ⟨"" ⟨NoType ⟨0 0⟩⟩⟩)
 		if (findIs env (fst f))
 			(Err (posMsg (snd (snd f)) (cat (fst f) " is already declared")))
 		else
@@ -1272,8 +1285,8 @@ letrec addAccessors = fn (env cname sumN ids names tys j n)
 		let sch = (Scheme ⟨ids (tArrow (TCon ⟨sumN (varsOf ids)⟩) fieldTy)⟩)
 		addAccessors
 			envCons
-				(envCons env ⟨(hdOr names ~) (EVar sch)⟩)
-				⟨(cat "@" (hdOr names ~)) (EAcc ⟨cname ⟨j n⟩⟩)⟩
+				(envCons env ⟨(hdOr names "") (EVar sch)⟩)
+				⟨(cat "@" (hdOr names "")) (EAcc ⟨cname ⟨j n⟩⟩)⟩
 			cname
 			sumN
 			ids
@@ -1291,9 +1304,9 @@ letrec prepSums = fn (st env ds)
 	if (= (@ ds) 1)
 		(Ok ⟨st ⟨env ~⟩⟩)
 	else
-		let d = (hdOr ds ⟨~ ⟨~ ⟨~ ⟨0 0⟩⟩⟩⟩)
+		let d = (hdOr ds ⟨"" ⟨~ ⟨~ ⟨0 0⟩⟩⟩⟩)
 		let name = (fst d)
-		if (if (= name "Int") 1 (findIs env (cat "#" name)))
+		if (if (= name "Int") 1 (if (= name "Str") 1 (findIs env (cat "#" name))))
 			(Err (posMsg (snd (snd (snd d))) (cat name " is already declared")))
 		else
 			let fr = (freshN st (lenOf (fst (snd d))) (- 0 1))
@@ -1308,7 +1321,7 @@ letrec conPass = fn (st env cs k pm sumN ids)
 	if (= (@ cs) 1)
 		(Ok ⟨st env⟩)
 	else
-		let c = (hdOr cs ⟨~ ⟨NoType ⟨0 0⟩⟩⟩)
+		let c = (hdOr cs ⟨"" ⟨NoType ⟨0 0⟩⟩⟩)
 		let cname = (fst c)
 		let pay = (fst (snd c))
 		let at = (snd (snd c))
@@ -1340,7 +1353,7 @@ letrec ctorsPass = fn (st env infos)
 	if (= (@ infos) 1)
 		(Ok ⟨st env⟩)
 	else
-		let inf = (hdOr infos ⟨⟨~ ⟨~ ⟨~ ⟨0 0⟩⟩⟩⟩ ~⟩)
+		let inf = (hdOr infos ⟨⟨"" ⟨~ ⟨~ ⟨0 0⟩⟩⟩⟩ ~⟩)
 		let d = (fst inf)
 		let pm = (zipNM (fst (snd d)) (snd inf))
 		let r = (conPass st env (fst (snd (snd d))) 0 pm (fst d) (snd inf))?
@@ -1391,7 +1404,7 @@ letrec zonk = fn (bs t)
 		TVar y -> (TVar y)
 		TCon p -> (TCon ⟨(fst p) (zargs (snd p))⟩)
 letrec memberB = fn (k l)
-	(if (= (@ l) 1) 0 (if (= (hdOr l ~) k) 1 (memberB k (tl l))))
+	(if (= (@ l) 1) 0 (if (= (hdOr l "") k) 1 (memberB k (tl l))))
 let sumIdsOf = fn e
 	match e
 		ESum s -> (fst (snd s))
@@ -1415,6 +1428,8 @@ let describeTop = fn (bs env t)
 		describeCon2 = fn (bs env stack used name args)
 			if (= name "Int")
 				⟨KInt used⟩
+			elseif (= name "Str")
+				⟨KStr used⟩
 			else
 				(describeCon3 bs env stack used name args)
 		describeCon3 = fn (bs env stack used name args)
@@ -1471,7 +1486,7 @@ let describeTop = fn (bs env t)
 			if (= (@ cs) 1)
 				⟨~ used⟩
 			else
-				let c = (hdOr cs ⟨~ ⟨0 0⟩⟩)
+				let c = (hdOr cs ⟨"" ⟨0 0⟩⟩)
 				let pay = (ctorPayTest bs env stack used c m)
 				let rest = (describeCtors bs env (tl cs) m stack (snd pay))
 				⟨(cons ⟨(fst (snd c)) (fst pay)⟩ (fst rest)) (snd rest)⟩
@@ -1516,19 +1531,19 @@ letrec canonGo = fn (l m n out)
 					(canonSkip (tl l))
 					(cons ⟨key (+ n 1)⟩ m)
 					(+ n 1)
-					(cat out (cons 63 (showNat (+ n 1))))
+					(catL out (cons 63 (digits (+ n 1))))
 			else
 				canonGo
 					(canonSkip (tl l))
 					m
 					n
-					(cat out (cons 63 (showNat found)))
+					(catL out (cons 63 (digits found)))
 		else
-			(canonGo (tl l) m n (cat out (cons 63 ~)))
+			(canonGo (tl l) m n (catL out (cons 63 ~)))
 	else
-		(canonGo (tl l) m n (cat out (cons (hdOr l 0) ~)))
+		(canonGo (tl l) m n (catL out (cons (hdOr l 0) ~)))
 let canonVars = fn s
-	(fst (canonGo s ~ 0 ~))
+	(str (fst (canonGo (chars s) ~ 0 ~)))
 letrec checksOf = fn (bs env pend)
 	if (= (@ pend) 1)
 		~
@@ -1596,7 +1611,7 @@ letrec bindImports = fn (imps env)
 	if (= (@ imps) 1)
 		env
 	else
-		let imp = (hdOr imps ⟨~ (Scheme ⟨~ (TVar 0)⟩)⟩)
+		let imp = (hdOr imps ⟨"" (Scheme ⟨~ (TVar 0)⟩)⟩)
 		(bindImports (tl imps) (envCons env ⟨(fst imp) (EVar (snd imp))⟩))
 ; The request InferM: whether the file is the program that is run, the schemes of its imports by name, and its parse, whose declarations include those it imports.
 let inferModule = fn (isRoot imps prog)

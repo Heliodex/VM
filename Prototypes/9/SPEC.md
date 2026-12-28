@@ -15,6 +15,8 @@ The machine of `DESIGN.md`. It is Prototype 7's core (`../7/SPEC.md`, called "th
 
 The other numbers are unused.
 
+A `Str` of L2 is not a kind: it is a con with the tag 2^30 (1073741824), whose payload is the list of its code points. No sum reaches the tag. The number is written once in the desugarer (`l2/programs/boot/desugar.l2`) and once in Go (`fast/value.go`). L2 code can neither match on it nor see it, so the representation can change without changing any program.
+
 A function means something only next to its program's table, so it has no binary form.
 
 ## 2. Programs

@@ -6,7 +6,7 @@ import (
 	"unicode/utf8"
 )
 
-// pipeSource is the text of a source file or an expression, as a list of codepoints: one item for each character, as the stages read it (SPEC.md section 2). The text must be UTF-8. A byte that does not belong to a valid character is an error, with its offset; so is a surrogate, which UTF-8 does not allow.
+// pipeSource is the text of a source file or an expression, as a Str, as the stages read it (SPEC.md section 2). The text must be UTF-8. A byte that does not belong to a valid character is an error, with its offset; so is a surrogate, which UTF-8 does not allow.
 func pipeSource(s string) (Value, error) {
 	items := make([]Value, 0, len(s))
 
@@ -20,12 +20,14 @@ func pipeSource(s string) (Value, error) {
 		i += size
 	}
 
-	return pipeList(items), nil
+	return strOf(pipeList(items)), nil
 }
 
-// pipeText is the text of a list of codepoints, as UTF-8, for messages and digests. An item that is not a codepoint is written as "?".
+// pipeText is the text of a Str, as UTF-8, for messages and names. A value that is not a Str has no text, and an item that is not a codepoint is written as "?".
 func pipeText(v Value) string {
 	var b strings.Builder
+
+	v, _ = codesOf(v)
 
 	for {
 		c, ok := v.(*Cell)

@@ -2,17 +2,18 @@ package fast
 
 import "testing"
 
-// What a program run on a string gives as text.
+// What a program run on a Str gives as text.
 func TestStringResults(t *testing.T) {
 	for name, c := range map[string]struct {
 		program, want string
 		isText, failed bool
 	}{
-		"Err of a string": {"fn s\n\t(if (= s ~) (Ok s) (Err \"no\"))", "no", true, true},
-		"Ok of a string": {"fn s\n\t(if (= s ~) (Err \"empty\") (Ok s))", "hé\n", true, false},
-		"a list of the input's items": {"fn s\n\tmatch (head s)\n\t\tErr _ -> ~\n\t\tOk c -> [c c]", "hh", true, false},
+		"Err of a Str": {"fn s\n\t(if (= s \"\") (Ok s) (Err \"no\"))", "no", true, true},
+		"Ok of a Str": {"fn s\n\t(if (= s \"\") (Err \"empty\") (Ok s))", "hé\n", true, false},
+		"a Str made from the input's code points": {"fn s\n\tmatch (head (chars s))\n\t\tErr _ -> \"\"\n\t\tOk c -> (str [c c])", "hh", true, false},
 		"a number": {"fn s\n\t(@ s)", "", false, false},
-		"numbers that are no code points": {"fn s\n\t[-1]", "", false, false},
+		"a list of integers": {"fn s\n\t(chars s)", "", false, false},
+		"numbers that are no code points": {"fn s\n\t(str [-1])", "", false, false},
 		"the input itself": {"fn s\n\ts", "hé\n", true, false},
 	} {
 		t.Run(name, func(t *testing.T) {

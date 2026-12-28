@@ -16,8 +16,8 @@ type Kind =
 	| Newline
 	| Eof
 	| Num Int
-	| Str [Int]
-	| Sym [Int]
+	| Text Str
+	| Sym Str
 	| Colon
 	| Comma
 	| LAngle
@@ -120,7 +120,7 @@ letrec accum = fn (l acc)
 	else
 		let d = (- (first l) 48)
 		let lim = (/ (- 9007199254740991 d) 10)?
-		(if (< lim acc) (Err ~) (accum (after l) (+ (* acc 10) d)))
+		(if (< lim acc) (Err "") (accum (after l) (+ (* acc 10) d)))
 letrec showInt = fn n
 	if (< n 10)
 		(Ok (cons (+ 48 n) ~))
@@ -129,17 +129,17 @@ letrec showInt = fn n
 		let r = (% n 10)?
 		let s = (showInt q)?
 		(append ⟨s (cons (+ 48 r) ~)⟩)
+let cat = fn (a b)
+	match (append ⟨(chars a) (chars b)⟩)
+		Ok s -> (str s)
+		Err e -> e
 let lineCol = fn (ln cl)
 	let a = (showInt ln)?
 	let b = (showInt cl)?
-	let c1 = (append ⟨"line " a⟩)?
-	let c2 = (append ⟨c1 ", column "⟩)?
-	let c3 = (append ⟨c2 b⟩)?
-	(append ⟨c3 ": "⟩)
+	(Ok (cat "line " (cat (str a) (cat ", column " (cat (str b) ": ")))))
 let failAt = fn (ln cl msg)
 	let pre = (lineCol ln cl)?
-	let full = (append ⟨pre msg⟩)?
-	(Err full)
+	(Err (cat pre msg))
 letrec scanWord = fn (r bs n)
 	if (isDelim (first r))
 		⟨bs ⟨r n⟩⟩
@@ -161,9 +161,10 @@ letrec scanStr = fn (r n ln c0 bs)
 			let e = (second r)
 			let v = (escapeOf e)
 			if (= v -2)
-				let msg =
-					(append ⟨"unknown escape \\" (if (= e -1) ~ (cons e ~))⟩)?
-				(failAt ln (+ c0 n) msg)
+				failAt
+					ln
+					(+ c0 n)
+					(cat "unknown escape \\" (str (if (= e -1) ~ (cons e ~))))
 			else
 				(scanStr (after (after r)) (+ n 2) ln c0 (cons v bs))
 		else
@@ -229,7 +230,7 @@ fn src
 							ln
 							(+ cl (snd (snd res)))
 							0
-							(cons ⟨(Str (fst res)) ⟨ln ⟨cl sp⟩⟩⟩ acc)
+							(cons ⟨(Text (str (fst res))) ⟨ln ⟨cl sp⟩⟩⟩ acc)
 							0
 					Err e -> (Err e)
 			elseif (if (= c 45) (= (second r) 62) 0)
@@ -249,8 +250,7 @@ fn src
 				let n = (snd (snd res))
 				if (if (isDigit (first ws)) 1 (if (= (first ws) 45) (isDigit (second ws)) 0))
 					if (= (allDigits (digitsOf ws)) 0)
-						let msg = (append ⟨ws " is not a whole integer"⟩)?
-						(failAt ln cl msg)
+						(failAt ln cl (cat (str ws) " is not a whole integer"))
 					else
 						match (accum (digitsOf ws) 0)
 							Ok m ->
@@ -265,9 +265,7 @@ fn src
 										acc
 									0
 							Err e ->
-								let a = (append ⟨"integer " ws⟩)?
-								let b = (append ⟨a " is out of range"⟩)?
-								(failAt ln cl b)
+								(failAt ln cl (cat "integer " (cat (str ws) " is out of range")))
 				else
 					go
 						rest2
@@ -275,12 +273,12 @@ fn src
 						ln
 						(+ cl n)
 						0
-						(cons ⟨(Sym ws) ⟨ln ⟨cl sp⟩⟩⟩ acc)
+						(cons ⟨(Sym (str ws)) ⟨ln ⟨cl sp⟩⟩⟩ acc)
 						0
-	(go src -1 1 1 1 ~ 0)
+	(go (chars src) -1 1 1 1 ~ 0)
 ---
-~ => Ok [⟨Eof 1 1 1⟩] fuel 100000
-[40 41] => Ok [⟨LParen 1 1 1⟩ ⟨RParen 1 2 0⟩ ⟨Eof 1 3 0⟩] fuel 100000
-[45 62] => Ok [⟨Arrow 1 1 1⟩ ⟨Eof 1 3 0⟩] fuel 100000
-[59 120 10 46] => Ok [⟨Newline 1 3 1⟩ ⟨Dot 2 1 1⟩ ⟨Eof 2 2 0⟩] fuel 100000
+"" => Ok [⟨Eof 1 1 1⟩] fuel 100000
+"()" => Ok [⟨LParen 1 1 1⟩ ⟨RParen 1 2 0⟩ ⟨Eof 1 3 0⟩] fuel 100000
+"->" => Ok [⟨Arrow 1 1 1⟩ ⟨Eof 1 3 0⟩] fuel 100000
+";x\n." => Ok [⟨Newline 1 3 1⟩ ⟨Dot 2 1 1⟩ ⟨Eof 2 2 0⟩] fuel 100000
 

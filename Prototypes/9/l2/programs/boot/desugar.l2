@@ -3,36 +3,36 @@ The L2 desugarer, written in L2: the stage that turns the parser's tree into the
 ---
 type Expr =
 	| EInt ⟨Int ⟨Int Int⟩⟩
-	| EStr ⟨[Int] ⟨Int Int⟩⟩
+	| EStr ⟨Str ⟨Int Int⟩⟩
 	| ENil ⟨Int Int⟩
-	| EName ⟨[Int] ⟨Int Int⟩⟩
+	| EName ⟨Str ⟨Int Int⟩⟩
 	| EList ⟨[Expr] ⟨Int Int⟩⟩
 	| EPair ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩
 	| EApp ⟨Expr ⟨[Expr] ⟨Int Int⟩⟩⟩
-	| EFn ⟨[[Int]] ⟨Expr ⟨Int Int⟩⟩⟩
-	| ELet ⟨[Int] ⟨Expr ⟨Expr ⟨Int ⟨Int Int⟩⟩⟩⟩⟩
-	| EMutual ⟨[⟨[Int] ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Expr ⟨Int Int⟩⟩⟩
+	| EFn ⟨[Str] ⟨Expr ⟨Int Int⟩⟩⟩
+	| ELet ⟨Str ⟨Expr ⟨Expr ⟨Int ⟨Int Int⟩⟩⟩⟩⟩
+	| EMutual ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Expr ⟨Int Int⟩⟩⟩
 	| EIf ⟨Expr ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩⟩
 	| EMatch ⟨Expr ⟨[⟨Pat ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| ETry ⟨Expr ⟨Int Int⟩⟩
 	| ECheck ⟨Expr ⟨Int Int⟩⟩
 	| EUntyped ⟨Expr ⟨Int Int⟩⟩
-	| ERec ⟨[Int] ⟨[⟨[Int] ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
-	| EWith ⟨Expr ⟨[⟨[Int] ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| ERec ⟨Str ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| EWith ⟨Expr ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| ERawFix ⟨Expr ⟨Int Int⟩⟩
 type Pat =
-	| PCon ⟨[Int] ⟨[Int] ⟨Int Int⟩⟩⟩
-	| PBind ⟨[Int] ⟨Int Int⟩⟩
+	| PCon ⟨Str ⟨Str ⟨Int Int⟩⟩⟩
+	| PBind ⟨Str ⟨Int Int⟩⟩
 	| PWild ⟨Int Int⟩
-	| PRec ⟨[Int] ⟨[⟨[Int] ⟨[Int] ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| PRec ⟨Str ⟨[⟨Str ⟨Str ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 type Ty =
-	| TName ⟨[Int] ⟨Int Int⟩⟩
-	| TApp ⟨[Int] ⟨[Ty] ⟨Int Int⟩⟩⟩
+	| TName ⟨Str ⟨Int Int⟩⟩
+	| TApp ⟨Str ⟨[Ty] ⟨Int Int⟩⟩⟩
 	| TPair ⟨Ty ⟨Ty ⟨Int Int⟩⟩⟩
 	| TList ⟨Ty ⟨Int Int⟩⟩
 	| TFun ⟨Ty ⟨Ty ⟨Int Int⟩⟩⟩
 	| NoType
-	| TRec [⟨[Int] ⟨Ty ⟨Int Int⟩⟩⟩]
+	| TRec [⟨Str ⟨Ty ⟨Int Int⟩⟩⟩]
 type Code =
 	| QInt Int
 	| QNil
@@ -53,11 +53,11 @@ type Code =
 type Ctor =
 	| CNone
 	| CPlain ⟨Int Int⟩
-	| CRecord ⟨[[Int]] Int⟩
-	| CAccess ⟨Int ⟨Int [Int]⟩⟩
+	| CRecord ⟨[Str] Int⟩
+	| CAccess ⟨Int ⟨Int Str⟩⟩
 type InputCheck =
 	| NoInputCheck
-	| HasInputCheck ⟨Test [Int]⟩
+	| HasInputCheck ⟨Test Str⟩
 type Test =
 	| KAny
 	| KNil
@@ -66,9 +66,10 @@ type Test =
 	| KPair ⟨Test Test⟩
 	| KList ⟨Test Test⟩
 	| KSum [⟨Int Test⟩]
-	| KRec [Int]
-	| KFixdef ⟨[Int] Test⟩
+	| KRec Str
+	| KFixdef ⟨Str Test⟩
 	| KMap
+	| KStr
 let hd = fn (l d)
 	match (head l)
 		Ok c -> c
@@ -81,37 +82,45 @@ letrec revL = fn (l acc)
 	match (head l)
 		Ok c -> (revL (tl l) (cons c acc))
 		Err e -> acc
-letrec cat = fn (a b)
-	(if (= (@ a) 1) b (cons (hd a 0) (cat (tl a) b)))
+letrec catL = fn (a b)
+	(if (= (@ a) 1) b (cons (hd a 0) (catL (tl a) b)))
+let cat = fn (a b)
+	(str (catL (chars a) (chars b)))
 letrec countL = fn l
 	(if (= (@ l) 1) 0 (+ 1 (countL (tl l))))
 letrec buildCells = fn codes
 	(if (= (@ codes) 1) QNil (CCell ⟨(hd codes QNil) (buildCells (tl codes))⟩))
 letrec textCode = fn bs
 	(if (= (@ bs) 1) QNil (CCell ⟨(QInt (hd bs 0)) (textCode (tl bs))⟩))
+; A Str is a constructor whose payload is the list of its code points. The tag is one no sum reaches. Only this file knows it; Go has the same number (../../fast/value.go).
+let strTag = 1073741824
+let strOf = fn c
+	(CConstruct ⟨strTag c⟩)
+let strCode = fn bs
+	(strOf (textCode (chars bs)))
 letrec wrapLams = fn (n b)
 	(if (< n 1) b (wrapLams (- n 1) (CLam b)))
 letrec pushNames = fn (scope names)
-	(if (= (@ names) 1) scope (pushNames (cons (hd names ~) scope) (tl names)))
+	(if (= (@ names) 1) scope (pushNames (cons (hd names "") scope) (tl names)))
 letrec indexFrom = fn (scope name i)
 	if (= (@ scope) 1)
 		-1
-	elseif (= (hd scope ~) name)
+	elseif (= (hd scope "") name)
 		i
 	else
 		(indexFrom (tl scope) name (+ i 1))
 let indexIn = fn (scope name)
 	(indexFrom scope name 0)
 letrec inList = fn (names s)
-	(if (= (@ names) 1) 0 (if (= (hd names ~) s) 1 (inList (tl names) s)))
+	(if (= (@ names) 1) 0 (if (= (hd names "") s) 1 (inList (tl names) s)))
 letrec showInt = fn n
 	if (< n 10)
-		(Ok (cons (+ 48 n) ~))
+		(Ok (str [(+ 48 n)]))
 	else
 		let q = (/ n 10)?
 		let r = (% n 10)?
 		let s = (showInt q)?
-		(Ok (cat s (cons (+ 48 r) ~)))
+		(Ok (cat s (str [(+ 48 r)])))
 let errAt = fn (at msg)
 	let l = (showInt (fst at))?
 	let c = (showInt (snd at))?
@@ -123,8 +132,8 @@ let primTable =
 letrec primIn = fn (tbl s)
 	if (= (@ tbl) 1)
 		-1
-	elseif (= (fst (hd tbl ⟨~ 0⟩)) s)
-		(snd (hd tbl ⟨~ 0⟩))
+	elseif (= (fst (hd tbl ⟨"" 0⟩)) s)
+		(snd (hd tbl ⟨"" 0⟩))
 	else
 		(primIn (tl tbl) s)
 let primOf = fn s
@@ -134,19 +143,22 @@ let primArity = fn p
 let unaryNames = ["head" "tail" "fst" "snd" "fix"]
 let isUnary = fn s
 	(inList unaryNames s)
+let isStrName = fn name
+	(if (= name "chars") 1 (= name "str"))
 let isCap = fn name
-	(if (< 64 (hd name 0)) (if (< (hd name 0) 91) 1 0) 0)
+	let c = (hd (chars name) 0)
+	(if (< 64 c) (if (< c 91) 1 0) 0)
 let blankName = fn name
 	(if (= name "_") 1 (= name "~"))
 let dummyE = (ENil ⟨0 0⟩)
 let dummyArm = ⟨(PWild ⟨0 0⟩) ⟨dummyE ⟨0 0⟩⟩⟩
-let dummyBinding = ⟨~ ⟨dummyE ⟨0 0⟩⟩⟩
-let dummyHoist = ⟨~ ⟨dummyE ⟨0 0⟩⟩⟩
-let dummyField = ⟨~ ⟨NoType ⟨0 0⟩⟩⟩
-let dummyCon = ⟨~ ⟨NoType ⟨0 0⟩⟩⟩
-let dummyDecl = ⟨~ ⟨~ ⟨~ ⟨0 0⟩⟩⟩⟩
-let dummyTest = ⟨⟨0 0⟩ ⟨~ KAny⟩⟩
-let dummyBound = ⟨~ 0⟩
+let dummyBinding = ⟨"" ⟨dummyE ⟨0 0⟩⟩⟩
+let dummyHoist = ⟨"" ⟨dummyE ⟨0 0⟩⟩⟩
+let dummyField = ⟨"" ⟨NoType ⟨0 0⟩⟩⟩
+let dummyCon = ⟨"" ⟨NoType ⟨0 0⟩⟩⟩
+let dummyDecl = ⟨"" ⟨~ ⟨~ ⟨0 0⟩⟩⟩⟩
+let dummyTest = ⟨⟨0 0⟩ ⟨"" KAny⟩⟩
+let dummyBound = ⟨"" 0⟩
 let atOf = fn e
 	match e
 		EInt p -> (snd p)
@@ -194,16 +206,16 @@ letrec checkNames = fn (names seen at)
 	if (= (@ names) 1)
 		(Ok ~)
 	else
-		let u = (checkBinder (hd names ~) at)?
-		if (= (inList seen (hd names ~)) 1)
-			(errAt at (cat (hd names ~) " is named twice in the parameters"))
+		let u = (checkBinder (hd names "") at)?
+		if (= (inList seen (hd names "")) 1)
+			(errAt at (cat (hd names "") " is named twice in the parameters"))
 		else
-			(checkNames (tl names) (cons (hd names ~) seen) at)
+			(checkNames (tl names) (cons (hd names "") seen) at)
 letrec lookupCtorFrom = fn (tbl name)
 	if (= (@ tbl) 1)
 		CNone
-	elseif (= (fst (hd tbl ⟨~ CNone⟩)) name)
-		(snd (hd tbl ⟨~ CNone⟩))
+	elseif (= (fst (hd tbl ⟨"" CNone⟩)) name)
+		(snd (hd tbl ⟨"" CNone⟩))
 	else
 		(lookupCtorFrom (tl tbl) name)
 let builtinCtors = [⟨"Ok" (CPlain ⟨0 1⟩)⟩ ⟨"Err" (CPlain ⟨1 1⟩)⟩]
@@ -296,7 +308,12 @@ let appKindMap = fn (name n tbl)
 	else
 		(appKind2 name n tbl)
 let appKind = fn (name n tbl)
-	(if (= name "cons") (if (< n 2) 0 1) (appKindMap name n tbl))
+	if (= name "cons")
+		(if (< n 2) 0 1)
+	elseif (isStrName name)
+		(if (< n 1) 0 2)
+	else
+		(appKindMap name n tbl)
 let fixInner =
 	(CLam (CApp ⟨(CVar 1) (CLam (CApp ⟨(CApp ⟨(CVar 1) (CVar 1)⟩) (CVar 0)⟩))⟩))
 let fixCode = (CLam (CApp ⟨fixInner fixInner⟩))
@@ -313,7 +330,7 @@ let stepOp = fn (op e)
 letrec applyPath = fn (e path)
 	(if (= (@ path) 1) e (applyPath (stepOp (hd path 0) e) (tl path)))
 let appendOp = fn (path op)
-	(cat path (cons op ~))
+	(catL path (cons op ~))
 let valueOf = fn (base path scope)
 	(applyPath (CVar (indexIn scope base)) path)
 let kindIs = fn (base path scope k)
@@ -338,6 +355,13 @@ letrec compilePred = fn (test base path scope)
 		KInt -> (kindIs base path scope 0)
 		KFn -> (kindIs base path scope 3)
 		KMap -> (kindIs base path scope 7)
+		KStr ->
+			let ints = (KFixdef ⟨"ints" (KList ⟨KInt (KRec "ints")⟩)⟩)
+			let tagIs =
+				(CPrim2 ⟨17 ⟨(CTagof (valueOf base path scope)) (QInt strTag)⟩⟩)
+			let pay = (compilePred ints base (appendOp path 2) scope)
+			CIf
+				⟨(kindIs base path scope 5) ⟨(CIf ⟨tagIs ⟨pay (QInt 0)⟩⟩) (QInt 0)⟩⟩
 		KPair p ->
 			CIf
 				⟨(kindIs base path scope 2) ⟨(CIf ⟨(compilePred (fst p) base (appendOp path 0) scope) ⟨(compilePred (snd p) base (appendOp path 1) scope) (QInt 0)⟩⟩) (QInt 0)⟩⟩
@@ -366,29 +390,36 @@ letrec pairsOf = fn codes
 letrec posIn = fn (names n i)
 	if (= (@ names) 1)
 		-1
-	elseif (= (hd names ~) n)
+	elseif (= (hd names "") n)
 		i
 	else
 		(posIn (tl names) n (+ i 1))
 let divBody = fn (tag reason)
 	CIf
-		⟨(CPrim2 ⟨17 ⟨(CVar 0) (QInt 0)⟩⟩) ⟨(CConstruct ⟨1 (textCode reason)⟩) (CConstruct ⟨0 (CPrim2 ⟨tag ⟨(CVar 1) (CVar 0)⟩⟩)⟩)⟩⟩
+		⟨(CPrim2 ⟨17 ⟨(CVar 0) (QInt 0)⟩⟩) ⟨(CConstruct ⟨1 (strCode reason)⟩) (CConstruct ⟨0 (CPrim2 ⟨tag ⟨(CVar 1) (CVar 0)⟩⟩)⟩)⟩⟩
 let divCheck = fn (tag x y reason)
 	(CApp ⟨(CApp ⟨(CLam (CLam (divBody tag reason))) x⟩) y⟩)
 let headCheck = fn x
 	CApp
-		⟨(CLam (CIf ⟨(CPrim2 ⟨17 ⟨(CPrim1 ⟨18 (CVar 0)⟩) (QInt 2)⟩⟩) ⟨(CConstruct ⟨0 (stepIndex 0 (CVar 0))⟩) (CConstruct ⟨1 (textCode "head of an empty list")⟩)⟩⟩)) x⟩
+		⟨(CLam (CIf ⟨(CPrim2 ⟨17 ⟨(CPrim1 ⟨18 (CVar 0)⟩) (QInt 2)⟩⟩) ⟨(CConstruct ⟨0 (stepIndex 0 (CVar 0))⟩) (CConstruct ⟨1 (strCode "head of an empty list")⟩)⟩⟩)) x⟩
 let tailCheck = fn x
 	CApp
-		⟨(CLam (CIf ⟨(CPrim2 ⟨17 ⟨(CPrim1 ⟨18 (CVar 0)⟩) (QInt 2)⟩⟩) ⟨(CConstruct ⟨0 (stepIndex 1 (CVar 0))⟩) (CConstruct ⟨1 (textCode "tail of an empty list")⟩)⟩⟩)) x⟩
+		⟨(CLam (CIf ⟨(CPrim2 ⟨17 ⟨(CPrim1 ⟨18 (CVar 0)⟩) (QInt 2)⟩⟩) ⟨(CConstruct ⟨0 (stepIndex 1 (CVar 0))⟩) (CConstruct ⟨1 (strCode "tail of an empty list")⟩)⟩⟩)) x⟩
 let unaryOf4 = fn (name e)
 	(if (= name "snd") (stepIndex 1 e) (CApp ⟨fixCode e⟩))
 let unaryOf3 = fn (name e)
 	(if (= name "fst") (stepIndex 0 e) (unaryOf4 name e))
 let unaryOf2 = fn (name e)
 	(if (= name "tail") (tailCheck e) (unaryOf3 name e))
-let unaryOf = fn (name e)
+let unaryOf1 = fn (name e)
 	(if (= name "head") (headCheck e) (unaryOf2 name e))
+let unaryOf = fn (name e)
+	if (= name "chars")
+		(CPayload e)
+	elseif (= name "str")
+		(strOf e)
+	else
+		(unaryOf1 name e)
 let plainValue = fn p
 	if (= (snd p) 1)
 		(CLam (CConstruct ⟨(fst p) (CVar 0)⟩))
@@ -421,6 +452,8 @@ let isMapName = fn name
 let resolveNonCons = fn (name at tbl)
 	if (= (isMapName name) 1)
 		(Ok (mapValue name))
+	elseif (isStrName name)
+		(Ok (CLam (unaryOf name (CVar 0))))
 	else
 		(resolveNonPrim2 name at tbl)
 let resolveNonPrim = fn (name at tbl)
@@ -562,7 +595,7 @@ let finishTop = fn (code inputTest)
 		HasInputCheck p ->
 			CLam
 				CIf
-					⟨(compilePred (fst p) "v" ~ (cons "v" ~)) ⟨(CApp ⟨code (CVar 0)⟩) (CConstruct ⟨1 (textCode (cat "expected " (snd p)))⟩)⟩⟩
+					⟨(compilePred (fst p) "v" ~ (cons "v" ~)) ⟨(CApp ⟨code (CVar 0)⟩) (CConstruct ⟨1 (strCode (cat "expected " (snd p)))⟩)⟩⟩
 letrec wrapImp = fn (e rcodes)
 	if (= (@ rcodes) 1)
 		e
@@ -598,7 +631,7 @@ letrec bindingNames = fn bs
 	(if (= (@ bs) 1) ~ (cons (fst (hd bs dummyBinding)) (bindingNames (tl bs))))
 letrec dropN = fn (l k)
 	(if (< k 1) l (dropN (tl l) (- k 1)))
-let dummyInit = ⟨~ ⟨dummyE ⟨0 0⟩⟩⟩
+let dummyInit = ⟨"" ⟨dummyE ⟨0 0⟩⟩⟩
 letrec findInitR = fn (fields n)
 	if (= (@ fields) 1)
 		(Err "no such field")
@@ -652,7 +685,7 @@ fn input
 		desugar = fn (node scope)
 			match node
 				EInt p -> (Ok (QInt (fst p)))
-				EStr p -> (Ok (textCode (fst p)))
+				EStr p -> (Ok (strCode (fst p)))
 				ENil p -> (Ok QNil)
 				EName p -> (resolveName (fst p) (snd p) scope ctors)
 				EList p -> (desugarList (fst p) scope)
@@ -833,7 +866,7 @@ fn input
 			let et = (findTest tests at)?
 			let test1 = (compilePred (snd et) "v" ~ (cons "v" ~))
 			let okCode = (CConstruct ⟨0 (CVar 0)⟩)
-			let errCode = (CConstruct ⟨1 (textCode (cat "expected " (fst et)))⟩)
+			let errCode = (CConstruct ⟨1 (strCode (cat "expected " (fst et)))⟩)
 			(Ok (CApp ⟨(CLam (CIf ⟨test1 ⟨okCode errCode⟩⟩)) v⟩))
 		desugarMatch = fn (scrut arms scope)
 			let s = (desugar scrut scope)?
@@ -889,7 +922,7 @@ fn input
 			let r = (buildArms rest scope)?
 			(Ok (CIf ⟨(CPrim2 ⟨17 ⟨(CTagof (CVar 0)) (QInt tag)⟩⟩) ⟨b r⟩⟩))
 		conBody = fn (bind flag name at body scope)
-			if (= (@ bind) 1)
+			if (= bind "")
 				(desugar body scope)
 			elseif (= flag 0)
 				(errAt at (cat name " has no payload to bind"))
@@ -915,7 +948,7 @@ fn input
 				let miss = (recMissing names seen name at)?
 				(Ok (revC bound ~))
 			else
-				let f = (hd fs ⟨~ ⟨~ ⟨0 0⟩⟩⟩)
+				let f = (hd fs ⟨"" ⟨"" ⟨0 0⟩⟩⟩)
 				let idx = (posIn names (fst f) 1)
 				if (< idx 1)
 					errAt
@@ -923,7 +956,7 @@ fn input
 						(cat name (cat " has no field " (fst f)))
 				elseif (= (inList seen (fst f)) 1)
 					(errAt (snd (snd f)) (cat (fst f) " is given twice"))
-				elseif (= (@ (fst (snd f))) 1)
+				elseif (= (fst (snd f)) "")
 					(recScan (tl fs) names (cons (fst f) seen) bound name at)
 				else
 					let u = (checkBinder (fst (snd f)) (snd (snd f)))?
@@ -937,10 +970,10 @@ fn input
 		recMissing = fn (names seen name at)
 			if (= (@ names) 1)
 				(Ok ~)
-			elseif (= (inList seen (hd names ~)) 1)
+			elseif (= (inList seen (hd names "")) 1)
 				(recMissing (tl names) seen name at)
 			else
-				(errAt at (cat name (cat " needs the field " (hd names ~))))
+				(errAt at (cat name (cat " needs the field " (hd names ""))))
 		recChain = fn (bound count body sc)
 			if (= (@ bound) 1)
 				(desugar body sc)
@@ -963,18 +996,18 @@ fn input
 			if (= (@ names) 1)
 				(Ok ~)
 			else
-				match (findInitR fields (hd names ~))
+				match (findInitR fields (hd names ""))
 					Ok init -> (recLitStep names fields name at scope init)
 					Err e ->
 						errAt
 							at
-							(cat name (cat " needs the field " (hd names ~)))
+							(cat name (cat " needs the field " (hd names "")))
 		recLitStep = fn (names fields name at scope init)
 			let v = (desugar (fst (snd init)) scope)?
 			let rest = (recLitVals (tl names) fields name at scope)?
 			(Ok (cons v rest))
 		withExpr = fn (base fields at scope)
-			let first = (hd fields ⟨~ ⟨dummyE ⟨0 0⟩⟩⟩)
+			let first = (hd fields ⟨"" ⟨dummyE ⟨0 0⟩⟩⟩)
 			match (lookupCtorFrom ctors (fst first))
 				CAccess p ->
 					withOk
@@ -1006,7 +1039,7 @@ fn input
 			if (= (@ names) 1)
 				(Ok ~)
 			else
-				let v = (withVal (findInitR fields (hd names ~)) inner count j)?
+				let v = (withVal (findInitR fields (hd names "")) inner count j)?
 				let rest = (withVals (tl names) fields inner count (+ j 1))?
 				(Ok (cons v rest))
 		withVal = fn (r inner count j)
