@@ -5,8 +5,8 @@ reverse = lib/reverse.l2
 ---
 fn s
 	match (reverse (split ⟨10 s⟩))
-		~ -> ~
-		cons last before -> (reverse (if (= last "") before (cons last before)))
+		cons "" before -> (reverse before)
+		lines -> (reverse lines)
 ---
 "" => ~ fuel 100000
 "a" => ["a"] fuel 100000

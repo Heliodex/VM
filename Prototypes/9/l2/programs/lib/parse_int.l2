@@ -13,15 +13,11 @@ fn s
 	let cs = (chars s)
 	match cs
 		~ -> (Err "not a number")
-		cons c digits ->
-			if (= c 45)
-				if (= digits ~)
-					(Err "not a number")
-				else
-					let n = (go digits 0)?
-					(Ok (- 0 n))
-			else
-				(go cs 0)
+		cons 45 ~ -> (Err "not a number")
+		cons 45 digits ->
+			let n = (go digits 0)?
+			(Ok (- 0 n))
+		_ -> (go cs 0)
 ---
 "0" => Ok 0 fuel 100000
 "1200" => Ok 1200 fuel 100000

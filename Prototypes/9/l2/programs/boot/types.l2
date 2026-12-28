@@ -87,6 +87,8 @@ type Pat =
 	| PNil ⟨Int Int⟩
 	| PCons ⟨Pat ⟨Pat ⟨Int Int⟩⟩⟩
 	| PPair ⟨Pat ⟨Pat ⟨Int Int⟩⟩⟩
+	| PInt ⟨Int ⟨Int Int⟩⟩
+	| PStr ⟨Str ⟨Int Int⟩⟩
 let hdOr = fn (l dflt)
 	match l
 		cons x _ -> x
@@ -195,8 +197,11 @@ let hasArgs = fn (bs a)
 		TVar y -> 0
 		TCon p -> (if (= (@ (snd p)) 1) 0 1)
 let startsOpen = fn s
-	let c = (hdOr (chars s) 0)
-	(if (= c 40) 1 (if (= c 91) 1 (= c 10216)))
+	match (hdOr (chars s) 0)
+		40 -> 1
+		91 -> 1
+		10216 -> 1
+		_ -> 0
 letrec hasSpaceL = fn s
 	(if (= (@ s) 1) 0 (if (= (hdOr s 0) 32) 1 (hasSpaceL (tl s))))
 let pairPart = fn s
@@ -213,28 +218,29 @@ letrec render = fn (bs t)
 		else
 			(cat " " (cat (argText (hdOr args (TVar 0))) (argsText (tl args))))
 	letrec renderCon = fn (name args)
-		if (= name "->")
-			cat
-				"("
+		match name
+			"->" ->
 				cat
-					(render bs (hdOr args (TVar 0)))
-					(cat " -> " (cat (render bs (hdOr (tl args) (TVar 0))) ")"))
-		elseif (= name "pair")
-			cat
-				"⟨"
-				cat
-					(pairPart (render bs (hdOr args (TVar 0))))
+					"("
 					cat
-						" "
+						(render bs (hdOr args (TVar 0)))
+						(cat " -> " (cat (render bs (hdOr (tl args) (TVar 0))) ")"))
+			"pair" ->
+				cat
+					"⟨"
+					cat
+						(pairPart (render bs (hdOr args (TVar 0))))
 						cat
-							(pairPart (render bs (hdOr (tl args) (TVar 0))))
-							"⟩"
-		elseif (= name "list")
-			(cat "[" (cat (render bs (hdOr args (TVar 0))) "]"))
-		elseif (= (@ args) 1)
-			name
-		else
-			(cat name (argsText args))
+							" "
+							cat
+								(pairPart (render bs (hdOr (tl args) (TVar 0))))
+								"⟩"
+			"list" -> (cat "[" (cat (render bs (hdOr args (TVar 0))) "]"))
+			_ ->
+				if (= (@ args) 1)
+					name
+				else
+					(cat name (argsText args))
 	match (prune bs t)
 		TVar y -> (varName y)
 		TCon p -> (renderCon (fst p) (snd p))
@@ -613,6 +619,22 @@ letrec useful = fn (rows q)
 						(anyOf sig rest)
 					else
 						(useful (defaults rows) rest)
+letrec freeInt = fn (rows n)
+	(if (= (headed rows (showNat n)) 1) (freeInt rows (+ n 1)) (showNat n))
+letrec freeStr = fn (rows s)
+	let key = (cat "\"" (cat s "\""))
+	(if (= (headed rows key) 1) (freeStr rows (cat s "a")) key)
+; For a column with no list of constructors: a literal that no row starts with, when some row starts with one, and otherwise anything.
+letrec unheaded = fn (rows left)
+	match left
+		~ -> SWild
+		cons r t ->
+			match (headSp r)
+				SWild -> (unheaded rows t)
+				SCon c ->
+					let example =
+						(if (= (first (chars (fst c))) 34) (freeStr rows "") (freeInt rows 0))
+					(SCon ⟨example ⟨~ ~⟩⟩)
 ; A value of n columns that no row matches, as a list of none or one.
 letrec witness = fn (rows n)
 	letrec tryAll = fn (sig cs)
@@ -634,7 +656,7 @@ letrec witness = fn (rows n)
 				~ -> ~
 				cons w _ ->
 					match (absent sig rows)
-						~ -> [(cons SWild w)]
+						~ -> [(cons (unheaded rows rows) w)]
 						cons c _ ->
 							[(cons (SCon ⟨(fst c) ⟨sig (wilds (snd c))⟩⟩) w)]
 letrec allWild = fn ps
@@ -689,7 +711,12 @@ let missing = fn rows
 						let text =
 							(if (allWild w) (fst c) (showSp (SCon ⟨(fst c) ⟨sig w⟩⟩)))
 						(cons text (each t))
-	(each sig)
+	if (= sig ~)
+		match (witness rows 1)
+			~ -> ~
+			cons w _ -> [(showSp (headSp w))]
+	else
+		(each sig)
 let argsOfT = fn t
 	match t
 		TVar _ -> ~
@@ -866,6 +893,8 @@ let patAt = fn p
 		PNil at -> at
 		PCons ⟨_ _ at⟩ -> at
 		PPair ⟨_ _ at⟩ -> at
+		PInt ⟨_ at⟩ -> at
+		PStr ⟨_ at⟩ -> at
 ; The value a pattern is matched against has type ty, and the pattern is one of the type named sum, patTy. It is top when it is an arm's whole pattern. desc is what to call the pattern when ty is another declared type.
 let fit = fn (st env ty sum patTy top at desc)
 	let other =
@@ -943,6 +972,15 @@ let isWildP = fn p
 	match p
 		PWild _ -> 1
 		_ -> 0
+let showInt = fn n
+	(if (< n 0) (cat "-" (showNat (- 0 n))) (showNat n))
+let quoted = fn s
+	(cat "\"" (cat s "\""))
+; A literal is, to coverage, a constructor with no parts of a type that has no list of them, named as it is written.
+let litPat = fn (st env ty sum patTy key what top at)
+	match (fit st env ty sum patTy top at (cat key what))
+		⟨ok s⟩ ->
+			(if (= ok 0) (PFail s) (POk ⟨s env (SCon ⟨key ⟨~ ~⟩⟩)⟩))
 ; Types a pattern against ty, giving the environment with its names, and the pattern as coverage sees it.
 letrec patT = fn (st env pat ty top at0 level)
 	let conPat = fn (sumN params hasPay pay name part at)
@@ -982,6 +1020,10 @@ letrec patT = fn (st env pat ty top at0 level)
 		⟨ok item s⟩
 	match pat
 		PWild _ -> (POk ⟨st env SWild⟩)
+		PInt ⟨n _⟩ ->
+			(litPat st env ty "Int" tInt (showInt n) " is an Int pattern" top at0)
+		PStr ⟨s _⟩ ->
+			(litPat st env ty "Str" tStr (quoted s) " is a Str pattern" top at0)
 		PBind ⟨name _⟩ ->
 			(POk ⟨st (envCons env ⟨name (EVar (Scheme ⟨~ ty⟩))⟩) SWild⟩)
 		PCon ⟨name part at⟩ ->
@@ -1004,8 +1046,7 @@ letrec patT = fn (st env pat ty top at0 level)
 		PPair ⟨a b _⟩ ->
 			let ⟨x st1⟩ = (fresh st level)
 			let ⟨y st2⟩ = (fresh st1 level)
-			let f = (fit st2 env ty "pair" (tPair x y) top at0 "⟨…⟩ is a pair pattern")
-			let ⟨ok s⟩ = f
+			let ⟨ok s⟩ = (fit st2 env ty "pair" (tPair x y) top at0 "⟨…⟩ is a pair pattern")
 			if (= ok 0)
 				(PFail s)
 			else
@@ -1310,12 +1351,10 @@ let sumApplied = fn (env name at args)
 		Missing -> (Err (posMsg at (cat name " is not a type")))
 let convName = fn (env pm name at)
 	if (isCapB name)
-		if (= name "Int")
-			(Ok tInt)
-		elseif (= name "Str")
-			(Ok tStr)
-		else
-			(sumApplied env name at ~)
+		match name
+			"Int" -> (Ok tInt)
+			"Str" -> (Ok tStr)
+			_ -> (sumApplied env name at ~)
 	else
 		let ⟨found var⟩ = (pmFind pm name)
 		if (= found 1)
@@ -1521,33 +1560,15 @@ let describeTop = fn (bs env t)
 				TVar y -> ⟨KAny used⟩
 				TCon p -> (describeCon bs env stack used (fst p) (snd p))
 		describeCon = fn (bs env stack used name args)
-			if (= name "Dyn")
-				⟨KAny used⟩
-			else
-				(describeCon2 bs env stack used name args)
-		describeCon2 = fn (bs env stack used name args)
-			if (= name "Int")
-				⟨KInt used⟩
-			elseif (= name "Str")
-				⟨KStr used⟩
-			else
-				(describeCon3 bs env stack used name args)
-		describeCon3 = fn (bs env stack used name args)
-			if (= name "->")
-				⟨KFn used⟩
-			else
-				(describeCon4 bs env stack used name args)
-		describeCon4 = fn (bs env stack used name args)
-			if (= name "pair")
-				(describePair bs env stack used args)
-			else
-				(describeCon5 bs env stack used name args)
-		describeCon5 = fn (bs env stack used name args)
-			; A map's values are not tested: only that the input is a map.
-			if (= name "Map")
-				⟨KMap used⟩
-			else
-				(describeNamed bs env stack used name args)
+			match name
+				"Dyn" -> ⟨KAny used⟩
+				"Int" -> ⟨KInt used⟩
+				"Str" -> ⟨KStr used⟩
+				"->" -> ⟨KFn used⟩
+				"pair" -> (describePair bs env stack used args)
+				; A map's values are not tested: only that the input is a map.
+				"Map" -> ⟨KMap used⟩
+				_ -> (describeNamed bs env stack used name args)
 		describePair = fn (bs env stack used args)
 			let ⟨aTest aUsed⟩ = (describeGo bs env stack used (hdOr args (TVar 0)))
 			let ⟨bTest bUsed⟩ =

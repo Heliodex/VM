@@ -36,20 +36,19 @@ letrec scan = fn (src line acc)
 			if (isSpace c)
 				(scan rest (if (= c 10) (+ line 1) line) acc)
 			else
-				let w = (word src ~)
-				let ⟨codes after⟩ = w
+				let ⟨codes after⟩ = (word src ~)
 				let name = (str codes)
-				if (= name "(")
-					match (upTo after 41 ~ line)
-						Err l -> (Err ⟨"a comment is never closed" l⟩)
-						Ok ⟨_ rest l⟩ -> (scan rest l acc)
-				elseif (= name ".\"")
-					match (upTo (skip after) 34 ~ line)
-						Err l -> (Err ⟨"a string is never closed" l⟩)
-						Ok ⟨text rest l⟩ ->
-							(scan rest l (cons (Quote ⟨text line⟩) acc))
-				else
-					(scan after line (cons (Word ⟨name line⟩) acc))
+				match name
+					"(" ->
+						match (upTo after 41 ~ line)
+							Err l -> (Err ⟨"a comment is never closed" l⟩)
+							Ok ⟨_ rest l⟩ -> (scan rest l acc)
+					".\"" ->
+						match (upTo (skip after) 34 ~ line)
+							Err l -> (Err ⟨"a string is never closed" l⟩)
+							Ok ⟨text rest l⟩ ->
+								(scan rest l (cons (Quote ⟨text line⟩) acc))
+					_ -> (scan after line (cons (Word ⟨name line⟩) acc))
 fn src
 	(scan (chars src) 1 ~)
 ---

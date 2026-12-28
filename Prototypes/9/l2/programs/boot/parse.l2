@@ -50,6 +50,8 @@ type Pat =
 	| PNil ⟨Int Int⟩
 	| PCons ⟨Pat ⟨Pat ⟨Int Int⟩⟩⟩
 	| PPair ⟨Pat ⟨Pat ⟨Int Int⟩⟩⟩
+	| PInt ⟨Int ⟨Int Int⟩⟩
+	| PStr ⟨Str ⟨Int Int⟩⟩
 type Ty =
 	| TName ⟨Str ⟨Int Int⟩⟩
 	| TApp ⟨Str ⟨[Ty] ⟨Int Int⟩⟩⟩
@@ -121,30 +123,18 @@ let isSymT = fn t
 let isWord = fn (t w)
 	(if (= (kn t) 13) (= (symOf t) w) 0)
 let isKw = fn t
-	if (= (kn t) 13)
-		let w = (symOf t)
-		if (= w "fn")
-			1
-		elseif (= w "let")
-			1
-		elseif (= w "letrec")
-			1
-		elseif (= w "if")
-			1
-		elseif (= w "match")
-			1
-		elseif (= w "check")
-			1
-		elseif (= w "untyped")
-			1
-		elseif (= w "type")
-			1
-		elseif (= w "cond")
-			1
-		else
-			(= w "with")
-	else
-		0
+	match (symOf t)
+		"fn" -> 1
+		"let" -> 1
+		"letrec" -> 1
+		"if" -> 1
+		"match" -> 1
+		"check" -> 1
+		"untyped" -> 1
+		"type" -> 1
+		"cond" -> 1
+		"with" -> 1
+		_ -> 0
 let isCapB = fn w
 	let c = (first (chars w))
 	(if (< c 65) 0 (if (< 90 c) 0 1))
@@ -173,42 +163,25 @@ let typeAtomStartT = fn t
 	else
 		(= (kn t) 2)
 let kindText = fn c
-	if (= c 0)
-		"("
-	elseif (= c 1)
-		")"
-	elseif (= c 2)
-		"["
-	elseif (= c 3)
-		"]"
-	elseif (= c 4)
-		"{"
-	elseif (= c 5)
-		"}"
-	elseif (= c 6)
-		"."
-	elseif (= c 7)
-		"->"
-	elseif (= c 8)
-		"?"
-	elseif (= c 9)
-		"NL"
-	elseif (= c 10)
-		"eof"
-	elseif (= c 11)
-		"int"
-	elseif (= c 12)
-		"str"
-	elseif (= c 14)
-		":"
-	elseif (= c 15)
-		","
-	elseif (= c 16)
-		"⟨"
-	elseif (= c 17)
-		"⟩"
-	else
-		"sym"
+	match c
+		0 -> "("
+		1 -> ")"
+		2 -> "["
+		3 -> "]"
+		4 -> "{"
+		5 -> "}"
+		6 -> "."
+		7 -> "->"
+		8 -> "?"
+		9 -> "NL"
+		10 -> "eof"
+		11 -> "int"
+		12 -> "str"
+		14 -> ":"
+		15 -> ","
+		16 -> "⟨"
+		17 -> "⟩"
+		_ -> "sym"
 let rest = fn l
 	match l
 		cons _ t -> t
@@ -286,13 +259,12 @@ letrec fieldItems = fn (ts item)
 	elseif (= (kn t) 15)
 		(failTok t "a field goes on its own line, not after a comma")
 	else
-		let ⟨item_ after_⟩ = (item n)?
-		let r = after_
+		let ⟨one r⟩ = (item n)?
 		if (= (kn (tok r)) 15)
 			(failTok (tok r) "a field goes on its own line, not after a comma")
 		elseif (if (= (kn (tok r)) 9) 1 (= (kn (tok r)) 5))
 			let ⟨others left⟩ = (fieldItems r item)?
-			(Ok ⟨(cons item_ others) left⟩)
+			(Ok ⟨(cons one others) left⟩)
 		else
 			failTok
 				(tok r)
@@ -334,14 +306,23 @@ let recStart = fn (n sig)
 		(= (kn (tok (after n))) 4)
 	else
 		0
+let isLitT = fn t
+	(if (= (kn t) 11) 1 (= (kn t) 12))
 ; Whether a token can start the pattern of a constructor's payload, or of a part of a pair or a list.
 let patStartT = fn t
-	(if (isSymT t) (if (isKw t) 0 1) (if (= (kn t) 0) 1 (= (kn t) 16)))
+	if (isSymT t)
+		(if (isKw t) 0 1)
+	elseif (isLitT t)
+		1
+	else
+		(if (= (kn t) 0) 1 (= (kn t) 16))
 ; Whether a let's target is a pattern, and not just a name.
 let isPatTok = fn t
 	if (= (kn t) 0)
 		1
 	elseif (= (kn t) 16)
+		1
+	elseif (isLitT t)
 		1
 	elseif (isSymT t)
 		(if (isWord t "_") 1 (if (isWord t "~") 1 (isCapB (symOf t))))
@@ -540,8 +521,7 @@ fn toks
 			let ⟨con_ ts9⟩ = (expectK ts 1 13)?
 			let u =
 				(requireCap con_ "a constructor's name starts with a capital letter")?
-			let ⟨pay ts1⟩ = (payloadOf ts9)?
-			let n = ts1
+			let ⟨pay n⟩ = (payloadOf ts9)?
 			let con = ⟨(symOf con_) ⟨pay (at con_)⟩⟩
 			if (isWord (tok n) "|")
 				let ⟨others left⟩ = (consLoop (after n))?
@@ -578,26 +558,17 @@ fn toks
 		parseExpr = fn (ts sig)
 			let n = (norm ts sig)
 			let t = (tok n)
-			if (isWord t "fn")
-				(parseFn n sig)
-			elseif (isWord t "let")
-				(parseLet n sig)
-			elseif (isWord t "letrec")
-				(parseLet n sig)
-			elseif (isWord t "if")
-				(parseIf n sig)
-			elseif (isWord t "match")
-				(parseMatch n sig)
-			elseif (isWord t "check")
-				(parseCheck n sig)
-			elseif (isWord t "untyped")
-				(parseUntyped n sig)
-			elseif (isWord t "cond")
-				(parseCond n sig)
-			elseif (isWord t "with")
-				(parseWith n sig)
-			else
-				(parseAppTail n sig)
+			match (symOf t)
+				"fn" -> (parseFn n sig)
+				"let" -> (parseLet n sig)
+				"letrec" -> (parseLet n sig)
+				"if" -> (parseIf n sig)
+				"match" -> (parseMatch n sig)
+				"check" -> (parseCheck n sig)
+				"untyped" -> (parseUntyped n sig)
+				"cond" -> (parseCond n sig)
+				"with" -> (parseWith n sig)
+				_ -> (parseAppTail n sig)
 		parseAppTail = fn (n sig)
 			let ⟨app ts1⟩ = (parseApp n sig)?
 			let n2 = (norm ts1 sig)
@@ -872,8 +843,7 @@ fn toks
 		parseMatch = fn (ts sig)
 			let start = (tok ts)
 			let ⟨scrut afterScrut⟩ = (parseExpr (after ts) (noRecSig sig))?
-			let ⟨_ ts9⟩ = (expectK afterScrut sig 4)?
-			let b = ts9
+			let ⟨_ b⟩ = (expectK afterScrut sig 4)?
 			if (= (kn (tok b)) 9)
 				let ⟨arms ts1⟩ = (armsLoop b)?
 				if (= (@ arms) 1)
@@ -929,6 +899,10 @@ fn toks
 				(Ok ⟨inner after⟩)
 			elseif (= (kn t) 16)
 				(parsePairPat (after ts) t)
+			elseif (= (kn t) 11)
+				(Ok ⟨(PInt ⟨(numOf t) (at t)⟩) (after ts)⟩)
+			elseif (= (kn t) 12)
+				(Ok ⟨(PStr ⟨(bytesOf t) (at t)⟩) (after ts)⟩)
 			elseif (patStartT t)
 				(parseSymPat ts t)
 			else

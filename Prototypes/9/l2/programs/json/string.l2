@@ -46,24 +46,16 @@ let unicode = fn l
 		(Ok ⟨c after⟩)
 ; The character a one-letter escape stands for, or -1.
 let simple = fn c
-	if (= c 34)
-		34
-	elseif (= c 92)
-		92
-	elseif (= c 47)
-		47
-	elseif (= c 98)
-		8
-	elseif (= c 102)
-		12
-	elseif (= c 110)
-		10
-	elseif (= c 114)
-		13
-	elseif (= c 116)
-		9
-	else
-		-1
+	match c
+		34 -> 34
+		92 -> 92
+		47 -> 47
+		98 -> 8
+		102 -> 12
+		110 -> 10
+		114 -> 13
+		116 -> 9
+		_ -> -1
 letrec body = fn (l acc)
 	let c = (peek l)
 	if (< c 0)

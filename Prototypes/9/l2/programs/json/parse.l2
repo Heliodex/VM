@@ -17,10 +17,12 @@ letrec ws = fn l
 	match l
 		~ -> l
 		cons c rest ->
-			if (if (= c 32) 1 (if (= c 10) 1 (if (= c 9) 1 (= c 13))))
-				(ws rest)
-			else
-				l
+			match c
+				32 -> (ws rest)
+				10 -> (ws rest)
+				9 -> (ws rest)
+				13 -> (ws rest)
+				_ -> l
 let isDigit = fn c
 	(if (< c 48) 0 (< c 58))
 ; The number's characters are gathered, the last first.
@@ -75,37 +77,36 @@ letrec
 	; A value that starts at l, inside depth arrays and objects. It gives the value and what follows it.
 	item = fn (l depth)
 		let c = (peek l)
-		if (= c 34)
-			let ⟨s after⟩ = (string (tl l))?
-			(Ok ⟨(JStr s) after⟩)
-		elseif (= c 91)
-			if (< depth 5000)
-				let in = (ws (tl l))
-				if (= (peek in) 93)
-					(Ok ⟨(JArr ~) (tl in)⟩)
+		match c
+			34 ->
+				let ⟨s after⟩ = (string (tl l))?
+				(Ok ⟨(JStr s) after⟩)
+			91 ->
+				if (< depth 5000)
+					let in = (ws (tl l))
+					if (= (peek in) 93)
+						(Ok ⟨(JArr ~) (tl in)⟩)
+					else
+						(elements in (+ depth 1) ~)
 				else
-					(elements in (+ depth 1) ~)
-			else
-				(Err ⟨l "nested too deeply"⟩)
-		elseif (= c 123)
-			if (< depth 5000)
-				let in = (ws (tl l))
-				if (= (peek in) 125)
-					(Ok ⟨(JObj ~) (tl in)⟩)
+					(Err ⟨l "nested too deeply"⟩)
+			123 ->
+				if (< depth 5000)
+					let in = (ws (tl l))
+					if (= (peek in) 125)
+						(Ok ⟨(JObj ~) (tl in)⟩)
+					else
+						(members in (+ depth 1) ~)
 				else
-					(members in (+ depth 1) ~)
-			else
-				(Err ⟨l "nested too deeply"⟩)
-		elseif (if (= c 45) 1 (isDigit c))
-			(number l)
-		elseif (= c 110)
-			(word l "null" JNull)
-		elseif (= c 116)
-			(word l "true" (JBool 1))
-		elseif (= c 102)
-			(word l "false" (JBool 0))
-		else
-			(Err ⟨l "a value is missing"⟩)
+					(Err ⟨l "nested too deeply"⟩)
+			110 -> (word l "null" JNull)
+			116 -> (word l "true" (JBool 1))
+			102 -> (word l "false" (JBool 0))
+			_ ->
+				if (if (= c 45) 1 (isDigit c))
+					(number l)
+				else
+					(Err ⟨l "a value is missing"⟩)
 	elements = fn (l depth acc)
 		let ⟨v afterV⟩ = (item l depth)?
 		let next = (ws afterV)

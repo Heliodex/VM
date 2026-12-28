@@ -35,81 +35,55 @@ let second = fn l
 let isDigit = fn c
 	(if (< c 48) 0 (if (< 57 c) 0 1))
 let isSpace = fn c
-	(if (= c 32) 1 (if (= c 9) 1 (if (= c 13) 1 (= c 10))))
+	match c
+		32 -> 1
+		9 -> 1
+		13 -> 1
+		10 -> 1
+		_ -> 0
 let isSingle = fn c
-	if (= c 40)
-		1
-	elseif (= c 41)
-		1
-	elseif (= c 91)
-		1
-	elseif (= c 93)
-		1
-	elseif (= c 123)
-		1
-	elseif (= c 125)
-		1
-	elseif (= c 58)
-		1
-	elseif (= c 44)
-		1
-	elseif (= c 10216)
-		1
-	elseif (= c 10217)
-		1
-	else
-		(= c 63)
+	match c
+		40 -> 1
+		41 -> 1
+		91 -> 1
+		93 -> 1
+		123 -> 1
+		125 -> 1
+		58 -> 1
+		44 -> 1
+		10216 -> 1
+		10217 -> 1
+		63 -> 1
+		_ -> 0
 let isDelim = fn c
-	if (= c -1)
-		1
-	elseif (isSpace c)
-		1
-	elseif (isSingle c)
-		1
-	elseif (= c 34)
-		1
-	elseif (= c 59)
-		1
-	elseif (= c 1)
-		1
-	else
-		(= c 46)
+	match c
+		-1 -> 1
+		34 -> 1
+		59 -> 1
+		1 -> 1
+		46 -> 1
+		_ -> (if (isSpace c) 1 (isSingle c))
 let kindOf = fn c
-	if (= c 40)
-		LParen
-	elseif (= c 41)
-		RParen
-	elseif (= c 91)
-		LBrack
-	elseif (= c 93)
-		RBrack
-	elseif (= c 123)
-		LBrace
-	elseif (= c 125)
-		RBrace
-	elseif (= c 58)
-		Colon
-	elseif (= c 44)
-		Comma
-	elseif (= c 10216)
-		LAngle
-	elseif (= c 10217)
-		RAngle
-	else
-		Question
+	match c
+		40 -> LParen
+		41 -> RParen
+		91 -> LBrack
+		93 -> RBrack
+		123 -> LBrace
+		125 -> RBrace
+		58 -> Colon
+		44 -> Comma
+		10216 -> LAngle
+		10217 -> RAngle
+		_ -> Question
 let escapeOf = fn e
-	if (= e 34)
-		34
-	elseif (= e 92)
-		92
-	elseif (= e 110)
-		10
-	elseif (= e 116)
-		9
-	elseif (= e 48)
-		0
-	else
-		-2
+	match e
+		34 -> 34
+		92 -> 92
+		110 -> 10
+		116 -> 9
+		48 -> 0
+		_ -> -2
 let digitsOf = fn ws
 	(if (= (first ws) 45) (after ws) ws)
 letrec allDigits = fn l

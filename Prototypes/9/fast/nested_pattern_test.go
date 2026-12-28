@@ -75,7 +75,6 @@ func TestNestedPatternErrors(t *testing.T) {
 		"one part":               {"fn x\n\tmatch ⟨x x⟩\n\t\t⟨a⟩ -> a", "a pair needs two parts"},
 		"not closed":             {"fn x\n\tmatch ⟨x x⟩\n\t\t(a b) -> a", "expected ) here"},
 		"a primitive":            {"fn x\n\tmatch ⟨x x⟩\n\t\t⟨fst _⟩ -> 0", "fst is a primitive, and cannot be bound"},
-		"a literal":              {"fn x\n\tmatch ⟨x x⟩\n\t\t⟨0 a⟩ -> a", "expected a pattern here"},
 		"a payload, no brackets": {"fn x\n\tmatch [(Some x)]\n\t\tcons Some a t -> a\n\t\t_ -> 0", "expected -> here"},
 	} {
 		t.Run(name, func(t *testing.T) {

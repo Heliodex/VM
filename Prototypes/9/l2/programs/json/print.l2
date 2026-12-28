@@ -24,22 +24,15 @@ letrec hex = fn (c n rest)
 					Err _ -> rest
 					Ok q -> (hex q (- n 1) (cons (hexChar d) rest))
 let short = fn c
-	if (= c 34)
-		34
-	elseif (= c 92)
-		92
-	elseif (= c 8)
-		98
-	elseif (= c 12)
-		102
-	elseif (= c 10)
-		110
-	elseif (= c 13)
-		114
-	elseif (= c 9)
-		116
-	else
-		0
+	match c
+		34 -> 34
+		92 -> 92
+		8 -> 98
+		12 -> 102
+		10 -> 110
+		13 -> 114
+		9 -> 116
+		_ -> 0
 let escape = fn (c rest)
 	let s = (short c)
 	if s

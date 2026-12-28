@@ -133,15 +133,30 @@ let nameEq = fn l
 		(if (startsWith (chars " =") (dropN l n)) ⟨1 ⟨(takeN l n) ~⟩⟩ ⟨0 ⟨~ ~⟩⟩)
 	else
 		⟨0 ⟨~ ~⟩⟩
+; Where p first is in a line, outside its strings, or -1.
+letrec findCode = fn (p l i inString)
+	if (= (@ l) 1)
+		(- 0 1)
+	elseif (if inString (if (= (hd l) 92) (if (= (@ (tlOf l)) 1) 0 1) 0) 0)
+		(findCode p (tlOf (tlOf l)) (+ i 2) 1)
+	elseif (= (hd l) 34)
+		(findCode p (tlOf l) (+ i 1) (- 1 inString))
+	elseif (if inString 0 (startsWith p l))
+		i
+	else
+		(findCode p (tlOf l) (+ i 1) inString)
 ; What a let binds, and what is written after its =: a name, or a pattern, which starts with ⟨, (, ~ or a capital.
 let startsPat = fn l
 	if (= (@ l) 1)
 		0
 	else
 		let c = (hd l)
-		(if (= c 10216) 1 (if (= c 40) 1 (if (= c 126) 1 (isUpperB c))))
+		if (if (isUpperB c) 1 (isDigitB c))
+			1
+		else
+			(if (= c 10216) 1 (if (= c 40) 1 (if (= c 126) 1 (if (= c 34) 1 (= c 45)))))
 let patEq = fn l
-	let i = (findSub (chars " = ") l)
+	let i = (findCode (chars " = ") l 0 0)
 	if (< -1 i)
 		⟨1 ⟨(takeN l i) (dropN l (+ i 3))⟩⟩
 	elseif (< (lenL l) 2)
@@ -289,7 +304,7 @@ letrec
 			(startsWith (chars "->") (ntext (hdN (tlOf ch))))
 	armOne = fn c
 		let t = (ntext c)
-		let i = (findSub (chars " -> ") t)
+		let i = (findCode (chars " -> ") t 0 0)
 		if (< -1 i)
 			if (anyKids (kids c))
 				lineErr

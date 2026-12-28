@@ -36,16 +36,12 @@ let literal = fn name
 	let w = (chars name)
 	match w
 		~ -> ~
-		cons c digits ->
-			if (= c 45)
-				if (= digits ~)
-					~
-				else
-					match (number digits 0)
-						cons n _ -> [(- 0 n)]
-						~ -> ~
-			else
-				(number w 0)
+		cons 45 ~ -> ~
+		cons 45 digits ->
+			match (number digits 0)
+				cons n _ -> [(- 0 n)]
+				~ -> ~
+		_ -> (number w 0)
 let fail = fn (line msg)
 	let a = ((concat text) "line " ((decimal text) line))
 	(Err ((concat text) a ((concat text) ": " msg)))
@@ -91,51 +87,50 @@ letrec
 								⟨~ p2⟩ -> (block p2 stops acc line)
 	; One word, with whatever it opens. It gives at most one operation.
 	form = fn (p name at)
-		if (= name "if")
-			let yes = (block p ["else" "then"] ~ at)?
-			if (= (fst (snd yes)) "else")
-				let ⟨no afterNo⟩ = (block (snd (snd yes)) ["then"] ~ at)?
-				(Ok ⟨[(Branch ⟨(fst yes) no⟩)] (snd afterNo)⟩)
-			else
-				(Ok ⟨[(Branch ⟨(fst yes) ~⟩)] (snd (snd yes))⟩)
-		elseif (= name "begin")
-			let ⟨body after⟩ = (block p ["until"] ~ at)?
-			(Ok ⟨[(Until ⟨body at⟩)] (snd after)⟩)
-		elseif (= name "do")
-			let ⟨body after⟩ = (block p ["loop"] ~ at)?
-			(Ok ⟨[(Count ⟨body at⟩)] (snd after)⟩)
-		elseif (= name ":")
-			let ⟨word after_⟩ = (nameAfter p at)?
-			let q = after_
-			let named =
-				with q
-					names = (mapPut (names q) word [(Call ⟨word at⟩)])
-			let ⟨body tail_⟩ = (block named [";"] ~ at)?
-			let after = (snd tail_)
-			let done =
-				with after
-					words = (mapPut (words after) word body)
-			(Ok ⟨~ done⟩)
-		elseif (= name "variable")
-			let ⟨name after⟩ = (nameAfter p at)?
-			let id = (next p)
-			let q = after
-			let named =
-				with q
-					names = (mapPut (names q) name [(Push id)])
-					next = (+ id 1)
-			(Ok ⟨~ named⟩)
-		else
-			let own = (mapGet (names p) name ~)
-			let code = (mapGet primCodes name -1)
-			if (if (= own ~) 0 1)
-				(Ok ⟨own p⟩)
-			elseif (< -1 code)
-				(Ok ⟨[(Prim ⟨code at⟩)] p⟩)
-			else
-				match (literal name)
-					cons n _ -> (Ok ⟨[(Push n)] p⟩)
-					~ -> (fail at ((concat text) "unknown word " name))
+		match name
+			"if" ->
+				let yes = (block p ["else" "then"] ~ at)?
+				if (= (fst (snd yes)) "else")
+					let ⟨no afterNo⟩ = (block (snd (snd yes)) ["then"] ~ at)?
+					(Ok ⟨[(Branch ⟨(fst yes) no⟩)] (snd afterNo)⟩)
+				else
+					(Ok ⟨[(Branch ⟨(fst yes) ~⟩)] (snd (snd yes))⟩)
+			"begin" ->
+				let ⟨body after⟩ = (block p ["until"] ~ at)?
+				(Ok ⟨[(Until ⟨body at⟩)] (snd after)⟩)
+			"do" ->
+				let ⟨body after⟩ = (block p ["loop"] ~ at)?
+				(Ok ⟨[(Count ⟨body at⟩)] (snd after)⟩)
+			":" ->
+				let ⟨word q⟩ = (nameAfter p at)?
+				let named =
+					with q
+						names = (mapPut (names q) word [(Call ⟨word at⟩)])
+				let ⟨body closed⟩ = (block named [";"] ~ at)?
+				let after = (snd closed)
+				let done =
+					with after
+						words = (mapPut (words after) word body)
+				(Ok ⟨~ done⟩)
+			"variable" ->
+				let ⟨name q⟩ = (nameAfter p at)?
+				let id = (next p)
+				let named =
+					with q
+						names = (mapPut (names q) name [(Push id)])
+						next = (+ id 1)
+				(Ok ⟨~ named⟩)
+			_ ->
+				let own = (mapGet (names p) name ~)
+				let code = (mapGet primCodes name -1)
+				if (if (= own ~) 0 1)
+					(Ok ⟨own p⟩)
+				elseif (< -1 code)
+					(Ok ⟨[(Prim ⟨code at⟩)] p⟩)
+				else
+					match (literal name)
+						cons n _ -> (Ok ⟨[(Push n)] p⟩)
+						~ -> (fail at ((concat text) "unknown word " name))
 let parseSource = fn src
 	match (lex src)
 		Err ⟨msg line⟩ -> (fail line msg)

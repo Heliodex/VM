@@ -29,6 +29,8 @@ type Pat =
 	| PNil ⟨Int Int⟩
 	| PCons ⟨Pat ⟨Pat ⟨Int Int⟩⟩⟩
 	| PPair ⟨Pat ⟨Pat ⟨Int Int⟩⟩⟩
+	| PInt ⟨Int ⟨Int Int⟩⟩
+	| PStr ⟨Str ⟨Int Int⟩⟩
 type Ty =
 	| TName ⟨Str ⟨Int Int⟩⟩
 	| TApp ⟨Str ⟨[Ty] ⟨Int Int⟩⟩⟩
@@ -396,21 +398,15 @@ let headCheck = fn x
 let tailCheck = fn x
 	CApp
 		⟨(CLam (CIf ⟨(CPrim2 ⟨17 ⟨(CPrim1 ⟨18 (CVar 0)⟩) (QInt 2)⟩⟩) (CConstruct ⟨0 (stepIndex 1 (CVar 0))⟩) (CConstruct ⟨1 (strCode "tail of an empty list")⟩)⟩)) x⟩
-let unaryOf4 = fn (name e)
-	(if (= name "snd") (stepIndex 1 e) (CApp ⟨fixCode e⟩))
-let unaryOf3 = fn (name e)
-	(if (= name "fst") (stepIndex 0 e) (unaryOf4 name e))
-let unaryOf2 = fn (name e)
-	(if (= name "tail") (tailCheck e) (unaryOf3 name e))
-let unaryOf1 = fn (name e)
-	(if (= name "head") (headCheck e) (unaryOf2 name e))
 let unaryOf = fn (name e)
-	if (= name "chars")
-		(CPayload e)
-	elseif (= name "str")
-		(strOf e)
-	else
-		(unaryOf1 name e)
+	match name
+		"chars" -> (CPayload e)
+		"str" -> (strOf e)
+		"head" -> (headCheck e)
+		"tail" -> (tailCheck e)
+		"fst" -> (stepIndex 0 e)
+		"snd" -> (stepIndex 1 e)
+		_ -> (CApp ⟨fixCode e⟩)
 let plainValue = fn (tag flag)
 	if (= flag 1)
 		(CLam (CConstruct ⟨tag (CVar 0)⟩))
@@ -433,13 +429,17 @@ let resolveNonPrim2 = fn (name at tbl)
 		(resolveNonPrim3 name at tbl)
 ; The map's primitives: mapEmpty is a value, mapGet and mapPut take a map, a key and a value.
 let mapValue = fn name
-	if (= name "mapEmpty")
-		(CPrimN ⟨13 ~⟩)
-	else
-		let tag = (if (= name "mapGet") 14 15)
-		(CLam (CLam (CLam (CPrimN ⟨tag [(CVar 2) (CVar 1) (CVar 0)]⟩))))
+	match name
+		"mapEmpty" -> (CPrimN ⟨13 ~⟩)
+		_ ->
+			let tag = (if (= name "mapGet") 14 15)
+			(CLam (CLam (CLam (CPrimN ⟨tag [(CVar 2) (CVar 1) (CVar 0)]⟩))))
 let isMapName = fn name
-	(if (= name "mapEmpty") 1 (if (= name "mapGet") 1 (= name "mapPut")))
+	match name
+		"mapEmpty" -> 1
+		"mapGet" -> 1
+		"mapPut" -> 1
+		_ -> 0
 let resolveNonCons = fn (name at tbl)
 	if (= (isMapName name) 1)
 		(Ok (mapValue name))
@@ -452,18 +452,14 @@ let resolveNonPrim = fn (name at tbl)
 		(Ok (CLam (CLam (CCell ⟨(CVar 1) (CVar 0)⟩))))
 	else
 		(resolveNonCons name at tbl)
-let primValue3 = fn p
-	if (= p 15)
-		(Ok (CLam (CLam (divCheck 15 (CVar 1) (CVar 0) "remainder by zero"))))
-	else
-		(Ok (CLam (CLam (CPrim2 ⟨p ⟨(CVar 1) (CVar 0)⟩⟩))))
-let primValue2 = fn p
-	if (= p 14)
-		(Ok (CLam (CLam (divCheck 14 (CVar 1) (CVar 0) "division by zero"))))
-	else
-		(primValue3 p)
 let primValue = fn p
-	(if (= p 18) (Ok (CLam (CPrim1 ⟨18 (CVar 0)⟩))) (primValue2 p))
+	match p
+		14 ->
+			(Ok (CLam (CLam (divCheck 14 (CVar 1) (CVar 0) "division by zero"))))
+		15 ->
+			(Ok (CLam (CLam (divCheck 15 (CVar 1) (CVar 0) "remainder by zero"))))
+		18 -> (Ok (CLam (CPrim1 ⟨18 (CVar 0)⟩)))
+		_ -> (Ok (CLam (CLam (CPrim2 ⟨p ⟨(CVar 1) (CVar 0)⟩⟩))))
 let resolveGlobal = fn (name at tbl)
 	let p = (primOf name)
 	(if (< p 0) (resolveNonPrim name at tbl) (primValue p))
@@ -488,8 +484,7 @@ letrec wrapHoists = fn (body acc)
 		cons h rest -> (wrapHoists (hoistMatch h body) rest)
 let collectScope = fn (node mode coll)
 	if (= mode 0)
-		let r = (coll node ~ 0)?
-		let ⟨body hoists⟩ = r
+		let ⟨body hoists⟩ = (coll node ~ 0)?
 		(Ok (wrapHoists body hoists))
 	else
 		let r = (coll node ~ 2)?
@@ -652,6 +647,8 @@ let addBind = fn (f name at path)
 				(Ok (Found ⟨(fst p) (cons ⟨name ⟨at path⟩⟩ (snd p))⟩))
 let tagTest = fn (path scope tag)
 	(CPrim2 ⟨17 ⟨(CTagof (valueOf " scrut" path scope)) (QInt tag)⟩⟩)
+let litTest = fn (path scope code)
+	(CPrim2 ⟨17 ⟨(valueOf " scrut" path scope) code⟩⟩)
 let nilTest = fn (path scope)
 	(CPrim2 ⟨17 ⟨(valueOf " scrut" path scope) QNil⟩⟩)
 let isWildP = fn p
@@ -815,46 +812,23 @@ let run = fn (imports decls expr tests importCodes inputTest)
 		nullApp = fn (tag args scope)
 			(applyArgs (CConstruct ⟨tag QNil⟩) args scope)
 		appByKind = fn (kind callee name args scope)
-			if (= kind 1)
-				(consApp args scope)
-			else
-				(appByKind2 kind callee name args scope)
-		appByKind2 = fn (kind callee name args scope)
-			if (= kind 2)
-				(unaryApp name args scope)
-			else
-				(appByKind3 kind callee name args scope)
-		appByKind3 = fn (kind callee name args scope)
-			if (= kind 3)
-				(primApp (primOf name) args scope)
-			else
-				(appByKind4 kind callee name args scope)
-		appByKind4 = fn (kind callee name args scope)
-			if (= kind 4)
-				(ctorApp (ctorTag ctors name) args scope)
-			else
-				(appByKind5 kind callee name args scope)
-		appByKind5 = fn (kind callee name args scope)
-			if (= kind 5)
-				errAt
-					(atOf callee)
-					(cat name " is a record: write its fields in braces")
-			else
-				(appByKind6 kind callee name args scope)
-		appByKind6 = fn (kind callee name args scope)
-			if (= kind 6)
-				(nullApp (ctorTag ctors name) args scope)
-			else
-				(appByKind7 kind callee name args scope)
-		appByKind7 = fn (kind callee name args scope)
-			if (= kind 7)
-				let m = (desugar (hd args dummyE) scope)?
-				let k = (desugar (hd (tl args) dummyE) scope)?
-				let v = (desugar (hd (tl (tl args)) dummyE) scope)?
-				let tag = (if (= name "mapGet") 14 15)
-				(applyArgs (CPrimN ⟨tag [m k v]⟩) (tl (tl (tl args))) scope)
-			else
-				(genericApp callee args scope)
+			match kind
+				1 -> (consApp args scope)
+				2 -> (unaryApp name args scope)
+				3 -> (primApp (primOf name) args scope)
+				4 -> (ctorApp (ctorTag ctors name) args scope)
+				5 ->
+					errAt
+						(atOf callee)
+						(cat name " is a record: write its fields in braces")
+				6 -> (nullApp (ctorTag ctors name) args scope)
+				7 ->
+					let m = (desugar (hd args dummyE) scope)?
+					let k = (desugar (hd (tl args) dummyE) scope)?
+					let v = (desugar (hd (tl (tl args)) dummyE) scope)?
+					let tag = (if (= name "mapGet") 14 15)
+					(applyArgs (CPrimN ⟨tag [m k v]⟩) (tl (tl (tl args))) scope)
+				_ -> (genericApp callee args scope)
 		nameApp = fn (callee name args scope)
 			if (< (indexIn scope name) 0)
 				appByKind
@@ -916,8 +890,7 @@ let run = fn (imports decls expr tests importCodes inputTest)
 			(Ok (CIf ⟨cc ⟨tt ee⟩⟩))
 		desugarCheck = fn (e at scope)
 			let v = (desugar e scope)?
-			let found = (findTest tests at)?
-			let ⟨what test⟩ = found
+			let ⟨what test⟩ = (findTest tests at)?
 			let okCode = (CConstruct ⟨0 (CVar 0)⟩)
 			let errCode =
 				(CConstruct ⟨1 (strCode (cat "expected " what))⟩)
@@ -945,6 +918,8 @@ let run = fn (imports decls expr tests importCodes inputTest)
 		walk = fn (pat path scope f)
 			match pat
 				PWild _ -> (Ok f)
+				PInt ⟨n _⟩ -> (Ok (addTest f 0 (litTest path scope (QInt n))))
+				PStr ⟨s _⟩ -> (Ok (addTest f 0 (litTest path scope (strCode s))))
 				PBind ⟨name at⟩ -> (addBind f name at path)
 				PNil _ -> (Ok (addTest f 0 (nilTest path scope)))
 				PCons ⟨h t _⟩ ->
