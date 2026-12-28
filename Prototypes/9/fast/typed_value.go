@@ -1,6 +1,7 @@
 package fast
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"unicode"
@@ -14,6 +15,7 @@ type (
 	valueType struct {
 		name string // empty for a variable
 		args []*valueType
+		variable int // the number of a variable
 	}
 
 	constructor struct {
@@ -30,6 +32,49 @@ type (
 )
 
 var unknownType = &valueType{}
+
+// StringValue is UTF-8 text as a string of L2: the list of its code points.
+func StringValue(text []byte) (Value, error) {
+	if !utf8.Valid(text) {
+		return nil, errors.New("the text is not valid UTF-8")
+	}
+
+	v := NIL
+
+	for len(text) > 0 {
+		r, size := utf8.DecodeLastRune(text)
+		text = text[:len(text)-size]
+		v = &Cell{
+			Head: Small(r),
+			Tail: v,
+		}
+	}
+
+	return v, nil
+}
+
+// codepoints gives a list of code points as text.
+func codepoints(v Value) (string, bool) {
+	var b strings.Builder
+
+	for v != NIL {
+		c, ok := v.(*Cell)
+		if !ok {
+			return "", false
+		}
+
+		n, ok := c.Head.(Small)
+		if !ok || n < 0 || n > unicode.MaxRune || !utf8.ValidRune(rune(n)) {
+			return "", false
+		}
+
+		b.WriteRune(rune(n))
+
+		v = c.Tail
+	}
+
+	return b.String(), true
+}
 
 func listItems(v Value) (items []Value) {
 	for c, ok := v.(*Cell); ok; c, ok = c.Tail.(*Cell) {
@@ -118,8 +163,16 @@ func readDecls(decls Value) typePrinter {
 // readType reads the checker's type: TVar (tag 0), or TCon (tag 1) of (name . arguments).
 func readType(v Value) *valueType {
 	con, ok := v.(*Con)
-	if !ok || con.Tag != 1 {
+	if !ok {
 		return unknownType
+	}
+
+	if con.Tag != 1 {
+		n, _ := con.Payload.(Small)
+
+		return {
+			variable: int(n),
+		}
 	}
 
 	pair := con.Payload.(*Cell)
@@ -134,19 +187,80 @@ func readType(v Value) *valueType {
 	return t
 }
 
-// outputType is the result type in the scheme of a program's type.
-func outputType(scheme Value) *valueType {
+// programTypes are the input and result types in the scheme of a program's type.
+func programTypes(scheme Value) (in, out *valueType) {
 	con, ok := scheme.(*Con)
 	if !ok {
-		return unknownType
+		return unknownType, unknownType
 	}
 
 	t := readType(con.Payload.(*Cell).Tail)
 	if t.name != "->" || len(t.args) != 2 {
-		return unknownType
+		return unknownType, unknownType
 	}
 
-	return t.args[1]
+	return t.args[0], t.args[1]
+}
+
+// stringInput gives a type as it is when the input, of type in, is a string: a variable that the input's type then settles is replaced.
+func stringInput(t, in *valueType) *valueType {
+	bound := map[int]*valueType{}
+	char := &valueType{
+		name: "Int",
+	}
+
+	switch {
+	case in.name == "":
+		bound[in.variable] = &valueType{
+			name: "list",
+			args: {char},
+		}
+	case in.name == "list" && len(in.args) == 1 && in.args[0].name == "":
+		bound[in.args[0].variable] = char
+	}
+
+	var replace func(t *valueType) *valueType
+
+	replace = func(t *valueType) *valueType {
+		if t.name == "" {
+			if b, ok := bound[t.variable]; ok {
+				return b
+			}
+
+			return t
+		}
+
+		out := &valueType{
+			name: t.name,
+		}
+
+		for _, a := range t.args {
+			out.args = append(out.args, replace(a))
+		}
+
+		return out
+	}
+
+	return replace(t)
+}
+
+// Text gives a result of the program, run on a string, that is itself a string, by the program's type, as the text itself. A Result gives the string of its Ok, or failed and the string of its Err. isText is false for any other result, and for a list that holds a number that is no code point.
+func (c *Compiled) Text(v Value) (s string, isText, failed bool) {
+	t := stringInput(c.output, c.input)
+	if t.name == "Result" && len(t.args) == 2 {
+		con, ok := v.(*Con)
+		if !ok {
+			return
+		}
+
+		t, v, failed = t.args[con.Tag], con.Payload, con.Tag == 1
+	}
+
+	if t.name == "list" && len(t.args) == 1 && t.args[0].name == "Int" {
+		s, isText = codepoints(v)
+	}
+
+	return s, isText, failed && isText
 }
 
 // text gives a list of codepoints as a quoted string, when it reads as text. The type of a string is that of a list of integers, so a list of integers that are all printable is taken for text.

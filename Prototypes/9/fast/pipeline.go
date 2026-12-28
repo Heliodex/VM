@@ -53,7 +53,7 @@ type (
 		// InputCheck, when the program has one, gives Ok of an input or Err of why it is refused. Program does this itself.
 		InputCheck *Program
 		types typePrinter
-		output *valueType
+		input, output *valueType
 		Program *Program
 		compiler *Compiler
 		unit *unit
@@ -651,6 +651,8 @@ func (c *Compiler) Compile(path string) (*Compiled, error) {
 
 	var inputCheck *Program
 
+	input, output := programTypes(u.scheme)
+
 	if check != nil {
 		if inputCheck, err = Link(check, nil); err != nil {
 			return nil, err
@@ -661,7 +663,8 @@ func (c *Compiler) Compile(path string) (*Compiled, error) {
 		Program: p,
 		InputCheck: inputCheck,
 		types: readDecls(u.declList()),
-		output: outputType(u.scheme),
+		input: input,
+		output: output,
 		compiler: c,
 		unit: u,
 	}, nil

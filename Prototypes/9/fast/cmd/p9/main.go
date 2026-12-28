@@ -2,6 +2,7 @@
 //
 //	p9 [-root dir] file.l2          runs the file's tests
 //	p9 [-root dir] file.l2 input    runs the program on the input, an L2 expression, and prints the result
+//	p9 [-root dir] -stdin file.l2   runs it on the standard input, as a string, and writes a string result as it is
 //
 // Imports are read under the root, which is the file's folder unless -root says otherwise. Compiled files are kept in the user's cache folder, under p9; -nocache turns that off.
 package main
@@ -9,6 +10,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	fast "proto9fast"
@@ -45,13 +47,14 @@ func printAt(load fast.Loader, at []*fast.Def) {
 func main() {
 	root := flag.String("root", "", "the folder imports are read under (default: the file's)")
 	noCache := flag.Bool("nocache", false, "compile every file, and keep nothing")
+	stdin := flag.Bool("stdin", false, "run the program on the standard input, as a string")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: p9 [-root dir] [-nocache] file.l2 [input]")
+		fmt.Fprintln(os.Stderr, "usage: p9 [-root dir] [-nocache] file.l2 [input]\n       p9 [-root dir] [-nocache] -stdin file.l2")
 	}
 
 	flag.Parse()
 
-	if flag.NArg() < 1 || flag.NArg() > 2 {
+	if flag.NArg() < 1 || flag.NArg() > 2 || *stdin && flag.NArg() != 1 {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -86,9 +89,19 @@ func main() {
 		fail(err)
 	}
 
-	if flag.NArg() == 2 {
-		input, err := c.Eval(flag.Arg(1))
-		if err != nil {
+	if *stdin || flag.NArg() == 2 {
+		var input fast.Value
+
+		if *stdin {
+			data, err := io.ReadAll(os.Stdin)
+			if err != nil {
+				fail(err)
+			}
+
+			if input, err = fast.StringValue(data); err != nil {
+				fail(fmt.Errorf("the standard input: %w", err))
+			}
+		} else if input, err = c.Eval(flag.Arg(1)); err != nil {
 			fail(fmt.Errorf("the input: %w", err))
 		}
 
@@ -104,7 +117,22 @@ func main() {
 
 		o := fast.Run(c.Program, input, fast.Unlimited)
 
-		fmt.Println(outcome(c, o))
+		// With -stdin a string, or the string of an Ok, is written as it is, and an Err goes to the standard error.
+		text, isText, failed := "", false, false
+
+		if *stdin && o.Status == "value" {
+			text, isText, failed = c.Text(o.Value)
+		}
+
+		switch {
+		case failed:
+			fmt.Fprintln(os.Stderr, "p9: the program failed:", text)
+			os.Exit(1)
+		case isText:
+			os.Stdout.WriteString(text)
+		default:
+			fmt.Println(outcome(c, o))
+		}
 
 		if o.Status != "value" {
 			printAt(load, o.At)

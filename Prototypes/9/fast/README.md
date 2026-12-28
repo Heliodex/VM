@@ -32,6 +32,12 @@ Errors give the line and column in the file. The layout stage marks its output w
 
 A run that stops early lists the functions it was in, innermost first, by the line each is written on. A function left by a tail call is not listed.
 
+## Reading a file
+
+    go run ./cmd/p9 -stdin file.l2 < data.txt
+
+The program's input is the whole standard input as a string, a list of code points, and it must be valid UTF-8. A result that is a string, or `Ok` of one, is written as it is; `Err` of a string goes to the standard error, with exit status 1; anything else is printed as usual. A character takes about 60 bytes of memory.
+
 ## L2 in this prototype
 
 The language is Prototype 8's (`../../8/l2/SPEC.md`), with these differences:
