@@ -55,8 +55,8 @@ func TestListPatternErrors(t *testing.T) {
 		"not a list":              {"fn x\n\tmatch (+ x 1)\n\t\t~ -> 0\n\t\t_ -> 1", "expected [?"},
 		"a Str":                   {"fn x\n\tmatch \"a\"\n\t\t~ -> 0\n\t\t_ -> 1", "but this is Str"},
 		"the item's type":         {"fn x\n\tmatch [\"a\"]\n\t\t~ -> 0\n\t\tcons h _ -> (+ h 1)", "expected Int, but this is Str"},
-		"one name":                {"fn x\n\tmatch [x]\n\t\tcons h -> h\n\t\t_ -> 0", "cons takes a name or _ for the head, and one for the tail"},
-		"a constructor as a part": {"fn x\n\tmatch [x]\n\t\tcons None t -> 0\n\t\t_ -> 0", "cons takes a name or _ for the head, and one for the tail"},
+		"one name":                {"fn x\n\tmatch [x]\n\t\tcons h -> h\n\t\t_ -> 0", "cons takes a pattern for the head, and one for the tail"},
+		"an unknown constructor":  {"fn x\n\tmatch [x]\n\t\tcons Nope t -> 0\n\t\t_ -> 0", "Nope is not a constructor"},
 		"a name twice":            {"fn x\n\tmatch [x]\n\t\tcons a a -> 0\n\t\t_ -> 0", "a is named twice in the pattern"},
 		"a primitive as a part":   {"fn x\n\tmatch [x]\n\t\tcons head _ -> 0\n\t\t_ -> 0", "head is a primitive, and cannot be bound"},
 	} {

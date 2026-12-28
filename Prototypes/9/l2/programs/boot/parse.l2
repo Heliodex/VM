@@ -42,12 +42,13 @@ type Expr =
 	| ERec ⟨Str ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| EWith ⟨Expr ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 type Pat =
-	| PCon ⟨Str ⟨Str ⟨Int Int⟩⟩⟩
+	| PCon ⟨Str ⟨Pat ⟨Int Int⟩⟩⟩
 	| PBind ⟨Str ⟨Int Int⟩⟩
 	| PWild ⟨Int Int⟩
 	| PRec ⟨Str ⟨[⟨Str ⟨Str ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| PNil ⟨Int Int⟩
-	| PCons ⟨Str ⟨Str ⟨Int Int⟩⟩⟩
+	| PCons ⟨Pat ⟨Pat ⟨Int Int⟩⟩⟩
+	| PPair ⟨Pat ⟨Pat ⟨Int Int⟩⟩⟩
 type Ty =
 	| TName ⟨Str ⟨Int Int⟩⟩
 	| TApp ⟨Str ⟨[Ty] ⟨Int Int⟩⟩⟩
@@ -274,8 +275,6 @@ let letNameOk = fn t
 		(letNameBad t)
 	else
 		(Ok 1)
-let patBindOk = fn t
-	(if (isSymT t) (if (isCapB (symOf t)) 0 (if (isKw t) 0 1)) 0)
 letrec skipNL = fn ts
 	(if (= (kn (tok ts)) 9) (skipNL (after ts)) ts)
 letrec fieldItems = fn (ts item)
@@ -334,42 +333,9 @@ let recStart = fn (n sig)
 		(= (kn (tok (after n))) 4)
 	else
 		0
-; A name in a cons pattern, with "" for _.
-let consPart = fn t
-	if (= (patBindOk t) 0)
-		(failTok t "cons takes a name or _ for the head, and one for the tail")
-	elseif (isWord t "_")
-		(Ok "")
-	else
-		(Ok (symOf t))
-let consPattern = fn ts
-	let h = (consPart (tok (after ts)))?
-	let t = (consPart (tok (after (after ts))))?
-	(Ok ⟨(PCons ⟨h ⟨t (at (tok ts))⟩⟩) (after (after (after ts)))⟩)
-let parsePattern = fn ts
-	let t = (tok ts)
-	if (isSymT t)
-		if (isWord t "_")
-			(Ok ⟨(PWild (at t)) (after ts)⟩)
-		elseif (isWord t "~")
-			(Ok ⟨(PNil (at t)) (after ts)⟩)
-		elseif (if (isWord t "cons") (if (= (kn (tok (after ts))) 7) 0 1) 0)
-			(consPattern ts)
-		elseif (if (isCapB (symOf t)) (= (kn (tok (after ts))) 4) 0)
-			let fl = (fieldLines (after ts) 1 fieldBind)?
-			(Ok ⟨(PRec ⟨(symOf t) ⟨(fst fl) (at t)⟩⟩) (snd fl)⟩)
-		elseif (isCapB (symOf t))
-			let nx = (tok (after ts))
-			if (isWord nx "_")
-				(Ok ⟨(PCon ⟨(symOf t) ⟨"" (at t)⟩⟩) (after (after ts))⟩)
-			elseif (patBindOk nx)
-				(Ok ⟨(PCon ⟨(symOf t) ⟨(symOf nx) (at t)⟩⟩) (after (after ts))⟩)
-			else
-				(Ok ⟨(PCon ⟨(symOf t) ⟨"" (at t)⟩⟩) (after ts)⟩)
-		else
-			(Ok ⟨(PBind ⟨(symOf t) (at t)⟩) (after ts)⟩)
-	else
-		(failTok t "expected a pattern here")
+; Whether a token can start the pattern of a constructor's payload, or of a part of a pair or a list.
+let patStartT = fn t
+	(if (isSymT t) (if (isKw t) 0 1) (if (= (kn t) 0) 1 (= (kn t) 16)))
 let parseSymAtom = fn (n t)
 	if (isWord t "~")
 		(Ok ⟨(ENil (at t)) (after n)⟩)
@@ -903,6 +869,67 @@ fn toks
 					failTok
 						(tok r)
 						"an arm ends at the end of its line; wrap a longer body in parentheses"
+		; A pattern: an arm's, or one in parentheses. Only here does a constructor take a payload, and cons its parts.
+		parsePattern = fn ts
+			let t = (tok ts)
+			if (if (isWord t "cons") (if (= (kn (tok (after ts))) 7) 0 1) 0)
+				(parseConsPat ts)
+			elseif (if (isCapB (symOf t)) (if (= (kn (tok (after ts))) 4) 0 (patStartT (tok (after ts)))) 0)
+				let p = (parsePatAtom (after ts))?
+				(Ok ⟨(PCon ⟨(symOf t) ⟨(fst p) (at t)⟩⟩) (snd p)⟩)
+			else
+				(parsePatAtom ts)
+		parsePart = fn ts
+			if (patStartT (tok ts))
+				(parsePatAtom ts)
+			else
+				(failTok (tok ts) "cons takes a pattern for the head, and one for the tail")
+		parseConsPat = fn ts
+			let h = (parsePart (after ts))?
+			let r = (parsePart (snd h))?
+			(Ok ⟨(PCons ⟨(fst h) ⟨(fst r) (at (tok ts))⟩⟩) (snd r)⟩)
+		parsePatAtom = fn ts
+			let t = (tok ts)
+			if (= (kn t) 0)
+				let p = (parsePattern (norm (after ts) 0))?
+				let c = (expectK (snd p) 0 1)?
+				(Ok ⟨(fst p) (snd c)⟩)
+			elseif (= (kn t) 16)
+				(parsePairPat (after ts) t)
+			elseif (patStartT t)
+				(parseSymPat ts t)
+			else
+				(failTok t "expected a pattern here")
+		parseSymPat = fn (ts t)
+			if (isWord t "_")
+				(Ok ⟨(PWild (at t)) (after ts)⟩)
+			elseif (isWord t "~")
+				(Ok ⟨(PNil (at t)) (after ts)⟩)
+			elseif (isCapB (symOf t))
+				if (= (kn (tok (after ts))) 4)
+					let fl = (fieldLines (after ts) 1 fieldBind)?
+					(Ok ⟨(PRec ⟨(symOf t) ⟨(fst fl) (at t)⟩⟩) (snd fl)⟩)
+				else
+					(Ok ⟨(PCon ⟨(symOf t) ⟨(PWild (at t)) (at t)⟩⟩) (after ts)⟩)
+			else
+				(Ok ⟨(PBind ⟨(symOf t) (at t)⟩) (after ts)⟩)
+		; The parts of a pair pattern, after ⟨. As in an expression, more than two nest to the right.
+		parsePairPat = fn (ts t)
+			let a = (parsePatAtom (norm ts 0))?
+			let n = (norm (snd a) 0)
+			if (= (kn (tok n)) 17)
+				(failTok (tok n) "a pair needs two parts")
+			else
+				let r = (patRest n t)?
+				(closeAngle (PPair ⟨(fst a) ⟨(fst r) (at t)⟩⟩) (snd r))
+		patRest = fn (ts t)
+			let a = (parsePatAtom ts)?
+			let n = (norm (snd a) 0)
+			if (= (kn (tok n)) 17)
+				(Ok ⟨(fst a) n⟩)
+			else
+				let r = (patRest n t)?
+				(Ok ⟨(PPair ⟨(fst a) ⟨(fst r) (at t)⟩⟩) (snd r)⟩)
 		parseCheck = fn (ts sig)
 			let start = (tok ts)
 			let a = (parseAtom (after ts) sig)?

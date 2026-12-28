@@ -21,12 +21,13 @@ type Expr =
 	| EWith ⟨Expr ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| ERawFix ⟨Expr ⟨Int Int⟩⟩
 type Pat =
-	| PCon ⟨Str ⟨Str ⟨Int Int⟩⟩⟩
+	| PCon ⟨Str ⟨Pat ⟨Int Int⟩⟩⟩
 	| PBind ⟨Str ⟨Int Int⟩⟩
 	| PWild ⟨Int Int⟩
 	| PRec ⟨Str ⟨[⟨Str ⟨Str ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| PNil ⟨Int Int⟩
-	| PCons ⟨Str ⟨Str ⟨Int Int⟩⟩⟩
+	| PCons ⟨Pat ⟨Pat ⟨Int Int⟩⟩⟩
+	| PPair ⟨Pat ⟨Pat ⟨Int Int⟩⟩⟩
 type Ty =
 	| TName ⟨Str ⟨Int Int⟩⟩
 	| TApp ⟨Str ⟨[Ty] ⟨Int Int⟩⟩⟩
@@ -52,6 +53,9 @@ type Code =
 	| CPayload Code
 	| CPrim1 ⟨Int Code⟩
 	| CPrim2 ⟨Int ⟨Code Code⟩⟩
+; What a pattern asks of a value, as the tests to pass, and the names it binds, each with the way to its part of the value: the steps of applyPath. A test is (negated . code), negated when the code must give 0. Both lists are built in front, the last first.
+type Found =
+	| Found ⟨[⟨Int Code⟩] [⟨Str ⟨⟨Int Int⟩ [Int]⟩⟩]⟩
 type Ctor =
 	| CNone
 	| CPlain ⟨Int Int⟩
@@ -162,7 +166,6 @@ let isCap = fn name
 let blankName = fn name
 	(if (= name "_") 1 (= name "~"))
 let dummyE = (ENil ⟨0 0⟩)
-let isNil = (CPrim2 ⟨17 ⟨(CVar 0) QNil⟩⟩)
 let dummyArm = ⟨(PWild ⟨0 0⟩) ⟨dummyE ⟨0 0⟩⟩⟩
 let dummyBinding = ⟨"" ⟨dummyE ⟨0 0⟩⟩⟩
 let dummyHoist = ⟨"" ⟨dummyE ⟨0 0⟩⟩⟩
@@ -170,7 +173,6 @@ let dummyField = ⟨"" ⟨NoType ⟨0 0⟩⟩⟩
 let dummyCon = ⟨"" ⟨NoType ⟨0 0⟩⟩⟩
 let dummyDecl = ⟨"" ⟨~ ⟨~ ⟨0 0⟩⟩⟩⟩
 let dummyTest = ⟨⟨0 0⟩ ⟨"" KAny⟩⟩
-let dummyBound = ⟨"" 0⟩
 let atOf = fn e
 	match e
 		EInt p -> (snd p)
@@ -195,8 +197,6 @@ let isFnNode = fn e
 	match e
 		EFn p -> 1
 		_ -> 0
-let atOfArm = fn arm
-	(snd (snd arm))
 let primErr = fn (name at)
 	(errAt at (cat name " is a primitive, and cannot be bound"))
 let checkBinder3 = fn (name at)
@@ -496,9 +496,9 @@ let childMode = fn mode
 	(if (= mode 2) 2 1)
 let hoistMatch = fn (h body)
 	let at = (snd (snd h))
-	let okArm = ⟨(PCon ⟨"Ok" ⟨(fst h) at⟩⟩) ⟨body at⟩⟩
+	let okArm = ⟨(PCon ⟨"Ok" ⟨(PBind ⟨(fst h) at⟩) at⟩⟩) ⟨body at⟩⟩
 	let errBody = (EApp ⟨(EName ⟨"Err" at⟩) ⟨(cons (EName ⟨"e" at⟩) ~) at⟩⟩)
-	let errArm = ⟨(PCon ⟨"Err" ⟨"e" at⟩⟩) ⟨errBody at⟩⟩
+	let errArm = ⟨(PCon ⟨"Err" ⟨(PBind ⟨"e" at⟩) at⟩⟩) ⟨errBody at⟩⟩
 	(EMatch ⟨(fst (snd h)) ⟨(cons okArm (cons errArm ~)) at⟩⟩)
 letrec wrapHoists = fn (body acc)
 	if (= (@ acc) 1)
@@ -641,6 +641,73 @@ letrec bindingNames = fn bs
 letrec dropN = fn (l k)
 	(if (< k 1) l (dropN (tl l) (- k 1)))
 let dummyInit = ⟨"" ⟨dummyE ⟨0 0⟩⟩⟩
+let addTest = fn (f neg code)
+	match f
+		Found p -> (Found ⟨(cons ⟨neg code⟩ (fst p)) (snd p)⟩)
+letrec boundIn = fn (binds name)
+	match binds
+		~ -> 0
+		cons b t -> (if (= (fst b) name) 1 (boundIn t name))
+let addBind = fn (f name at path)
+	match f
+		Found p ->
+			let u = (checkBinder name at)?
+			if (= (boundIn (snd p) name) 1)
+				(errAt at (cat name " is named twice in the pattern"))
+			else
+				(Ok (Found ⟨(fst p) (cons ⟨name ⟨at path⟩⟩ (snd p))⟩))
+let tagTest = fn (path scope tag)
+	(CPrim2 ⟨17 ⟨(CTagof (valueOf " scrut" path scope)) (QInt tag)⟩⟩)
+let nilTest = fn (path scope)
+	(CPrim2 ⟨17 ⟨(valueOf " scrut" path scope) QNil⟩⟩)
+let isWildP = fn p
+	match p
+		PWild _ -> 1
+		_ -> 0
+; The steps to the field at an index, counted from 1, of a record of count fields, whose payload is at path.
+letrec tails = fn (path n)
+	(if (< n 1) path (tails (appendOp path 1) (- n 1)))
+let fieldPath = fn (path index count)
+	let p = (tails (appendOp path 2) (- index 1))
+	(if (< index count) (appendOp p 0) p)
+letrec addFieldBinds = fn (f bound path count)
+	match bound
+		~ -> (Ok f)
+		cons b t ->
+			let g = (addBind f (fst b) (fst (snd b)) (fieldPath path (snd (snd b)) count))?
+			(addFieldBinds g t path count)
+letrec allTests = fn tests
+	match tests
+		~ -> (QInt 1)
+		cons t rest ->
+			if (fst t)
+				(CIf ⟨(snd t) ⟨(QInt 0) (allTests rest)⟩⟩)
+			else
+				(CIf ⟨(snd t) ⟨(allTests rest) (QInt 0)⟩⟩)
+letrec revT = fn (l acc)
+	match l
+		~ -> acc
+		cons c t -> (revT t (cons c acc))
+letrec revB = fn (l acc)
+	match l
+		~ -> acc
+		cons c t -> (revB t (cons c acc))
+letrec revF = fn (l acc)
+	match l
+		~ -> acc
+		cons c t -> (revF t (cons c acc))
+; The arm's code when the tests pass, and otherwise the code of the arms below, which is written once.
+let guarded = fn (tests body other)
+	match tests
+		~ -> body
+		cons t more ->
+			match more
+				~ ->
+					if (fst t)
+						(CIf ⟨(snd t) ⟨other body⟩⟩)
+					else
+						(CIf ⟨(snd t) ⟨body other⟩⟩)
+				_ -> (CIf ⟨(allTests (revT tests ~)) ⟨body other⟩⟩)
 letrec findInitR = fn (fields n)
 	if (= (@ fields) 1)
 		(Err "no such field")
@@ -882,113 +949,72 @@ fn input
 			let b = (buildArms arms (pushNames scope (cons " scrut" ~)))?
 			(Ok (CApp ⟨(CLam b) s⟩))
 		buildArms = fn (arms scope)
-			if (= (@ arms) 1)
-				(Ok (CIndex ⟨2 (QInt 0)⟩))
-			else
-				armCase
-					(fst (hd arms dummyArm))
-					(fst (snd (hd arms dummyArm)))
-					(tl arms)
-					scope
+			match arms
+				~ -> (Ok (CIndex ⟨2 (QInt 0)⟩))
+				cons arm rest -> (armCase (fst arm) (fst (snd arm)) rest scope)
 		armCase = fn (pat body rest scope)
+			let f = (walk pat ~ scope (Found ⟨~ ~⟩))?
+			match f
+				Found p ->
+					let b = (bindAll (revB (snd p) ~) body scope)?
+					match (fst p)
+						~ -> (Ok b)
+						_ ->
+							let r = (buildArms rest scope)?
+							(Ok (guarded (fst p) b r))
+		walk = fn (pat path scope f)
 			match pat
-				PWild p -> (wildArm body rest scope)
-				PBind p -> (bindArm (fst p) (snd p) body rest scope)
-				PCon p ->
-					(conArm (fst p) (fst (snd p)) (snd (snd p)) body rest scope)
-				PRec p ->
-					(recArm (fst p) (fst (snd p)) (snd (snd p)) body rest scope)
-				PNil p -> (nilArm body rest scope)
+				PWild _ -> (Ok f)
+				PBind p -> (addBind f (fst p) (snd p) path)
+				PNil _ -> (Ok (addTest f 0 (nilTest path scope)))
 				PCons p ->
-					(consArm (fst p) (fst (snd p)) (snd (snd p)) body rest scope)
-		nilArm = fn (body rest scope)
-			let b = (desugar body scope)?
-			let r = (buildArms rest scope)?
-			(Ok (CIf ⟨isNil ⟨b r⟩⟩))
-		consArm = fn (h t at body rest scope)
-			let b = (consBody h t at body scope)?
-			let r = (buildArms rest scope)?
-			(Ok (CIf ⟨isNil ⟨r b⟩⟩))
-		; The head and tail are bound from the scrutinee, which is slot 0 until the head is bound.
-		consBody = fn (h t at body scope)
-			if (= h "")
-				if (= t "")
-					(desugar body scope)
-				else
-					(consOne t 1 at body scope)
-			elseif (= t "")
-				(consOne h 0 at body scope)
-			else
-				(consBoth h t at body scope)
-		consOne = fn (name side at body scope)
-			let u = (checkBinder name at)?
-			let b = (desugar body (pushNames scope (cons name ~)))?
-			(Ok (CApp ⟨(CLam b) (stepIndex side (CVar 0))⟩))
-		consBoth = fn (h t at body scope)
-			let u = (checkBinder h at)?
-			let v = (checkBinder t at)?
-			let w = (if (= h t) (errAt at (cat h " is named twice in the pattern")) (Ok ~))?
-			let b = (desugar body (pushNames scope [h t]))?
-			let inner = (CApp ⟨(CLam b) (stepIndex 1 (CVar 1))⟩)
-			(Ok (CApp ⟨(CLam inner) (stepIndex 0 (CVar 0))⟩))
-		wildArm = fn (body rest scope)
-			if (= (@ rest) 1)
-				(desugar body scope)
-			else
-				errAt
-					(atOfArm (hd rest dummyArm))
-					"an arm after a catch-all arm is unreachable"
-		bindArm = fn (name at body rest scope)
-			if (= (@ rest) 1)
-				let u = (checkBinder name at)?
-				let b = (desugar body (pushNames scope (cons name ~)))?
-				(Ok (CApp ⟨(CLam b) (CVar 0)⟩))
-			else
-				errAt
-					(atOfArm (hd rest dummyArm))
-					"an arm after a catch-all arm is unreachable"
-		conArm = fn (name bind at body rest scope)
-			(conArmC (lookupCtorFrom ctors name) name bind at body rest scope)
-		conArmC = fn (c name bind at body rest scope)
+					let g = (addTest f 1 (nilTest path scope))
+					(walkParts (fst p) (fst (snd p)) path scope g)
+				PPair p -> (walkParts (fst p) (fst (snd p)) path scope f)
+				PCon p ->
+					(walkCon (lookupCtorFrom ctors (fst p)) (fst p) (fst (snd p)) (snd (snd p)) path scope f)
+				PRec p ->
+					(walkRec (fst p) (fst (snd p)) (snd (snd p)) path scope f)
+		walkParts = fn (a b path scope f)
+			let g = (walk a (appendOp path 0) scope f)?
+			(walk b (appendOp path 1) scope g)
+		walkCon = fn (c name part at path scope f)
 			match c
 				CNone -> (errAt at (cat name " is not a constructor"))
-				CRecord p ->
+				CRecord _ ->
 					errAt
 						at
 						(cat name " is a record: match its fields in braces")
 				CPlain p ->
-					(conArmOk (fst p) (snd p) name bind at body rest scope)
-				CAccess p -> (conArmOk -1 1 name bind at body rest scope)
-		conArmOk = fn (tag flag name bind at body rest scope)
-			let b = (conBody bind flag name at body scope)?
-			let r = (buildArms rest scope)?
-			(Ok (CIf ⟨(CPrim2 ⟨17 ⟨(CTagof (CVar 0)) (QInt tag)⟩⟩) ⟨b r⟩⟩))
-		conBody = fn (bind flag name at body scope)
-			if (= bind "")
-				(desugar body scope)
+					(walkPayload (fst p) (snd p) name part at path scope f)
+				CAccess _ -> (walkPayload -1 1 name part at path scope f)
+		walkPayload = fn (tag flag name part at path scope f)
+			let g = (addTest f 0 (tagTest path scope tag))
+			if (isWildP part)
+				(Ok g)
 			elseif (= flag 0)
 				(errAt at (cat name " has no payload to bind"))
 			else
-				let u = (checkBinder bind at)?
-				let b = (desugar body (pushNames scope (cons bind ~)))?
-				(Ok (CApp ⟨(CLam b) (CPayload (CVar 0))⟩))
-		recArm = fn (name fields at body rest scope)
+				(walk part (appendOp path 2) scope g)
+		walkRec = fn (name fields at path scope f)
 			match (lookupCtorFrom ctors name)
 				CRecord p ->
-					(recArmOk (fst p) (snd p) name fields at body rest scope)
+					let bound = (recScan fields (fst p) ~ ~ name at)?
+					let g = (addTest f 0 (tagTest path scope (snd p)))
+					(addFieldBinds g bound path (countL (fst p)))
 				_ -> (errAt at (cat name " is not a record"))
-		recArmOk = fn (names tag name fields at body rest scope)
-			let bound = (recScan fields names ~ ~ name at)?
-			let inner =
-				(recChain bound (countL names) body (pushNames scope (cons " p" ~)))?
-			let rest2 = (buildArms rest scope)?
-			Ok
-				CIf
-					⟨(CPrim2 ⟨17 ⟨(CTagof (CVar 0)) (QInt tag)⟩⟩) ⟨(CApp ⟨(CLam inner) (CPayload (CVar 0))⟩) rest2⟩⟩
+		; Each name is bound in turn, over the ones before it. The value matched is the innermost " scrut".
+		bindAll = fn (binds body scope)
+			match binds
+				~ -> (desugar body scope)
+				cons b t ->
+					let inner = (bindAll t body (pushNames scope (cons (fst b) ~)))?
+					(Ok (CApp ⟨(CLam inner) (valueOf " scrut" (snd (snd b)) scope)⟩))
+		; The fields a record pattern binds, as (name . (position . index)).
 		recScan = fn (fs names seen bound name at)
 			if (= (@ fs) 1)
 				let miss = (recMissing names seen name at)?
-				(Ok (revC bound ~))
+				(Ok (revF bound ~))
 			else
 				let f = (hd fs ⟨"" ⟨"" ⟨0 0⟩⟩⟩)
 				let idx = (posIn names (fst f) 1)
@@ -1001,12 +1027,11 @@ fn input
 				elseif (= (fst (snd f)) "")
 					(recScan (tl fs) names (cons (fst f) seen) bound name at)
 				else
-					let u = (checkBinder (fst (snd f)) (snd (snd f)))?
 					recScan
 						(tl fs)
 						names
 						(cons (fst f) seen)
-						(cons ⟨(fst (snd f)) idx⟩ bound)
+						(cons ⟨(fst (snd f)) ⟨(snd (snd f)) idx⟩⟩ bound)
 						name
 						at
 		recMissing = fn (names seen name at)
@@ -1016,16 +1041,6 @@ fn input
 				(recMissing (tl names) seen name at)
 			else
 				(errAt at (cat name (cat " needs the field " (hd names ""))))
-		recChain = fn (bound count body sc)
-			if (= (@ bound) 1)
-				(desugar body sc)
-			else
-				let b = (hd bound dummyBound)
-				let inner =
-					(recChain (tl bound) count body (pushNames sc (cons (fst b) ~)))?
-				Ok
-					CApp
-						⟨(CLam inner) (pathOf (CVar (indexIn sc " p")) (snd b) count)⟩
 		recLit = fn (name fields at scope)
 			match (lookupCtorFrom ctors name)
 				CRecord p -> (recLitOk name fields at scope (fst p) (snd p))
