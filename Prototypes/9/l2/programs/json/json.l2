@@ -2,6 +2,8 @@ A JSON pretty-printer. The input is a JSON text; the output is Ok of it written 
 ---
 parse = json/parse.l2
 print = json/print.l2
+show = lib/show_int.l2
+join = lib/join.l2
 ---
 let tl = fn l
 	match (tail l)
@@ -21,26 +23,15 @@ letrec place = fn (l n line col)
 		(place (tl l) (- n 1) (+ line 1) 1)
 	else
 		(place (tl l) (- n 1) line (+ col 1))
-letrec digits = fn (n acc)
-	match (/ n 10)
-		Err _ -> acc
-		Ok q ->
-			match (% n 10)
-				Err _ -> acc
-				Ok r ->
-					let out = (cons (+ 48 r) acc)
-					(if (= q 0) out (digits q out))
-letrec onto = fn (l rest)
-	(if (= l ~) rest (cons (peek l) (onto (tl l) rest)))
 fn src
 	let cs = (chars src)
 	match (parse cs)
 		Ok v -> (Ok (print v))
 		Err e ->
 			let at = (place cs (- (count cs 0) (count (fst e) 0)) 1 1)
-			let why = (chars (snd e))
-			let column = (onto (chars ", column ") (digits (snd at) (onto (chars ": ") why)))
-			(Err (str (onto (chars "line ") (digits (fst at) column))))
+			let line = (show (fst at))
+			let column = (show (snd at))
+			(Err (join ⟨"" ["line " line ", column " column ": " (snd e)]⟩))
 ---
 "{\"a\": [1, 2.5, \"x\\u00e9\"], \"b\": {}}" => Ok "{\n  \"a\": [\n    1,\n    2.5,\n    \"xé\"\n  ],\n  \"b\": {}\n}\n" fuel 200000
 "\"\\ud83d\\ude00\"" => Ok "\"😀\"\n" fuel 100000
