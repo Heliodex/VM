@@ -43,7 +43,7 @@ type Code =
 	| CIndex ⟨Int Code⟩
 	| CIf ⟨Code ⟨Code Code⟩⟩
 	| CPrimN ⟨Int [Code]⟩
-	| CMark ⟨Int Code⟩
+	| CMark ⟨Int Code⟩ ; the body of a function written on this line
 	| CMutual ⟨[Code] Code⟩
 	| CConstruct ⟨Int Code⟩
 	| CTagof Code

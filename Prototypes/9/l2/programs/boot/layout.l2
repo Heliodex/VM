@@ -147,6 +147,20 @@ letrec linesOf = fn l
 	else
 		let i = (findFrom "\n" l 0)
 		(if (< i 0) (cons l ~) (cons (takeN l i) (linesOf (dropN l (+ i 1)))))
+; A line without its comment, which starts at a ; that is not in a string. Lines are joined to make the bracketed text, so a comment left on one would hide what is joined after it.
+letrec uncomment = fn (l inString)
+	if (= (@ l) 1)
+		~
+	else
+		let c = (hd l)
+		if (if inString 0 (= c 59))
+			~
+		elseif (if inString (if (= c 92) (if (= (@ (tlOf l)) 1) 0 1) 0) 0)
+			(cons c (cons (hd (tlOf l)) (uncomment (tlOf (tlOf l)) 1)))
+		elseif (= c 34)
+			(cons c (uncomment (tlOf l) (- 1 inString)))
+		else
+			(cons c (uncomment (tlOf l) inString))
 letrec rawsOf = fn (ls k)
 	if (= (@ ls) 1)
 		(Ok ~)
@@ -155,8 +169,8 @@ letrec rawsOf = fn (ls k)
 		if (if (= (@ ln) 1) 0 (= (hd ln) 32))
 			(lineErr k "indent with tabs, not spaces")
 		else
-			let t = (trimEnd (dropN ln (tabsOf ln)))
-			if (if (= (@ t) 1) 1 (= (hd t) 59))
+			let t = (trimEnd (uncomment (dropN ln (tabsOf ln)) 0))
+			if (= (@ t) 1)
 				(rawsOf (tlOf ls) (+ k 1))
 			else
 				let more = (rawsOf (tlOf ls) (+ k 1))?
