@@ -9,6 +9,9 @@ type (
 	// Def is a definition of a program's table. One with arity 1 or more is a function; one with arity 0 is a top-level value.
 	Def struct {
 		Index, Arity int
+		// Line and File are where the function was written, for reporting where a run stopped. Line is 0 when it is not known.
+		Line int
+		File string
 		Body *Node
 
 		// fn is the function with no arguments yet, made once so that `global` allocates nothing.

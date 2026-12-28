@@ -101,10 +101,12 @@ Bootstrapping is once: Prototype 8 runs the new compiler to produce modules, and
 
 The first program written to be used, a stack language interpreter (`l2/programs/forth/`, about 400 lines in four files), showed these, in the order they cost time:
 
-1. A program that loops cannot be stopped or located. `p9` ran a test that expects a value without fuel. **Fixed**: every test runs with its fuel. Nothing yet says which function was looping.
+1. A program that loops cannot be stopped or located. `p9` ran a test that expects a value without fuel. **Fixed**: every test runs with its fuel. A run that stops, out of fuel or in error, now lists the functions it was in, by the line each is written on.
 2. Strings print as lists of numbers, and constructors as `K0(...)`, so output and errors from a run were unreadable. **Fixed**: results are printed by the program's type (`fast/typed_value.go`).
 3. Layout errors are hard to act on. Indentation stops counting inside parentheses, and a `type` after a `let` is reported at a later line with a message about `let` and `if`. Neither is explained. **Fixed**: the misplaced `type` has its own message, and an error on a program with an unclosed bracket says which line opens it.
 4. Line numbers in errors count from the start of the program section, not of the file. **Fixed**, and they were worse than that: positions were those of the text the layout stage writes. It now marks each piece with the line and column it came from.
 5. Maps take only integer keys, so the interpreter numbers word names itself and searches a list to do it. **Fixed**: a key is any data, and the type is `Map k v`.
 
 Speed: a loop of six stack operations takes about 30 µs per iteration (a million iterations in 30 s).
+
+A trailing comment on a constructor line of a `type` swallows the constructors after it, since layout joins them onto one line. Not fixed.

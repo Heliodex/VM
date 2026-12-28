@@ -43,7 +43,7 @@ type Code =
 	| CIndex ⟨Int Code⟩
 	| CIf ⟨Code ⟨Code Code⟩⟩
 	| CPrimN ⟨Int [Code]⟩
-	| CReserved9 Code
+	| CMark ⟨Int Code⟩
 	| CConstruct ⟨Int Code⟩
 	| CTagof Code
 	| CPayload Code
@@ -844,7 +844,7 @@ fn input
 			let ok = (checkNames names ~ at)?
 			let cb = (contextifyR body)?
 			let b = (desugar cb (pushNames scope names))?
-			(Ok (wrapLams (countL names) b))
+			(Ok (wrapLams (countL names) (CMark ⟨(fst at) b⟩)))
 		desugarLet = fn (name value body isRec at scope)
 			let u = (checkBinder name at)?
 			if (= isRec 1)

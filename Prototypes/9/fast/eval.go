@@ -21,6 +21,8 @@ type (
 		// values are the top-level values computed so far, by their definition's number, and busy marks those being computed.
 		values []Value
 		busy []bool
+		// active is the definitions whose bodies are running, the innermost last. A tail call replaces the last.
+		active []*Def
 	}
 
 	// stopRun is the panic that ends a run with an outcome other than a value.
@@ -29,8 +31,13 @@ type (
 	}
 )
 
-// maxPooledFrame is the longest frame that is recycled; a longer one is left to the collector.
-const maxPooledFrame = 32
+const (
+	// maxAt is the most functions a run that stops reports.
+	maxAt = 4
+
+	// maxPooledFrame is the longest frame that is recycled; a longer one is left to the collector.
+	maxPooledFrame = 32
+)
 
 // MaxNesting is the deepest a run may nest its evaluations (a form inside a form, a call inside a call). It bounds the Go stack: a nested evaluation takes about a kilobyte of it, and the default Go stack is one gigabyte. A run that goes deeper ends with the status "host_limit".
 var MaxNesting = 400000
@@ -49,6 +56,32 @@ func partial(def *Def, have, args []Value) Value {
 		Def: def,
 		Args: all,
 	}
+}
+
+// at is the functions the run is in whose lines are known, the innermost first, each line once.
+func (r *recRun) at() (out []*Def) {
+	type place struct {
+		file string
+		line int
+	}
+
+	seen := map[place]bool{}
+
+	for i := len(r.active) - 1; i >= 0 && len(out) < maxAt; i-- {
+		d := r.active[i]
+		p := place{
+			file: d.File,
+			line: d.Line,
+		}
+
+		if d.Line > 0 && !seen[p] {
+			seen[p] = true
+
+			out = append(out, d)
+		}
+	}
+
+	return out
 }
 
 // charge is the step of a form or an entry: out of fuel before it, or one more step.
@@ -314,9 +347,15 @@ func (r *recRun) apply(fv Value, args []Value) Value {
 
 // runBody gives the value of def's body in its frame. A tail call the body makes is applied here, in a loop; a call that is over-applied is applied to its rest after its function's body. runBody owns its frame: it gives the frame back to the pool when the frame is done with.
 func (r *recRun) runBody(def *Def, frame []Value) Value {
+	top := len(r.active)
+	r.active = append(r.active, def)
+
 	for {
 		if v, tail := r.eval(def.Body, frame, true); !tail {
 			r.putFrame(frame)
+
+			r.active = r.active[:top]
+
 			return v
 		}
 
@@ -330,6 +369,8 @@ func (r *recRun) runBody(def *Def, frame []Value) Value {
 
 			r.putFrame(frame)
 
+			r.active = r.active[:top]
+
 			return res
 		}
 
@@ -339,10 +380,13 @@ func (r *recRun) runBody(def *Def, frame []Value) Value {
 		r.putFrame(frame)
 
 		if len(extra) > 0 {
+			r.active = r.active[:top]
+
 			return r.apply(r.runBody(next, slots), extra)
 		}
 
 		def, frame = next, slots
+		r.active[top] = def
 	}
 }
 
@@ -362,6 +406,7 @@ func runRecursive(p *Program, fuel int64, f func(r *recRun) Value) (out Outcome)
 			}
 
 			out = stop.o
+			out.At = r.at()
 		}
 	}()
 

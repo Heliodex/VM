@@ -1,4 +1,4 @@
-The fifth and last stage's second half: lift turns the desugarer's output for one file into a module of Prototype 9, a list of definitions and the number of the one that is the file's value. The input is the pair (the number of imports . the desugarer's code), whose outermost variables are the imports. The output is (export . (count . definitions)), each definition (number . (arity . body)).
+The fifth and last stage's second half: lift turns the desugarer's output for one file into a module of Prototype 9, a list of definitions and the number of the one that is the file's value. The input is the pair (the number of imports . the desugarer's code), whose outermost variables are the imports. The output is (export . (count . definitions)), each definition (number . (arity . (line . body))): the line is that of the function in its source, or of the one it is inside.
 ---
 ---
 type Code =
@@ -11,7 +11,7 @@ type Code =
 	| CIndex ⟨Int Code⟩
 	| CIf ⟨Code ⟨Code Code⟩⟩
 	| CPrimN ⟨Int [Code]⟩
-	| CReserved9 Code
+	| CMark ⟨Int Code⟩
 	| CConstruct ⟨Int Code⟩
 	| CTagof Code
 	| CPayload Code
@@ -94,7 +94,7 @@ letrec freeVars = fn (code depth)
 				(freeVars (fst p) depth)
 				(union (freeVars (fst (snd p)) depth) (freeVars (snd (snd p)) depth))
 		CPrimN p -> (freeAll (snd p) depth)
-		CReserved9 b -> ~
+		CMark p -> (freeVars (snd p) depth)
 		CConstruct p -> (freeVars (snd p) depth)
 		CTagof b -> (freeVars b depth)
 		CPayload b -> (freeVars b depth)
@@ -104,6 +104,10 @@ letrec freeVars = fn (code depth)
 let fixInner =
 	(CLam (CApp ⟨(CVar 1) (CLam (CApp ⟨(CApp ⟨(CVar 1) (CVar 1)⟩) (CVar 0)⟩))⟩))
 let fixCode = (CLam (CApp ⟨fixInner fixInner⟩))
+let isMark = fn code
+	match code
+		CMark p -> 1
+		_ -> 0
 let lamBody = fn code
 	match code
 		CLam b -> (Ok b)
@@ -166,8 +170,16 @@ letrec outerEnv = fn (env caps i)
 		(cons b (outerEnv (tl env) caps (+ i 1)))
 letrec paramEnv = fn (j n c rest)
 	(if (< j n) (cons (BSlot (+ c (- (- n 1) j))) (paramEnv (+ j 1) n c rest)) rest)
-let define = fn (d arity body st)
-	⟨(fst st) (cons ⟨d ⟨arity body⟩⟩ (snd st))⟩
+let define = fn (d arity line body st)
+	⟨(fst st) (cons ⟨d ⟨arity ⟨line body⟩⟩⟩ (snd st))⟩
+let markOf = fn (code line)
+	match code
+		CMark p -> (fst p)
+		_ -> line
+let unmarked = fn code
+	match code
+		CMark p -> (snd p)
+		_ -> code
 let reserve = fn st
 	⟨(+ (fst st) 1) (snd st)⟩
 let closure = fn (d forms)
@@ -178,47 +190,47 @@ let applied = fn (f x)
 		_ -> (FCall ⟨f [x]⟩)
 fn input
 	letrec
-		lift = fn (code env next st)
+		lift = fn (code env next line st)
 			match code
 				QInt n -> ⟨(FLit n) st⟩
 				QNil -> ⟨FNil st⟩
 				CVar i -> ⟨(bindForm (nth env i (BSlot 1099511627776))) st⟩
-				CLam _ -> (function code env 0 st)
-				CApp p -> (application (fst p) (snd p) env next st)
-				CCell p -> (prim2 12 (fst p) (snd p) env next st)
+				CLam _ -> (function code env 0 line st)
+				CApp p -> (application (fst p) (snd p) env next line st)
+				CCell p -> (prim2 12 (fst p) (snd p) env next line st)
 				CIndex p ->
-					let e = (lift (snd p) env next st)
+					let e = (lift (snd p) env next line st)
 					⟨(path (fst p) (fst e)) (snd e)⟩
 				CIf p ->
-					let c = (lift (fst p) env next st)
-					let t = (lift (fst (snd p)) env next (snd c))
-					let e = (lift (snd (snd p)) env next (snd t))
+					let c = (lift (fst p) env next line st)
+					let t = (lift (fst (snd p)) env next line (snd c))
+					let e = (lift (snd (snd p)) env next line (snd t))
 					⟨(FIf ⟨(fst c) ⟨(fst t) (fst e)⟩⟩) (snd e)⟩
 				CPrimN p ->
-					let all = (liftAll (snd p) env next st)
+					let all = (liftAll (snd p) env next line st)
 					⟨(FPrim ⟨(fst p) (fst all)⟩) (snd all)⟩
-				CReserved9 _ -> ⟨FNil st⟩
+				CMark p -> (lift (snd p) env next (fst p) st)
 				CConstruct p ->
-					let e = (lift (snd p) env next st)
+					let e = (lift (snd p) env next line st)
 					⟨(FCon ⟨(fst p) (fst e)⟩) (snd e)⟩
-				CTagof a -> (prim1 10 a env next st)
-				CPayload a -> (prim1 11 a env next st)
-				CPrim1 p -> (prim1 (- (fst p) 11) (snd p) env next st)
+				CTagof a -> (prim1 10 a env next line st)
+				CPayload a -> (prim1 11 a env next line st)
+				CPrim1 p -> (prim1 (- (fst p) 11) (snd p) env next line st)
 				CPrim2 p ->
-					(prim2 (- (fst p) 11) (fst (snd p)) (snd (snd p)) env next st)
-		liftAll = fn (codes env next st)
+					(prim2 (- (fst p) 11) (fst (snd p)) (snd (snd p)) env next line st)
+		liftAll = fn (codes env next line st)
 			if (= (@ codes) 1)
 				⟨~ st⟩
 			else
-				let x = (lift (hd codes QNil) env next st)
-				let rest = (liftAll (tl codes) env next (snd x))
+				let x = (lift (hd codes QNil) env next line st)
+				let rest = (liftAll (tl codes) env next line (snd x))
 				⟨(cons (fst x) (fst rest)) (snd rest)⟩
-		prim1 = fn (op a env next st)
-			let x = (lift a env next st)
+		prim1 = fn (op a env next line st)
+			let x = (lift a env next line st)
 			⟨(FPrim ⟨op [(fst x)]⟩) (snd x)⟩
-		prim2 = fn (op a b env next st)
-			let x = (lift a env next st)
-			let y = (lift b env next (snd x))
+		prim2 = fn (op a b env next line st)
+			let x = (lift a env next line st)
+			let y = (lift b env next line (snd x))
 			⟨(FPrim ⟨op [(fst x) (fst y)]⟩) (snd y)⟩
 		path = fn (n form)
 			if (< n 2)
@@ -228,44 +240,53 @@ fn input
 					Ok half ->
 						(FPrim ⟨(+ 8 (- n (* 2 half))) [(path half form)]⟩)
 					Err e -> form
-		function = fn (code env self st)
+		function = fn (code env self outerLine st)
 			let n = (countLams code)
-			let body = (underLams code)
+			let marked = (underLams code)
+			let at = (markOf marked outerLine)
+			let body = (unmarked marked)
 			let caps = (captured env (freeVars body (+ n self)))
 			let c = (countL caps)
 			let d = (fst st)
 			let outer = (outerEnv env caps 0)
 			let below = (if self (cons (BSelf ⟨d c⟩) outer) outer)
-			let b = (lift body (paramEnv 0 n c below) (+ c n) (reserve st))
-			let done = (define d (+ c n) (fst b) (snd b))
+			let b = (lift body (paramEnv 0 n c below) (+ c n) at (reserve st))
+			let done = (define d (+ c n) at (fst b) (snd b))
 			⟨(closure d (capturedForms env caps)) done⟩
-		application = fn (f x env next st)
+		application = fn (f x env next line st)
 			match (lamBody x)
 				Ok v ->
 					if (if (= f fixCode) (isLam v) 0)
-						(function v env 1 st)
+						(function v env 1 line st)
 					else
-						(other f x env next st)
-				Err e -> (other f x env next st)
-		other = fn (f x env next st)
+						(other f x env next line st)
+				Err e -> (other f x env next line st)
+		; A lambda applied where it is written is a let, and is put in place. A function the source wrote is kept as one, so that a run that stops in it can say where it was.
+		other = fn (f x env next line st)
 			match (lamBody f)
 				Ok b ->
-					let v = (lift x env next st)
-					let g = (globalOf (fst v))
-					if (< g 0)
-						let r = (lift b (cons (BSlot next) env) (+ next 1) (snd v))
-						⟨(FLet ⟨(fst v) (fst r)⟩) (snd r)⟩
+					if (isMark b)
+						(applyIt f x env next line st)
 					else
-						(lift b (cons (BGlobal g) env) next (snd v))
-				Err e ->
-					let h = (lift f env next st)
-					let a = (lift x env next (snd h))
-					⟨(applied (fst h) (fst a)) (snd a)⟩
+						(letIn b x env next line st)
+				Err e -> (applyIt f x env next line st)
+		letIn = fn (b x env next line st)
+			let v = (lift x env next line st)
+			let g = (globalOf (fst v))
+			if (< g 0)
+				let r = (lift b (cons (BSlot next) env) (+ next 1) line (snd v))
+				⟨(FLet ⟨(fst v) (fst r)⟩) (snd r)⟩
+			else
+				(lift b (cons (BGlobal g) env) next line (snd v))
+		applyIt = fn (f x env next line st)
+			let h = (lift f env next line st)
+			let a = (lift x env next line (snd h))
+			⟨(applied (fst h) (fst a)) (snd a)⟩
 		asGlobal = fn r
 			let g = (globalOf (fst r))
 			if (< g 0)
 				let d = (fst (snd r))
-				⟨d (define d 0 (fst r) (reserve (snd r)))⟩
+				⟨d (define d 0 0 (fst r) (reserve (snd r)))⟩
 			else
 				⟨g (snd r)⟩
 		spine = fn (code env st)
@@ -274,14 +295,14 @@ fn input
 					match (lamBody (fst p))
 						Ok b ->
 							if (if (= (fst p) fixCode) (isLam (snd p)) 0)
-								(asGlobal (lift code env 0 st))
+								(asGlobal (lift code env 0 0 st))
 							else
-								let v = (asGlobal (lift (snd p) env 0 st))
+								let v = (asGlobal (lift (snd p) env 0 0 st))
 								(spine b (cons (BGlobal (fst v)) env) (snd v))
-						Err e -> (asGlobal (lift code env 0 st))
-				_ -> (asGlobal (lift code env 0 st))
+						Err e -> (asGlobal (lift code env 0 0 st))
+				_ -> (asGlobal (lift code env 0 0 st))
 	letrec imported = fn (k acc)
 		(if (< k (fst input)) (imported (+ k 1) (cons (BImport k) acc)) acc)
 	(spine (snd input) (imported 0 ~) ⟨0 ~⟩)
 ---
-⟨0 (QInt 5)⟩ => ⟨0 ⟨1 [⟨0 ⟨0 (FLit 5)⟩⟩]⟩⟩ fuel 100000
+⟨0 (QInt 5)⟩ => ⟨0 ⟨1 [⟨0 ⟨0 ⟨0 (FLit 5)⟩⟩⟩]⟩⟩ fuel 100000

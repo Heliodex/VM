@@ -30,6 +30,8 @@ Results are printed by the program's type, so constructors have their names. A s
 
 Errors give the line and column in the file. The layout stage marks its output with them (the code 1, a line and a column), and the tokenizer reads the marks.
 
+A run that stops early lists the functions it was in, innermost first, by the line each is written on. A function left by a tail call is not listed.
+
 ## L2 in this prototype
 
 The language is Prototype 8's (`../../8/l2/SPEC.md`), with these differences:

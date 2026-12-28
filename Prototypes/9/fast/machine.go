@@ -7,6 +7,8 @@ type (
 		Value Value
 		Message string
 		Steps int64
+		// At is where a run that did not give a value was: the functions it was in, the innermost first, each once.
+		At []*Def
 	}
 )
 

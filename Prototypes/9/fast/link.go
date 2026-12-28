@@ -9,11 +9,12 @@ type (
 	Module struct {
 		Imports []*Module
 		Export int
+		File string // the path of the file it was compiled from
 		defs []moduleDef
 	}
 
 	moduleDef struct {
-		arity int
+		arity, line int
 		body Value
 	}
 
@@ -112,9 +113,11 @@ func ModuleOf(v Value, imports []*Module) (m *Module, err error) {
 			badf("definition %d is past the table", i)
 		}
 
+		rest := pairOf(pairOf(d.Tail).Tail)
 		m.defs[i] = {
 			arity: numberOf(pairOf(d.Tail).Head),
-			body: pairOf(d.Tail).Tail,
+			line: numberOf(rest.Head),
+			body: rest.Tail,
 		}
 	}
 
@@ -222,7 +225,9 @@ func (l *linker) add(m *Module) int {
 	l.bases[m] = base
 
 	for i, d := range m.defs {
-		l.defs = append(l.defs, NewDef(base+i, d.arity, nil))
+		def := NewDef(base+i, d.arity, nil)
+		def.Line, def.File = d.line, m.File
+		l.defs = append(l.defs, def)
 	}
 
 	for i, d := range m.defs {

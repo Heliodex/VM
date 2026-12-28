@@ -575,7 +575,11 @@ func (c *Compiler) compile(text, name string, isRoot bool) (*unit, error) {
 	rest := own.Tail.(*Cell)
 	result := rest.Tail.(*Cell)
 	u.inputTest, u.scheme = rest.Head, result.Head
+
 	u.module, err = ModuleOf(result.Tail, u.imports)
+	if err == nil {
+		u.module.File = name
+	}
 
 	return u, err
 }

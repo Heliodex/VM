@@ -32,6 +32,16 @@ func outcome(c *fast.Compiled, o fast.Outcome) string {
 	return o.Status
 }
 
+// printAt says which functions a run that stopped was in, with the line of its source that each is written on.
+func printAt(load fast.Loader, at []*fast.Def) {
+	for _, def := range at {
+		text, ok := load(def.File)
+		if lines := strings.Split(text, "\n"); ok && def.Line <= len(lines) {
+			fmt.Printf("  in %s line %d: %s\n", def.File, def.Line, strings.TrimSpace(lines[def.Line-1]))
+		}
+	}
+}
+
 func main() {
 	root := flag.String("root", "", "the folder imports are read under (default: the file's)")
 	noCache := flag.Bool("nocache", false, "compile every file, and keep nothing")
@@ -97,6 +107,7 @@ func main() {
 		fmt.Println(outcome(c, o))
 
 		if o.Status != "value" {
+			printAt(load, o.At)
 			os.Exit(1)
 		}
 
@@ -127,12 +138,16 @@ func main() {
 		o := fast.Run(c.Program, input, test.Fuel)
 		if o.Status == "out_of_fuel" && test.Outcome != "out_of_fuel" {
 			report("still running after its fuel of %d steps: it may not end", test.Fuel)
+			printAt(load, o.At)
+
 			continue
 		}
 
 		if test.Outcome != "value" {
 			if o.Status != test.Outcome {
 				report("%s, the test expects %s", outcome(c, o), test.Outcome)
+				printAt(load, o.At)
+
 				continue
 			}
 
@@ -149,6 +164,8 @@ func main() {
 
 		if o.Status != "value" || fast.FormatValue(o.Value) != fast.FormatValue(want) {
 			report("%s, the test expects %s", outcome(c, o), c.Format(want))
+			printAt(load, o.At)
+
 			continue
 		}
 
