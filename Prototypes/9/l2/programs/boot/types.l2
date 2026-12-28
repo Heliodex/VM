@@ -1156,10 +1156,10 @@ letrec infer = fn (st env node level)
 			let s1 = (unifyAt (snd rb) (atOfE body) (fst rb) (fst rr))
 			(if (= (grew (snd rb) s1) 1) ⟨0 ⟨(fst rr) s1⟩⟩ ⟨1 ⟨(fst rr) s1⟩⟩)
 		else
-			let ⟨param st0a⟩ = (fresh st0 level)
+			let ⟨param stParam⟩ = (fresh st0 level)
 			let envF2 =
 				(envCons envF ⟨(hdOr names "") (EVar (Scheme ⟨~ param⟩))⟩)
-			let ⟨st1 fnTy⟩ = (inferFn st0a envF2 (tl names) body)
+			let ⟨st1 fnTy⟩ = (inferFn stParam envF2 (tl names) body)
 			⟨st1 ⟨(tArrow param (fst fnTy)) (snd fnTy)⟩⟩
 	letrec bindVars = fn (st0 envB bs)
 		if (= (@ bs) 1)
@@ -1220,9 +1220,9 @@ letrec infer = fn (st env node level)
 			(if (= (fst r) 1) (snd r) (fresh (snd (snd r)) level))
 		ELet p ->
 			if (= (fst (snd (snd (snd p)))) 1)
-				let ⟨var st1a⟩ = (fresh st (+ level 1))
+				let ⟨var stVar⟩ = (fresh st (+ level 1))
 				let recEnv = (envCons env ⟨(fst p) (EVar (Scheme ⟨~ var⟩))⟩)
-				let ⟨ty st1⟩ = (infer st1a recEnv (fst (snd p)) (+ level 1))
+				let ⟨ty st1⟩ = (infer stVar recEnv (fst (snd p)) (+ level 1))
 				let s2 = (unifyAt st1 (atOfE (fst (snd p))) ty var)
 				if (= (grew st1 s2) 1)
 					(fresh s2 level)
@@ -1501,11 +1501,11 @@ let declareAll = fn (st env ds)
 	let ⟨st1 rest⟩ = (prepSums st env ds)?
 	(ctorsPass st1 (fst rest) (snd rest))
 let inferBody = fn (st env ex)
-	let ⟨retV retSt⟩ = (fresh st 0)
+	let ⟨retTy stRet⟩ = (fresh st 0)
 	let r =
 		infer
-			retSt
-			(envCons env ⟨"#ret" (EVar (Scheme ⟨~ retV⟩))⟩)
+			stRet
+			(envCons env ⟨"#ret" (EVar (Scheme ⟨~ retTy⟩))⟩)
 			ex
 			0
 	let st1 = (snd r)
@@ -1520,11 +1520,11 @@ let inferBody = fn (st env ex)
 						(render (bindsOf st1) (fst r))
 		⟨(render (bindsOf st3) (fst r)) (errsOf st3)⟩
 	else
-		let ⟨inp stA⟩ = (fresh st1 0)
-		let ⟨outp stB⟩ = (fresh stA 0)
+		let ⟨inp stInp⟩ = (fresh st1 0)
+		let ⟨outp stOutp⟩ = (fresh stInp 0)
 		let st2 =
 			unifyAt
-				stB
+				stOutp
 				(atOfE ex)
 				(fst r)
 				(tArrow inp outp)
@@ -1676,11 +1676,11 @@ letrec checksOf = fn (bs env pend)
 let inputInfo = fn (bs env inp)
 	(HasInputCheck ⟨(describeTop bs env inp) (canonVars (render bs inp))⟩)
 let inferBodyT = fn (st env ex)
-	let ⟨retV retSt⟩ = (fresh st 0)
+	let ⟨retTy stRet⟩ = (fresh st 0)
 	let r =
 		infer
-			retSt
-			(envCons env ⟨"#ret" (EVar (Scheme ⟨~ retV⟩))⟩)
+			stRet
+			(envCons env ⟨"#ret" (EVar (Scheme ⟨~ retTy⟩))⟩)
 			ex
 			0
 	let st1 = (snd r)
@@ -1695,11 +1695,11 @@ let inferBodyT = fn (st env ex)
 						(render (bindsOf st1) (fst r))
 		⟨(render (bindsOf st3) (fst r)) ⟨(errsOf st3) ⟨~ ⟨NoInputCheck ~⟩⟩⟩⟩
 	else
-		let ⟨inp stA⟩ = (fresh st1 0)
-		let ⟨outp stB⟩ = (fresh stA 0)
+		let ⟨inp stInp⟩ = (fresh st1 0)
+		let ⟨outp stOutp⟩ = (fresh stInp 0)
 		let st2 =
 			unifyAt
-				stB
+				stOutp
 				(atOfE ex)
 				(fst r)
 				(tArrow inp outp)
