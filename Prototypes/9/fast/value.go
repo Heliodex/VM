@@ -12,6 +12,8 @@ type (
 		// Line and File are where the function was written, for reporting where a run stopped. Line is 0 when it is not known.
 		Line int
 		File string
+		// Slots is how long a frame of the body grows: its arguments and the lets inside one another. It only sizes frames, so that a let does not copy its frame.
+		Slots int
 		Body *Node
 
 		// fn is the function with no arguments yet, made once so that `global` allocates nothing.
@@ -86,4 +88,25 @@ func NewDef(index, arity int, body *Node) *Def {
 	}
 
 	return d
+}
+
+// letDepth is the most lets of a node that are inside one another.
+func letDepth(n *Node) int {
+	if n.Op == OpLet {
+		return max(letDepth(n.Kids[0]), 1+letDepth(n.Kids[1]))
+	}
+
+	var deepest int
+
+	for _, k := range n.Kids {
+		deepest = max(deepest, letDepth(k))
+	}
+
+	return deepest
+}
+
+// setBody gives a definition its body.
+func (d *Def) setBody(body *Node) {
+	d.Body = body
+	d.Slots = d.Arity + letDepth(body)
 }

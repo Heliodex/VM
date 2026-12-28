@@ -636,9 +636,12 @@ func DecodeProgram(s []byte) (*Program, error) {
 			return nil, err
 		}
 
-		if d.Body, err = r.form(); err != nil {
+		body, err := r.form()
+		if err != nil {
 			return nil, err
 		}
+
+		d.setBody(body)
 	}
 
 	entry, err := r.pos("a definition")

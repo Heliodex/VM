@@ -231,7 +231,7 @@ func (l *linker) add(m *Module) int {
 	}
 
 	for i, d := range m.defs {
-		l.defs[base+i].Body = l.form(d.body, base, imports)
+		l.defs[base+i].setBody(l.form(d.body, base, imports))
 	}
 
 	return base
@@ -290,7 +290,10 @@ func Link(root, check *Module) (p *Program, err error) {
 		}
 	}
 
-	entry := NewDef(len(l.defs), 1, body)
+	entry := NewDef(len(l.defs), 1, nil)
+
+	entry.setBody(body)
+
 	l.defs = append(l.defs, entry)
 
 	return {

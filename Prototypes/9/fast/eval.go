@@ -127,7 +127,7 @@ func (r *recRun) getFrame(n int) []Value {
 
 func (r *recRun) makeFrame(def *Def, have, args []Value) (slots, extra []Value) {
 	from := def.Arity - len(have)
-	slots = r.getFrame(def.Arity)
+	slots = r.getFrame(max(def.Arity, def.Slots))[:def.Arity]
 
 	copy(slots, have)
 	copy(slots[len(have):], args[:from])
@@ -141,10 +141,12 @@ func (r *recRun) makeFrame(def *Def, have, args []Value) (slots, extra []Value) 
 
 // putFrame gives a frame back to the pool. Its slots are cleared, so the pool keeps no value alive. A frame is given back once, by the body that owns it (runBody), when nothing refers to it any more.
 func (r *recRun) putFrame(f []Value) {
-	if n := len(f); n < maxPooledFrame {
+	if n := cap(f); n < maxPooledFrame {
+		f = f[:n]
+
 		clear(f)
 
-		r.frames[n] = append(r.frames[n], f[:n:n])
+		r.frames[n] = append(r.frames[n], f)
 	}
 }
 
