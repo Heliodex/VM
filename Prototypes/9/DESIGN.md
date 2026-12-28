@@ -94,6 +94,6 @@ Bootstrapping is once: Prototype 8 runs the new compiler to produce modules, and
 ## Order of work
 
 1. The machine: table, `global`, the map, and the binary format. Tests from Prototype 8's cases. **Done** (`SPEC.md`, `fast/`).
-2. The desugarer's new output and the linker. Exit: all program tests pass, and the compiler is its own fixed point.
+2. The desugarer's new output and the linker. Exit: all program tests pass, and the compiler is its own fixed point. **Done**: the desugarer is unchanged (it leaves imports free when given no code for them), and a new stage, `lift`, turns its output into a module.
    Sharing types and importing values that are not functions come next, because they change the module's `export` and `interface`.
 3. The module cache. Exit: rebuild times measured after a body edit and after a type edit.

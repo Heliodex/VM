@@ -40,6 +40,8 @@ const (
 
 	// The primitives that are not an integer operation or a read of one value.
 	primEq = 6
+	primTagof = 10
+	primPayload = 11
 	primGet = 14
 	primPut = 15
 )
