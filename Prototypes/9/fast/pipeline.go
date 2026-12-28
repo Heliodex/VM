@@ -55,6 +55,8 @@ type (
 		types typePrinter
 		input, output *valueType
 		Program *Program
+		// Unchecked is Program without the input check, for an input that is already known to pass it.
+		Unchecked *Program
 		compiler *Compiler
 		unit *unit
 	}
@@ -649,6 +651,13 @@ func (c *Compiler) Compile(path string) (*Compiled, error) {
 		return nil, err
 	}
 
+	unchecked := p
+	if check != nil {
+		if unchecked, err = Link(u.module, nil); err != nil {
+			return nil, err
+		}
+	}
+
 	var inputCheck *Program
 
 	input, output := programTypes(u.scheme)
@@ -661,6 +670,7 @@ func (c *Compiler) Compile(path string) (*Compiled, error) {
 
 	return {
 		Program: p,
+		Unchecked: unchecked,
 		InputCheck: inputCheck,
 		types: readDecls(u.declList()),
 		input: input,

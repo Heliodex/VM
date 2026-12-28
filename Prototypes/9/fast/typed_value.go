@@ -202,6 +202,11 @@ func programTypes(scheme Value) (in, out *valueType) {
 	return t.args[0], t.args[1]
 }
 
+// TakesStr is whether the program's input is a Str, so that a Str built by the host needs no input check.
+func (c *Compiled) TakesStr() bool {
+	return c.input.name == "Str"
+}
+
 // Text gives a result of the program that is a Str as the text itself. A Result gives the Str of its Ok, or failed and the Str of its Err. isText is false for any other result, and for a Str that holds a number that is no code point.
 func (c *Compiled) Text(v Value) (s string, isText, failed bool) {
 	if t := c.output; t.name == "Result" {

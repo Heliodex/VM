@@ -105,17 +105,25 @@ func main() {
 			fail(fmt.Errorf("the input: %w", err))
 		}
 
-		// An input the program refuses gives Err of why, which is not of the program's result type.
-		if c.InputCheck != nil {
+		// The check walks the whole input, so it is run once at most: not at all on the standard input of a program that takes a Str, which is one as it was read.
+		program := c.Program
+
+		switch {
+		case *stdin && c.TakesStr():
+			program = c.Unchecked
+		case c.InputCheck != nil:
 			o := fast.Run(c.InputCheck, input, fast.Unlimited)
 
+			// An input the program refuses gives Err of why, which is not of the program's result type.
 			if con, ok := o.Value.(*fast.Con); ok && con.Tag == 1 {
 				fmt.Println("the input is refused:", fast.FormatValue(con.Payload))
 				os.Exit(1)
+			} else if ok {
+				program = c.Unchecked
 			}
 		}
 
-		o := fast.Run(c.Program, input, fast.Unlimited)
+		o := fast.Run(program, input, fast.Unlimited)
 
 		// With -stdin a Str, or the Str of an Ok, is written as it is, and an Err goes to the standard error.
 		text, isText, failed := "", false, false
