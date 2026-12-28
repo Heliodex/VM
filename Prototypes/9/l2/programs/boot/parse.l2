@@ -361,45 +361,23 @@ let closeAngle = fn (ty ts)
 	(Ok ⟨ty (snd c)⟩)
 let atOf = fn e
 	match e
-		EInt p -> (snd p)
-		EStr p -> (snd p)
-		ENil p -> p
-		EName p -> (snd p)
-		EList p -> (snd p)
-		EPair p -> (snd (snd p))
-		EApp p -> (snd (snd p))
-		EFn p -> (snd (snd p))
-		ELet p -> (snd (snd (snd (snd p))))
-		EMutual p -> (snd (snd p))
-		EIf p -> (snd (snd (snd p)))
-		EMatch p -> (snd (snd p))
-		ETry p -> (snd p)
-		ECheck p -> (snd p)
-		EUntyped p -> (snd p)
-		ERec p -> (snd (snd p))
-		EWith p -> (snd (snd p))
-let hdI = fn l
-	match l
-		cons i _ -> i
-		~ -> ⟨0 ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩⟩
-let itemName = fn i
-	(fst (snd i))
-let itemExpr = fn i
-	(fst (snd (snd i)))
-let itemAt = fn i
-	(snd (snd (snd i)))
-let hdC = fn l
-	match l
-		cons c _ -> c
-		~ -> ⟨0 ⟨(ENil ⟨0 0⟩) ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩⟩
-let catchOf = fn c
-	(fst c)
-let testOf = fn c
-	(fst (snd c))
-let bodyOf = fn c
-	(fst (snd (snd c)))
-let atC = fn c
-	(snd (snd (snd c)))
+		EInt ⟨_ at⟩ -> at
+		EStr ⟨_ at⟩ -> at
+		ENil at -> at
+		EName ⟨_ at⟩ -> at
+		EList ⟨_ at⟩ -> at
+		EPair ⟨_ _ at⟩ -> at
+		EApp ⟨_ _ at⟩ -> at
+		EFn ⟨_ _ at⟩ -> at
+		ELet ⟨_ _ _ _ at⟩ -> at
+		EMutual ⟨_ _ at⟩ -> at
+		EIf ⟨_ _ _ at⟩ -> at
+		EMatch ⟨_ _ at⟩ -> at
+		ETry ⟨_ at⟩ -> at
+		ECheck ⟨_ at⟩ -> at
+		EUntyped ⟨_ at⟩ -> at
+		ERec ⟨_ _ at⟩ -> at
+		EWith ⟨_ _ at⟩ -> at
 let isFnE = fn e
 	match e
 		EFn p -> 1
@@ -415,29 +393,32 @@ let condEnd = fn ts
 		failTok
 			(tok ts)
 			"a cond clause ends at the end of its line; wrap a longer body in parentheses"
+; A cond's clauses are (is the _ clause . (test . (body . at))), and a block's items (is a binding . (name . (value . at))), its body last.
 letrec buildCond = fn l
-	if (= (catchOf (hdC l)) 1)
-		(bodyOf (hdC l))
-	else
-		EIf
-			⟨(testOf (hdC l)) ⟨(bodyOf (hdC l)) ⟨(buildCond (after l)) (atC (hdC l))⟩⟩⟩
+	match l
+		cons ⟨catch test body at⟩ rest ->
+			(if (= catch 1) body (EIf ⟨test body (buildCond rest) at⟩))
+		~ -> (ENil ⟨0 0⟩)
 letrec hasCatch = fn l
-	(if (= (@ l) 1) 0 (if (= (catchOf (hdC l)) 1) 1 (hasCatch (after l))))
+	match l
+		~ -> 0
+		cons ⟨catch _⟩ rest -> (if (= catch 1) 1 (hasCatch rest))
 letrec buildLets = fn l
-	if (= (@ (after l)) 1)
-		(itemExpr (hdI l))
-	else
-		ELet
-			⟨(itemName (hdI l)) ⟨(itemExpr (hdI l)) ⟨(buildLets (after l)) ⟨0 (itemAt (hdI l))⟩⟩⟩⟩
+	match l
+		cons ⟨_ _ value _⟩ ~ -> value
+		cons ⟨_ name value at⟩ rest ->
+			(ELet ⟨name value (buildLets rest) 0 at⟩)
+		~ -> (ENil ⟨0 0⟩)
 letrec bindsOf = fn l
-	if (= (@ (after l)) 1)
-		~
-	else
-		cons
-			⟨(itemName (hdI l)) ⟨(itemExpr (hdI l)) (itemAt (hdI l))⟩⟩
-			(bindsOf (after l))
+	match l
+		cons ⟨_ name value at⟩ (cons next rest) ->
+			(cons ⟨name value at⟩ (bindsOf (cons next rest)))
+		_ -> ~
 letrec lastExpr = fn l
-	(if (= (@ (after l)) 1) (itemExpr (hdI l)) (lastExpr (after l)))
+	match l
+		cons ⟨_ _ value _⟩ ~ -> value
+		cons _ rest -> (lastExpr rest)
+		~ -> (ENil ⟨0 0⟩)
 fn toks
 	letrec
 		parseType = fn (ts sig)

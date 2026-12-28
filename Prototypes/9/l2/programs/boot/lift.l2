@@ -144,13 +144,10 @@ let bindForm = fn b
 		BSlot s -> (FArg s)
 		BGlobal g -> (FGlobal g)
 		BImport k -> (FImport k)
-		BClosure p ->
-			(if (= (snd p) ~) (FGlobal (fst p)) (FCall ⟨(FGlobal (fst p)) (snd p)⟩))
-		BSelf p ->
-			if (< (snd p) 1)
-				(FGlobal (fst p))
-			else
-				(FCall ⟨(FGlobal (fst p)) (argForms (snd p))⟩)
+		BClosure ⟨g forms⟩ ->
+			(if (= forms ~) (FGlobal g) (FCall ⟨(FGlobal g) forms⟩))
+		BSelf ⟨g n⟩ ->
+			(if (< n 1) (FGlobal g) (FCall ⟨(FGlobal g) (argForms n)⟩))
 let isLocal = fn b
 	match b
 		BSlot s -> 1
@@ -181,7 +178,8 @@ letrec outerEnv = fn (env caps i)
 letrec paramEnv = fn (j n c rest)
 	(if (< j n) (cons (BSlot (+ c (- (- n 1) j))) (paramEnv (+ j 1) n c rest)) rest)
 let define = fn (d arity line body st)
-	⟨(fst st) (cons ⟨d ⟨arity ⟨line body⟩⟩⟩ (snd st))⟩
+	match st
+		⟨next defs⟩ -> ⟨next (cons ⟨d arity line body⟩ defs)⟩
 let markOf = fn (code line)
 	match code
 		CMark p -> (fst p)
@@ -191,7 +189,8 @@ let unmarked = fn code
 		CMark p -> (snd p)
 		_ -> code
 let reserve = fn st
-	⟨(+ (fst st) 1) (snd st)⟩
+	match st
+		⟨next defs⟩ -> ⟨(+ next 1) defs⟩
 let closure = fn (d forms)
 	(if (= (@ forms) 1) (FGlobal d) (FCall ⟨(FGlobal d) forms⟩))
 ; The members of a mutual group are definitions numbered from d, all taking the same captured values first. Their names are bound in front of an environment, the last member innermost.
@@ -199,7 +198,7 @@ letrec bindGroup = fn (k m d bind env)
 	(if (< k m) (bindGroup (+ k 1) m d bind (cons (bind (+ d k)) env)) env)
 let applied = fn (f x)
 	match f
-		FCall p -> (FCall ⟨(fst p) (cat (snd p) [x])⟩)
+		FCall ⟨g args⟩ -> (FCall ⟨g (cat args [x])⟩)
 		_ -> (FCall ⟨f [x]⟩)
 fn input
 	letrec
@@ -209,38 +208,37 @@ fn input
 				QNil -> ⟨FNil st⟩
 				CVar i -> ⟨(bindForm (nth env i (BSlot 1099511627776))) st⟩
 				CLam _ -> (function code env 0 line st)
-				CApp p -> (application (fst p) (snd p) env next line st)
-				CCell p -> (prim2 12 (fst p) (snd p) env next line st)
-				CIndex p ->
-					let e = (lift (snd p) env next line st)
-					⟨(path (fst p) (fst e)) (snd e)⟩
-				CIf p ->
-					let c = (lift (fst p) env next line st)
-					let t = (lift (fst (snd p)) env next line (snd c))
-					let e = (lift (snd (snd p)) env next line (snd t))
-					⟨(FIf ⟨(fst c) ⟨(fst t) (fst e)⟩⟩) (snd e)⟩
-				CPrimN p ->
-					let all = (liftAll (snd p) env next line st)
-					⟨(FPrim ⟨(fst p) (fst all)⟩) (snd all)⟩
-				CMark p -> (lift (snd p) env next (fst p) st)
-				CMutual p ->
-					let caps = (groupCaps (fst p) env)
+				CApp ⟨f x⟩ -> (application f x env next line st)
+				CCell ⟨a b⟩ -> (prim2 12 a b env next line st)
+				CIndex ⟨n of⟩ ->
+					let e = (lift of env next line st)
+					⟨(path n (fst e)) (snd e)⟩
+				CIf ⟨c t e⟩ ->
+					let cf = (lift c env next line st)
+					let tf = (lift t env next line (snd cf))
+					let ef = (lift e env next line (snd tf))
+					⟨(FIf ⟨(fst cf) (fst tf) (fst ef)⟩) (snd ef)⟩
+				CPrimN ⟨op args⟩ ->
+					let all = (liftAll args env next line st)
+					⟨(FPrim ⟨op (fst all)⟩) (snd all)⟩
+				CMark ⟨at marked⟩ -> (lift marked env next at st)
+				CMutual ⟨fs body⟩ ->
+					let caps = (groupCaps fs env)
 					let d = (fst st)
-					let made = (group (fst p) env caps line st)
+					let made = (group fs env caps line st)
 					let forms = (capturedForms env caps)
 					let bind =
 						fn i
 							(BClosure ⟨i forms⟩)
-					let inner = (bindGroup 0 (countL (fst p)) d bind env)
-					(lift (snd p) inner next line made)
-				CConstruct p ->
-					let e = (lift (snd p) env next line st)
-					⟨(FCon ⟨(fst p) (fst e)⟩) (snd e)⟩
+					let inner = (bindGroup 0 (countL fs) d bind env)
+					(lift body inner next line made)
+				CConstruct ⟨tag of⟩ ->
+					let e = (lift of env next line st)
+					⟨(FCon ⟨tag (fst e)⟩) (snd e)⟩
 				CTagof a -> (prim1 10 a env next line st)
 				CPayload a -> (prim1 11 a env next line st)
-				CPrim1 p -> (prim1 (- (fst p) 11) (snd p) env next line st)
-				CPrim2 p ->
-					(prim2 (- (fst p) 11) (fst (snd p)) (snd (snd p)) env next line st)
+				CPrim1 ⟨op a⟩ -> (prim1 (- op 11) a env next line st)
+				CPrim2 ⟨op a b⟩ -> (prim2 (- op 11) a b env next line st)
 		groupCaps = fn (fs env)
 			let free = (freeVars (CMutual ⟨fs QNil⟩) 0)
 			(captured env free)
@@ -254,23 +252,22 @@ fn input
 			let below = (bindGroup 0 m d self (outerEnv env caps 0))
 			(members fs below c d line ⟨(+ (fst st) m) (snd st)⟩)
 		members = fn (fs below c d line st)
-			if (= (@ fs) 1)
-				st
-			else
-				let code = (hd fs QNil)
-				let n = (countLams code)
-				let marked = (underLams code)
-				let at = (markOf marked line)
-				let b = (lift (unmarked marked) (paramEnv 0 n c below) (+ c n) at st)
-				let done = (define d (+ c n) at (fst b) (snd b))
-				(members (tl fs) below c (+ d 1) line done)
+			match fs
+				~ -> st
+				cons code rest ->
+					let n = (countLams code)
+					let marked = (underLams code)
+					let at = (markOf marked line)
+					let b = (lift (unmarked marked) (paramEnv 0 n c below) (+ c n) at st)
+					let done = (define d (+ c n) at (fst b) (snd b))
+					(members rest below c (+ d 1) line done)
 		liftAll = fn (codes env next line st)
-			if (= (@ codes) 1)
-				⟨~ st⟩
-			else
-				let x = (lift (hd codes QNil) env next line st)
-				let rest = (liftAll (tl codes) env next line (snd x))
-				⟨(cons (fst x) (fst rest)) (snd rest)⟩
+			match codes
+				~ -> ⟨~ st⟩
+				cons code rest ->
+					let x = (lift code env next line st)
+					let more = (liftAll rest env next line (snd x))
+					⟨(cons (fst x) (fst more)) (snd more)⟩
 		prim1 = fn (op a env next line st)
 			let x = (lift a env next line st)
 			⟨(FPrim ⟨op [(fst x)]⟩) (snd x)⟩

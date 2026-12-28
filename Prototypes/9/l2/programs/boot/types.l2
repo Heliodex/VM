@@ -509,10 +509,9 @@ letrec freshN = fn (st0 n level)
 	if (= n 0)
 		⟨~ st0⟩
 	else
-		match (fresh st0 level)
-			⟨v st1⟩ ->
-				match (freshN st1 (- n 1) level)
-					⟨vs st2⟩ -> ⟨(cons v vs) st2⟩
+		let r = (fresh st0 level)
+		let more = (freshN (snd r) (- n 1) level)
+		⟨(cons (fst r) (fst more)) (snd more)⟩
 letrec zipM = fn (ps as)
 	match ps
 		~ -> ~
@@ -770,16 +769,13 @@ letrec litVals = fn (inf st env level names inits payT j n)
 	match names
 		~ -> ⟨1 st⟩
 		cons name rest ->
-			match (initFor name inits)
-				⟨_ value _⟩ ->
-					let fty = (fieldAtT payT j n)
-					match (inf st env value level)
-						⟨ty st1⟩ ->
-							let s1 = (unifyAt st1 (atOfE value) ty fty)
-							if (= (grew st1 s1) 1)
-								⟨0 s1⟩
-							else
-								(litVals inf s1 env level rest inits payT (+ j 1) n)
+			let value = (fst (snd (initFor name inits)))
+			let r = (inf st env value level)
+			let s1 = (unifyAt (snd r) (atOfE value) (fst r) (fieldAtT payT j n))
+			if (= (grew (snd r) s1) 1)
+				⟨0 s1⟩
+			else
+				(litVals inf s1 env level rest inits payT (+ j 1) n)
 let recLitFound = fn (inf st env level name inits at sumN ids names pay)
 	match (instMap st level ~ ids)
 		⟨st1 m⟩ ->
@@ -815,13 +811,12 @@ letrec withVals = fn (inf st env level names inits payT n)
 		~ -> ⟨1 st⟩
 		cons ⟨field value _⟩ rest ->
 			let fty = (fieldAtT payT (nameIndex field names 1) n)
-			match (inf st env value level)
-				⟨ty st1⟩ ->
-					let s1 = (unifyAt st1 (atOfE value) ty fty)
-					if (= (grew st1 s1) 1)
-						⟨0 s1⟩
-					else
-						(withVals inf s1 env level names rest payT n)
+			let r = (inf st env value level)
+			let s1 = (unifyAt (snd r) (atOfE value) (fst r) fty)
+			if (= (grew (snd r) s1) 1)
+				⟨0 s1⟩
+			else
+				(withVals inf s1 env level names rest payT n)
 let withChecked = fn (inf st env level names inits sumT payT s2 recName)
 	match (firstBadInit recName names inits ~ 1)
 		⟨bad pos msg⟩ ->
@@ -1000,10 +995,9 @@ letrec patT = fn (st env pat ty top at0 level)
 					POk ⟨s2 env3 spb⟩ ->
 						(POk ⟨s2 env3 (SCon ⟨name sig [spa spb]⟩)⟩)
 	let listFit = fn (what at)
-		match (fresh st level)
-			⟨item st1⟩ ->
-				match (fit st1 env ty "list" (tList item) top at0 (cat what " is a list pattern"))
-					⟨ok s⟩ -> ⟨ok item s⟩
+		let fr = (fresh st level)
+		let f = (fit (snd fr) env ty "list" (tList (fst fr)) top at0 (cat what " is a list pattern"))
+		⟨(fst f) (fst fr) (snd f)⟩
 	match pat
 		PWild _ -> (POk ⟨st env SWild⟩)
 		PBind ⟨name _⟩ ->
@@ -1028,21 +1022,19 @@ letrec patT = fn (st env pat ty top at0 level)
 					else
 						(parts s env h item t (tList item) listSig "cons")
 		PPair ⟨a b _⟩ ->
-			match (fresh st level)
-				⟨at1 st1⟩ ->
-					match (fresh st1 level)
-						⟨bt st2⟩ ->
-							match (fit st2 env ty "pair" (tPair at1 bt) top at0 "⟨…⟩ is a pair pattern")
-								⟨ok s⟩ ->
-									if (= ok 0)
-										(PFail s)
-									else
-										(parts s env a at1 b bt pairSig "⟨⟩")
+			let x = (fresh st level)
+			let y = (fresh (snd x) level)
+			let f = (fit (snd y) env ty "pair" (tPair (fst x) (fst y)) top at0 "⟨…⟩ is a pair pattern")
+			match f
+				⟨ok s⟩ ->
+					if (= ok 0)
+						(PFail s)
+					else
+						(parts s env a (fst x) b (fst y) pairSig "⟨⟩")
 let armBody = fn (inf st env body resTy level)
-	match (inf st env body level)
-		⟨ty st1⟩ ->
-			let s2 = (unifyAt st1 (atOfE body) ty resTy)
-			(if (= (grew st1 s2) 1) ⟨0 s2⟩ ⟨1 s2⟩)
+	let r = (inf st env body level)
+	let s2 = (unifyAt (snd r) (atOfE body) (fst r) resTy)
+	(if (= (grew (snd r) s2) 1) ⟨0 s2⟩ ⟨1 s2⟩)
 letrec hasCatchAll = fn rows
 	match rows
 		~ -> 0
@@ -1076,27 +1068,25 @@ letrec revRows = fn (l acc)
 	match l
 		~ -> acc
 		cons r t -> (revRows t (cons r acc))
-let checkArms = fn (inf st env scrut scrutTy arms at level)
-	match (fresh st level)
-		⟨resTy st1⟩ ->
-			match (armsLoop inf st1 env arms ~ resTy scrutTy (atOfE scrut) level)
+let inferMatchWith = fn (inf st env p level)
+	match p
+		⟨scrut arms at⟩ ->
+			let rs = (inf st env scrut level)
+			let rr = (fresh (snd rs) level)
+			let r =
+				(armsLoop inf (snd rr) env arms ~ (fst rr) (fst rs) (atOfE scrut) level)
+			match r
 				⟨ok s rows⟩ ->
 					if (= ok 0)
 						(fresh s level)
 					else
 						let miss = (missing (revRows rows ~))
 						if (= miss ~)
-							⟨resTy s⟩
+							⟨(fst rr) s⟩
 						else
 							fresh
 								(addErr s (posMsg at (cat "match does not cover " (joinNames miss))))
 								level
-let inferMatchWith = fn (inf st env p level)
-	match p
-		⟨scrut arms at⟩ ->
-			match (inf st env scrut level)
-				⟨scrutTy st1⟩ ->
-					(checkArms inf st1 env scrut scrutTy arms at level)
 letrec infer = fn (st env node level)
 	letrec inferItems = fn (st0 items item)
 		if (= (@ items) 1)

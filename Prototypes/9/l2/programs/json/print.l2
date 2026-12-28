@@ -85,9 +85,9 @@ letrec
 	members = fn (back ind rest)
 		match back
 			~ -> rest
-			cons m others ->
-				let after = (cons 58 (cons 32 (write (snd m) ind rest)))
-				let line = (spaces ind (quoted (fst m) after))
+			cons ⟨name value⟩ others ->
+				let after = (cons 58 (cons 32 (write value ind rest)))
+				let line = (spaces ind (quoted name after))
 				if (= others ~)
 					line
 				else

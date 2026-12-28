@@ -23,7 +23,7 @@ let prims = [⟨"+" 0⟩ ⟨"-" 1⟩ ⟨"*" 2⟩ ⟨"/" 3⟩ ⟨"mod" 4⟩ ⟨"=
 letrec tableOf = fn (entries table)
 	match entries
 		~ -> table
-		cons e more -> (tableOf more (mapPut table (fst e) (snd e)))
+		cons ⟨key value⟩ more -> (tableOf more (mapPut table key value))
 let primCodes = (tableOf prims mapEmpty)
 let digit = fn c
 	(if (< c 48) 0 (< c 58))
@@ -79,18 +79,16 @@ letrec
 			cons t _ ->
 				let q = (advance p)
 				match t
-					Quote s -> (block q stops (cons (Say (fst s)) acc) line)
-					Word w ->
-						let name = (fst w)
-						let at = (snd w)
+					Quote ⟨text _⟩ -> (block q stops (cons (Say text) acc) line)
+					Word ⟨name at⟩ ->
 						if (member name stops)
-							(Ok ⟨(reverse acc) ⟨name q⟩⟩)
+							(Ok ⟨(reverse acc) name q⟩)
 						else
 							let r = (form q name at)?
-							let p2 = (snd r)
-							match (fst r)
-								cons op _ -> (block p2 stops (cons op acc) line)
-								~ -> (block p2 stops acc line)
+							match r
+								⟨(cons op _) p2⟩ ->
+									(block p2 stops (cons op acc) line)
+								⟨~ p2⟩ -> (block p2 stops acc line)
 	; One word, with whatever it opens. It gives at most one operation.
 	form = fn (p name at)
 		if (= name "if")
@@ -140,7 +138,7 @@ letrec
 					~ -> (fail at ((concat text) "unknown word " name))
 let parseSource = fn src
 	match (lex src)
-		Err e -> (fail (snd e) (fst e))
+		Err ⟨msg line⟩ -> (fail line msg)
 		Ok ts ->
 			let start =
 				Parse

@@ -104,21 +104,26 @@ fn src
 		step = fn (op m)
 			match op
 				Push v -> (Ok (push m v))
-				Prim p -> (prim m (fst p) (snd p))
-				Call c -> (run (mapGet words (fst c) ~) m)
+				Prim ⟨code line⟩ -> (prim m code line)
+				Call ⟨name _⟩ -> (run (mapGet words name ~) m)
 				Say s -> (Ok (emit m s))
-				Branch b ->
+				Branch ⟨yes no⟩ ->
 					let x = (pop m 0)?
-					(run (if (= (fst x) 0) (snd b) (fst b)) (snd x))
-				Until u -> (until (fst u) (snd u) m)
-				Count c ->
-					let from = (pop m (snd c))?
-					let to = (pop (snd from) (snd c))?
-					let inner = (count (fst c) (fst from) (fst to) (snd to))?
-					let restored =
-						with inner
-							index = (index m)
-					(Ok restored)
+					match x
+						⟨flag rest⟩ -> (run (if (= flag 0) no yes) rest)
+				Until ⟨body line⟩ -> (until body line m)
+				Count ⟨body line⟩ ->
+					let from = (pop m line)?
+					match from
+						⟨first m1⟩ ->
+							let to = (pop m1 line)?
+							match to
+								⟨limit m2⟩ ->
+									let inner = (count body first limit m2)?
+									let restored =
+										with inner
+											index = (index m)
+									(Ok restored)
 		until = fn (body line m)
 			let n = (run body m)?
 			let x = (pop n line)?
