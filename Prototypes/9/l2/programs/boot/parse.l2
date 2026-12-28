@@ -46,6 +46,8 @@ type Pat =
 	| PBind ⟨Str ⟨Int Int⟩⟩
 	| PWild ⟨Int Int⟩
 	| PRec ⟨Str ⟨[⟨Str ⟨Str ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| PNil ⟨Int Int⟩
+	| PCons ⟨Str ⟨Str ⟨Int Int⟩⟩⟩
 type Ty =
 	| TName ⟨Str ⟨Int Int⟩⟩
 	| TApp ⟨Str ⟨[Ty] ⟨Int Int⟩⟩⟩
@@ -332,11 +334,27 @@ let recStart = fn (n sig)
 		(= (kn (tok (after n))) 4)
 	else
 		0
+; A name in a cons pattern, with "" for _.
+let consPart = fn t
+	if (= (patBindOk t) 0)
+		(failTok t "cons takes a name or _ for the head, and one for the tail")
+	elseif (isWord t "_")
+		(Ok "")
+	else
+		(Ok (symOf t))
+let consPattern = fn ts
+	let h = (consPart (tok (after ts)))?
+	let t = (consPart (tok (after (after ts))))?
+	(Ok ⟨(PCons ⟨h ⟨t (at (tok ts))⟩⟩) (after (after (after ts)))⟩)
 let parsePattern = fn ts
 	let t = (tok ts)
 	if (isSymT t)
 		if (isWord t "_")
 			(Ok ⟨(PWild (at t)) (after ts)⟩)
+		elseif (isWord t "~")
+			(Ok ⟨(PNil (at t)) (after ts)⟩)
+		elseif (if (isWord t "cons") (if (= (kn (tok (after ts))) 7) 0 1) 0)
+			(consPattern ts)
 		elseif (if (isCapB (symOf t)) (= (kn (tok (after ts))) 4) 0)
 			let fl = (fieldLines (after ts) 1 fieldBind)?
 			(Ok ⟨(PRec ⟨(symOf t) ⟨(fst fl) (at t)⟩⟩) (snd fl)⟩)

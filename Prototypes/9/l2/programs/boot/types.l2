@@ -78,6 +78,8 @@ type Pat =
 	| PBind ⟨Str ⟨Int Int⟩⟩
 	| PWild ⟨Int Int⟩
 	| PRec ⟨Str ⟨[⟨Str ⟨Str ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| PNil ⟨Int Int⟩
+	| PCons ⟨Str ⟨Str ⟨Int Int⟩⟩⟩
 let hdOr = fn (l dflt)
 	match (head l)
 		Ok x -> x
@@ -395,7 +397,7 @@ let mono = fn (name ty)
 let poly = fn (vars name ty)
 	⟨name (EVar (Scheme ⟨vars ty⟩))⟩
 let builtinList =
-	[(mono "+" (tArrow tInt (tArrow tInt tInt))) (mono "-" (tArrow tInt (tArrow tInt tInt))) (mono "*" (tArrow tInt (tArrow tInt tInt))) (mono "<" (tArrow tInt (tArrow tInt tInt))) (poly [1] "=" (tArrow (TVar 1) (tArrow (TVar 1) tInt))) (mono "/" (tArrow tInt (tArrow tInt (tRes tInt tStr)))) (mono "%" (tArrow tInt (tArrow tInt (tRes tInt tStr)))) (poly [1] "@" (tArrow (TVar 1) tInt)) (poly [1] "head" (tArrow (tList (TVar 1)) (tRes (TVar 1) tStr))) (poly [1] "tail" (tArrow (tList (TVar 1)) (tRes (tList (TVar 1)) tStr))) (poly [1 2] "fst" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 1))) (poly [1 2] "snd" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 2))) (poly [1] "cons" (tArrow (TVar 1) (tArrow (tList (TVar 1)) (tList (TVar 1))))) (mono "chars" (tArrow tStr (tList tInt))) (mono "str" (tArrow (tList tInt) tStr)) (poly [1] "fix" (tArrow (tArrow (TVar 1) (TVar 1)) (TVar 1))) (poly [1 2] "mapEmpty" (tMap (TVar 1) (TVar 2))) (poly [1 2] "mapGet" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (TVar 2))))) (poly [1 2] "mapPut" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (tMap (TVar 1) (TVar 2)))))) ⟨"#Map" (ESum ⟨"Map" ⟨[1 2] ~⟩⟩)⟩ ⟨"Ok" (ECtor ⟨"Result" ⟨[1 2] ⟨0 ⟨1 (TVar 1)⟩⟩⟩⟩)⟩ ⟨"Err" (ECtor ⟨"Result" ⟨[1 2] ⟨1 ⟨1 (TVar 2)⟩⟩⟩⟩)⟩ ⟨"#Result" (ESum ⟨"Result" ⟨[1 2] [⟨"Ok" ⟨0 1⟩⟩ ⟨"Err" ⟨1 1⟩⟩]⟩⟩)⟩]
+	[(mono "+" (tArrow tInt (tArrow tInt tInt))) (mono "-" (tArrow tInt (tArrow tInt tInt))) (mono "*" (tArrow tInt (tArrow tInt tInt))) (mono "<" (tArrow tInt (tArrow tInt tInt))) (poly [1] "=" (tArrow (TVar 1) (tArrow (TVar 1) tInt))) (mono "/" (tArrow tInt (tArrow tInt (tRes tInt tStr)))) (mono "%" (tArrow tInt (tArrow tInt (tRes tInt tStr)))) (poly [1] "@" (tArrow (TVar 1) tInt)) (poly [1] "head" (tArrow (tList (TVar 1)) (tRes (TVar 1) tStr))) (poly [1] "tail" (tArrow (tList (TVar 1)) (tRes (tList (TVar 1)) tStr))) (poly [1 2] "fst" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 1))) (poly [1 2] "snd" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 2))) (poly [1] "cons" (tArrow (TVar 1) (tArrow (tList (TVar 1)) (tList (TVar 1))))) (mono "chars" (tArrow tStr (tList tInt))) (mono "str" (tArrow (tList tInt) tStr)) (poly [1] "fix" (tArrow (tArrow (TVar 1) (TVar 1)) (TVar 1))) (poly [1 2] "mapEmpty" (tMap (TVar 1) (TVar 2))) (poly [1 2] "mapGet" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (TVar 2))))) (poly [1 2] "mapPut" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (tMap (TVar 1) (TVar 2)))))) ⟨"#Map" (ESum ⟨"Map" ⟨[1 2] ~⟩⟩)⟩ ⟨"Ok" (ECtor ⟨"Result" ⟨[1 2] ⟨0 ⟨1 (TVar 1)⟩⟩⟩⟩)⟩ ⟨"Err" (ECtor ⟨"Result" ⟨[1 2] ⟨1 ⟨1 (TVar 2)⟩⟩⟩⟩)⟩ ⟨"#Result" (ESum ⟨"Result" ⟨[1 2] [⟨"Ok" ⟨0 1⟩⟩ ⟨"Err" ⟨1 1⟩⟩]⟩⟩)⟩ ⟨"#list" (ESum ⟨"list" ⟨[1] [⟨"~" ⟨0 0⟩⟩ ⟨"cons" ⟨1 1⟩⟩]⟩⟩)⟩]
 let envEmpty = (EN ⟨~ ~⟩)
 letrec envKid = fn (kids b)
 	match (head kids)
@@ -888,6 +890,43 @@ let conPat = fn (ms env name bind at scrutTy scrutAt level)
 		Found e -> (conEntry ms env e name bind at scrutTy scrutAt level)
 		Missing ->
 			⟨0 ⟨(withSt ms (addErr (msSt ms) (posMsg at (cat name " is not a constructor")))) env⟩⟩
+; A list pattern, on a match of a list whose item type is the one argument. ~ has tag 0 and cons tag 1. names are the pattern's head and tail, "" for one it does not bind.
+let listBind = fn (ms env tag names)
+	let ms1 =
+		mkMS
+			(msSt ms)
+			(msFixed ms)
+			(msName ms)
+			(msTy ms)
+			(msArgs ms)
+			(cons tag (msCov ms))
+			(msCatch ms)
+	let item = (hdOr (msArgs ms) (TVar 0))
+	let env1 =
+		if (= (fst names) "")
+			env
+		else
+			(envCons env ⟨(fst names) (EVar (Scheme ⟨~ item⟩))⟩)
+	let env2 =
+		if (= (snd names) "")
+			env1
+		else
+			(envCons env1 ⟨(snd names) (EVar (Scheme ⟨~ (tList item)⟩))⟩)
+	⟨1 ⟨ms1 env2⟩⟩
+let listPat = fn (ms env tag names at scrutTy scrutAt level)
+	if (= (msFixed ms) 1)
+		if (= (msName ms) "list")
+			(listBind ms env tag names)
+		else
+			⟨0 ⟨(withSt ms (addErr (msSt ms) (posMsg at (cat (if (= tag 0) "~" "cons") (cat " is a list pattern, but the match is on " (msName ms)))))) env⟩⟩
+	else
+		let fr = (fresh (msSt ms) level)
+		let listT = (tList (fst fr))
+		let s2 = (unifyAt (snd fr) scrutAt scrutTy listT)
+		if (= (grew (snd fr) s2) 1)
+			⟨0 ⟨(withSt ms s2) env⟩⟩
+		else
+			(listBind (mkMS s2 1 "list" listT [(fst fr)] (msCov ms) (msCatch ms)) env tag names)
 let armPat = fn (ms env pat scrutTy scrutAt level)
 	match pat
 		PCon p ->
@@ -904,6 +943,9 @@ let armPat = fn (ms env pat scrutTy scrutAt level)
 			⟨1 ⟨(withCatch ms) (envCons env ⟨(fst p) (EVar (Scheme ⟨~ scrutTy⟩))⟩)⟩⟩
 		PWild p -> ⟨1 ⟨(withCatch ms) env⟩⟩
 		PRec p -> (recPat ms env p scrutTy scrutAt level)
+		PNil p -> (listPat ms env 0 ⟨"" ""⟩ p scrutTy scrutAt level)
+		PCons p ->
+			(listPat ms env 1 ⟨(fst p) (fst (snd p))⟩ (snd (snd p)) scrutTy scrutAt level)
 let armBody = fn (inf ms env body resTy level)
 	let r = (inf (msSt ms) env body level)
 	let s2 = (unifyAt (snd r) (atOfE body) (fst r) resTy)

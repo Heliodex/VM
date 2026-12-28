@@ -43,6 +43,12 @@ The program's input is the whole standard input as a `Str`, and it must be valid
 The language is Prototype 8's (`../../8/l2/SPEC.md`), with these differences:
 
 - Text is a type of its own, `Str`, not `[Int]`. A string literal is a `Str`. `chars` gives its code points and `str` makes one of a list of integers; both are values, and a binding may shadow them. `=` and map keys work on it, the error of `/`, `%`, `head`, `tail` and `check` is a `Str`, and a type declaration cannot take the name.
+- `match` also takes a list apart, with two patterns. `~` matches the empty list, and `cons h t` any other, binding its head and tail; either name may be `_`. The arms must cover both, or have a catch-all, and no `Result` is involved. The patterns do not nest, and there are no others for a list.
+
+      match l
+          ~ -> 0
+          cons h t -> (+ h (sum t))
+
 - A map, of type `Map k v`: `mapEmpty`, `mapGet m key default` and `mapPut m key value`. A key is any data: integers, strings, pairs, constructors, but no function or map. A program's input check tests that a map is a map, not what is in it.
 - An imported file's value may be anything, and the types it declares are visible to its importers.
 - A top-level value is computed only when it is used.

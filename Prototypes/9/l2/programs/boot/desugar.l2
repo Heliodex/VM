@@ -25,6 +25,8 @@ type Pat =
 	| PBind ⟨Str ⟨Int Int⟩⟩
 	| PWild ⟨Int Int⟩
 	| PRec ⟨Str ⟨[⟨Str ⟨Str ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| PNil ⟨Int Int⟩
+	| PCons ⟨Str ⟨Str ⟨Int Int⟩⟩⟩
 type Ty =
 	| TName ⟨Str ⟨Int Int⟩⟩
 	| TApp ⟨Str ⟨[Ty] ⟨Int Int⟩⟩⟩
@@ -151,6 +153,7 @@ let isCap = fn name
 let blankName = fn name
 	(if (= name "_") 1 (= name "~"))
 let dummyE = (ENil ⟨0 0⟩)
+let isNil = (CPrim2 ⟨17 ⟨(CVar 0) QNil⟩⟩)
 let dummyArm = ⟨(PWild ⟨0 0⟩) ⟨dummyE ⟨0 0⟩⟩⟩
 let dummyBinding = ⟨"" ⟨dummyE ⟨0 0⟩⟩⟩
 let dummyHoist = ⟨"" ⟨dummyE ⟨0 0⟩⟩⟩
@@ -889,6 +892,39 @@ fn input
 					(conArm (fst p) (fst (snd p)) (snd (snd p)) body rest scope)
 				PRec p ->
 					(recArm (fst p) (fst (snd p)) (snd (snd p)) body rest scope)
+				PNil p -> (nilArm body rest scope)
+				PCons p ->
+					(consArm (fst p) (fst (snd p)) (snd (snd p)) body rest scope)
+		nilArm = fn (body rest scope)
+			let b = (desugar body scope)?
+			let r = (buildArms rest scope)?
+			(Ok (CIf ⟨isNil ⟨b r⟩⟩))
+		consArm = fn (h t at body rest scope)
+			let b = (consBody h t at body scope)?
+			let r = (buildArms rest scope)?
+			(Ok (CIf ⟨isNil ⟨r b⟩⟩))
+		; The head and tail are bound from the scrutinee, which is slot 0 until the head is bound.
+		consBody = fn (h t at body scope)
+			if (= h "")
+				if (= t "")
+					(desugar body scope)
+				else
+					(consOne t 1 at body scope)
+			elseif (= t "")
+				(consOne h 0 at body scope)
+			else
+				(consBoth h t at body scope)
+		consOne = fn (name side at body scope)
+			let u = (checkBinder name at)?
+			let b = (desugar body (pushNames scope (cons name ~)))?
+			(Ok (CApp ⟨(CLam b) (stepIndex side (CVar 0))⟩))
+		consBoth = fn (h t at body scope)
+			let u = (checkBinder h at)?
+			let v = (checkBinder t at)?
+			let w = (if (= h t) (errAt at (cat h " is named twice in the pattern")) (Ok ~))?
+			let b = (desugar body (pushNames scope [h t]))?
+			let inner = (CApp ⟨(CLam b) (stepIndex 1 (CVar 1))⟩)
+			(Ok (CApp ⟨(CLam inner) (stepIndex 0 (CVar 0))⟩))
 		wildArm = fn (body rest scope)
 			if (= (@ rest) 1)
 				(desugar body scope)
