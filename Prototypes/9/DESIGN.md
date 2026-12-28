@@ -109,4 +109,6 @@ The first program written to be used, a stack language interpreter (`l2/programs
 
 Speed: a loop of six stack operations takes about 30 µs per iteration (a million iterations in 30 s).
 
+**Faster since**, to 13 s, by two changes. A frame is sized for the `let`s in its body, so a `let` no longer copies it. A mutual group is compiled to one definition for each member, which call each other directly; before, it was one function that chose a member by a tag, at about 8 times the cost of a plain call and 32 allocations. The second also took a build of the compiler and libraries from about 10 s to 3.8 s. Without a cache, `types.l2` now takes 1.268s and `desugar.l2` 0.821s, with their tests.
+
 A trailing comment on a constructor line of a `type` swallows the constructors after it, since layout joins them onto one line. Not fixed.

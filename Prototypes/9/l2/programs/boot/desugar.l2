@@ -44,6 +44,7 @@ type Code =
 	| CIf ⟨Code ⟨Code Code⟩⟩
 	| CPrimN ⟨Int [Code]⟩
 	| CMark ⟨Int Code⟩
+	| CMutual ⟨[Code] Code⟩
 	| CConstruct ⟨Int Code⟩
 	| CTagof Code
 	| CPayload Code
@@ -597,64 +598,6 @@ letrec bindingNames = fn bs
 	(if (= (@ bs) 1) ~ (cons (fst (hd bs dummyBinding)) (bindingNames (tl bs))))
 letrec dropN = fn (l k)
 	(if (< k 1) l (dropN (tl l) (- k 1)))
-let memberE = fn (g j at)
-	eFn
-		(cons " y" ~)
-		eApp
-			(eApp (eName g at) (cons (eInt j at) ~) at)
-			(cons (eName " y" at) ~)
-			at
-		at
-letrec wrapMembers = fn (names g k body at)
-	if (< k 1)
-		body
-	else
-		wrapMembers
-			names
-			g
-			(- k 1)
-			(eLet (hd (dropN names (- k 1)) ~) (memberE g (- k 1) at) body at)
-			at
-let branchE = fn (bs names n j at)
-	wrapMembers
-		names
-		" self"
-		n
-		eApp
-			(fst (snd (hd (dropN bs (- j 1)) dummyBinding)))
-			(cons (eName " x" at) ~)
-			at
-		at
-letrec chainLoop = fn (bs names n j chain at)
-	if (< j 1)
-		chain
-	else
-		chainLoop
-			bs
-			names
-			n
-			(- j 1)
-			eIf
-				eApp
-					(eName "=" at)
-					(cons (eName " tag" at) (cons (eInt (- j 1) at) ~))
-					at
-				(branchE bs names n j at)
-				chain
-				at
-			at
-let mutualSurface = fn (bs body at)
-	let u = (checkMutual bs)?
-	let names = (bindingNames bs)
-	let n = (countL bs)
-	let chain = (chainLoop bs names n (- n 1) (branchE bs names n n at) at)
-	let dispatch =
-		eFn
-			(cons " self" ~)
-			(eFn (cons " tag" ~) (eFn (cons " x" ~) chain at) at)
-			at
-	let groupBody = (wrapMembers names " group" n body at)
-	(Ok (eLet " group" (ERawFix ⟨dispatch at⟩) groupBody at))
 let dummyInit = ⟨~ ⟨dummyE ⟨0 0⟩⟩⟩
 letrec findInitR = fn (fields n)
 	if (= (@ fields) 1)
@@ -868,8 +811,18 @@ fn input
 			let v = (desugar value inner)?
 			(Ok (CApp ⟨(CLam b) (CApp ⟨fixCode (CLam v)⟩)⟩))
 		desugarMutual = fn (bs body at scope)
-			let surf = (mutualSurface bs body at)?
-			(desugar surf scope)
+			let u = (checkMutual bs)?
+			let inner = (pushNames scope (bindingNames bs))
+			let fs = (desugarMembers bs inner)?
+			let b = (desugar body inner)?
+			(Ok (CMutual ⟨fs b⟩))
+		desugarMembers = fn (bs scope)
+			if (= (@ bs) 1)
+				(Ok ~)
+			else
+				let f = (desugar (fst (snd (hd bs dummyBinding))) scope)?
+				let rest = (desugarMembers (tl bs) scope)?
+				(Ok (cons f rest))
 		desugarIf = fn (c t e scope)
 			let cc = (desugar c scope)?
 			let tt = (desugar t scope)?

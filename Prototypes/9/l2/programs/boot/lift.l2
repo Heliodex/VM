@@ -12,6 +12,7 @@ type Code =
 	| CIf ⟨Code ⟨Code Code⟩⟩
 	| CPrimN ⟨Int [Code]⟩
 	| CMark ⟨Int Code⟩
+	| CMutual ⟨[Code] Code⟩
 	| CConstruct ⟨Int Code⟩
 	| CTagof Code
 	| CPayload Code
@@ -33,6 +34,7 @@ type Bind =
 	| BGlobal Int
 	| BImport Int
 	| BSelf ⟨Int Int⟩
+	| BClosure ⟨Int [Form]⟩
 let hd = fn (l d)
 	match (head l)
 		Ok c -> c
@@ -95,6 +97,9 @@ letrec freeVars = fn (code depth)
 				(union (freeVars (fst (snd p)) depth) (freeVars (snd (snd p)) depth))
 		CPrimN p -> (freeAll (snd p) depth)
 		CMark p -> (freeVars (snd p) depth)
+		CMutual p ->
+			let inner = (+ depth (countL (fst p)))
+			(union (freeAll (fst p) inner) (freeVars (snd p) inner))
 		CConstruct p -> (freeVars (snd p) depth)
 		CTagof b -> (freeVars b depth)
 		CPayload b -> (freeVars b depth)
@@ -137,6 +142,8 @@ let bindForm = fn b
 		BSlot s -> (FArg s)
 		BGlobal g -> (FGlobal g)
 		BImport k -> (FImport k)
+		BClosure p ->
+			(if (= (snd p) ~) (FGlobal (fst p)) (FCall ⟨(FGlobal (fst p)) (snd p)⟩))
 		BSelf p ->
 			if (< (snd p) 1)
 				(FGlobal (fst p))
@@ -146,6 +153,7 @@ let isLocal = fn b
 	match b
 		BSlot s -> 1
 		BSelf p -> 1
+		BClosure p -> 1
 		_ -> 0
 letrec captured = fn (env free)
 	if (= (@ free) 1)
@@ -184,6 +192,9 @@ let reserve = fn st
 	⟨(+ (fst st) 1) (snd st)⟩
 let closure = fn (d forms)
 	(if (= (@ forms) 1) (FGlobal d) (FCall ⟨(FGlobal d) forms⟩))
+; The members of a mutual group are definitions numbered from d, all taking the same captured values first. Their names are bound in front of an environment, the last member innermost.
+letrec bindGroup = fn (k m d bind env)
+	(if (< k m) (bindGroup (+ k 1) m d bind (cons (bind (+ d k)) env)) env)
 let applied = fn (f x)
 	match f
 		FCall p -> (FCall ⟨(fst p) (cat (snd p) [x])⟩)
@@ -210,6 +221,16 @@ fn input
 					let all = (liftAll (snd p) env next line st)
 					⟨(FPrim ⟨(fst p) (fst all)⟩) (snd all)⟩
 				CMark p -> (lift (snd p) env next (fst p) st)
+				CMutual p ->
+					let caps = (groupCaps (fst p) env)
+					let d = (fst st)
+					let made = (group (fst p) env caps line st)
+					let forms = (capturedForms env caps)
+					let bind =
+						fn i
+							(BClosure ⟨i forms⟩)
+					let inner = (bindGroup 0 (countL (fst p)) d bind env)
+					(lift (snd p) inner next line made)
 				CConstruct p ->
 					let e = (lift (snd p) env next line st)
 					⟨(FCon ⟨(fst p) (fst e)⟩) (snd e)⟩
@@ -218,6 +239,29 @@ fn input
 				CPrim1 p -> (prim1 (- (fst p) 11) (snd p) env next line st)
 				CPrim2 p ->
 					(prim2 (- (fst p) 11) (fst (snd p)) (snd (snd p)) env next line st)
+		groupCaps = fn (fs env)
+			let free = (freeVars (CMutual ⟨fs QNil⟩) 0)
+			(captured env free)
+		group = fn (fs env caps line st)
+			let m = (countL fs)
+			let c = (countL caps)
+			let d = (fst st)
+			let self =
+				fn i
+					(BSelf ⟨i c⟩)
+			let below = (bindGroup 0 m d self (outerEnv env caps 0))
+			(members fs below c d line ⟨(+ (fst st) m) (snd st)⟩)
+		members = fn (fs below c d line st)
+			if (= (@ fs) 1)
+				st
+			else
+				let code = (hd fs QNil)
+				let n = (countLams code)
+				let marked = (underLams code)
+				let at = (markOf marked line)
+				let b = (lift (unmarked marked) (paramEnv 0 n c below) (+ c n) at st)
+				let done = (define d (+ c n) at (fst b) (snd b))
+				(members (tl fs) below c (+ d 1) line done)
 		liftAll = fn (codes env next line st)
 			if (= (@ codes) 1)
 				⟨~ st⟩
@@ -291,6 +335,17 @@ fn input
 				⟨g (snd r)⟩
 		spine = fn (code env st)
 			match code
+				CMutual p ->
+					if (= (groupCaps (fst p) env) ~)
+						let d = (fst st)
+						let made = (group (fst p) env ~ 0 st)
+						let bind =
+							fn i
+								(BGlobal i)
+						let inner = (bindGroup 0 (countL (fst p)) d bind env)
+						(spine (snd p) inner made)
+					else
+						(asGlobal (lift code env 0 0 st))
 				CApp p ->
 					match (lamBody (fst p))
 						Ok b ->
