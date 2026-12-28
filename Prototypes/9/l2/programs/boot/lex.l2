@@ -70,6 +70,8 @@ let isDelim = fn c
 		1
 	elseif (= c 59)
 		1
+	elseif (= c 1)
+		1
 	else
 		(= c 46)
 let kindOf = fn c
@@ -177,6 +179,10 @@ fn src
 					(go r p ln cl sp acc 0)
 				else
 					(go (after r) c ln (+ cl 1) sp acc 1)
+			elseif (= c 1)
+				; A mark from the layout stage, the code 1, a line and a column: what follows was written there in the source.
+				let at = (after r)
+				(go (after (after at)) c (first at) (second at) sp acc 0)
 			elseif (isSpace c)
 				if (= c 10)
 					go

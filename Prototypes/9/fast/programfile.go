@@ -28,6 +28,7 @@ type (
 	ProgramFile struct {
 		Header string
 		Imports []ProgramImport
+		ProgramLine int // the line of the file the program starts on
 		Program string
 		Tests []ProgramTest
 	}
@@ -160,6 +161,7 @@ func ParseProgramFile(text string) (*ProgramFile, error) {
 		file.Tests = append(file.Tests, test)
 	}
 
+	file.ProgramLine = second + 2
 	file.Program = strings.Join(lines[second+1:third], "\n")
 
 	return file, nil

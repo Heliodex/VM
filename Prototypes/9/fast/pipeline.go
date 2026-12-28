@@ -108,33 +108,6 @@ func (c *Compiler) result(stage string, input Value) (Value, error) {
 	return con.Payload, nil
 }
 
-// parse lays out (when indented), tokenizes and parses a text, giving (declarations . expression).
-func (c *Compiler) parse(text string, indented bool) (*Cell, error) {
-	v, err := pipeSource(text)
-	if err != nil {
-		return nil, err
-	}
-
-	stages := []string{"layout", "lex", "parse"}
-
-	if !indented {
-		stages = stages[1:]
-	}
-
-	for _, stage := range stages {
-		if v, err = c.result(stage, v); err != nil {
-			return nil, err
-		}
-	}
-
-	pair, ok := v.(*Cell)
-	if !ok {
-		return nil, fmt.Errorf("the parse is %T, not a pair", v)
-	}
-
-	return pair, nil
-}
-
 // DecodeStages reads what EncodeStages writes.
 func DecodeStages(b []byte) (Stages, error) {
 	s := Stages{}
@@ -242,6 +215,69 @@ func NewCompiler(stages Stages, load Loader) *Compiler {
 		load: load,
 		units: {},
 	}
+}
+
+// bracketHint adds to a layout or parse error the line that opens a bracket it does not close, when there is one: indentation has no effect inside brackets, so a block written there is not read as a block.
+func bracketHint(text string, err error) error {
+	for i, line := range strings.Split(text, "\n") {
+		depth, inString := 0, false
+
+		for j := 0; j < len(line); j++ {
+			switch c := line[j]; {
+			case inString:
+				if c == '\\' {
+					j++
+				} else if c == '"' {
+					inString = false
+				}
+			case c == '"':
+				inString = true
+			case c == ';':
+				j = len(line)
+			case c == '(' || c == '[':
+				depth++
+			case c == ')' || c == ']':
+				depth--
+			}
+		}
+
+		if depth > 0 {
+			return fmt.Errorf("%w\nnote: line %d opens a bracket that it does not close. Indentation is not read inside brackets: put the block on its own lines, without them", err, i+1)
+		}
+	}
+
+	return err
+}
+
+// parse lays out (when indented), tokenizes and parses a text, giving (declarations . expression).
+func (c *Compiler) parse(text string, indented bool) (*Cell, error) {
+	v, err := pipeSource(text)
+	if err != nil {
+		return nil, err
+	}
+
+	stages := []string{"layout", "lex", "parse"}
+
+	if !indented {
+		stages = stages[1:]
+	}
+
+	for _, stage := range stages {
+		if v, err = c.result(stage, v); err != nil {
+			if indented {
+				err = bracketHint(text, err)
+			}
+
+			return nil, err
+		}
+	}
+
+	pair, ok := v.(*Cell)
+	if !ok {
+		return nil, fmt.Errorf("the parse is %T, not a pair", v)
+	}
+
+	return pair, nil
 }
 
 func pipeList(items []Value) Value {
@@ -362,7 +398,7 @@ func (u *unit) see(d declared, names map[string]string) error {
 
 // build compiles a file whose imports are compiled, giving its cache entry. u holds what the imports give it.
 func (c *Compiler) build(file *ProgramFile, name string, u *unit, libs []*unit, isRoot bool) (Value, error) {
-	parsed, err := c.parse(file.Program, u.indented)
+	parsed, err := c.parse(strings.Repeat("\n", file.ProgramLine-1)+file.Program, u.indented)
 	if err != nil {
 		return nil, err
 	}
