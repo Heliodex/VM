@@ -96,3 +96,15 @@ Bootstrapping is once: Prototype 8 runs the new compiler to produce modules, and
 1. The machine: table, `global`, the map, and the binary format. Tests from Prototype 8's cases. **Done** (`SPEC.md`, `fast/`).
 2. The desugarer's new output and the linker. Exit: all program tests pass, and the compiler is its own fixed point. **Done**, with shared types and values that are not functions. The desugarer is unchanged (it leaves imports free when given no code for them), and a new stage, `lift`, turns its output into a module.
 3. The module cache. Exit: rebuild times measured after a body edit and after a type edit. **Done** (`fast/cache.go`). A generated program of 1,036 lines in five files, with `p9` on the development laptop: 0.54 s with an empty cache, 0.02 s with no change, 0.13 s after a body edit in one import, 0.24 s after a type edit there (it and its importer compile again). Denser code is slower, and one large file is compiled as a whole: `desugar.l2` (1,068 lines) takes 3.0 s with an empty cache and `types.l2` (1,641 lines) 2.1 s, both including their tests.
+
+## What a real program showed
+
+The first program written to be used, a stack language interpreter (`l2/programs/forth/`, about 400 lines in four files), showed these, in the order they cost time:
+
+1. A program that loops cannot be stopped or located. `p9` runs a test that expects a value without fuel, whatever fuel the test says.
+2. Strings print as lists of numbers, and constructors as `K0(...)`, so output and errors from a run are unreadable.
+3. Layout errors are hard to act on. Indentation stops counting inside parentheses, and a `type` after a `let` is reported at a later line with a message about `let` and `if`. Neither is explained.
+4. Line numbers in errors count from the start of the program section, not of the file.
+5. Maps take only integer keys, so the interpreter numbers word names itself and searches a list to do it.
+
+Speed: a loop of six stack operations takes about 30 µs per iteration (a million iterations in 30 s).

@@ -1,0 +1,28 @@
+Text helpers. A string is a list of codepoints.
+---
+append = lib/append.l2
+---
+type Text = Text
+	concat: [Int] -> [Int] -> [Int]
+	decimal: Int -> [Int]
+let join = fn (a b)
+	match (append ⟨a b⟩)
+		Ok s -> s
+		Err e -> e
+letrec digits = fn (n acc)
+	let d =
+		match (% n 10)
+			Ok r -> r
+			Err _ -> 0
+	let q =
+		match (/ n 10)
+			Ok v -> v
+			Err _ -> 0
+	let out = (cons (+ 48 d) acc)
+	(if (= q 0) out (digits q out))
+let showInt = fn n
+	(if (< n 0) (cons 45 (digits (- 0 n) ~)) (digits n ~))
+Text
+	concat = join
+	decimal = showInt
+---

@@ -11,7 +11,7 @@ func TestPrograms(t *testing.T) {
 
 	var paths []string
 
-	for _, pattern := range []string{"*.l2", "boot/*.l2", "lib/*.l2"} {
+	for _, pattern := range []string{"*.l2", "boot/*.l2", "lib/*.l2", "forth/*.l2"} {
 		files, err := filepath.Glob(programsRoot + pattern)
 		if err != nil {
 			t.Fatal(err)
@@ -30,6 +30,11 @@ func TestPrograms(t *testing.T) {
 		file, err := ParseProgramFile(text)
 		if err != nil {
 			t.Fatalf("%s: %v", path, err)
+		}
+
+		// A library has no tests, and its value need not be a program.
+		if len(file.Tests) == 0 {
+			continue
 		}
 
 		c, err := NewCompiler(stages, load).Compile(path)

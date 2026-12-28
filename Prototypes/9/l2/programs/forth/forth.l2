@@ -1,0 +1,166 @@
+An interpreter for a small stack language. The input is the source; the output is Ok of what it prints, or Err with the line and the reason.
+---
+grammar = forth/parse.l2
+reverse = lib/reverse.l2
+text = forth/text.l2
+---
+type M = M
+	stack: [Int]
+	mem: Map Int
+	out: [Int]
+	index: Int
+let fail = fn (line msg)
+	let a = ((concat text) "line " ((decimal text) line))
+	(Err ((concat text) a ((concat text) ": " msg)))
+let push = fn (m v)
+	with m
+		stack = (cons v (stack m))
+let pop = fn (m line)
+	match (head (stack m))
+		Err _ -> (fail line "the stack is empty")
+		Ok v ->
+			let below =
+				match (tail (stack m))
+					Ok t -> t
+					Err _ -> ~
+			let n =
+				with m
+					stack = below
+			(Ok ⟨v n⟩)
+let emit = fn (m chars)
+	match (reverse chars)
+		Err _ -> m
+		Ok r ->
+			letrec onto = fn (l acc)
+				match (head l)
+					Err _ -> acc
+					Ok c ->
+						match (tail l)
+							Ok t -> (onto t (cons c acc))
+							Err _ -> acc
+			with m
+				out = (onto chars (out m))
+let binary = fn (m code a b line)
+	if (= code 0)
+		(Ok (push m (+ a b)))
+	elseif (= code 1)
+		(Ok (push m (- a b)))
+	elseif (= code 2)
+		(Ok (push m (* a b)))
+	elseif (= code 3)
+		match (/ a b)
+			Ok q -> (Ok (push m q))
+			Err e -> (fail line e)
+	elseif (= code 4)
+		match (% a b)
+			Ok r -> (Ok (push m r))
+			Err e -> (fail line e)
+	elseif (= code 5)
+		(Ok (push m (= a b)))
+	elseif (= code 6)
+		(Ok (push m (< a b)))
+	else
+		(Ok (push m (< b a)))
+let prim = fn (m code line)
+	if (< code 8)
+		let x = (pop m line)?
+		let y = (pop (snd x) line)?
+		(binary (snd y) code (fst y) (fst x) line)
+	elseif (= code 15)
+		(Ok (emit m "\n"))
+	elseif (= code 18)
+		(Ok (push m (index m)))
+	else
+		let x = (pop m line)?
+		let a = (fst x)
+		let n = (snd x)
+		if (= code 8)
+			(Ok (push (push n a) a))
+		elseif (= code 9)
+			(Ok n)
+		elseif (= code 13)
+			(Ok (emit n ((concat text) ((decimal text) a) " ")))
+		elseif (= code 14)
+			(Ok (emit n [a]))
+		elseif (= code 16)
+			(Ok (push n (mapGet (mem n) a 0)))
+		else
+			let y = (pop n line)?
+			let b = (fst y)
+			let k = (snd y)
+			if (= code 10)
+				(Ok (push (push k a) b))
+			elseif (= code 11)
+				(Ok (push (push (push k b) a) b))
+			elseif (= code 17)
+				let stored =
+					with k
+						mem = (mapPut (mem k) a b)
+				(Ok stored)
+			else
+				let z = (pop k line)?
+				(Ok (push (push (push (snd z) b) a) (fst z)))
+fn src
+	let program = ((parse grammar) src)?
+	let words = (snd program)
+	letrec
+		run = fn (ops m)
+			match (head ops)
+				Err _ -> (Ok m)
+				Ok op ->
+					let n = (step op m)?
+					match (tail ops)
+						Ok more -> (run more n)
+						Err _ -> (Ok n)
+		step = fn (op m)
+			match op
+				Push v -> (Ok (push m v))
+				Prim p -> (prim m (fst p) (snd p))
+				Call c -> (run (mapGet words (fst c) ~) m)
+				Say s -> (Ok (emit m s))
+				Branch b ->
+					let x = (pop m 0)?
+					(run (if (= (fst x) 0) (snd b) (fst b)) (snd x))
+				Until u -> (until (fst u) (snd u) m)
+				Count c ->
+					let from = (pop m (snd c))?
+					let to = (pop (snd from) (snd c))?
+					let inner = (count (fst c) (fst from) (fst to) (snd to))?
+					let restored =
+						with inner
+							index = (index m)
+					(Ok restored)
+		until = fn (body line m)
+			let n = (run body m)?
+			let x = (pop n line)?
+			(if (= (fst x) 0) (until body line (snd x)) (Ok (snd x)))
+		count = fn (body i limit m)
+			if (< i limit)
+				let at =
+					with m
+						index = i
+				let n = (run body at)?
+				(count body (+ i 1) limit n)
+			else
+				(Ok m)
+	let start =
+		M
+			stack = ~
+			mem = mapEmpty
+			out = ~
+			index = 0
+	let end = (run (fst program) start)?
+	(reverse (out end))
+---
+"2 3 + ." => Ok "5 " fuel 1000
+": square dup * ; 7 square ." => Ok "49 " fuel 1000
+": fact dup 2 < if drop 1 else dup 1 - fact * then ; 10 fact ." => Ok "3628800 " fuel 1000
+"variable n 0 n ! 11 1 do n @ i + n ! loop n @ ." => Ok "55 " fuel 1000
+": fizz i 15 mod 0 = if .\" FizzBuzz\" else i 3 mod 0 = if .\" Fizz\" else i 5 mod 0 = if .\" Buzz\" else i . then then then cr ; 16 1 do fizz loop" => Ok "1 \n2 \nFizz\n4 \nBuzz\nFizz\n7 \n8 \nFizz\nBuzz\n11 \nFizz\n13 \n14 \nFizzBuzz\n" fuel 1000
+"( primes below 50 ) variable d variable p : prime? 1 p ! 2 d ! begin dup d @ d @ * < if 1 else dup d @ mod 0 = if 0 p ! 1 else d @ 1 + d ! 0 then then until drop p @ ; 50 2 do i prime? if i . then loop" => Ok "2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 " fuel 1000
+"1 2 3 rot . . . -4 5 over . . . 72 emit" => Ok "1 3 2 -4 5 -4 H" fuel 1000
+"1 +" => Err "line 1: the stack is empty" fuel 1000
+"1 2\n3 frob" => Err "line 2: unknown word frob" fuel 1000
+"1 0 /" => Err "line 1: division by zero" fuel 1000
+": f 1" => Err "line 1: a block is never closed" fuel 1000
+".\" hi" => Err "line 1: a string is never closed" fuel 1000

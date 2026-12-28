@@ -1,0 +1,159 @@
+Turns words into a tree of operations. Names of words and variables become numbers, since a map's keys are integers.
+---
+lex = forth/lex.l2
+reverse = lib/reverse.l2
+text = forth/text.l2
+---
+type Op =
+	| Push Int
+	| Prim ⟨Int Int⟩
+	| Call ⟨Int Int⟩
+	| Say [Int]
+	| Branch ⟨[Op] [Op]⟩
+	| Until ⟨[Op] Int⟩
+	| Count ⟨[Op] Int⟩
+type Grammar = Grammar
+	parse: [Int] -> Result ⟨[Op] (Map [Op])⟩ [Int]
+type Parse = Parse
+	toks: [Token]
+	names: [⟨[Int] Op⟩]
+	next: Int
+	words: Map [Op]
+let rev = fn l
+	match (reverse l)
+		Ok r -> r
+		Err _ -> ~
+let prims = [⟨"+" 0⟩ ⟨"-" 1⟩ ⟨"*" 2⟩ ⟨"/" 3⟩ ⟨"mod" 4⟩ ⟨"=" 5⟩ ⟨"<" 6⟩ ⟨">" 7⟩ ⟨"dup" 8⟩ ⟨"drop" 9⟩ ⟨"swap" 10⟩ ⟨"over" 11⟩ ⟨"rot" 12⟩ ⟨"." 13⟩ ⟨"emit" 14⟩ ⟨"cr" 15⟩ ⟨"@" 16⟩ ⟨"!" 17⟩ ⟨"i" 18⟩]
+let tl = fn l
+	match (tail l)
+		Ok t -> t
+		Err _ -> ~
+letrec find = fn (table name)
+	match (head table)
+		Err _ -> ~
+		Ok e -> (if (= (fst e) name) [(snd e)] (find (tl table) name))
+let digit = fn c
+	(if (< c 48) 0 (< c 58))
+letrec number = fn (w acc)
+	match (head w)
+		Err _ -> [acc]
+		Ok c ->
+			(if (digit c) (number (tl w) (+ (* acc 10) (- c 48))) ~)
+let literal = fn w
+	match (head w)
+		Err _ -> ~
+		Ok c ->
+			if (= c 45)
+				if (= (tl w) ~)
+					~
+				else
+					match (head (number (tl w) 0))
+						Ok n -> [(- 0 n)]
+						Err _ -> ~
+			else
+				(number w 0)
+let fail = fn (line msg)
+	let a = ((concat text) "line " ((decimal text) line))
+	(Err ((concat text) a ((concat text) ": " msg)))
+let advance = fn p
+	with p
+		toks = (tl (toks p))
+; The word after the current one, for : and variable, which name something.
+let nameAfter = fn (p line)
+	match (head (toks p))
+		Err _ -> (fail line "a name is missing")
+		Ok t ->
+			match t
+				Word w -> (Ok ⟨(fst w) (advance p)⟩)
+				Quote _ -> (fail line "a string cannot be a name")
+letrec member = fn (x l)
+	match (head l)
+		Err _ -> 0
+		Ok y -> (if (= x y) 1 (member x (tl l)))
+letrec
+	; A block ends at one of the stop words, and gives its operations, that word and the parser after it.
+	block = fn (p stops acc line)
+		match (head (toks p))
+			Err _ ->
+				if (= stops ~)
+					(Ok ⟨(rev acc) ⟨"" p⟩⟩)
+				else
+					(fail line "a block is never closed")
+			Ok t ->
+				let q = (advance p)
+				match t
+					Quote s -> (block q stops (cons (Say (fst s)) acc) line)
+					Word w ->
+						let name = (fst w)
+						let at = (snd w)
+						if (member name stops)
+							(Ok ⟨(rev acc) ⟨name q⟩⟩)
+						else
+							let r = (form q name at)?
+							let p2 = (snd r)
+							match (head (fst r))
+								Ok op -> (block p2 stops (cons op acc) line)
+								Err _ -> (block p2 stops acc line)
+	; One word, with whatever it opens. It gives at most one operation.
+	form = fn (p name at)
+		if (= name "if")
+			let yes = (block p ["else" "then"] ~ at)?
+			if (= (fst (snd yes)) "else")
+				let no = (block (snd (snd yes)) ["then"] ~ at)?
+				(Ok ⟨[(Branch ⟨(fst yes) (fst no)⟩)] (snd (snd no))⟩)
+			else
+				(Ok ⟨[(Branch ⟨(fst yes) ~⟩)] (snd (snd yes))⟩)
+		elseif (= name "begin")
+			let body = (block p ["until"] ~ at)?
+			(Ok ⟨[(Until ⟨(fst body) at⟩)] (snd (snd body))⟩)
+		elseif (= name "do")
+			let body = (block p ["loop"] ~ at)?
+			(Ok ⟨[(Count ⟨(fst body) at⟩)] (snd (snd body))⟩)
+		elseif (= name ":")
+			let n = (nameAfter p at)?
+			let id = (next p)
+			let q = (snd n)
+			let named =
+				with q
+					names = (cons ⟨(fst n) (Call ⟨id at⟩)⟩ (names q))
+					next = (+ id 1)
+			let body = (block named [";"] ~ at)?
+			let after = (snd (snd body))
+			let done =
+				with after
+					words = (mapPut (words after) id (fst body))
+			(Ok ⟨~ done⟩)
+		elseif (= name "variable")
+			let n = (nameAfter p at)?
+			let id = (next p)
+			let q = (snd n)
+			let named =
+				with q
+					names = (cons ⟨(fst n) (Push id)⟩ (names q))
+					next = (+ id 1)
+			(Ok ⟨~ named⟩)
+		else
+			match (head (find (names p) name))
+				Ok op -> (Ok ⟨[op] p⟩)
+				Err _ ->
+					match (head (find prims name))
+						Ok n -> (Ok ⟨[(Prim ⟨n at⟩)] p⟩)
+						Err _ ->
+							match (head (literal name))
+								Ok n -> (Ok ⟨[(Push n)] p⟩)
+								Err _ -> (fail at ((concat text) "unknown word " name))
+let parseSource = fn src
+	match (lex src)
+		Err e -> (fail (snd e) (fst e))
+		Ok ts ->
+			let start =
+				Parse
+					toks = ts
+					names = ~
+					next = 0
+					words = mapEmpty
+			let r = (block start ~ ~ 1)?
+			(Ok ⟨(fst r) (words (snd (snd r)))⟩)
+Grammar
+	parse = parseSource
+---
