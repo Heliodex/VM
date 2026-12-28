@@ -19,6 +19,7 @@ type Expr =
 	| EUntyped ⟨Expr ⟨Int Int⟩⟩
 	| ERec ⟨Str ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| EWith ⟨Expr ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| ELetP ⟨Pat ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩⟩
 	| ERawFix ⟨Expr ⟨Int Int⟩⟩
 type Pat =
 	| PCon ⟨Str ⟨Pat ⟨Int Int⟩⟩⟩
@@ -182,6 +183,7 @@ let atOf = fn e
 		EUntyped ⟨_ at⟩ -> at
 		ERec ⟨_ _ at⟩ -> at
 		EWith ⟨_ _ at⟩ -> at
+		ELetP ⟨_ _ _ at⟩ -> at
 		ERawFix ⟨_ at⟩ -> at
 let isFnNode = fn e
 	match e
@@ -475,12 +477,11 @@ let binPrim = fn (p x y)
 let childMode = fn mode
 	(if (= mode 2) 2 1)
 let hoistMatch = fn (h body)
-	match h
-		⟨name value at⟩ ->
-			let okArm = ⟨(PCon ⟨"Ok" (PBind ⟨name at⟩) at⟩) body at⟩
-			let errBody = (EApp ⟨(EName ⟨"Err" at⟩) [(EName ⟨"e" at⟩)] at⟩)
-			let errArm = ⟨(PCon ⟨"Err" (PBind ⟨"e" at⟩) at⟩) errBody at⟩
-			(EMatch ⟨value [okArm errArm] at⟩)
+	let ⟨name value at⟩ = h
+	let okArm = ⟨(PCon ⟨"Ok" (PBind ⟨name at⟩) at⟩) body at⟩
+	let errBody = (EApp ⟨(EName ⟨"Err" at⟩) [(EName ⟨"e" at⟩)] at⟩)
+	let errArm = ⟨(PCon ⟨"Err" (PBind ⟨"e" at⟩) at⟩) errBody at⟩
+	(EMatch ⟨value [okArm errArm] at⟩)
 letrec wrapHoists = fn (body acc)
 	match acc
 		~ -> body
@@ -488,8 +489,8 @@ letrec wrapHoists = fn (body acc)
 let collectScope = fn (node mode coll)
 	if (= mode 0)
 		let r = (coll node ~ 0)?
-		match r
-			⟨body hoists⟩ -> (Ok (wrapHoists body hoists))
+		let ⟨body hoists⟩ = r
+		(Ok (wrapHoists body hoists))
 	else
 		let r = (coll node ~ 2)?
 		(Ok (fst r))
@@ -497,9 +498,9 @@ letrec collectItems = fn (items acc mode coll)
 	match items
 		~ -> (Ok ⟨~ acc⟩)
 		cons item more ->
-			let r = (coll item acc mode)?
-			let rest = (collectItems more (snd r) mode coll)?
-			(Ok ⟨(cons (fst r) (fst rest)) (snd rest)⟩)
+			let ⟨one mid⟩ = (coll item acc mode)?
+			let ⟨others left⟩ = (collectItems more mid mode coll)?
+			(Ok ⟨(cons one others) left⟩)
 letrec collectArms = fn (arms mode coll)
 	match arms
 		~ -> (Ok ~)
@@ -508,73 +509,69 @@ letrec collectArms = fn (arms mode coll)
 			let rest = (collectArms more mode coll)?
 			(Ok (cons ⟨pat body2 at⟩ rest))
 let collectTryOk = fn (p acc mode coll)
-	let r = (coll (fst p) acc (childMode mode))?
-	let nm = (cat " h" ((showInt (countL (snd r)))?))
-	(Ok ⟨(EName ⟨nm (snd p)⟩) (cons ⟨nm ⟨(fst r) (snd p)⟩⟩ (snd r))⟩)
+	let ⟨inner hoists⟩ = (coll (fst p) acc (childMode mode))?
+	let nm = (cat " h" ((showInt (countL hoists))?))
+	(Ok ⟨(EName ⟨nm (snd p)⟩) (cons ⟨nm ⟨inner (snd p)⟩⟩ hoists)⟩)
 let collectTry = fn (p acc mode coll)
-	match p
-		⟨inner at⟩ ->
-			if (= mode 2)
-				errAt
-					at
-					"? can only be used where it runs whenever its function does, or in the tail of an if or match"
-			else
-				let r = (coll inner acc (childMode mode))?
-				let nm = (cat " h" ((showInt (countL (snd r)))?))
-				(Ok ⟨(EName ⟨nm at⟩) (cons ⟨nm (fst r) at⟩ (snd r))⟩)
+	let ⟨inner at⟩ = p
+	if (= mode 2)
+		errAt
+			at
+			"? can only be used where it runs whenever its function does, or in the tail of an if or match"
+	else
+		let ⟨code hoists⟩ = (coll inner acc (childMode mode))?
+		let nm = (cat " h" ((showInt (countL hoists))?))
+		(Ok ⟨(EName ⟨nm at⟩) (cons ⟨nm code at⟩ hoists)⟩)
 let collectApp = fn (p acc mode coll)
-	match p
-		⟨f args at⟩ ->
-			let cm = (childMode mode)
-			let ra = (collectItems args acc cm coll)?
-			let rf = (coll f (snd ra) cm)?
-			(Ok ⟨(EApp ⟨(fst rf) (fst ra) at⟩) (snd rf)⟩)
+	let ⟨f args at⟩ = p
+	let cm = (childMode mode)
+	let ⟨argsC mid⟩ = (collectItems args acc cm coll)?
+	let ⟨fc left⟩ = (coll f mid cm)?
+	(Ok ⟨(EApp ⟨fc argsC at⟩) left⟩)
 let collectList = fn (p acc mode coll)
-	match p
-		⟨items at⟩ ->
-			let ri = (collectItems items acc (childMode mode) coll)?
-			(Ok ⟨(EList ⟨(fst ri) at⟩) (snd ri)⟩)
+	let ⟨items at⟩ = p
+	let ⟨itemsC left⟩ = (collectItems items acc (childMode mode) coll)?
+	(Ok ⟨(EList ⟨itemsC at⟩) left⟩)
 let collectPair = fn (p acc mode coll)
-	match p
-		⟨a b at⟩ ->
-			let cm = (childMode mode)
-			let ra = (coll a acc cm)?
-			let rb = (coll b (snd ra) cm)?
-			(Ok ⟨(EPair ⟨(fst ra) (fst rb) at⟩) (snd rb)⟩)
+	let ⟨a b at⟩ = p
+	let cm = (childMode mode)
+	let ⟨ac mid⟩ = (coll a acc cm)?
+	let ⟨bc left⟩ = (coll b mid cm)?
+	(Ok ⟨(EPair ⟨ac bc at⟩) left⟩)
 let collectLet = fn (p acc mode coll)
-	match p
-		⟨name value body rest⟩ ->
-			let rv = (coll value acc (childMode mode))?
-			let body2 = (collectScope body mode coll)?
-			(Ok ⟨(ELet ⟨name (fst rv) body2 rest⟩) (snd rv)⟩)
+	let ⟨name value body rest⟩ = p
+	let ⟨valueC left⟩ = (coll value acc (childMode mode))?
+	let body2 = (collectScope body mode coll)?
+	(Ok ⟨(ELet ⟨name valueC body2 rest⟩) left⟩)
+; A let with a pattern is a match of one arm, which the checker has found to cover every value.
+let collectLetP = fn (p acc mode coll)
+	let ⟨pat value body at⟩ = p
+	let ⟨ec left⟩ = (coll value acc (childMode mode))?
+	let body2 = (collectScope body mode coll)?
+	(Ok ⟨(EMatch ⟨ec [⟨pat body2 at⟩] at⟩) left⟩)
 let collectUntyped = fn (p acc mode coll)
-	match p
-		⟨e at⟩ ->
-			let re = (coll e acc (childMode mode))?
-			(Ok ⟨(EUntyped ⟨(fst re) at⟩) (snd re)⟩)
+	let ⟨e at⟩ = p
+	let ⟨ec left⟩ = (coll e acc (childMode mode))?
+	(Ok ⟨(EUntyped ⟨ec at⟩) left⟩)
 let collectCheck = fn (p acc mode coll)
-	match p
-		⟨e at⟩ ->
-			let re = (coll e acc (childMode mode))?
-			(Ok ⟨(ECheck ⟨(fst re) at⟩) (snd re)⟩)
+	let ⟨e at⟩ = p
+	let ⟨ec left⟩ = (coll e acc (childMode mode))?
+	(Ok ⟨(ECheck ⟨ec at⟩) left⟩)
 let collectMutual = fn (p acc mode coll)
-	match p
-		⟨bs body at⟩ ->
-			let body2 = (collectScope body mode coll)?
-			(Ok ⟨(EMutual ⟨bs body2 at⟩) acc⟩)
+	let ⟨bs body at⟩ = p
+	let body2 = (collectScope body mode coll)?
+	(Ok ⟨(EMutual ⟨bs body2 at⟩) acc⟩)
 let collectIf = fn (p acc mode coll)
-	match p
-		⟨c t e at⟩ ->
-			let rc = (coll c acc (childMode mode))?
-			let t2 = (collectScope t mode coll)?
-			let e2 = (collectScope e mode coll)?
-			(Ok ⟨(EIf ⟨(fst rc) t2 e2 at⟩) (snd rc)⟩)
+	let ⟨c t e at⟩ = p
+	let ⟨cc left⟩ = (coll c acc (childMode mode))?
+	let t2 = (collectScope t mode coll)?
+	let e2 = (collectScope e mode coll)?
+	(Ok ⟨(EIf ⟨cc t2 e2 at⟩) left⟩)
 let collectMatch = fn (p acc mode coll)
-	match p
-		⟨scrut arms at⟩ ->
-			let arms2 = (collectArms arms mode coll)?
-			let rs = (coll scrut acc (childMode mode))?
-			(Ok ⟨(EMatch ⟨(fst rs) arms2 at⟩) (snd rs)⟩)
+	let ⟨scrut arms at⟩ = p
+	let arms2 = (collectArms arms mode coll)?
+	let ⟨sc left⟩ = (coll scrut acc (childMode mode))?
+	(Ok ⟨(EMatch ⟨sc arms2 at⟩) left⟩)
 letrec collect = fn (node acc mode)
 	match node
 		ETry p -> (collectTry p acc mode collect)
@@ -582,6 +579,7 @@ letrec collect = fn (node acc mode)
 		EList p -> (collectList p acc mode collect)
 		EPair p -> (collectPair p acc mode collect)
 		ELet p -> (collectLet p acc mode collect)
+		ELetP p -> (collectLetP p acc mode collect)
 		EUntyped p -> (collectUntyped p acc mode collect)
 		ECheck p -> (collectCheck p acc mode collect)
 		EMutual p -> (collectMutual p acc mode collect)
@@ -755,6 +753,8 @@ let run = fn (imports decls expr tests importCodes inputTest)
 				EFn ⟨names body at⟩ -> (desugarFn names body at scope)
 				ELet ⟨name value body isRec at⟩ ->
 					(desugarLet name value body isRec at scope)
+				ELetP ⟨pat value body at⟩ ->
+					(desugarMatch value [⟨pat body at⟩] scope)
 				EMutual ⟨bs body at⟩ -> (desugarMutual bs body at scope)
 				EIf ⟨c t e _⟩ -> (desugarIf c t e scope)
 				EMatch ⟨scrut arms _⟩ -> (desugarMatch scrut arms scope)
@@ -917,14 +917,13 @@ let run = fn (imports decls expr tests importCodes inputTest)
 		desugarCheck = fn (e at scope)
 			let v = (desugar e scope)?
 			let found = (findTest tests at)?
-			match found
-				⟨what test⟩ ->
-					let okCode = (CConstruct ⟨0 (CVar 0)⟩)
-					let errCode =
-						(CConstruct ⟨1 (strCode (cat "expected " what))⟩)
-					let checked =
-						(CIf ⟨(compilePred test "v" ~ ["v"]) okCode errCode⟩)
-					(Ok (CApp ⟨(CLam checked) v⟩))
+			let ⟨what test⟩ = found
+			let okCode = (CConstruct ⟨0 (CVar 0)⟩)
+			let errCode =
+				(CConstruct ⟨1 (strCode (cat "expected " what))⟩)
+			let checked =
+				(CIf ⟨(compilePred test "v" ~ ["v"]) okCode errCode⟩)
+			(Ok (CApp ⟨(CLam checked) v⟩))
 		desugarMatch = fn (scrut arms scope)
 			let s = (desugar scrut scope)?
 			let b = (buildArms arms (pushNames scope (cons " scrut" ~)))?
@@ -1038,24 +1037,22 @@ let run = fn (imports decls expr tests importCodes inputTest)
 								at
 								(cat name (cat " needs the field " field))
 		recLitStep = fn (names fields name at scope init)
-			match init
-				⟨_ value _⟩ ->
-					let v = (desugar value scope)?
-					let rest = (recLitVals names fields name at scope)?
-					(Ok (cons v rest))
+			let ⟨_ value _⟩ = init
+			let v = (desugar value scope)?
+			let rest = (recLitVals names fields name at scope)?
+			(Ok (cons v rest))
 		withExpr = fn (base fields at scope)
 			let first = (hd fields ⟨"" dummyE 0 0⟩)
-			match first
-				⟨field _ pos⟩ ->
-					match (lookupCtorFrom ctors field)
-						CAccess ⟨_ _ con⟩ ->
-							(withOk base fields at scope con)
-						_ ->
-							errAt
-								pos
-								cat
-									field
-									" is not a field of any record: a with takes its record from its first field"
+			let ⟨field _ pos⟩ = first
+			match (lookupCtorFrom ctors field)
+				CAccess ⟨_ _ con⟩ ->
+					(withOk base fields at scope con)
+				_ ->
+					errAt
+						pos
+						cat
+							field
+							" is not a field of any record: a with takes its record from its first field"
 		withOk = fn (base fields at scope con)
 			match (lookupCtorFrom ctors con)
 				CRecord ⟨names tag⟩ -> (withOk2 base fields scope names tag con)
@@ -1082,8 +1079,7 @@ let run = fn (imports decls expr tests importCodes inputTest)
 			(Ok (finishTop (wrapImports code importCodes) inputTest))
 	(finalize body scope importCodes inputTest)
 fn input
-	match input
-		⟨imports decls expr tests importCodes inputTest⟩ ->
-			(run imports decls expr tests importCodes inputTest)
+	let ⟨imports decls expr tests importCodes inputTest⟩ = input
+	(run imports decls expr tests importCodes inputTest)
 ---
 ⟨~ ~ (EInt ⟨5 1 1⟩) ~ ~ NoInputCheck⟩ => Ok (QInt 5) fuel 100000

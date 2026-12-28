@@ -78,6 +78,7 @@ type Expr =
 	| EUntyped ⟨Expr ⟨Int Int⟩⟩
 	| ERec ⟨Str ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| EWith ⟨Expr ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| ELetP ⟨Pat ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩⟩
 type Pat =
 	| PCon ⟨Str ⟨Pat ⟨Int Int⟩⟩⟩
 	| PBind ⟨Str ⟨Int Int⟩⟩
@@ -330,11 +331,11 @@ letrec instMap = fn (st level m vars)
 	if (= (@ vars) 1)
 		⟨st m⟩
 	else
-		let fr = (fresh st level)
-		(instMap (snd fr) level (cons ⟨(first vars) (fst fr)⟩ m) (tl vars))
+		let ⟨var st1⟩ = (fresh st level)
+		(instMap st1 level (cons ⟨(first vars) var⟩ m) (tl vars))
 let instantiate = fn (st level s)
-	let r = (instMap st level ~ (schemeVars s))
-	⟨(subst (bindsOf (fst r)) (snd r) (schemeTy s)) (fst r)⟩
+	let ⟨st1 m⟩ = (instMap st level ~ (schemeVars s))
+	⟨(subst (bindsOf st1) m (schemeTy s)) st1⟩
 letrec idsText = fn l
 	if (= (@ l) 1)
 		""
@@ -358,12 +359,13 @@ let runGen = fn q
 	⟨(schemeText (bindsOf st) s) ~⟩
 let runInst = fn q
 	let st = (mkSt 1000 mapEmpty ~)
-	let r = (instantiate st (fst q) (snd q))
-	⟨(render (bindsOf (snd r)) (fst r)) (errsOf (snd r))⟩
+	let ⟨ty st1⟩ = (instantiate st (fst q) (snd q))
+	⟨(render (bindsOf st1) ty) (errsOf st1)⟩
 let atOfE = fn e
 	match e
 		ERec p -> (snd (snd p))
 		EWith p -> (snd (snd p))
+		ELetP ⟨_ _ _ at⟩ -> at
 		EInt p -> (snd p)
 		EStr p -> (snd p)
 		ENil p -> p
@@ -484,15 +486,15 @@ let retOf = fn env
 		Found e -> (retEntry e)
 		Missing -> (TVar 0)
 let notBound = fn (st p level)
-	let fr = (fresh st level)
-	⟨(fst fr) (addErr (snd fr) (posMsg (snd p) (cat (fst p) " is not bound")))⟩
+	let ⟨ty st1⟩ = (fresh st level)
+	⟨ty (addErr st1 (posMsg (snd p) (cat (fst p) " is not bound")))⟩
 let lookupEntry = fn (st e p level)
 	match e
 		EVar s -> (instantiate st level s)
 		ECtor c -> (instantiate st level (ctorScheme (ECtor c)))
 		ERecC r ->
-			let fr = (fresh st level)
-			⟨(fst fr) (addErr (snd fr) (posMsg (snd p) (cat (fst p) " is a record: write its fields in braces")))⟩
+			let ⟨ty st1⟩ = (fresh st level)
+			⟨ty (addErr st1 (posMsg (snd p) (cat (fst p) " is a record: write its fields in braces")))⟩
 		_ -> (notBound st p level)
 let lookupName = fn (st env p level)
 	match (findE env (fst p))
@@ -509,9 +511,9 @@ letrec freshN = fn (st0 n level)
 	if (= n 0)
 		⟨~ st0⟩
 	else
-		let r = (fresh st0 level)
-		let more = (freshN (snd r) (- n 1) level)
-		⟨(cons (fst r) (fst more)) (snd more)⟩
+		let ⟨var st1⟩ = (fresh st0 level)
+		let ⟨vars left⟩ = (freshN st1 (- n 1) level)
+		⟨(cons var vars) left⟩
 letrec zipM = fn (ps as)
 	match ps
 		~ -> ~
@@ -770,103 +772,89 @@ letrec litVals = fn (inf st env level names inits payT j n)
 		~ -> ⟨1 st⟩
 		cons name rest ->
 			let value = (fst (snd (initFor name inits)))
-			let r = (inf st env value level)
-			let s1 = (unifyAt (snd r) (atOfE value) (fst r) (fieldAtT payT j n))
-			if (= (grew (snd r) s1) 1)
+			let ⟨ty st1⟩ = (inf st env value level)
+			let s1 = (unifyAt st1 (atOfE value) ty (fieldAtT payT j n))
+			if (= (grew st1 s1) 1)
 				⟨0 s1⟩
 			else
 				(litVals inf s1 env level rest inits payT (+ j 1) n)
 let recLitFound = fn (inf st env level name inits at sumN ids names pay)
-	match (instMap st level ~ ids)
-		⟨st1 m⟩ ->
-			let payT = (subst (bindsOf st1) m pay)
-			let sumT = (subst (bindsOf st1) m (TCon ⟨sumN (varsOf ids)⟩))
-			match (firstBadInit name names inits ~ 0)
-				⟨bad pos msg⟩ ->
-					if (= bad 1)
-						(fresh (addErr st1 (posMsg pos msg)) level)
-					else
-						match (firstMissing names inits)
-							⟨mis field⟩ ->
-								if (= mis 1)
-									fresh
-										(addErr st1 (posMsg at (cat name (cat " needs the field " field))))
-										level
-								else
-									match (litVals inf st1 env level names inits payT 1 (lenOf names))
-										⟨ok s⟩ -> (if (= ok 0) (fresh s level) ⟨sumT s⟩)
+	let ⟨st1 m⟩ = (instMap st level ~ ids)
+	let payT = (subst (bindsOf st1) m pay)
+	let sumT = (subst (bindsOf st1) m (TCon ⟨sumN (varsOf ids)⟩))
+	let ⟨bad pos msg⟩ = (firstBadInit name names inits ~ 0)
+	if (= bad 1)
+		(fresh (addErr st1 (posMsg pos msg)) level)
+	else
+		let ⟨mis field⟩ = (firstMissing names inits)
+		if (= mis 1)
+			fresh
+				(addErr st1 (posMsg at (cat name (cat " needs the field " field))))
+				level
+		else
+			let ⟨ok s⟩ = (litVals inf st1 env level names inits payT 1 (lenOf names))
+			(if (= ok 0) (fresh s level) ⟨sumT s⟩)
 let recLit = fn (inf st env node level)
-	match node
-		⟨name inits at⟩ ->
-			match (recOf env name)
-				⟨found sumN ids _ names pay⟩ ->
-					if (= found 0)
-						match (fresh st level)
-							⟨ty st1⟩ ->
-								⟨ty (addErr st1 (posMsg at (cat name " is not a record")))⟩
-					else
-						(recLitFound inf st env level name inits at sumN ids names pay)
+	let ⟨name inits at⟩ = node
+	let ⟨found sumN ids _ names pay⟩ = (recOf env name)
+	if (= found 0)
+		let ⟨ty st1⟩ = (fresh st level)
+		⟨ty (addErr st1 (posMsg at (cat name " is not a record")))⟩
+	else
+		(recLitFound inf st env level name inits at sumN ids names pay)
 letrec withVals = fn (inf st env level names inits payT n)
 	match inits
 		~ -> ⟨1 st⟩
 		cons ⟨field value _⟩ rest ->
 			let fty = (fieldAtT payT (nameIndex field names 1) n)
-			let r = (inf st env value level)
-			let s1 = (unifyAt (snd r) (atOfE value) (fst r) fty)
-			if (= (grew (snd r) s1) 1)
+			let ⟨ty st1⟩ = (inf st env value level)
+			let s1 = (unifyAt st1 (atOfE value) ty fty)
+			if (= (grew st1 s1) 1)
 				⟨0 s1⟩
 			else
 				(withVals inf s1 env level names rest payT n)
 let withChecked = fn (inf st env level names inits sumT payT s2 recName)
-	match (firstBadInit recName names inits ~ 1)
-		⟨bad pos msg⟩ ->
-			if (= bad 1)
-				(fresh (addErr s2 (posMsg pos msg)) level)
-			else
-				match (withVals inf s2 env level names inits payT (lenOf names))
-					⟨ok s⟩ -> (if (= ok 0) (fresh s level) ⟨sumT s⟩)
+	let ⟨bad pos msg⟩ = (firstBadInit recName names inits ~ 1)
+	if (= bad 1)
+		(fresh (addErr s2 (posMsg pos msg)) level)
+	else
+		let ⟨ok s⟩ = (withVals inf s2 env level names inits payT (lenOf names))
+		(if (= ok 0) (fresh s level) ⟨sumT s⟩)
 let withBase = fn (inf st env level base recName names inits sumT payT)
-	match (inf st env base level)
-		⟨baseT st1⟩ ->
-			let s2 = (unifyAt st1 (atOfE base) baseT sumT)
-			if (= (grew st1 s2) 1)
-				fresh
-					addErr
-						st1
-						posMsg
-							(atOfE base)
+	let ⟨baseT st1⟩ = (inf st env base level)
+	let s2 = (unifyAt st1 (atOfE base) baseT sumT)
+	if (= (grew st1 s2) 1)
+		fresh
+			addErr
+				st1
+				posMsg
+					(atOfE base)
+					cat
+						"the base of a with must be "
+						cat
+							(render (bindsOf st1) sumT)
 							cat
-								"the base of a with must be "
-								cat
-									(render (bindsOf st1) sumT)
-									cat
-										", the record its first field names, but this is "
-										(render (bindsOf st1) baseT)
-					level
-			else
-				(withChecked inf st env level names inits sumT payT s2 recName)
+								", the record its first field names, but this is "
+								(render (bindsOf st1) baseT)
+			level
+	else
+		(withChecked inf st env level names inits sumT payT s2 recName)
 let withRec = fn (inf st env base inits recName level)
-	match (recOf env recName)
-		⟨_ sumN ids _ names pay⟩ ->
-			match (instMap st level ~ ids)
-				⟨st1 m⟩ ->
-					let payT = (subst (bindsOf st1) m pay)
-					let sumT =
-						(subst (bindsOf st1) m (TCon ⟨sumN (varsOf ids)⟩))
-					(withBase inf st1 env level base recName names inits sumT payT)
+	let ⟨_ sumN ids _ names pay⟩ = (recOf env recName)
+	let ⟨st1 m⟩ = (instMap st level ~ ids)
+	let payT = (subst (bindsOf st1) m pay)
+	let sumT =
+		(subst (bindsOf st1) m (TCon ⟨sumN (varsOf ids)⟩))
+	(withBase inf st1 env level base recName names inits sumT payT)
 let withE = fn (inf st env node level)
-	match node
-		⟨base inits at⟩ ->
-			match (hdOr inits noInit)
-				⟨field _ pos⟩ ->
-					match (accOf env field)
-						⟨found recName _⟩ ->
-							if (= found 0)
-								match (fresh st level)
-									⟨ty st1⟩ ->
-										⟨ty (addErr st1 (posMsg pos (cat field " is not a field of any record: a with takes its record from its first field")))⟩
-							else
-								(withRec inf st env base inits recName level)
+	let ⟨base inits at⟩ = node
+	let ⟨field _ pos⟩ = (hdOr inits noInit)
+	let ⟨found recName _⟩ = (accOf env field)
+	if (= found 0)
+		let ⟨ty st1⟩ = (fresh st level)
+		⟨ty (addErr st1 (posMsg pos (cat field " is not a field of any record: a with takes its record from its first field")))⟩
+	else
+		(withRec inf st env base inits recName level)
 let patFail = fn (st at msg)
 	(PFail (addErr st (posMsg at msg)))
 let patAt = fn p
@@ -933,28 +921,24 @@ let sumSig = fn (env name)
 		Found e -> (sigItems (sumCtorsEntry e))
 		Missing -> ~
 let recFit = fn (st env name pats at ids names pay sumN ty top at0 level)
-	match (freshN st (lenOf ids) level)
-		⟨vars st1⟩ ->
-			let desc = (cat name (cat " belongs to " sumN))
-			match (fit st1 env ty sumN (TCon ⟨sumN vars⟩) top at0 desc)
-				⟨ok s⟩ ->
-					if (= ok 0)
-						(PFail s)
-					else
-						let pt = (subst (bindsOf s) (zipM ids vars) pay)
-						match (recPats s env ~ pats names pt name at)
-							PFail s2 -> (PFail s2)
-							POk ⟨s2 env2 _⟩ ->
-								(POk ⟨s2 env2 (SCon ⟨name (sumSig env sumN) [SWild]⟩)⟩)
+	let ⟨vars st1⟩ = (freshN st (lenOf ids) level)
+	let desc = (cat name (cat " belongs to " sumN))
+	let ⟨ok s⟩ = (fit st1 env ty sumN (TCon ⟨sumN vars⟩) top at0 desc)
+	if (= ok 0)
+		(PFail s)
+	else
+		let pt = (subst (bindsOf s) (zipM ids vars) pay)
+		match (recPats s env ~ pats names pt name at)
+			PFail s2 -> (PFail s2)
+			POk ⟨s2 env2 _⟩ ->
+				(POk ⟨s2 env2 (SCon ⟨name (sumSig env sumN) [SWild]⟩)⟩)
 let recPat = fn (st env p ty top at0 level)
-	match p
-		⟨name pats at⟩ ->
-			match (recOf env name)
-				⟨found sumN ids _ names pay⟩ ->
-					if (= found 0)
-						(patFail st at (cat name " is not a record"))
-					else
-						(recFit st env name pats at ids names pay sumN ty top at0 level)
+	let ⟨name pats at⟩ = p
+	let ⟨found sumN ids _ names pay⟩ = (recOf env name)
+	if (= found 0)
+		(patFail st at (cat name " is not a record"))
+	else
+		(recFit st env name pats at ids names pay sumN ty top at0 level)
 let isWildP = fn p
 	match p
 		PWild _ -> 1
@@ -962,23 +946,21 @@ let isWildP = fn p
 ; Types a pattern against ty, giving the environment with its names, and the pattern as coverage sees it.
 letrec patT = fn (st env pat ty top at0 level)
 	let conPat = fn (sumN params hasPay pay name part at)
-		match (freshN st (lenOf params) level)
-			⟨vars st1⟩ ->
-				let desc = (cat name (cat " belongs to " sumN))
-				match (fit st1 env ty sumN (TCon ⟨sumN vars⟩) top at0 desc)
-					⟨ok s⟩ ->
-						if (= ok 0)
-							(PFail s)
-						elseif (if hasPay 0 (= (isWildP part) 0))
-							(patFail s at (cat name " has no payload to bind"))
-						elseif hasPay
-							let pt = (subst (bindsOf s) (zipM params vars) pay)
-							match (patT s env part pt 0 (patAt part) level)
-								PFail s2 -> (PFail s2)
-								POk ⟨s2 env2 sp⟩ ->
-									(POk ⟨s2 env2 (SCon ⟨name (sumSig env sumN) [sp]⟩)⟩)
-						else
-							(POk ⟨s env (SCon ⟨name (sumSig env sumN) ~⟩)⟩)
+		let ⟨vars st1⟩ = (freshN st (lenOf params) level)
+		let desc = (cat name (cat " belongs to " sumN))
+		let ⟨ok s⟩ = (fit st1 env ty sumN (TCon ⟨sumN vars⟩) top at0 desc)
+		if (= ok 0)
+			(PFail s)
+		elseif (if hasPay 0 (= (isWildP part) 0))
+			(patFail s at (cat name " has no payload to bind"))
+		elseif hasPay
+			let pt = (subst (bindsOf s) (zipM params vars) pay)
+			match (patT s env part pt 0 (patAt part) level)
+				PFail s2 -> (PFail s2)
+				POk ⟨s2 env2 sp⟩ ->
+					(POk ⟨s2 env2 (SCon ⟨name (sumSig env sumN) [sp]⟩)⟩)
+		else
+			(POk ⟨s env (SCon ⟨name (sumSig env sumN) ~⟩)⟩)
 	let conEntry = fn (e name part at)
 		match e
 			ECtor ⟨sumN params _ hasPay pay⟩ ->
@@ -995,9 +977,9 @@ letrec patT = fn (st env pat ty top at0 level)
 					POk ⟨s2 env3 spb⟩ ->
 						(POk ⟨s2 env3 (SCon ⟨name sig [spa spb]⟩)⟩)
 	let listFit = fn (what at)
-		let fr = (fresh st level)
-		let f = (fit (snd fr) env ty "list" (tList (fst fr)) top at0 (cat what " is a list pattern"))
-		⟨(fst f) (fst fr) (snd f)⟩
+		let ⟨item st1⟩ = (fresh st level)
+		let ⟨ok s⟩ = (fit st1 env ty "list" (tList item) top at0 (cat what " is a list pattern"))
+		⟨ok item s⟩
 	match pat
 		PWild _ -> (POk ⟨st env SWild⟩)
 		PBind ⟨name _⟩ ->
@@ -1008,33 +990,30 @@ letrec patT = fn (st env pat ty top at0 level)
 				Missing -> (patFail st at (cat name " is not a constructor"))
 		PRec p -> (recPat st env p ty top at0 level)
 		PNil at ->
-			match (listFit "~" at)
-				⟨ok _ s⟩ ->
-					if (= ok 0)
-						(PFail s)
-					else
-						(POk ⟨s env (SCon ⟨"~" listSig ~⟩)⟩)
+			let ⟨ok _ s⟩ = (listFit "~" at)
+			if (= ok 0)
+				(PFail s)
+			else
+				(POk ⟨s env (SCon ⟨"~" listSig ~⟩)⟩)
 		PCons ⟨h t at⟩ ->
-			match (listFit "cons" at)
-				⟨ok item s⟩ ->
-					if (= ok 0)
-						(PFail s)
-					else
-						(parts s env h item t (tList item) listSig "cons")
+			let ⟨ok item s⟩ = (listFit "cons" at)
+			if (= ok 0)
+				(PFail s)
+			else
+				(parts s env h item t (tList item) listSig "cons")
 		PPair ⟨a b _⟩ ->
-			let x = (fresh st level)
-			let y = (fresh (snd x) level)
-			let f = (fit (snd y) env ty "pair" (tPair (fst x) (fst y)) top at0 "⟨…⟩ is a pair pattern")
-			match f
-				⟨ok s⟩ ->
-					if (= ok 0)
-						(PFail s)
-					else
-						(parts s env a (fst x) b (fst y) pairSig "⟨⟩")
+			let ⟨x st1⟩ = (fresh st level)
+			let ⟨y st2⟩ = (fresh st1 level)
+			let f = (fit st2 env ty "pair" (tPair x y) top at0 "⟨…⟩ is a pair pattern")
+			let ⟨ok s⟩ = f
+			if (= ok 0)
+				(PFail s)
+			else
+				(parts s env a x b y pairSig "⟨⟩")
 let armBody = fn (inf st env body resTy level)
-	let r = (inf st env body level)
-	let s2 = (unifyAt (snd r) (atOfE body) (fst r) resTy)
-	(if (= (grew (snd r) s2) 1) ⟨0 s2⟩ ⟨1 s2⟩)
+	let ⟨ty st1⟩ = (inf st env body level)
+	let s2 = (unifyAt st1 (atOfE body) ty resTy)
+	(if (= (grew st1 s2) 1) ⟨0 s2⟩ ⟨1 s2⟩)
 letrec hasCatchAll = fn rows
 	match rows
 		~ -> 0
@@ -1056,12 +1035,11 @@ letrec armsLoop = fn (inf st env arms rows resTy scrutTy scrutAt level)
 				PFail s -> ⟨0 s ~⟩
 				POk ⟨s env2 sp⟩ ->
 					if (useful rows [sp])
-						match (armBody inf s env2 body resTy level)
-							⟨ok s2⟩ ->
-								if (= ok 0)
-									⟨0 s2 ~⟩
-								else
-									(armsLoop inf s2 env rest (cons [sp] rows) resTy scrutTy scrutAt level)
+						let ⟨ok s2⟩ = (armBody inf s env2 body resTy level)
+						if (= ok 0)
+							⟨0 s2 ~⟩
+						else
+							(armsLoop inf s2 env rest (cons [sp] rows) resTy scrutTy scrutAt level)
 					else
 						⟨0 (addErr s (posMsg at (unreachable rows))) ~⟩
 letrec revRows = fn (l acc)
@@ -1069,50 +1047,62 @@ letrec revRows = fn (l acc)
 		~ -> acc
 		cons r t -> (revRows t (cons r acc))
 let inferMatchWith = fn (inf st env p level)
-	match p
-		⟨scrut arms at⟩ ->
-			let rs = (inf st env scrut level)
-			let rr = (fresh (snd rs) level)
-			let r =
-				(armsLoop inf (snd rr) env arms ~ (fst rr) (fst rs) (atOfE scrut) level)
-			match r
-				⟨ok s rows⟩ ->
-					if (= ok 0)
-						(fresh s level)
-					else
-						let miss = (missing (revRows rows ~))
-						if (= miss ~)
-							⟨(fst rr) s⟩
-						else
-							fresh
-								(addErr s (posMsg at (cat "match does not cover " (joinNames miss))))
-								level
+	let ⟨scrut arms at⟩ = p
+	let ⟨scrutTy st1⟩ = (inf st env scrut level)
+	let ⟨resTy st2⟩ = (fresh st1 level)
+	let r =
+		(armsLoop inf st2 env arms ~ resTy scrutTy (atOfE scrut) level)
+	let ⟨ok s rows⟩ = r
+	if (= ok 0)
+		(fresh s level)
+	else
+		let miss = (missing (revRows rows ~))
+		if (= miss ~)
+			⟨resTy s⟩
+		else
+			fresh
+				(addErr s (posMsg at (cat "match does not cover " (joinNames miss))))
+				level
+; A let with a pattern takes only one that every value matches. Its names are not generalized, as an arm's are not.
+let inferLetP = fn (inf st env p level)
+	let ⟨pat value body _⟩ = p
+	let ⟨ty st1⟩ = (inf st env value level)
+	match (patT st1 env pat ty 0 (atOfE value) level)
+		PFail s -> (fresh s level)
+		POk ⟨s env2 sp⟩ ->
+			let miss = (missing [[sp]])
+			if (= miss ~)
+				(inf s env2 body level)
+			else
+				let msg =
+					(cat "let needs a pattern that every value matches, but this one does not cover " (cat (joinNames miss) ": use match"))
+				(fresh (addErr s (posMsg (patAt pat) msg)) level)
 letrec infer = fn (st env node level)
 	letrec inferItems = fn (st0 items item)
 		if (= (@ items) 1)
 			⟨1 st0⟩
 		else
 			let x = (hdOr items (ENil ⟨0 0⟩))
-			let r = (infer st0 env x level)
-			let s1 = (unifyAt (snd r) (atOfE x) (fst r) item)
-			(if (= (grew (snd r) s1) 1) ⟨0 s1⟩ (inferItems s1 (tl items) item))
+			let ⟨ty st1⟩ = (infer st0 env x level)
+			let s1 = (unifyAt st1 (atOfE x) ty item)
+			(if (= (grew st1 s1) 1) ⟨0 s1⟩ (inferItems s1 (tl items) item))
 	letrec appArgs = fn (st0 cur args at)
 		if (= (@ args) 1)
 			⟨1 ⟨cur st0⟩⟩
 		else
 			let x = (hdOr args (ENil ⟨0 0⟩))
-			let r = (infer st0 env x level)
-			let p1 = (fresh (snd r) level)
-			let p2 = (fresh (snd p1) level)
-			let s1 = (unifyAt (snd p2) at cur (tArrow (fst p1) (fst p2)))
-			if (= (grew (snd p2) s1) 1)
+			let ⟨argTy st1⟩ = (infer st0 env x level)
+			let ⟨p1 st2⟩ = (fresh st1 level)
+			let ⟨p2 st3⟩ = (fresh st2 level)
+			let s1 = (unifyAt st3 at cur (tArrow p1 p2))
+			if (= (grew st3 s1) 1)
 				⟨0 ⟨cur s1⟩⟩
 			else
-				let s2 = (unifyAt s1 (atOfE x) (fst r) (fst p1))
+				let s2 = (unifyAt s1 (atOfE x) argTy p1)
 				if (= (grew s1 s2) 1)
-					⟨0 ⟨(fst p2) s2⟩⟩
+					⟨0 ⟨p2 s2⟩⟩
 				else
-					(appArgs s2 (fst p2) (tl args) at)
+					(appArgs s2 p2 (tl args) at)
 	letrec inferFn = fn (st0 envF names body)
 		if (= (@ names) 1)
 			let rr = (fresh st0 level)
@@ -1125,31 +1115,31 @@ letrec infer = fn (st env node level)
 			let s1 = (unifyAt (snd rb) (atOfE body) (fst rb) (fst rr))
 			(if (= (grew (snd rb) s1) 1) ⟨0 ⟨(fst rr) s1⟩⟩ ⟨1 ⟨(fst rr) s1⟩⟩)
 		else
-			let p = (fresh st0 level)
+			let ⟨param st0a⟩ = (fresh st0 level)
 			let envF2 =
-				(envCons envF ⟨(hdOr names "") (EVar (Scheme ⟨~ (fst p)⟩))⟩)
-			let rest = (inferFn (snd p) envF2 (tl names) body)
-			⟨(fst rest) ⟨(tArrow (fst p) (fst (snd rest))) (snd (snd rest))⟩⟩
+				(envCons envF ⟨(hdOr names "") (EVar (Scheme ⟨~ param⟩))⟩)
+			let ⟨st1 fnTy⟩ = (inferFn st0a envF2 (tl names) body)
+			⟨st1 ⟨(tArrow param (fst fnTy)) (snd fnTy)⟩⟩
 	letrec bindVars = fn (st0 envB bs)
 		if (= (@ bs) 1)
 			⟨st0 ⟨envB ~⟩⟩
 		else
-			let f = (fresh st0 (+ level 1))
+			let ⟨var st1⟩ = (fresh st0 (+ level 1))
 			let rest =
 				bindVars
-					(snd f)
+					st1
 					envCons
 						envB
-						⟨(fst (hdOr bs ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) (EVar (Scheme ⟨~ (fst f)⟩))⟩
+						⟨(fst (hdOr bs ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)) (EVar (Scheme ⟨~ var⟩))⟩
 					(tl bs)
-			⟨(fst rest) ⟨(fst (snd rest)) (cons (fst f) (snd (snd rest)))⟩⟩
+			⟨(fst rest) ⟨(fst (snd rest)) (cons var (snd (snd rest)))⟩⟩
 	letrec inferBinds = fn (st0 envI bs vs)
 		if (= (@ bs) 1)
 			st0
 		else
 			let b = (hdOr bs ⟨"" ⟨(ENil ⟨0 0⟩) ⟨0 0⟩⟩⟩)
-			let v = (infer st0 envI (fst (snd b)) (+ level 1))
-			let s2 = (unifyAt (snd v) (snd (snd b)) (fst v) (hdOr vs (TVar 0)))
+			let ⟨ty st1⟩ = (infer st0 envI (fst (snd b)) (+ level 1))
+			let s2 = (unifyAt st1 (snd (snd b)) ty (hdOr vs (TVar 0)))
 			(inferBinds s2 envI (tl bs) (tl vs))
 	letrec bindEnv = fn (sx envB bs vs)
 		if (= (@ bs) 1)
@@ -1166,48 +1156,48 @@ letrec infer = fn (st env node level)
 		EInt p -> ⟨tInt st⟩
 		EStr p -> ⟨tStr st⟩
 		ENil p ->
-			let fr = (fresh st level)
-			⟨(tList (fst fr)) (snd fr)⟩
+			let ⟨var st1⟩ = (fresh st level)
+			⟨(tList var) st1⟩
 		EName p -> (lookupName st env p level)
 		EList p ->
-			let item = (fresh st level)
-			let r = (inferItems (snd item) (fst p) (fst item))
-			if (= (fst r) 1)
-				⟨(tList (fst item)) (snd r)⟩
+			let ⟨item st1⟩ = (fresh st level)
+			let ⟨ok st2⟩ = (inferItems st1 (fst p) item)
+			if (= ok 1)
+				⟨(tList item) st2⟩
 			else
-				(fresh (snd r) level)
+				(fresh st2 level)
 		EPair p ->
-			let ra = (infer st env (fst p) level)
-			let rb = (infer (snd ra) env (fst (snd p)) level)
-			⟨(tPair (fst ra) (fst rb)) (snd rb)⟩
+			let ⟨aTy st1⟩ = (infer st env (fst p) level)
+			let ⟨bTy st2⟩ = (infer st1 env (fst (snd p)) level)
+			⟨(tPair aTy bTy) st2⟩
 		EApp p ->
-			let rf = (infer st env (fst p) level)
-			let r = (appArgs (snd rf) (fst rf) (fst (snd p)) (snd (snd p)))
+			let ⟨fTy st1⟩ = (infer st env (fst p) level)
+			let r = (appArgs st1 fTy (fst (snd p)) (snd (snd p)))
 			(if (= (fst r) 1) (snd r) (fresh (snd (snd r)) level))
 		EFn p ->
 			let r = (inferFn st env (fst p) (fst (snd p)))
 			(if (= (fst r) 1) (snd r) (fresh (snd (snd r)) level))
 		ELet p ->
 			if (= (fst (snd (snd (snd p)))) 1)
-				let f = (fresh st (+ level 1))
-				let recEnv = (envCons env ⟨(fst p) (EVar (Scheme ⟨~ (fst f)⟩))⟩)
-				let v = (infer (snd f) recEnv (fst (snd p)) (+ level 1))
-				let s2 = (unifyAt (snd v) (atOfE (fst (snd p))) (fst v) (fst f))
-				if (= (grew (snd v) s2) 1)
+				let ⟨var st1a⟩ = (fresh st (+ level 1))
+				let recEnv = (envCons env ⟨(fst p) (EVar (Scheme ⟨~ var⟩))⟩)
+				let ⟨ty st1⟩ = (infer st1a recEnv (fst (snd p)) (+ level 1))
+				let s2 = (unifyAt st1 (atOfE (fst (snd p))) ty var)
+				if (= (grew st1 s2) 1)
 					(fresh s2 level)
 				else
 					let env2 =
 						envCons
 							env
-							⟨(fst p) (EVar (generalize s2 level (fst f)))⟩
+							⟨(fst p) (EVar (generalize s2 level var))⟩
 					(infer s2 env2 (fst (snd (snd p))) level)
 			else
-				let v = (infer st env (fst (snd p)) (+ level 1))
+				let ⟨ty st1⟩ = (infer st env (fst (snd p)) (+ level 1))
 				let env2 =
 					envCons
 						env
-						⟨(fst p) (EVar (generalize (snd v) level (fst v)))⟩
-				(infer (snd v) env2 (fst (snd (snd p))) level)
+						⟨(fst p) (EVar (generalize st1 level ty))⟩
+				(infer st1 env2 (fst (snd (snd p))) level)
 		EMutual p ->
 			let bv = (bindVars st env (fst p))
 			let st2 =
@@ -1218,28 +1208,28 @@ letrec infer = fn (st env node level)
 				(fst (snd p))
 				level
 		EIf p ->
-			let rc = (infer st env (fst p) level)
-			let rt = (infer (snd rc) env (fst (snd p)) level)
-			let re = (infer (snd rt) env (fst (snd (snd p))) level)
-			let s1 = (unifyAt (snd re) (atOfE (fst p)) (fst rc) tInt)
-			if (= (grew (snd re) s1) 1)
+			let ⟨cTy st1⟩ = (infer st env (fst p) level)
+			let ⟨tTy st2⟩ = (infer st1 env (fst (snd p)) level)
+			let ⟨eTy st3⟩ = (infer st2 env (fst (snd (snd p))) level)
+			let s1 = (unifyAt st3 (atOfE (fst p)) cTy tInt)
+			if (= (grew st3 s1) 1)
 				(fresh s1 level)
 			else
 				let s2 =
-					(unifyAt s1 (atOfE (fst (snd (snd p)))) (fst re) (fst rt))
-				(if (= (grew s1 s2) 1) (fresh s2 level) ⟨(fst rt) s2⟩)
+					(unifyAt s1 (atOfE (fst (snd (snd p)))) eTy tTy)
+				(if (= (grew s1 s2) 1) (fresh s2 level) ⟨tTy s2⟩)
 		EMatch p -> (inferMatchWith infer st env p level)
 		ETry p ->
-			let rt = (infer st env (fst p) level)
-			let okT = (fresh (snd rt) level)
-			let errT = (fresh (snd okT) level)
+			let ⟨ty st1⟩ = (infer st env (fst p) level)
+			let ⟨okT st2⟩ = (fresh st1 level)
+			let ⟨errT st3⟩ = (fresh st2 level)
 			let s1 =
 				unifyAt
-					(snd errT)
+					st3
 					(atOfE (fst p))
-					(fst rt)
-					(tRes (fst okT) (fst errT))
-			if (= (grew (snd errT) s1) 1)
+					ty
+					(tRes okT errT)
+			if (= (grew st3 s1) 1)
 				(fresh s1 level)
 			else
 				let rr = (fresh s1 level)
@@ -1247,17 +1237,18 @@ letrec infer = fn (st env node level)
 					unifyAt
 						(snd rr)
 						(snd p)
-						(tRes (fst rr) (fst errT))
+						(tRes (fst rr) errT)
 						(retOf env)
-				(if (= (grew (snd rr) s2) 1) (fresh s2 level) ⟨(fst okT) s2⟩)
+				(if (= (grew (snd rr) s2) 1) (fresh s2 level) ⟨okT s2⟩)
 		ECheck p ->
 			let r = (infer st env (fst p) level)
-			let t = (fresh (snd r) (- 0 1))
-			⟨(tRes (fst t) tStr) (addPend (snd t) (atOfE node) (fst t))⟩
+			let ⟨var st1⟩ = (fresh (snd r) (- 0 1))
+			⟨(tRes var tStr) (addPend st1 (atOfE node) var)⟩
 		EUntyped p ->
 			let r = (infer st env (fst p) level)
 			⟨tDyn (snd r)⟩
 		ERec p -> (recLit infer st env p level)
+		ELetP p -> (inferLetP infer st env p level)
 		EWith p -> (withE infer st env p level)
 let tvarId = fn t
 	match t
@@ -1326,9 +1317,9 @@ let convName = fn (env pm name at)
 		else
 			(sumApplied env name at ~)
 	else
-		let f = (pmFind pm name)
-		if (= (fst f) 1)
-			(Ok (snd f))
+		let ⟨found var⟩ = (pmFind pm name)
+		if (= found 1)
+			(Ok var)
 		else
 			Err
 				posMsg
@@ -1418,13 +1409,13 @@ letrec prepSums = fn (st env ds)
 		if (if (= name "Int") 1 (if (= name "Str") 1 (findIs env (cat "#" name))))
 			(Err (posMsg (snd (snd (snd d))) (cat name " is already declared")))
 		else
-			let fr = (freshN st (lenOf (fst (snd d))) (- 0 1))
-			let ids = (idsOf (fst fr))
+			let ⟨vars st1⟩ = (freshN st (lenOf (fst (snd d))) (- 0 1))
+			let ids = (idsOf vars)
 			let env2 =
 				envCons
 					env
 					⟨(cat "#" name) (ESum ⟨name ⟨ids (ctorItems (fst (snd (snd d))) 0)⟩⟩)⟩
-			let more = (prepSums (snd fr) env2 (tl ds))?
+			let more = (prepSums st1 env2 (tl ds))?
 			(Ok ⟨(fst more) ⟨(fst (snd more)) (cons ⟨d ids⟩ (snd (snd more)))⟩⟩)
 letrec conPass = fn (st env cs k pm sumN ids)
 	if (= (@ cs) 1)
@@ -1465,17 +1456,17 @@ letrec ctorsPass = fn (st env infos)
 		let inf = (hdOr infos ⟨⟨"" ⟨~ ⟨~ ⟨0 0⟩⟩⟩⟩ ~⟩)
 		let d = (fst inf)
 		let pm = (zipNM (fst (snd d)) (snd inf))
-		let r = (conPass st env (fst (snd (snd d))) 0 pm (fst d) (snd inf))?
-		(ctorsPass (fst r) (snd r) (tl infos))
+		let ⟨st1 env1⟩ = (conPass st env (fst (snd (snd d))) 0 pm (fst d) (snd inf))?
+		(ctorsPass st1 env1 (tl infos))
 let declareAll = fn (st env ds)
-	let p = (prepSums st env ds)?
-	(ctorsPass (fst p) (fst (snd p)) (snd (snd p)))
+	let ⟨st1 rest⟩ = (prepSums st env ds)?
+	(ctorsPass st1 (fst rest) (snd rest))
 let inferBody = fn (st env ex)
-	let rv = (fresh st 0)
+	let ⟨retV retSt⟩ = (fresh st 0)
 	let r =
 		infer
-			(snd rv)
-			(envCons env ⟨"#ret" (EVar (Scheme ⟨~ (fst rv)⟩))⟩)
+			retSt
+			(envCons env ⟨"#ret" (EVar (Scheme ⟨~ retV⟩))⟩)
 			ex
 			0
 	let st1 = (snd r)
@@ -1490,14 +1481,14 @@ let inferBody = fn (st env ex)
 						(render (bindsOf st1) (fst r))
 		⟨(render (bindsOf st3) (fst r)) (errsOf st3)⟩
 	else
-		let inp = (fresh st1 0)
-		let outp = (fresh (snd inp) 0)
+		let ⟨inp stA⟩ = (fresh st1 0)
+		let ⟨outp stB⟩ = (fresh stA 0)
 		let st2 =
 			unifyAt
-				(snd outp)
+				stB
 				(atOfE ex)
 				(fst r)
-				(tArrow (fst inp) (fst outp))
+				(tArrow inp outp)
 		⟨(render (bindsOf st2) (fst r)) (errsOf st2)⟩
 let inferProgram = fn prog
 	match (declareAll (mkSt 1000 mapEmpty ~) builtinEnv (fst prog))
@@ -1558,10 +1549,10 @@ let describeTop = fn (bs env t)
 			else
 				(describeNamed bs env stack used name args)
 		describePair = fn (bs env stack used args)
-			let ta = (describeGo bs env stack used (hdOr args (TVar 0)))
-			let tb =
-				(describeGo bs env stack (snd ta) (hdOr (tl args) (TVar 0)))
-			⟨(KPair ⟨(fst ta) (fst tb)⟩) (snd tb)⟩
+			let ⟨aTest aUsed⟩ = (describeGo bs env stack used (hdOr args (TVar 0)))
+			let ⟨bTest bUsed⟩ =
+				(describeGo bs env stack aUsed (hdOr (tl args) (TVar 0)))
+			⟨(KPair ⟨aTest bTest⟩) bUsed⟩
 		describeNamed = fn (bs env stack used name args)
 			let key = (render bs (TCon ⟨name args⟩))
 			if (= (memberB key stack) 1)
@@ -1580,25 +1571,25 @@ let describeTop = fn (bs env t)
 			else
 				(describeSum bs env stack used name args)
 		describeList = fn (bs env stack used name args)
-			let item = (describeGo bs env stack used (hdOr args (TVar 0)))
-			let rest = (describeGo bs env stack (snd item) (TCon ⟨name args⟩))
-			⟨(KList ⟨(fst item) (fst rest)⟩) (snd rest)⟩
+			let ⟨itemTest itemUsed⟩ = (describeGo bs env stack used (hdOr args (TVar 0)))
+			let ⟨restTest restUsed⟩ = (describeGo bs env stack itemUsed (TCon ⟨name args⟩))
+			⟨(KList ⟨itemTest restTest⟩) restUsed⟩
 		describeSum = fn (bs env stack used name args)
 			match (findE env (cat "#" name))
 				Found e -> (describeSumOk bs env stack used e args)
 				Missing -> ⟨KAny used⟩
 		describeSumOk = fn (bs env stack used e args)
 			let m = (zipM (sumIdsOf e) args)
-			let cs = (describeCtors bs env (sumCtorsEntry e) m stack used)
-			⟨(KSum (fst cs)) (snd cs)⟩
+			let ⟨tests used1⟩ = (describeCtors bs env (sumCtorsEntry e) m stack used)
+			⟨(KSum tests) used1⟩
 		describeCtors = fn (bs env cs m stack used)
 			if (= (@ cs) 1)
 				⟨~ used⟩
 			else
 				let c = (hdOr cs ⟨"" ⟨0 0⟩⟩)
-				let pay = (ctorPayTest bs env stack used c m)
-				let rest = (describeCtors bs env (tl cs) m stack (snd pay))
-				⟨(cons ⟨(fst (snd c)) (fst pay)⟩ (fst rest)) (snd rest)⟩
+				let ⟨test used1⟩ = (ctorPayTest bs env stack used c m)
+				let ⟨tests used2⟩ = (describeCtors bs env (tl cs) m stack used1)
+				⟨(cons ⟨(fst (snd c)) test⟩ tests) used2⟩
 		ctorPayTest = fn (bs env stack used c m)
 			if (= (snd (snd c)) 1)
 				(ctorPayOf bs env stack used (fst c) m)
@@ -1664,11 +1655,11 @@ letrec checksOf = fn (bs env pend)
 let inputInfo = fn (bs env inp)
 	(HasInputCheck ⟨(describeTop bs env inp) (canonVars (render bs inp))⟩)
 let inferBodyT = fn (st env ex)
-	let rv = (fresh st 0)
+	let ⟨retV retSt⟩ = (fresh st 0)
 	let r =
 		infer
-			(snd rv)
-			(envCons env ⟨"#ret" (EVar (Scheme ⟨~ (fst rv)⟩))⟩)
+			retSt
+			(envCons env ⟨"#ret" (EVar (Scheme ⟨~ retV⟩))⟩)
 			ex
 			0
 	let st1 = (snd r)
@@ -1683,24 +1674,24 @@ let inferBodyT = fn (st env ex)
 						(render (bindsOf st1) (fst r))
 		⟨(render (bindsOf st3) (fst r)) ⟨(errsOf st3) ⟨~ ⟨NoInputCheck ~⟩⟩⟩⟩
 	else
-		let inp = (fresh st1 0)
-		let outp = (fresh (snd inp) 0)
+		let ⟨inp stA⟩ = (fresh st1 0)
+		let ⟨outp stB⟩ = (fresh stA 0)
 		let st2 =
 			unifyAt
-				(snd outp)
+				stB
 				(atOfE ex)
 				(fst r)
-				(tArrow (fst inp) (fst outp))
+				(tArrow inp outp)
 		; The program's type goes with the result, so that its output can be printed.
 		let scheme = (Scheme ⟨~ (zonk (bindsOf st2) (fst r))⟩)
-		⟨(render (bindsOf st2) (fst r)) ⟨(errsOf st2) ⟨(checksOf (bindsOf st2) env (pendOf st2)) ⟨(inputInfo (bindsOf st2) env (fst inp)) [scheme]⟩⟩⟩⟩
+		⟨(render (bindsOf st2) (fst r)) ⟨(errsOf st2) ⟨(checksOf (bindsOf st2) env (pendOf st2)) ⟨(inputInfo (bindsOf st2) env inp) [scheme]⟩⟩⟩⟩
 ; The variables of an interface are numbered from 1, as the builtins' are: below every variable of the file that imports it, whose bindings an instantiation reads first.
 letrec numberVars = fn (vars n)
 	if (= (@ vars) 1)
 		⟨~ ~⟩
 	else
-		let rest = (numberVars (tl vars) (+ n 1))
-		⟨(cons n (fst rest)) (cons ⟨(first vars) (TVar n)⟩ (snd rest))⟩
+		let ⟨ids pairs⟩ = (numberVars (tl vars) (+ n 1))
+		⟨(cons n ids) (cons ⟨(first vars) (TVar n)⟩ pairs)⟩
 ; A file that is imported: its value may be of any kind, has no input to check, and gives the file's interface, the scheme of its value.
 let libraryBody = fn (st env ex)
 	let rv = (fresh st 0)
@@ -1713,8 +1704,8 @@ let libraryBody = fn (st env ex)
 	let st1 = (snd r)
 	let bs = (bindsOf st1)
 	let ty = (zonk bs (fst r))
-	let numbered = (numberVars (freeAbove bs (- 0 1) ty ~) 1)
-	let scheme = (Scheme ⟨(fst numbered) (subst mapEmpty (snd numbered) ty)⟩)
+	let ⟨ids pairs⟩ = (numberVars (freeAbove bs (- 0 1) ty ~) 1)
+	let scheme = (Scheme ⟨ids (subst mapEmpty pairs ty)⟩)
 	⟨(render bs (fst r)) ⟨(errsOf st1) ⟨(checksOf bs env (pendOf st1)) ⟨NoInputCheck [scheme]⟩⟩⟩⟩
 letrec bindImports = fn (imps env)
 	if (= (@ imps) 1)

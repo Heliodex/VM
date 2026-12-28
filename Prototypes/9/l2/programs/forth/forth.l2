@@ -54,17 +54,17 @@ let binary = fn (m code a b line)
 		(Ok (push m (< b a)))
 let prim = fn (m code line)
 	if (< code 8)
-		let x = (pop m line)?
-		let y = (pop (snd x) line)?
-		(binary (snd y) code (fst y) (fst x) line)
+		let ⟨a m1⟩ = (pop m line)?
+		let ⟨b m2⟩ = (pop m1 line)?
+		(binary m2 code b a line)
 	elseif (= code 15)
 		(Ok (emit m "\n"))
 	elseif (= code 18)
 		(Ok (push m (index m)))
 	else
-		let x = (pop m line)?
-		let a = (fst x)
-		let n = (snd x)
+		let ⟨top m1⟩ = (pop m line)?
+		let a = top
+		let n = m1
 		if (= code 8)
 			(Ok (push (push n a) a))
 		elseif (= code 9)
@@ -76,9 +76,9 @@ let prim = fn (m code line)
 		elseif (= code 16)
 			(Ok (push n (mapGet (mem n) a 0)))
 		else
-			let y = (pop n line)?
-			let b = (fst y)
-			let k = (snd y)
+			let ⟨top_ n1⟩ = (pop n line)?
+			let b = top_
+			let k = n1
 			if (= code 10)
 				(Ok (push (push k a) b))
 			elseif (= code 11)
@@ -89,11 +89,11 @@ let prim = fn (m code line)
 						mem = (mapPut (mem k) a b)
 				(Ok stored)
 			else
-				let z = (pop k line)?
-				(Ok (push (push (push (snd z) b) a) (fst z)))
+				let ⟨c k1⟩ = (pop k line)?
+				(Ok (push (push (push k1 b) a) c))
 fn src
-	let program = ((parse grammar) src)?
-	let words = (snd program)
+	let ⟨defs_ defined⟩ = ((parse grammar) src)?
+	let words = defined
 	letrec
 		run = fn (ops m)
 			match ops
@@ -109,25 +109,23 @@ fn src
 				Say s -> (Ok (emit m s))
 				Branch ⟨yes no⟩ ->
 					let x = (pop m 0)?
-					match x
-						⟨flag rest⟩ -> (run (if (= flag 0) no yes) rest)
+					let ⟨flag rest⟩ = x
+					(run (if (= flag 0) no yes) rest)
 				Until ⟨body line⟩ -> (until body line m)
 				Count ⟨body line⟩ ->
 					let from = (pop m line)?
-					match from
-						⟨first m1⟩ ->
-							let to = (pop m1 line)?
-							match to
-								⟨limit m2⟩ ->
-									let inner = (count body first limit m2)?
-									let restored =
-										with inner
-											index = (index m)
-									(Ok restored)
+					let ⟨first m1⟩ = from
+					let to = (pop m1 line)?
+					let ⟨limit m2⟩ = to
+					let inner = (count body first limit m2)?
+					let restored =
+						with inner
+							index = (index m)
+					(Ok restored)
 		until = fn (body line m)
 			let n = (run body m)?
-			let x = (pop n line)?
-			(if (= (fst x) 0) (until body line (snd x)) (Ok (snd x)))
+			let ⟨count n1⟩ = (pop n line)?
+			(if (= count 0) (until body line n1) (Ok n1))
 		count = fn (body i limit m)
 			if (< i limit)
 				let at =
@@ -143,7 +141,7 @@ fn src
 			mem = mapEmpty
 			out = ~
 			index = 0
-	let end = (run (fst program) start)?
+	let end = (run defs_ start)?
 	(Ok (str (reverse (out end))))
 ---
 "2 3 + ." => Ok "5 " fuel 5000000

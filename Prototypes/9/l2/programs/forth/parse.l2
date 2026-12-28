@@ -94,35 +94,35 @@ letrec
 		if (= name "if")
 			let yes = (block p ["else" "then"] ~ at)?
 			if (= (fst (snd yes)) "else")
-				let no = (block (snd (snd yes)) ["then"] ~ at)?
-				(Ok ⟨[(Branch ⟨(fst yes) (fst no)⟩)] (snd (snd no))⟩)
+				let ⟨no afterNo⟩ = (block (snd (snd yes)) ["then"] ~ at)?
+				(Ok ⟨[(Branch ⟨(fst yes) no⟩)] (snd afterNo)⟩)
 			else
 				(Ok ⟨[(Branch ⟨(fst yes) ~⟩)] (snd (snd yes))⟩)
 		elseif (= name "begin")
-			let body = (block p ["until"] ~ at)?
-			(Ok ⟨[(Until ⟨(fst body) at⟩)] (snd (snd body))⟩)
+			let ⟨body after⟩ = (block p ["until"] ~ at)?
+			(Ok ⟨[(Until ⟨body at⟩)] (snd after)⟩)
 		elseif (= name "do")
-			let body = (block p ["loop"] ~ at)?
-			(Ok ⟨[(Count ⟨(fst body) at⟩)] (snd (snd body))⟩)
+			let ⟨body after⟩ = (block p ["loop"] ~ at)?
+			(Ok ⟨[(Count ⟨body at⟩)] (snd after)⟩)
 		elseif (= name ":")
-			let n = (nameAfter p at)?
-			let q = (snd n)
+			let ⟨word after_⟩ = (nameAfter p at)?
+			let q = after_
 			let named =
 				with q
-					names = (mapPut (names q) (fst n) [(Call ⟨(fst n) at⟩)])
-			let body = (block named [";"] ~ at)?
-			let after = (snd (snd body))
+					names = (mapPut (names q) word [(Call ⟨word at⟩)])
+			let ⟨body tail_⟩ = (block named [";"] ~ at)?
+			let after = (snd tail_)
 			let done =
 				with after
-					words = (mapPut (words after) (fst n) (fst body))
+					words = (mapPut (words after) word body)
 			(Ok ⟨~ done⟩)
 		elseif (= name "variable")
-			let n = (nameAfter p at)?
+			let ⟨name after⟩ = (nameAfter p at)?
 			let id = (next p)
-			let q = (snd n)
+			let q = after
 			let named =
 				with q
-					names = (mapPut (names q) (fst n) [(Push id)])
+					names = (mapPut (names q) name [(Push id)])
 					next = (+ id 1)
 			(Ok ⟨~ named⟩)
 		else
@@ -146,8 +146,8 @@ let parseSource = fn src
 					names = mapEmpty
 					next = 0
 					words = mapEmpty
-			let r = (block start ~ ~ 1)?
-			(Ok ⟨(fst r) (words (snd (snd r)))⟩)
+			let ⟨code extra⟩ = (block start ~ ~ 1)?
+			(Ok ⟨code (words (snd extra))⟩)
 Grammar
 	parse = parseSource
 ---

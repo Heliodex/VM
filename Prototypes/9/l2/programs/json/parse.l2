@@ -55,11 +55,11 @@ let exponent = fn (l acc)
 	else
 		(Ok ⟨acc l⟩)
 let number = fn l
-	let signed = (if (= (peek l) 45) ⟨(tl l) [45]⟩ ⟨l ~⟩)
-	let i = (integer (fst signed) (snd signed))?
-	let f = (fraction (snd i) (fst i))?
-	let e = (exponent (snd f) (fst f))?
-	(Ok ⟨(JNum (str (reverse (fst e)))) (snd e)⟩)
+	let ⟨start sign⟩ = (if (= (peek l) 45) ⟨(tl l) [45]⟩ ⟨l ~⟩)
+	let ⟨intAcc intRest⟩ = (integer start sign)?
+	let ⟨fracAcc fracRest⟩ = (fraction intRest intAcc)?
+	let ⟨expAcc expRest⟩ = (exponent fracRest fracAcc)?
+	(Ok ⟨(JNum (str (reverse expAcc))) expRest⟩)
 letrec after = fn (l want)
 	match want
 		~ -> (Ok l)
@@ -76,8 +76,8 @@ letrec
 	item = fn (l depth)
 		let c = (peek l)
 		if (= c 34)
-			let s = (string (tl l))?
-			(Ok ⟨(JStr (fst s)) (snd s)⟩)
+			let ⟨s after⟩ = (string (tl l))?
+			(Ok ⟨(JStr s) after⟩)
 		elseif (= c 91)
 			if (< depth 5000)
 				let in = (ws (tl l))
@@ -107,9 +107,9 @@ letrec
 		else
 			(Err ⟨l "a value is missing"⟩)
 	elements = fn (l depth acc)
-		let v = (item l depth)?
-		let next = (ws (snd v))
-		let all = (cons (fst v) acc)
+		let ⟨v afterV⟩ = (item l depth)?
+		let next = (ws afterV)
+		let all = (cons v acc)
 		if (= (peek next) 44)
 			(elements (ws (tl next)) depth all)
 		elseif (= (peek next) 93)
@@ -118,12 +118,12 @@ letrec
 			(Err ⟨next "expected , or ]"⟩)
 	members = fn (l depth acc)
 		if (= (peek l) 34)
-			let name = (string (tl l))?
-			let colon = (ws (snd name))
+			let ⟨name afterName⟩ = (string (tl l))?
+			let colon = (ws afterName)
 			if (= (peek colon) 58)
-				let v = (item (ws (tl colon)) depth)?
-				let next = (ws (snd v))
-				let all = (cons ⟨(fst name) (fst v)⟩ acc)
+				let ⟨v afterV⟩ = (item (ws (tl colon)) depth)?
+				let next = (ws afterV)
+				let all = (cons ⟨name v⟩ acc)
 				if (= (peek next) 44)
 					(members (ws (tl next)) depth all)
 				elseif (= (peek next) 125)
@@ -135,10 +135,10 @@ letrec
 		else
 			(Err ⟨l "expected a name in quotes"⟩)
 fn l
-	let v = (item (ws l) 0)?
-	let end = (ws (snd v))
+	let ⟨v afterV⟩ = (item (ws l) 0)?
+	let end = (ws afterV)
 	if (= end ~)
-		(Ok (fst v))
+		(Ok v)
 	else
 		(Err ⟨end "more text after the value"⟩)
 ---

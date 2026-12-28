@@ -56,6 +56,8 @@ The language is Prototype 8's (`../../8/l2/SPEC.md`), with these differences:
 
   The first arm that matches is taken. The checker refuses a match that misses a value, with an example of each (`match does not cover None, Some None`), and an arm that the arms above it leave nothing to match, a repeated one among them. No `Result` is involved, and matching allocates nothing. Arms are tried in turn: a test that two arms share is made twice.
 
+- `let` also takes a pattern that every value matches: `let ⟨value state⟩ = e`, also in a `let` block and after `?` (`let ⟨a b⟩ = (f x)?`). It is a `match` of one arm, so its names are not generalized, and `_` may be bound this way. Any other pattern is refused with a value it does not cover. `letrec` and `mutual` bind names only.
+
 - A map, of type `Map k v`: `mapEmpty`, `mapGet m key default` and `mapPut m key value`. A key is any data: integers, strings, pairs, constructors, but no function or map. A program's input check tests that a map is a map, not what is in it.
 - An imported file's value may be anything, and the types it declares are visible to its importers.
 - A top-level value is computed only when it is used.

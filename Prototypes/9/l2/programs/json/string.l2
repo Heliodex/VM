@@ -32,14 +32,14 @@ letrec hex = fn (l n acc)
 			(hex (tl l) (- n 1) (+ (* acc 16) d))
 ; The code point of a \u escape, after the u. A high surrogate takes the low one that follows it.
 let unicode = fn l
-	let first = (hex l 4 0)?
-	let c = (fst first)
-	let after = (snd first)
+	let ⟨code next⟩ = (hex l 4 0)?
+	let c = code
+	let after = next
 	if (if (within 55296 56319 c) (if (= (peek after) 92) (= (peek (tl after)) 117) 0) 0)
-		let second = (hex (tl (tl after)) 4 0)?
-		let low = (fst second)
+		let ⟨lowC afterLow⟩ = (hex (tl (tl after)) 4 0)?
+		let low = lowC
 		if (within 56320 57343 low)
-			(Ok ⟨(+ 65536 (+ (* (- c 55296) 1024) (- low 56320))) (snd second)⟩)
+			(Ok ⟨(+ 65536 (+ (* (- c 55296) 1024) (- low 56320))) afterLow⟩)
 		else
 			(Ok ⟨c after⟩)
 	else
@@ -75,8 +75,8 @@ letrec body = fn (l acc)
 	elseif (= c 92)
 		let e = (peek (tl l))
 		if (= e 117)
-			let u = (unicode (tl (tl l)))?
-			(body (snd u) (cons (fst u) acc))
+			let ⟨u after⟩ = (unicode (tl (tl l)))?
+			(body after (cons u acc))
 		else
 			let s = (simple e)
 			if (< s 0)

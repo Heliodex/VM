@@ -133,6 +133,25 @@ let nameEq = fn l
 		(if (startsWith (chars " =") (dropN l n)) ⟨1 ⟨(takeN l n) ~⟩⟩ ⟨0 ⟨~ ~⟩⟩)
 	else
 		⟨0 ⟨~ ~⟩⟩
+; What a let binds, and what is written after its =: a name, or a pattern, which starts with ⟨, (, ~ or a capital.
+let startsPat = fn l
+	if (= (@ l) 1)
+		0
+	else
+		let c = (hd l)
+		(if (= c 10216) 1 (if (= c 40) 1 (if (= c 126) 1 (isUpperB c))))
+let patEq = fn l
+	let i = (findSub (chars " = ") l)
+	if (< -1 i)
+		⟨1 ⟨(takeN l i) (dropN l (+ i 3))⟩⟩
+	elseif (< (lenL l) 2)
+		⟨0 ⟨~ ~⟩⟩
+	elseif (startsWith (chars " =") (dropN l (- (lenL l) 2)))
+		⟨1 ⟨(takeN l (- (lenL l) 2)) ~⟩⟩
+	else
+		⟨0 ⟨~ ~⟩⟩
+let bindEq = fn l
+	(if (startsPat l) (patEq l) (nameEq l))
 letrec rev2 = fn (l acc)
 	(if (= (@ l) 1) acc (rev2 (tlOf l) (cons (hd l) acc)))
 let reverseL = fn l
@@ -188,10 +207,10 @@ letrec kidsOf = fn (ls p)
 	else
 		let r = (hdR ls)
 		if (< p (rindent r))
-			let sub = (kidsOf (tlOf ls) (rindent r))
-			let more = (kidsOf (snd sub) p)
-			let node = (mkNode (rtext r) (rline r) (+ (rindent r) 1) (fst sub))
-			⟨(cons node (fst more)) (snd more)⟩
+			let ⟨nodes after⟩ = (kidsOf (tlOf ls) (rindent r))
+			let ⟨siblings left⟩ = (kidsOf after p)
+			let node = (mkNode (rtext r) (rline r) (+ (rindent r) 1) nodes)
+			⟨(cons node siblings) left⟩
 		else
 			⟨~ ls⟩
 let eqL = fn (a b)
@@ -389,7 +408,7 @@ letrec
 			(dropN (ntext n) 4)
 	letText = fn (n rest)
 		let kw = (letKw n)
-		let nv = (nameEq (letBody n))
+		let nv = (bindEq (letBody n))
 		if (= (fst nv) 0)
 			(lineErr (nline n) "a let is written let name = value")
 		else
@@ -417,7 +436,7 @@ letrec
 			(Ok ~)
 		else
 			let c = (hdN ks)
-			let nv = (nameEq (ntext c))
+			let nv = (bindEq (ntext c))
 			if (= (fst nv) 0)
 				lineErr
 					(nline c)
@@ -594,8 +613,8 @@ letrec
 			(Ok ⟨~ rs⟩)
 		elseif (startsWith (chars "type ") (ntext (hdN rs)))
 			let d = (declLine (hdN rs))?
-			let more = (declsOf (tlOf rs))?
-			(Ok ⟨(cons d (fst more)) (snd more)⟩)
+			let ⟨others left⟩ = (declsOf (tlOf rs))?
+			(Ok ⟨(cons d others) left⟩)
 		else
 			(Ok ⟨~ rs⟩)
 	appendL = fn (a b)
@@ -606,12 +625,12 @@ let layoutOf = fn src
 		(lineErr 0 "the file is empty")
 	else
 		let roots = (fst (kidsOf raws (- 0 1)))
-		let ds = (declsOf roots)?
-		if (= (@ (snd ds)) 1)
+		let ⟨decls body⟩ = (declsOf roots)?
+		if (= (@ body) 1)
 			(lineErr 0 "a program needs an expression after its declarations")
 		else
-			let s = (seq (snd ds))?
-			(Ok (str (flatD (joinLines (appendL (fst ds) (cons s ~))))))
+			let s = (seq body)?
+			(Ok (str (flatD (joinLines (appendL decls (cons s ~))))))
 fn src
 	(layoutOf (chars src))
 ---

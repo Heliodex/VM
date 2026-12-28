@@ -178,8 +178,8 @@ letrec outerEnv = fn (env caps i)
 letrec paramEnv = fn (j n c rest)
 	(if (< j n) (cons (BSlot (+ c (- (- n 1) j))) (paramEnv (+ j 1) n c rest)) rest)
 let define = fn (d arity line body st)
-	match st
-		⟨next defs⟩ -> ⟨next (cons ⟨d arity line body⟩ defs)⟩
+	let ⟨next defs⟩ = st
+	⟨next (cons ⟨d arity line body⟩ defs)⟩
 let markOf = fn (code line)
 	match code
 		CMark p -> (fst p)
@@ -189,8 +189,8 @@ let unmarked = fn code
 		CMark p -> (snd p)
 		_ -> code
 let reserve = fn st
-	match st
-		⟨next defs⟩ -> ⟨(+ next 1) defs⟩
+	let ⟨next defs⟩ = st
+	⟨(+ next 1) defs⟩
 let closure = fn (d forms)
 	(if (= (@ forms) 1) (FGlobal d) (FCall ⟨(FGlobal d) forms⟩))
 ; The members of a mutual group are definitions numbered from d, all taking the same captured values first. Their names are bound in front of an environment, the last member innermost.
@@ -211,16 +211,16 @@ fn input
 				CApp ⟨f x⟩ -> (application f x env next line st)
 				CCell ⟨a b⟩ -> (prim2 12 a b env next line st)
 				CIndex ⟨n of⟩ ->
-					let e = (lift of env next line st)
-					⟨(path n (fst e)) (snd e)⟩
+					let ⟨ofC ofSt⟩ = (lift of env next line st)
+					⟨(path n ofC) ofSt⟩
 				CIf ⟨c t e⟩ ->
-					let cf = (lift c env next line st)
-					let tf = (lift t env next line (snd cf))
-					let ef = (lift e env next line (snd tf))
-					⟨(FIf ⟨(fst cf) (fst tf) (fst ef)⟩) (snd ef)⟩
+					let ⟨cc cSt⟩ = (lift c env next line st)
+					let ⟨tc tSt⟩ = (lift t env next line cSt)
+					let ⟨ec eSt⟩ = (lift e env next line tSt)
+					⟨(FIf ⟨cc tc ec⟩) eSt⟩
 				CPrimN ⟨op args⟩ ->
-					let all = (liftAll args env next line st)
-					⟨(FPrim ⟨op (fst all)⟩) (snd all)⟩
+					let ⟨argsF argsSt⟩ = (liftAll args env next line st)
+					⟨(FPrim ⟨op argsF⟩) argsSt⟩
 				CMark ⟨at marked⟩ -> (lift marked env next at st)
 				CMutual ⟨fs body⟩ ->
 					let caps = (groupCaps fs env)
@@ -233,8 +233,8 @@ fn input
 					let inner = (bindGroup 0 (countL fs) d bind env)
 					(lift body inner next line made)
 				CConstruct ⟨tag of⟩ ->
-					let e = (lift of env next line st)
-					⟨(FCon ⟨tag (fst e)⟩) (snd e)⟩
+					let ⟨ofC ofSt⟩ = (lift of env next line st)
+					⟨(FCon ⟨tag ofC⟩) ofSt⟩
 				CTagof a -> (prim1 10 a env next line st)
 				CPayload a -> (prim1 11 a env next line st)
 				CPrim1 ⟨op a⟩ -> (prim1 (- op 11) a env next line st)
@@ -258,23 +258,23 @@ fn input
 					let n = (countLams code)
 					let marked = (underLams code)
 					let at = (markOf marked line)
-					let b = (lift (unmarked marked) (paramEnv 0 n c below) (+ c n) at st)
-					let done = (define d (+ c n) at (fst b) (snd b))
+					let ⟨bodyF bodySt⟩ = (lift (unmarked marked) (paramEnv 0 n c below) (+ c n) at st)
+					let done = (define d (+ c n) at bodyF bodySt)
 					(members rest below c (+ d 1) line done)
 		liftAll = fn (codes env next line st)
 			match codes
 				~ -> ⟨~ st⟩
 				cons code rest ->
-					let x = (lift code env next line st)
-					let more = (liftAll rest env next line (snd x))
-					⟨(cons (fst x) (fst more)) (snd more)⟩
+					let ⟨xc xSt⟩ = (lift code env next line st)
+					let ⟨xs left⟩ = (liftAll rest env next line xSt)
+					⟨(cons xc xs) left⟩
 		prim1 = fn (op a env next line st)
-			let x = (lift a env next line st)
-			⟨(FPrim ⟨op [(fst x)]⟩) (snd x)⟩
+			let ⟨xc xSt⟩ = (lift a env next line st)
+			⟨(FPrim ⟨op [xc]⟩) xSt⟩
 		prim2 = fn (op a b env next line st)
-			let x = (lift a env next line st)
-			let y = (lift b env next line (snd x))
-			⟨(FPrim ⟨op [(fst x) (fst y)]⟩) (snd y)⟩
+			let ⟨xc xSt⟩ = (lift a env next line st)
+			let ⟨yc ySt⟩ = (lift b env next line xSt)
+			⟨(FPrim ⟨op [xc yc]⟩) ySt⟩
 		path = fn (n form)
 			if (< n 2)
 				form
@@ -293,8 +293,8 @@ fn input
 			let d = (fst st)
 			let outer = (outerEnv env caps 0)
 			let below = (if self (cons (BSelf ⟨d c⟩) outer) outer)
-			let b = (lift body (paramEnv 0 n c below) (+ c n) at (reserve st))
-			let done = (define d (+ c n) at (fst b) (snd b))
+			let ⟨bodyF bodySt⟩ = (lift body (paramEnv 0 n c below) (+ c n) at (reserve st))
+			let done = (define d (+ c n) at bodyF bodySt)
 			⟨(closure d (capturedForms env caps)) done⟩
 		application = fn (f x env next line st)
 			match (lamBody x)
@@ -317,14 +317,14 @@ fn input
 			let v = (lift x env next line st)
 			let g = (globalOf (fst v))
 			if (< g 0)
-				let r = (lift b (cons (BSlot next) env) (+ next 1) line (snd v))
-				⟨(FLet ⟨(fst v) (fst r)⟩) (snd r)⟩
+				let ⟨bodyF bodySt⟩ = (lift b (cons (BSlot next) env) (+ next 1) line (snd v))
+				⟨(FLet ⟨(fst v) bodyF⟩) bodySt⟩
 			else
 				(lift b (cons (BGlobal g) env) next line (snd v))
 		applyIt = fn (f x env next line st)
-			let h = (lift f env next line st)
-			let a = (lift x env next line (snd h))
-			⟨(applied (fst h) (fst a)) (snd a)⟩
+			let ⟨fc fSt⟩ = (lift f env next line st)
+			let ⟨xc xSt⟩ = (lift x env next line fSt)
+			⟨(applied fc xc) xSt⟩
 		asGlobal = fn r
 			let g = (globalOf (fst r))
 			if (< g 0)
@@ -351,8 +351,8 @@ fn input
 							if (if (= (fst p) fixCode) (isLam (snd p)) 0)
 								(asGlobal (lift code env 0 0 st))
 							else
-								let v = (asGlobal (lift (snd p) env 0 0 st))
-								(spine b (cons (BGlobal (fst v)) env) (snd v))
+								let ⟨globalF globalSt⟩ = (asGlobal (lift (snd p) env 0 0 st))
+								(spine b (cons (BGlobal globalF) env) globalSt)
 						Err e -> (asGlobal (lift code env 0 0 st))
 				_ -> (asGlobal (lift code env 0 0 st))
 	letrec imported = fn (k acc)

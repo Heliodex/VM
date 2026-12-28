@@ -26,9 +26,9 @@ fn src
 	match (parse cs)
 		Ok v -> (Ok (print v))
 		Err e ->
-			let at = (place cs (- (count cs 0) (count (fst e) 0)) 1 1)
-			let line = (show (fst at))
-			let column = (show (snd at))
+			let ⟨atLine atColumn⟩ = (place cs (- (count cs 0) (count (fst e) 0)) 1 1)
+			let line = (show atLine)
+			let column = (show atColumn)
 			(Err (join ⟨"" ["line " line ", column " column ": " (snd e)]⟩))
 ---
 "{\"a\": [1, 2.5, \"x\\u00e9\"], \"b\": {}}" => Ok "{\n  \"a\": [\n    1,\n    2.5,\n    \"xé\"\n  ],\n  \"b\": {}\n}\n" fuel 200000
