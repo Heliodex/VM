@@ -55,6 +55,13 @@ func TestL3Errors(t *testing.T) {
 		{"refutable let", "f : [Int] -> Int\nf xs =\n\tlet x :: _ = xs\n\tx\n", "line 3, column 8: a let takes a pattern that every value matches"},
 		{"refutable let of a constructor", "f : Option Int -> Int\nf o =\n\tlet Some x = o\n\tx\n", "a let takes a pattern that every value matches"},
 		{"let with parameters", "f : Int\nf =\n\tlet g x = x\n\t1\n", "line 3, column 8: expected ="},
+		{"lambda body not indented", "f : [Int]\nf = list.map (\\x ->\nx) []\n", "line 3, column 1: the lines of a lambda's body inside brackets are indented more"},
+		{"lambda body dedents", "f : Int\nf =\n\tg (\\x ->\n\t\tx\n\t1)\n", "line 5, column 2: the lines of a lambda's body inside brackets are indented more"},
+		{"operator line not indented", "f : Int\nf =\n\tg (\\x ->\n\t\tx\n\t+ 1)\n", "line 5, column 2: the lines of a lambda's body inside brackets are indented more"},
+		{"comma after a lambda's body", "f : Int\nf =\n\t(\\x ->\n\t\tx, 1)\n", "line 4, column 4: expected"},
+		{"lambda body never closed", "f : Int\nf = (\\x ->\n\tx\n", "a bracket is never closed"},
+		{"spaces in a lambda's body", "f : Int\nf = (\\x ->\n  x)\n", "line 3, column 1: a line is indented with tabs, not spaces"},
+		{"no layout for other brackets", "f : Int\nf = (match 1\n\t_ => 1)\n", "expected arms on the lines below"},
 		{"built-in type", "type Option = A\n", "Option is a built-in type"},
 	}
 

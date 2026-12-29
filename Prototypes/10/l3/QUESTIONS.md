@@ -30,6 +30,6 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 ## Consequences of the layout rules worth a second look
 
-21. **No block inside brackets.** Since layout is not read there, a `match` cannot be an argument or a lambda's body inside `(…)`. `list.map (\x -> match …) xs` has to become a top-level function or a `let` of a lambda with a block.
+21. **No block inside brackets.** *Resolved:* a lambda's `->` at the end of a line inside brackets turns layout on for its body, up to the closing bracket (SPEC.md section 3). A `match` or `let` that is not a lambda's body still cannot be written inside brackets.
 22. **Or-patterns stay on one line.** `|` is not an operator, so a line cannot start with it, except in a `type` declaration. The word counter's table of punctuation is one long line.
 23. **No `else if` guard chains in `match` without `_`.** A chain of range tests is `_ if … =>` arms, which reads less well than L2's `cond`; `if … else if` serves outside a `match`.

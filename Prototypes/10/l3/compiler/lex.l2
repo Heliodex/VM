@@ -2,10 +2,16 @@ The tokenizer and layout of L3. The input is the source as a Str; the output is 
 ---
 ast = compiler/ast.l2
 ---
+; What layout is read in: the file, then each open bracket, and each block a lambda opens inside a bracket. A frame is (block, levels, waiting): block is 1 where layout is read, levels are the indentations open there, and waiting is 1 after a lambda's \ until its ->.
+type Frame = Frame ⟨Int [Int] Int⟩
 let first = fn l
 	match l
 		cons c _ -> c
 		~ -> -1
+let tl = fn l
+	match l
+		cons _ t -> t
+		~ -> ~
 let after = fn l
 	match l
 		cons _ t -> t
@@ -199,42 +205,130 @@ let token = fn (r acc spaced ln col)
 			(errAt ln col (cat "unexpected character " (str [c])))
 		else
 			(Ok ⟨(KdSym s) left n⟩)
-; depth is how many brackets are open. fresh is 1 before the first token of a line.
-letrec scan = fn (r ln col depth stack acc fresh ind spaced)
+let isBlock = fn frames
+	match frames
+		cons (Frame f) _ -> (fst f)
+		~ -> 0
+let isNested = fn frames
+	match frames
+		cons _ (cons _ _) -> 1
+		_ -> 0
+let waiting = fn frames
+	match frames
+		cons (Frame f) _ -> (snd (snd f))
+		~ -> 0
+let setWaiting = fn (frames w)
+	match frames
+		cons (Frame f) more ->
+			let ⟨b levels _⟩ = f
+			(cons (Frame ⟨b levels w⟩) more)
+		~ -> ~
+let levelsOf = fn frames
+	match frames
+		cons (Frame f) _ ->
+			let ⟨_ levels _⟩ = f
+			levels
+		~ -> ~
+let setLevels = fn (frames levels)
+	match frames
+		cons (Frame f) more ->
+			let ⟨b _ w⟩ = f
+			(cons (Frame ⟨b levels w⟩) more)
+		~ -> ~
+letrec ends = fn (levels pos acc)
+	match levels
+		cons _ (cons b t) -> (ends (cons b t) pos (cons (mk KdDe pos 1) acc))
+		_ -> acc
+; A closing bracket ends the blocks of the lambdas inside its bracket, and then the bracket.
+let closeBracket = fn (frames pos acc ln col)
+	if (isBlock frames)
+		if (isNested frames)
+			(Ok ⟨(tl (tl frames)) (ends (levelsOf frames) pos acc)⟩)
+		else
+			(errAt ln col "a bracket closes that none opened")
+	else
+		(Ok ⟨(tl frames) acc⟩)
+; Whether nothing but a comment is left on the line.
+letrec restBlank = fn r
+	let c = (first r)
+	if (if (= c 32) 1 (if (= c 9) 1 (= c 13)))
+		(restBlank (after r))
+	else
+		(if (< c 0) 1 (if (= c 10) 1 (= c 59)))
+; The frames after a token. A lambda's -> that ends its line inside a bracket opens a block, whose lines are indented more than that line.
+let step = fn (kind frames rest ind)
+	match kind
+		KdSym s ->
+			if (member s opens)
+				(cons (Frame ⟨0 ~ 0⟩) frames)
+			elseif (= s "\\")
+				(setWaiting frames 1)
+			elseif (= s "->")
+				if (waiting frames)
+					let done = (setWaiting frames 0)
+					if (if (isBlock frames) 0 (restBlank rest))
+						(cons (Frame ⟨1 [ind] 0⟩) done)
+					else
+						done
+				else
+					frames
+			else
+				frames
+		_ -> frames
+letrec bottom = fn levels
+	match levels
+		cons one ~ -> one
+		cons _ more -> (bottom more)
+		~ -> 0
+; Layout at the first token of a line, where layout is read.
+let newLine = fn (kind frames ind pos acc ln col)
+	let levels = (levelsOf frames)
+	if (isNested frames)
+		match levels
+			cons top more ->
+				; The last level is that of the line with the ->.
+				if (if (< (bottom levels) ind) 0 1)
+					(errAt ln col "the lines of a lambda's body inside brackets are indented more than the line with its ->; a closing bracket ends it")
+				else
+					let ⟨left acc2⟩ = (lineStart kind levels ind pos acc ln col)?
+					(Ok ⟨(setLevels frames left) acc2⟩)
+			~ -> (Ok ⟨frames acc⟩)
+	else
+		let ⟨left acc2⟩ = (lineStart kind levels ind pos acc ln col)?
+		(Ok ⟨(setLevels frames left) acc2⟩)
+; fresh is 1 before the first token of a line, and ind is the tabs that line starts with.
+letrec scan = fn (r ln col frames acc fresh ind spaced)
 	let c = (first r)
 	if (< c 0)
-		if (< 0 depth)
+		if (isNested frames)
 			(errAt ln col "a bracket is never closed")
 		else
-			(finish stack (posOf ln col) acc)
+			(finish (levelsOf frames) (posOf ln col) acc)
 	elseif (= c 10)
-		(scan (after r) (+ ln 1) 1 depth stack acc 1 0 1)
+		(scan (after r) (+ ln 1) 1 frames acc 1 0 1)
 	elseif (= c 59)
-		(scan (toLineEnd r) ln col depth stack acc fresh ind 1)
+		(scan (toLineEnd r) ln col frames acc fresh ind 1)
 	elseif (if fresh (= c 9) 0)
 		let ⟨left n⟩ = (tabs r 0)
-		(scan left ln (+ col n) depth stack acc 1 n 1)
+		(scan left ln (+ col n) frames acc 1 n 1)
 	elseif (if (= c 32) 1 (if (= c 13) 1 (= c 9)))
-		if (if fresh (if (= depth 0) (= c 32) 0) 0)
+		if (if fresh (if (isBlock frames) (= c 32) 0) 0)
 			let ⟨left n⟩ = (spaces r 0)
 			if (if (= (first left) 10) 1 (if (= (first left) 59) 1 (< (first left) 0)))
-				(scan left ln (+ col n) depth stack acc fresh ind 1)
+				(scan left ln (+ col n) frames acc fresh ind 1)
 			else
 				(errAt ln col "a line is indented with tabs, not spaces")
 		else
-			(scan (after r) ln (+ col 1) depth stack acc fresh ind 1)
+			(scan (after r) ln (+ col 1) frames acc fresh ind 1)
 	else
 		let pos = (posOf ln col)
 		let ⟨kind left n⟩ = (token r acc spaced ln col)?
-		let ⟨stack2 acc2⟩ = (if (if fresh (= depth 0) 0) (lineStart kind stack ind pos acc ln col) (Ok ⟨stack acc⟩))?
-		let depth2 =
+		let closing =
 			match kind
-				KdSym s -> (if (member s opens) (+ depth 1) (if (member s closes) (- depth 1) depth))
-				_ -> depth
-		if (< depth2 0)
-			(errAt ln col "a bracket closes that none opened")
-		else
-			(scan left ln (+ col n) depth2 stack2 (cons (mk kind pos spaced) acc2) 0 ind 0)
+				KdSym s -> (member s closes)
+				_ -> 0
+		let ⟨frames2 acc2⟩ = (if closing (closeBracket frames pos acc ln col) (if (if fresh (isBlock frames) 0) (newLine kind frames ind pos acc ln col) (Ok ⟨frames acc⟩)))?
+		(scan left ln (+ col n) (step kind frames2 left ind) (cons (mk kind pos spaced) acc2) 0 ind 0)
 fn src
-	(scan (chars src) 1 1 0 [0] ~ 1 0 0)
+	(scan (chars src) 1 1 [(Frame ⟨1 [0] 0⟩)] ~ 1 0 0)
 ---

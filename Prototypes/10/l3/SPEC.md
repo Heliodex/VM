@@ -125,6 +125,21 @@ let describe = \x ->
 
 Indentation is tabs. Inside `(…)`, `[…]` or `{…}`, line breaks and indentation mean nothing, so a long expression is wrapped in brackets. A line that starts with an operator continues the line above.
 
+There is one exception, for a lambda's body. **When a lambda's `->` is the last thing on its line, inside brackets** (a comment may follow it), layout counts again, for the body below:
+
+```
+list.map (\x ->
+	match x
+		0 => 1
+		_ => x) xs
+```
+
+- The body's lines are indented with more tabs than the line the `->` is on, however that line came to be there. Inside the body every layout rule holds as it does outside brackets: blocks, `let`, `match`, `if`, and lines that start with an operator.
+- The body ends at the closing bracket of the innermost bracket around the lambda. It may end the body's last line, as above, or start a line of its own, indented as you like. What follows it is read as before, inside whatever brackets are still open.
+- Nothing else ends the body: a line indented no more than the `->` line is an error, and so is a `,` after the body. So in a list, a tuple or a record, only the last item can be a lambda with its body below; put brackets round one that is not.
+- Brackets inside the body switch layout off again, and a lambda inside them can switch it on again, in the same way.
+- A lambda whose body starts on the line of its `->` follows the rule for brackets. So does the `->` of a type.
+
 **Why:** in L2 a bracketed expression had to fit on one line.
 
 ## 4. Operators
