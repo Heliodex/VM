@@ -15,7 +15,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 6. **What `?` needs to know.** *Chosen:* it must be known there whether the value is a `Result` or an `Option`, from the value or else from what the enclosing function returns. A `?` is not allowed in a guard. It may be anywhere else, including an argument, a branch, or the right side of `and`.
 7. **Whether `let` takes a pattern.** *Resolved:* it takes any pattern that every value matches, and a refutable one is an error (SPEC.md section 3).
 8. **Constructors as functions.** *Chosen:* a constructor is a function of its values, curried, and can be passed and partly applied (`list.map Circle xs`).
-9. **Field punning in an expression.** `Point { x }` appears in section 5 as a form. *Chosen:* it is a pattern only; building a record takes `x = x`.
+9. **Field punning in an expression.** *Resolved:* building a record takes a field's name alone for `name = name`, mixed freely with `name = value`, and so does `with`, which reads its fields by the same rule (SPEC.md section 5).
 10. **A record type and a constructor with one name.** *Chosen:* an error.
 11. **A local or a top-level name that is also a file's prefix.** *Chosen:* an error where `name.x` is written, since it could mean either.
 12. **Shadowing.** *Chosen:* allowed for locals, over locals and top-level names. A file's own definition may hide `not`. The built-in types and `True`, `False`, `Some`, `None`, `Ok`, `Err` cannot be declared again.

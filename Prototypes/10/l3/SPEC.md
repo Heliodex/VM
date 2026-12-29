@@ -214,6 +214,7 @@ let p = Point { x = 1, y = 2 }
 - A constructor takes any number of values.
 - A `type` is either a **choice of constructors**, whose values have no names, or a **record**, `{ name : Type, … }`, which has named fields and no constructor in its declaration. A constructor cannot have named fields: give it a record, `| Node Branch`.
 - A record is built and matched with its type's name: `Point { x = 1, y = 2 }`, `Point { x }`. From another file that is `tree.Point { … }`.
+- In building a record, a field's name alone stands for `name = name`, where the name is a local or a value of this file: `Point { x, y = 0 }`, and from another file `tree.Point { x }`. It is the same after `with`: `{ p with x }` is `{ p with x = x }`.
 - `p.x` reads a field, and `{ p with x = 3 }` copies with a change.
 - Different records may share field names. A `.` or `with` needs the record's type to be known at that point, or it is an error.
 - `Str` is as in L2. `str.chars` and `str.of` convert.

@@ -524,11 +524,15 @@ letrec
 			(Ok ⟨(XRecord ⟨m n inits pos⟩) left⟩)
 		else
 			(Ok ⟨(XCtor ⟨m n pos⟩) rest⟩)
+	; A field's name alone stands for name = name.
 	fieldInit = fn ts
 		let ⟨name rest⟩ = (lowerName ts)?
-		let afterEq = (expect rest "=")?
-		let ⟨value left⟩ = (expr afterEq)?
-		(Ok ⟨⟨name value (posOf ts)⟩ left⟩)
+		if (if (isSym rest ",") 1 (isSym rest "}"))
+			(Ok ⟨⟨name (XName ⟨name (posOf ts)⟩) (posOf ts)⟩ rest⟩)
+		else
+			let afterEq = (expect rest "=")?
+			let ⟨value left⟩ = (expr afterEq)?
+			(Ok ⟨⟨name value (posOf ts)⟩ left⟩)
 	update = fn (ts pos)
 		let ⟨base rest⟩ = (orE ts)?
 		let afterWith = (expect rest "with")?
