@@ -38,7 +38,7 @@ func TestOperatorSpacing(t *testing.T) {
 		{"test n..n", "line 8, column 7: put a space on both sides of .."},
 		{"test n ==7", "line 8, column 8: put a space on both sides of =="},
 		{"test True and(True)", "line 8, column 11: put a space on both sides of and"},
-		{"test [1,-2] == []", "line 8, column 9: put a space on both sides of -"},
+		{"test [1,-2] == []", "line 8, column 8: put a space or a new line after ,"},
 		{"test - n == -7", "line 8, column 6: expected a value, but found -"},
 		{"test -f n == 0", "line 8, column 6: - negates only what is right after it"},
 		{"test -n? == 0", "line 8, column 8: - binds before ?"},

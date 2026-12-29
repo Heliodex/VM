@@ -231,12 +231,14 @@ let token = fn (r acc spaced ln col)
 			(errAt ln col (cat "unexpected character " (str [c])))
 		else
 			(Ok ⟨(KdSym s) left n⟩)
-; A binary operator has space on both sides.
+; A binary operator has space on both sides, and a comma has space or a line break after it.
 let spacing = fn (kind rest acc spaced ln col)
 	match kind
 		KdSym s ->
+			if (if (= s ",") (if (member (first rest) [32 9 13 10]) 0 1) 0)
+				(errAt ln col "put a space or a new line after ,")
 			; The first token of all is left to the parser, which has a better thing to say.
-			if (if (= acc ~) 0 (member s continuing))
+			elseif (if (= acc ~) 0 (member s continuing))
 				if (if spaced (isGap (first rest)) 0)
 					(Ok 0)
 				elseif (if (= s "/") (inUse acc) 0)

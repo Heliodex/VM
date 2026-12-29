@@ -85,10 +85,18 @@ inUse done =
 		tok.Tok (tok.KdSym "use") _ _ :: _ => True
 		_ => False
 
-; A binary operator has space on both sides. The first token of all is left to the parser, which has a better thing to say.
+; A comma has space or a line break after it.
+startsBlank : [Int] -> Bool
+startsBlank text =
+	match text
+		' ' :: _ | '\t' :: _ | '\r' :: _ | '\n' :: _ => True
+		_ => False
+
+; A binary operator has space on both sides. The first token of all, when it is one, is left to the parser, which has a better thing to say.
 spacing : reader.Read -> Cursor -> Result Bool Str
 spacing read cursor =
 	match read.kind
+		tok.KdSym "," if not (startsBlank read.rest) => tok.error cursor.at "put a space or a new line after ,"
 		tok.KdSym s if layout.isBinary s =>
 			match cursor.state.done
 				[] => Ok True
@@ -145,4 +153,5 @@ lex source =
 	scan (str.chars source) start
 
 test lex "" == Ok [tok.Tok tok.KdEof 100001 True]
+test lex "(a,b)" == Err "line 1, column 3: put a space or a new line after ,"
 test lex "a-1" == Err "line 1, column 2: put a space on both sides of - to subtract: a - b. To negate, write it with a space or an opening bracket before it and none after it: -x"

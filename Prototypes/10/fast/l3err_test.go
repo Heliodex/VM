@@ -12,6 +12,16 @@ func TestL3Errors(t *testing.T) {
 	cases := []struct {
 		name, source, want string
 	}{
+		{"comma in a list", "f : [Int]\nf = [1,2]\n", "line 2, column 7: put a space or a new line after ,"},
+		{"comma in a tuple", "f : (Int, Int)\nf = (1,2)\n", "line 2, column 7: put a space or a new line after ,"},
+		{"comma in a tuple's type", "f : (Int,Int)\nf = (1, 2)\n", "line 1, column 9: put a space or a new line after ,"},
+		{"comma in a record type", "type P = { x : Int,y : Int }\n", "line 1, column 19: put a space or a new line after ,"},
+		{"comma in constraints", "f : Ord a,Ord b. a -> b -> Int\nf x y = 1\n", "line 1, column 10: put a space or a new line after ,"},
+		{"comma in a property", "test for x : Int,y : Int\n\tx + y == y + x\n", "line 1, column 17: put a space or a new line after ,"},
+		{"comma before a comment", "f : [Int]\nf = [1,; one\n\t2]\n", "line 2, column 7: put a space or a new line after ,"},
+		{"comma before a bracket", "f : [Int]\nf = [1,]\n", "line 2, column 7: put a space or a new line after ,"},
+		{"comma at the end of the file", "f : [Int]\nf = [1,", "line 2, column 7: put a space or a new line after ,"},
+		{"comma first of all", ",a\n", "line 1, column 1: put a space or a new line after ,"},
 		{"spaces", "f : Int\nf =\n  1\n", "line 3, column 1: a line is indented with tabs, not spaces"},
 		{"no signature", "f = 1\n", "line 1, column 1: f has no signature directly above it"},
 		{"signature apart", "f : Int\ng : Int\ng = 1\nf = 2\n", "line 1, column 1: f has a signature but no definition directly below it"},

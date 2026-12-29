@@ -10,7 +10,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 ## Missing
 
 3. **Which characters a name has.** *Chosen:* ASCII letters, digits and `_`, not starting with a digit; a type or constructor starts with `A`–`Z`. No `'`, `-` or `?`, and no non-ASCII letters.
-4. **`-` before a digit.** *Resolved:* a binary operator has space on both sides, and a `-` with space or an opening bracket before it and none after it negates a number, a name or a bracketed expression (SPEC.md section 4). *Chosen* where that leaves room: negation takes the operand right after it with its `.field`s, so `-p.x` negates the field; `-f x` and `-x?` are errors that ask for brackets; a `,` or `=` is not space, so `[1,-2]` is an error.
+4. **`-` before a digit.** *Resolved:* a binary operator has space on both sides, and a `-` with space or an opening bracket before it and none after it negates a number, a name or a bracketed expression (SPEC.md section 4). *Chosen* where that leaves room: negation takes the operand right after it with its `.field`s, so `-p.x` negates the field; `-f x` and `-x?` are errors that ask for brackets; a `,` or `=` is not space, so `=-1` is an error (and `[1,-2]` already for its `,`, question 33).
 5. **How tightly `?` binds.** *Resolved:* it applies to the whole call before it, as in L2 (SPEC.md section 6).
 6. **What `?` needs to know.** *Chosen:* it must be known there whether the value is a `Result` or an `Option`, from the value or else from what the enclosing function returns. A `?` is not allowed in a guard. It may be anywhere else, including an argument, a branch, or the right side of `and`.
 7. **Whether `let` takes a pattern.** *Resolved:* it takes any pattern that every value matches, and a refutable one is an error (SPEC.md section 3).
@@ -45,3 +45,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 30. **What counts as failing.** `False`, a run-time error, out of fuel, or `host_limit`. Shrinking keeps only values that fail in the same way, so a `False` is not traded for an error.
 31. **How values are written.** As L3 would, except that a map, which has no literal, is `{key: value}`, and another file's constructor or record is written without the file's prefix.
 32. **The values.** A `Str` holds only Unicode code points, so no surrogates, though `str.of` can make one. Every property starts from the same seed, so one does not change with the others around it.
+
+## Commas
+
+33. **Space after a comma.** *Resolved:* the user decided that every `,` has space or a line break after it, everywhere outside strings, character literals and comments (SPEC.md section 4). *Chosen* where that leaves room: a comment or the end of the file right after the `,` does not count; a tab and a carriage return do. The tokenizer finds it, so it is reported before any mistake of the parser, at the `,`. Space before a `,` is still allowed.
