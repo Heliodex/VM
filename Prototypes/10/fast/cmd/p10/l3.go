@@ -79,7 +79,7 @@ func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
 	passed := 0
 
 	for i, test := range c.Tests {
-		o := c.Test(i)
+		o, values := c.RunTest(i)
 
 		if fast.Passed(o) {
 			passed++
@@ -94,6 +94,10 @@ func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
 		case "value":
 		default:
 			why = "stopped: " + o.Status + " " + o.Message
+		}
+
+		if values != "" {
+			why = "failed for " + values + ": it " + why
 		}
 
 		fmt.Printf("line %d: the test %s: %s\n", test.Line, why, strings.TrimSpace(lines[test.Line-1]))

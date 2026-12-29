@@ -68,7 +68,7 @@ type Decl =
 	| DType ⟨Int Str [Str] TBody Int⟩
 	| DAlias ⟨Int Str [Str] Syn Int⟩
 	| DDef Def
-	| DTest ⟨Expr Int Int⟩
+	| DTest ⟨[⟨Str Syn Int⟩] Expr Int Int⟩
 ; A file to check: its path, whether it is part of the standard library, its declarations.
 type Unit = Unit ⟨Str Int [Decl]⟩
 ; What the checker gives: names resolved, types gone.
@@ -102,7 +102,15 @@ type CPat =
 	| CProd [CPat]
 	| CTag ⟨Int [⟨Str Int Int⟩] [CPat]⟩
 	| COr [CPat]
-; The checked program: each definition (value and line), in the order of their numbers; the number of main, or -1; the tests.
-type Checked = Checked ⟨[⟨Core Int⟩] Int [Core]⟩
+; A type, as the checker has it.
+type T =
+	| TV Int
+	| TC ⟨Str [T]⟩
+; A type a property's values are made from: its key, its parameters, 1 for a record, and its constructors, each with its name, the types of its values and, for a record, the names of its fields.
+type PDef = PDef ⟨Str [Str] Int [⟨Str [T] [Str]⟩]⟩
+; What a test's values are made from: its variables and their types, both empty for a plain test, and the types they reach.
+type Prop = Prop ⟨[⟨Str T⟩] [PDef]⟩
+; The checked program: each definition (value and line), in the order of their numbers; the number of main, or -1; the tests; and, in the same order, what their values are made from.
+type Checked = Checked ⟨[⟨Core Int⟩] Int [Core] [Prop]⟩
 0
 ---

@@ -648,29 +648,82 @@ let definition = fn ts
 	let ⟨ps afterEq⟩ = (defParams (tl ts) ~)?
 	let ⟨e left⟩ = (body afterEq)?
 	(done left ⟨ps e⟩)
-let testBody = fn (ts fuel pos)
+let testBody = fn (vars ts fuel pos)
 	let ⟨e left⟩ = (body ts)?
-	(done left (DTest ⟨e fuel pos⟩))
+	(done left (DTest ⟨vars e fuel pos⟩))
+; A property's type may be followed by the body on the same line, so a built-in name takes only as many types as it has parameters.
+let builtinArity = fn ts
+	match (kindOf ts)
+		KdUpper n ->
+			if (member n ["Int" "Str" "Bool"])
+				0
+			elseif (= n "Option")
+				1
+			elseif (member n ["Map" "Result"])
+				2
+			else
+				-1
+		_ -> -1
+letrec tyUpTo = fn (ts n acc)
+	if (if (< 0 n) (startsTyAtom ts) 0)
+		let ⟨a rest⟩ = (tyAtom ts)?
+		(tyUpTo rest (- n 1) (cons a acc))
+	else
+		(Ok ⟨(rev acc ~) ts⟩)
+let varType = fn ts
+	let n = (builtinArity ts)
+	if (< n 0)
+		(ty ts)
+	else
+		match (kindOf ts)
+			KdUpper name ->
+				let ⟨args rest⟩ = (tyUpTo (tl ts) n ~)?
+				let named = (YCon ⟨"" name args (posOf ts)⟩)
+				if (isSym rest "->")
+					let ⟨b left⟩ = (ty (tl rest))?
+					(Ok ⟨(YFun ⟨named b (posOf rest)⟩) left⟩)
+				else
+					(Ok ⟨named rest⟩)
+			_ -> (ty ts)
+; The variables of a property, name : Type, between commas, and what follows them.
+letrec forVars = fn (ts acc)
+	let ⟨name rest⟩ = (lowerName ts)?
+	let afterColon = (expect rest ":")?
+	let ⟨t left⟩ = (varType afterColon)?
+	let all = (cons ⟨name t (posOf ts)⟩ acc)
+	if (isSym left ",")
+		(forVars (tl left) all)
+	else
+		(Ok ⟨(rev all ~) left⟩)
+; The ends of blocks and lines at the front of a reversed declaration, in their own order, and what is left.
+letrec closers = fn (back ends)
+	if (if (isDe back) 1 (if (isNL back) 1 (isEnd back)))
+		match back
+			cons one more -> (closers more (cons one ends))
+			~ -> ⟨ends back⟩
+	else
+		⟨ends back⟩
 let testDecl = fn (ts pos)
-	; fuel n, at the end, is not part of the expression.
-	let back = (rev ts ~)
+	; fuel n, at the end, is not part of the expression. A body in blocks has their ends after it.
+	let ⟨ends back⟩ = (closers (rev ts ~) ~)
 	let ⟨main fuel⟩ =
 		match back
-			cons end (cons (Tok n) (cons (Tok w) more)) ->
+			cons (Tok n) (cons (Tok w) more) ->
 				match (fst w)
 					KdName word ->
 						match (fst n)
-							KdInt f -> (if (= word "fuel") ⟨(rev (cons end more) ~) f⟩ ⟨ts 0⟩)
+							KdInt f -> (if (= word "fuel") ⟨(rev more ends) f⟩ ⟨ts 0⟩)
 							_ -> ⟨ts 0⟩
 					_ -> ⟨ts 0⟩
 			_ -> ⟨ts 0⟩
 	if (isDefName main)
 		if (= (defName main) "for")
-			(errAt pos "test for is not built yet: only plain tests are")
+			let ⟨vars left⟩ = (forVars (tl main) ~)?
+			(testBody vars left fuel pos)
 		else
-			(testBody main fuel pos)
+			(testBody ~ main fuel pos)
 	else
-		(testBody main fuel pos)
+		(testBody ~ main fuel pos)
 let isSig = fn ts
 	(if (isDefName ts) (isSym (tl ts) ":") 0)
 let mkDef = fn (vis name cs t ps e pos)

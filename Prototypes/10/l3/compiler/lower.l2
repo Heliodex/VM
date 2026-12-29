@@ -435,7 +435,7 @@ letrec dispatch = fn (i first count)
 fn checked
 	match checked
 		Checked parts ->
-			let ⟨defs main tests⟩ = parts
+			let ⟨defs main tests _⟩ = parts
 			let ndefs = (len defs)
 			let ntests = (len tests)
 			let total = (+ (+ ndefs ntests) 1)

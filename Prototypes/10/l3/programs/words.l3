@@ -1,5 +1,6 @@
 ; Counts the words of a text, most frequent first, words of equal count in code point order. One line for each: the count, a tab, the word.
 use words/char
+use int
 use list
 use map
 use option
@@ -51,3 +52,30 @@ test main "ÉCOLE école Ärger ΑΒΓ αβγ МИР мир Ёж ёж" == "2\té
 test main "naïve—naïve… 日本語。日本語、x×y 😀hi❤️\r\n" == "2\tnaïve\n2\t日本語\n1\thi\n1\tx\n1\ty\n" fuel 100000
 test count "don't 'quoted' rock'n'roll dogs'" == [("dogs", 1), ("don't", 1), ("quoted", 1), ("rock'n'roll", 1)] fuel 100000
 test count "Don’t DON'T" == [("don't", 2)] fuel 100000
+
+; A text twice over has each word twice as often.
+test for s : Str
+	count (s .. " " .. s) == list.map (\(word, n) -> (word, 2 * n)) (count s)
+
+; Each word that is found is one word when it is read again.
+test for s : Str
+	list.filter (\(word, _) -> count word != [(word, 1)]) (count s) == []
+
+; Texts of the characters that make and break words, which a made-up Str has few of.
+awkward : [Int] -> Str
+awkward picks =
+	let alphabet = "aB' -.1_é’\n"
+	let size = str.length alphabet
+	let pick = \n ->
+		match int.abs n % size
+			Ok i => option.or_else ' ' (list.nth i (str.chars alphabet))
+			Err _ => ' '
+	str.of (list.map pick picks)
+
+test for picks : [Int], more : [Int]
+	let s = awkward (picks ++ more)
+	list.filter (\(word, _) -> count word != [(word, 1)]) (count s) == []
+
+test for picks : [Int]
+	let s = awkward picks
+	count (s .. " " .. s) == list.map (\(word, n) -> (word, 2 * n)) (count s)

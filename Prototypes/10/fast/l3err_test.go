@@ -43,7 +43,6 @@ func TestL3Errors(t *testing.T) {
 		{"too many arguments", "g : Int -> Int\ng x = x\nf : Int\nf = g 1 2\n", "does not take 2 arguments"},
 		{"unclosed bracket", "f : Int\nf = (1 +\n", "a bracket is never closed"},
 		{"unclosed string", "f : Str\nf = \"abc\n", "line 2, column 5: a string or character is never closed"},
-		{"properties", "test for xs : [Int]\n\tTrue\n", "line 1, column 1: test for is not built yet"},
 		{"unknown type", "f : Nope\nf = 1\n", "line 1, column 5: Nope is not a type"},
 		{"test not Bool", "test 1 + 1\n", "line 1, column 8: expected Bool, but this is Int"},
 		{"main type", "pub main : Int -> Int\nmain x = x\n", "p10 runs only a main of type Str -> Str"},

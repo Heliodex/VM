@@ -33,3 +33,15 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 21. **No block inside brackets.** *Resolved:* a lambda's `->` at the end of a line inside brackets turns layout on for its body, up to the closing bracket (SPEC.md section 3). A `match` or `let` that is not a lambda's body still cannot be written inside brackets.
 22. **Or-patterns stay on one line.** `|` is not an operator, so a line cannot start with it, except in a `type` declaration. The word counter's table of punctuation is one long line.
 23. **No `else if` guard chains in `match` without `_`.** A chain of range tests is `_ if … =>` arms, which reads less well than L2's `cond`; `if … else if` serves outside a `match`.
+
+## Properties (`test for`)
+
+24. **Where a same-line body starts.** `test for n : Int n > 0` could read `Int n` as a type applied to `n`. *Chosen:* in a property's variables, `Int`, `Str`, `Bool`, `Option`, `Result` and `Map` take only as many types as they have parameters. Any other type name takes all that follow, as in a signature, so put it in brackets (`(Color) c != …`) or the body below. *Or:* require a separator.
+25. **A test that starts with `for`** is always a property, even if a definition is called `for`.
+26. **`fuel`.** It goes at the very end of the test, after the last line of a body in blocks too. It bounds the body in each of the 100 runs, and in each run made while shrinking; finding the test is not counted. Shrinking stops after 2,000 runs or 20 times the fuel in all.
+27. **Another file's `pub` type.** *Chosen:* a property cannot have one that is not `pub(all)`, at any depth: it is a compile error. Make up what its `pub` functions take, and build the value in the body. *Or:* make values up field by field, which ignores the type's rules; or find `pub` functions that return it and call them, which needs the runner to choose among them. A file's own types are made up field by field, as the specification says.
+28. **A type with no value** (`type T = A T`). *Chosen:* an error before any test runs. `[T]` has the value `[]`, and `Option T` has `None`, so those are allowed. So is refused a type whose simplest value is more than 64 constructors deep. Only the tests that run are looked at (those of the file given).
+29. **"A type here may not hold a function or a type variable."** *Chosen:* none may be written anywhere in the type, even as an argument no constructor holds. A map key inside it must be `Key`.
+30. **What counts as failing.** `False`, a run-time error, out of fuel, or `host_limit`. Shrinking keeps only values that fail in the same way, so a `False` is not traded for an error.
+31. **How values are written.** As L3 would, except that a map, which has no literal, is `{key: value}`, and another file's constructor or record is written without the file's prefix.
+32. **The values.** A `Str` holds only Unicode code points, so no surrogates, though `str.of` can make one. Every property starts from the same seed, so one does not change with the others around it.

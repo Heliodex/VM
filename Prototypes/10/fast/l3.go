@@ -26,10 +26,11 @@ type (
 		Parsed int
 	}
 
-	// L3Test is a test of the file: its line, its source line and its fuel (0 when it states none).
+	// L3Test is a test of the file: its line, its fuel (0 when it states none) and, for a property, what its values are made from.
 	L3Test struct {
 		Line int
 		Fuel int64
+		property *property
 	}
 
 	l3Unit struct {
@@ -309,7 +310,7 @@ func CompileL3Cached(cache *Cache, compiler []byte, load Loader, path string) (*
 	return b.compile(SeedStages, path)
 }
 
-// module checks and lowers the files, and lifts them into the entry that is kept: (1 when there is a main, else 0 . the lift stage's output).
+// module checks and lowers the files, and lifts them into the entry that is kept: (1 when there is a main, else 0 . (what each test's values are made from . the lift stage's output)).
 func (b *l3Build) module(l2 func() (Stages, error), units []Value) (Value, error) {
 	stages, err := b.stages()
 	if err != nil {
@@ -321,9 +322,11 @@ func (b *l3Build) module(l2 func() (Stages, error), units []Value) (Value, error
 		return nil, err
 	}
 
-	// Checked is one constructor: ⟨definitions main tests⟩.
+	// Checked is one constructor: ⟨definitions main tests properties⟩.
 	parts := checked.(*Con).Payload.(*Cell)
-	hasMain := boolValue(parts.Tail.(*Cell).Head.(Small) >= 0)
+	rest := parts.Tail.(*Cell)
+	hasMain := boolValue(rest.Head.(Small) >= 0)
+	props := rest.Tail.(*Cell).Tail
 
 	code, err := stageRun(stages, "lower", checked)
 	if err != nil {
@@ -340,7 +343,7 @@ func (b *l3Build) module(l2 func() (Stages, error), units []Value) (Value, error
 		return nil, err
 	}
 
-	return tuple(hasMain, lifted), nil
+	return tuple(hasMain, props, lifted), nil
 }
 
 func (b *l3Build) compile(l2 func() (Stages, error), path string) (*L3Compiled, error) {
@@ -382,8 +385,8 @@ func (b *l3Build) compile(l2 func() (Stages, error), path string) (*L3Compiled, 
 				continue
 			}
 
-			// ⟨expression fuel position⟩
-			rest := con.Payload.(*Cell).Tail.(*Cell)
+			// ⟨variables expression fuel position⟩
+			rest := con.Payload.(*Cell).Tail.(*Cell).Tail.(*Cell)
 			c.Tests = append(c.Tests, L3Test{
 				Line: int(rest.Tail.(Small)) / 100000,
 				Fuel: int64(rest.Head.(Small)),
@@ -426,7 +429,19 @@ func (b *l3Build) compile(l2 func() (Stages, error), path string) (*L3Compiled, 
 
 	c.HasMain = kept.Head == Small(1)
 
-	m, err := ModuleOf(kept.Tail, nil)
+	rest := kept.Tail.(*Cell)
+
+	for i, p := range listItems(rest.Head)[c.firstTest:] {
+		if c.Tests[i].property = readProperty(p); c.Tests[i].property == nil {
+			continue
+		}
+
+		if err := c.Tests[i].property.check(); err != nil {
+			return nil, fmt.Errorf("%s: line %d: %w", path, c.Tests[i].Line, err)
+		}
+	}
+
+	m, err := ModuleOf(rest.Tail, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -457,15 +472,38 @@ func (c *L3Compiled) Main(input []byte, fuel int64) (Outcome, error) {
 
 // Test runs the i'th test of the file. It passes when the outcome is the value 1, True.
 func (c *L3Compiled) Test(i int) Outcome {
+	o, _ := c.RunTest(i)
+
+	return o
+}
+
+// RunTest is Test, and for a property that fails gives the values it failed for, as text. Fuel bounds each of a property's runs.
+func (c *L3Compiled) RunTest(i int) (Outcome, string) {
 	fuel := c.Tests[i].Fuel
 	if fuel == 0 {
 		fuel = TestFuel
 	}
 
-	return Run(c.Program, &Cell{
+	input := &Cell{
 		Head: Small(c.firstTest + i),
 		Tail: NIL,
-	}, fuel)
+	}
+	p := c.Tests[i].property
+
+	if p == nil {
+		return Run(c.Program, input, fuel), ""
+	}
+
+	return p.run(fuel, func(args []Value) Outcome {
+		return runRecursive(c.Program, fuel, func(r *recRun) Value {
+			// The entry gives the property's function, which takes the values. Finding it is not part of the run that fuel bounds.
+			r.fuel = Unlimited
+			f := r.apply(c.Program.Defs[c.Program.Entry].fn, {input})
+			r.steps, r.fuel = 0, fuel
+
+			return r.apply(f, args)
+		})
+	})
 }
 
 // Passed is whether a test's outcome is a pass.

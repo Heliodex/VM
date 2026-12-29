@@ -1,6 +1,7 @@
 ; A JSON pretty-printer. The input is a JSON text; the output is Ok of it written indented, or Err of the line and column of the first mistake, and what it is. A column counts code points.
 use json/parse as reader
 use json/print as printer
+use json/value as v
 use list
 use str
 
@@ -37,3 +38,23 @@ test main "\"abc" == Err "line 1, column 5: the string is never closed" fuel 100
 test main "[1]]" == Err "line 1, column 4: more text after the value" fuel 100000
 test main "[true, false, null, 1e9]" == Ok "[\n  true,\n  false,\n  null,\n  1e9\n]\n" fuel 100000
 test main "\"\\b\\f\\r\\u0000\\u001f\\ud800\"" == Ok "\"\\b\\f\\r\\u0000\\u001f\\ud800\"\n" fuel 100000
+
+; The tree with every number written as a JSON number is, since any Str can be made up for one.
+numbered : v.Json -> v.Json
+numbered tree =
+	match tree
+		v.JNum s => v.JNum (str.show_int (str.length s - 2))
+		v.JArr items => v.JArr (list.map numbered items)
+		v.JObj members => v.JObj (list.map (\(name, value) -> (name, numbered value)) members)
+		other => other
+
+; What is printed reads back as the same tree.
+test for j : (v.Json)
+	let tree = numbered j
+	reader.parse (str.chars (printer.print tree)) == Ok tree
+
+; What main writes, main reads and writes again as it is.
+test for s : Str
+	match main s
+		Ok out => main out == Ok out
+		Err _ => True

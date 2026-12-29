@@ -28,15 +28,15 @@ L2's `lift` stage then makes the module. `l3.go` finds the files a program uses,
 - A `?` is compiled by writing the function it is in as continuations, only where there is one.
 - A pattern compiles to a test that is true or false, so no arm's code is written twice. Arms are tried in order, and tests are not shared between them. The last arm is not tested.
 - A map holds each value inside a `Some`, so `map.get` is one primitive.
+- A property (`test for`) is compiled as a function of its variables. The checker also gives the types of the variables and the definitions they reach, which are kept with the program's module, and `property.go` makes up, shrinks and writes the values. There are 100 runs from a fixed seed. See `../l3/QUESTIONS.md` 24 to 32 for the choices and limits.
 - `std/` is the library. `chars`, `of` and the map's primitives are built into the checker for those files.
 
 After a change to `../l3/compiler/`, `P10_SEED_WRITE=1 go test -run L3Seed` rebuilds `testdata/l3seed.p10`. The tests read `../l3/` and `../l2/`, which Go's test cache does not see: use `go test -count=1 ./...`.
 
 ## Not done
 
-- `test for` (properties) is refused.
 - The compiler is not yet written in L3.
-- A test that fails is reported by its line, without the two values.
+- A plain test that fails is reported by its line, without the two values.
 - A value that needs itself is reported by the machine by its number, not its name.
 
 ## The two ports, against L2

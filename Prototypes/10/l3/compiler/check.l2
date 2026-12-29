@@ -3,9 +3,6 @@ Every top-level definition has a signature, so each body is checked on its own, 
 ---
 ast = compiler/ast.l2
 ---
-type T =
-	| TV Int
-	| TC ⟨Str [T]⟩
 ; An unknown: open, with the classes it must have, or bound.
 type Bind =
 	| BOpen [Str]
@@ -31,7 +28,7 @@ type Env = Env
 	gctors: Map Str CInfo
 	gcount: Int
 	gcores: [⟨Core Int⟩]
-	gtests: [Core]
+	gtests: [⟨Core Prop⟩]
 	gmain: Int
 type Ctx = Ctx
 	cenv: Env
@@ -1634,17 +1631,117 @@ letrec definitions = fn (ctx ds acc)
 					let core = (checkDef ctx def)?
 					(definitions ctx more (cons core acc))
 				_ -> (definitions ctx more acc)
+; Refuses a written type that mentions a function or a type variable.
+letrec bare = fn t
+	letrec all = fn ts
+		match ts
+			~ -> (Ok 0)
+			cons one more ->
+				let ok = (bare one)?
+				(all more)
+	match t
+		TV _ -> (Err "a property's types cannot hold a type variable")
+		TC p ->
+			let ⟨name args⟩ = p
+			if (isRigid name)
+				(Err "a property's types cannot hold a type variable")
+			elseif (= name "->")
+				(Err "a property's types cannot hold a function")
+			else
+				(all args)
+letrec hasDef = fn (k defs)
+	match defs
+		~ -> 0
+		cons (PDef d) more -> (if (= (fst d) k) 1 (hasDef k more))
+letrec fieldList = fn fs
+	match fs
+		~ -> ⟨~ ~⟩
+		cons f more ->
+			let ⟨types names⟩ = (fieldList more)
+			⟨(cons (snd f) types) (cons (fst f) names)⟩
+letrec sumCtors = fn cs
+	match cs
+		~ -> ~
+		cons c more -> (cons ⟨(fst c) (snd c) ~⟩ (sumCtors more))
+let defOfType = fn (k info)
+	match info
+		TInfo p ->
+			let ⟨_ params def⟩ = p
+			match def
+				TDRec fs ->
+					let ⟨types names⟩ = (fieldList fs)
+					(PDef ⟨k params 1 [⟨(short k) types names⟩]⟩)
+				TDSum cs -> (PDef ⟨k params 0 (sumCtors cs)⟩)
+				_ -> (PDef ⟨k params 0 ~⟩)
+; Adds to defs the types whose values the values of t are made of. A type of another file that is not pub(all) is refused: only its file knows what its values may be.
+letrec reach = fn (ctx st t seen defs)
+	letrec all = fn (ts seen2 acc)
+		match ts
+			~ -> (Ok acc)
+			cons one more ->
+				let next = (reach ctx st one seen2 acc)?
+				(all more seen2 next)
+	match t
+		TV _ -> (Err "a property's types cannot hold a type variable")
+		TC p ->
+			let ⟨name args⟩ = p
+			if (member name ["Int" "Str" "Bool"])
+				(Ok defs)
+			elseif (= name "->")
+				(Err "a property's types cannot hold a function")
+			elseif (= name "list")
+				(all args seen defs)
+			elseif (= name "tup")
+				(all args seen defs)
+			elseif (= name "Map")
+				match args
+					cons k _ ->
+						let ok = (need ctx st k "Key" ~)?
+						(all args seen defs)
+					~ -> (Ok defs)
+			else
+				match (tinfoOf ctx name)
+					TInfo q ->
+						let ⟨vis _ _⟩ = q
+						if (if (= (key (cmod ctx) (short name)) name) 0 (< vis 2))
+							(Err (cats ["a property cannot make up values of " (short name) ", which is not pub(all): take other values, and build one with the pub functions of its file"]))
+						elseif (member name seen)
+							(all args seen defs)
+						else
+							let info = (tinfoOf ctx name)
+							let with2 = (if (hasDef name defs) defs (cons (defOfType name info) defs))
+							(all (fieldTypes info args) (cons name seen) with2)
+letrec propVars = fn (ctx st vars names locals ids types defs)
+	match vars
+		~ -> (Ok ⟨st locals (rev ids ~) (rev types ~) defs⟩)
+		cons v more ->
+			let ⟨name syn pos⟩ = v
+			if (member name names)
+				(errAt ctx pos (cat name " is declared twice"))
+			else
+				let t = (resolve ctx syn ~ 1 ~)?
+				match (bare t)
+					Err m -> (errAt ctx pos m)
+					Ok _ ->
+						match (reach ctx st t ~ defs)
+							Err m -> (errAt ctx pos m)
+							Ok found2 ->
+								let ⟨id st2⟩ = (newId st)
+								(propVars ctx st2 more (cons name names) (mapPut locals name ⟨id t⟩) (cons id ids) (cons ⟨name t⟩ types) found2)
 letrec testsOf = fn (ctx ds acc)
 	match ds
 		~ -> (Ok acc)
 		cons d more ->
 			match d
 				DTest q ->
-					let ⟨e _ pos⟩ = q
+					let ⟨vars e _ pos⟩ = q
+					let ⟨st locals ids types defs⟩ = (propVars ctx startState vars ~ mapEmpty ~ ~ ~)?
 					let inside = with ctx
 						cret = tBool
-					let ⟨c _⟩ = (infer inside startState e tBool)?
-					(testsOf ctx more (cons c acc))
+						clocals = locals
+					let ⟨c _⟩ = (infer inside st e tBool)?
+					let core = (if (= vars ~) c (KLam ⟨ids c (lineCode ctx pos)⟩))
+					(testsOf ctx more (cons ⟨core (Prop ⟨types defs⟩)⟩ acc))
 				_ -> (testsOf ctx more acc)
 letrec usesOf = fn (ctx ds m)
 	match ds
@@ -1708,5 +1805,10 @@ fn files
 			gtests = ~
 			gmain = -1
 	let env = (units start files 0)?
-	(Ok (Checked ⟨(rev (gcores env) ~) (gmain env) (rev (gtests env) ~)⟩))
+	letrec split = fn (l cores props)
+		match l
+			~ -> ⟨cores props⟩
+			cons one more -> (split more (cons (fst one) cores) (cons (snd one) props))
+	let ⟨cores props⟩ = (split (gtests env) ~ ~)
+	(Ok (Checked ⟨(rev (gcores env) ~) (gmain env) cores props⟩))
 ---

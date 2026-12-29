@@ -55,7 +55,7 @@ The library is about half of lexing and parsing `words.l3`, and a sixth of that 
 Two things, in the folder L2's cache uses:
 
 - The declarations of each file, under the compiler and the file's text. Lexing and parsing read nothing else, so this is sound as it stands, and it takes the library out of the two slowest stages.
-- The lift stage's output for a program (and whether it has a main), under the compiler and, for every file in load order, its path, whether it is the library's, and its text. A run still reads every file and walks the `use`s, so there is no list of dependencies that could be out of date. On a hit no stage is decoded or run, and the result goes through the same `ModuleOf` and `Link` as a fresh one, with the same lines for reporting where a run stopped.
+- The lift stage's output for a program (with whether it has a main, and the types its properties make values of), under the compiler and, for every file in load order, its path, whether it is the library's, and its text. A run still reads every file and walks the `use`s, so there is no list of dependencies that could be out of date. On a hit no stage is decoded or run, and the result goes through the same `ModuleOf` and `Link` as a fresh one, with the same lines for reporting where a run stopped.
 
 The compiler is named by the hash of the running binary, which holds the Go code, both seeds and the library: no version number has to be remembered for L3. On Linux it is read from `/proc/self/exe`, the file that is running even if it has been rebuilt since. Elsewhere it is read from the binary's path, and a rebuild during a run could then file the old compiler's work under the new one.
 
