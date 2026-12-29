@@ -11,7 +11,7 @@ add word counts =
 		[] => counts
 		_ =>
 			let w = word |> list.reverse |> str.of
-			map.put counts w (1 + option.or 0 (map.get counts w))
+			map.put counts w (1 + option.or_else 0 (map.get counts w))
 
 scan : [Int] -> [Int] -> Map Str Int -> Map Str Int
 scan text word counts =

@@ -272,7 +272,7 @@ add word counts =
 		[] => counts
 		_ =>
 			let w = word |> list.reverse |> str.of
-			map.put counts w (1 + option.or 0 (map.get counts w))
+			map.put counts w (1 + option.or_else 0 (map.get counts w))
 
 scan : [Int] -> [Int] -> Map Str Int -> Map Str Int
 scan text word counts =
@@ -324,7 +324,7 @@ put     : Key k. Map k v -> k -> v -> Map k v
 entries : Map k v -> [(k, v)]                   ; in key order
 
 ; option
-or    : a -> Option a -> a                      ; the value, or the first argument
+or_else : a -> Option a -> a                    ; the value, or the first argument
 map   : (a -> b) -> Option a -> Option b
 ok_or : e -> Option a -> Result a e
 

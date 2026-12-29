@@ -265,7 +265,7 @@ test each [1, 0] == [Ok 11, Err "division by zero"]
 
 ; Maps.
 tally : [Str] -> [(Str, Int)]
-tally words = map.entries (list.fold (\m w -> map.put m w (1 + option.or 0 (map.get m w))) map.empty words)
+tally words = map.entries (list.fold (\m w -> map.put m w (1 + option.or_else 0 (map.get m w))) map.empty words)
 
 test tally ["b", "a", "b"] == [("a", 1), ("b", 2)]
 test map.get (map.put map.empty (1, "a") 5) (1, "a") == Some 5

@@ -98,16 +98,13 @@ let upperName = fn ts
 	match (kindOf ts)
 		KdUpper w -> (Ok ⟨w (tl ts)⟩)
 		_ -> (unexpected ts "a capitalized name")
-; A name a definition or a use of one may take: or is the one operator that option's function is named after.
 let isDefName = fn ts
 	match (kindOf ts)
 		KdName _ -> 1
-		KdSym s -> (= s "or")
 		_ -> 0
 let defName = fn ts
 	match (kindOf ts)
 		KdName w -> w
-		KdSym s -> s
 		_ -> ""
 ; Whether the tokens start prefix.Name or prefix.name, with nothing between.
 let isDotted = fn ts
@@ -676,8 +673,6 @@ let testDecl = fn (ts pos)
 		(testBody main fuel pos)
 let isSig = fn ts
 	(if (isDefName ts) (isSym (tl ts) ":") 0)
-let startsDef = fn ts
-	(isDefName ts)
 let mkDef = fn (vis name cs t ps e pos)
 	Def
 		dpub = vis

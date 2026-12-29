@@ -118,7 +118,7 @@ deepness n =
 test deepness (Deeper (Deeper (Flat [[1]]))) == 2
 
 index : Key k. [k] -> Map k Int
-index keys = list.fold (\m k -> map.put m k (option.or 0 (map.get m k) + 1)) map.empty keys
+index keys = list.fold (\m k -> map.put m k (option.or_else 0 (map.get m k) + 1)) map.empty keys
 
 test map.entries (index [(2, "b"), (1, "z"), (2, "a"), (2, "b")]) == [((1, "z"), 1), ((2, "a"), 1), ((2, "b"), 2)]
 test map.entries (index [Some 1, None]) == [(Some 1, 1), (None, 1)]

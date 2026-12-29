@@ -1,6 +1,6 @@
 ; The value, or the first argument.
-pub or : a -> Option a -> a
-or default option =
+pub or_else : a -> Option a -> a
+or_else default option =
 	match option
 		Some x => x
 		None => default
