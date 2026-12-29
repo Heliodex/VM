@@ -44,7 +44,8 @@ const (
 	primPayload = 11
 	primGet = 14
 	primPut = 15
+	primEntries = 16
 )
 
 // primArity is the number of arguments of each primitive (SPEC.md section 4), by tag.
-var primArity = []int{2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 2, 0, 3, 3}
+var primArity = []int{2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 2, 0, 3, 3, 1}

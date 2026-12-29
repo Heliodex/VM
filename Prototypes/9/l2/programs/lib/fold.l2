@@ -1,4 +1,4 @@
-Combines the items of a list from the left, starting from an initial value. The input is the pair (f . (init . xs)): f takes the pair (acc . item) and gives the new accumulator. The output is the last accumulator.
+Combines the items of a list from the left, starting from an initial value. The input is the pair (f . (init . xs)): f takes the pair (acc . item) and gives the new accumulator. The output is the last accumulator. It takes a function, so it is used by importing it: its tests are in higher_order.l2.
 ---
 
 ---
@@ -11,10 +11,3 @@ fn p
 			cons h t -> (go (f ⟨acc h⟩) t)
 	(go init (snd (snd p)))
 ---
-⟨(fn p
-	(+ (fst p) (snd p))) 0 [1 2 3]⟩ => 6 fuel 1000
-⟨(fn p
-	(+ (fst p) (snd p))) 7 ~⟩ => 7 fuel 1000
-⟨(fn p
-	(cons (snd p) (fst p))) ~ [1 2]⟩ => [2 1] fuel 1000
-

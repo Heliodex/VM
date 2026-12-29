@@ -217,7 +217,7 @@ let q = with p
 
 Hindley–Milner: `let` and `letrec` bindings are generalized, parameters and pattern bindings are not. A `letrec` is monomorphic within its own group. There are no annotations.
 
-The value of the program that is run must be a function. An error is reported as `stage: line L, column C: message`; when the checker finds several, `p9` shows the first.
+The value of the program that is run must be a function, and its input type one that can be checked (section 9). An error is reported as `stage: line L, column C: message`; when the checker finds several, `p9` shows the first.
 
 ## 8. Results and `?`
 
@@ -231,7 +231,16 @@ It may appear where it runs whenever its function does: in a `let` value, an arg
 
 The program's input is checked against its inferred input type before it runs. A refused input is not run: the result is `Err` of a `Str` such as `"expected Int"`, and `p9` prints `the input is refused:` and the message.
 
-The check is deep through integers, strings, pairs, lists, constructors and records. It is **shallow** in two places: a function is only checked to be a function, and a map only to be a map. Using either at the wrong type can end the run with an error such as `the integer operation 0 needs integers`.
+The check is deep: through integers, strings, pairs, lists, constructors, records and maps, whose every key and value is checked. A type variable in the input type is a part the program does not look into, and is not checked; a map whose key and value types are both variables is only checked to be a map. A part of a refused input is not named: the message gives the whole input type.
+
+A program is refused when it is compiled, with a check error, when its input type cannot be checked:
+
+- it holds a function, at any depth: `the input cannot be checked: its type (Int -> Int) holds a function`. A function could only be checked to be a function, not to take and give what the program needs. This counts a function in a pair, list, map, constructor or record, but not in a parameter that no constructor uses.
+- it has a type that holds ever larger instances of itself, such as `type T a = | L | N (T [a])`: `... holds ever larger types made with T`. The check would have no end. The rule is that a type is not met inside eight smaller instances of itself.
+
+This is about the program that is run. A file that is imported may have any value, and a function it gives may take functions. A program that takes a function as part of its input, such as `lib/map.l2`, can be imported but not run.
+
+Checking walks the whole input. A map costs about 35 steps for each key when keys and values are integers, and makes a list of its pairs while it does.
 
 ## 10. Imports
 
@@ -294,7 +303,6 @@ Errors that types do not prevent:
 
 - `=` reaching a function;
 - a map key holding a function or a map;
-- a function or a map of the wrong type in the input, which the input check does not look into (section 9);
 - a field function or `with` on another constructor of the type (section 6).
 
 A run that nests calls or forms more than 400,000 deep ends with `host_limit`. Tail calls do not nest.

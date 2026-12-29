@@ -42,13 +42,16 @@ A body runs in a frame: the arguments in slots 0 to `arity - 1`, then one slot f
 
 ## 4. Primitives
 
-Tags 0 to 12 are the old spec's. Three more work on maps:
+Tags 0 to 12 are the old spec's. Four more work on maps:
 
 | Tag | Name | Arity | Rule |
 | ---: | --- | ---: | --- |
 | 13 | empty | 0 | the map with no keys |
 | 14 | get | 3 | `get m k d`: the value of key `k` in `m`, or `d` when it has none |
 | 15 | put | 3 | `put m k v`: `m` with key `k` set to `v`; `m` is unchanged |
+| 16 | entries | 1 | `entries m`: the list of the pairs (key . value) of `m`, one for each key, in increasing order of the keys; nil when it has none |
+
+`entries` is the only way to walk a map. The compiler's input check is what uses it; L2 has no name for it.
 
 `m` must be a map and `k` a key, or the run ends with an error. A key is any value with no function and no map in it. Keys are ordered by kind (integers, then nil, cells, constructors), then by contents: integers by value, cells by head and then tail, constructors by tag and then payload.
 
@@ -56,7 +59,7 @@ Tags 0 to 12 are the old spec's. Three more work on maps:
 
 ## 5. Fuel
 
-Fuel is a safety limit, not part of the answer (old spec, decision 19). Each form evaluated costs one step, each saturated call costs one, and computing a top-level value costs one. There are no jets and no memo.
+Fuel is a safety limit, not part of the answer (old spec, decision 19). Each form evaluated costs one step, each saturated call costs one, and computing a top-level value costs one. There are no jets and no memo. A primitive costs no more than its form, however much it does: `eq` on two large values is one step, and so is `entries` on a large map, though it makes two cells for each key.
 
 ## 6. Binary format
 
@@ -66,4 +69,4 @@ Values: tags 0 to 4 are the old spec's (nil, cell, the two integers, constructor
 
 A program is the number of definitions, then each definition's arity and body, then the number of the entry.
 
-Forms: `16 lit`, `17 arg`, `18 call`, `19 global`, `20 con`, `22 if`, `23 let`, `26 prim`, each followed by its parts as in the old spec. `global` is followed by the definition's number, which must be less than the number of definitions.
+Forms: `16 lit`, `17 arg`, `18 call`, `19 global`, `20 con`, `22 if`, `23 let`, `26 prim`, each followed by its parts as in the old spec. `prim` is followed by the primitive's tag, which must be 0 to 16, and then as many forms as its arity: tag 16 takes one. `global` is followed by the definition's number, which must be less than the number of definitions.

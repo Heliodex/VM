@@ -12,6 +12,8 @@ This is the L2 counterpart of the L1 standard library it was ported from (in an 
 
 ## What is here
 
+`map`, `filter` and `fold` take a function, which a program's input cannot hold (`../../SPEC.md` section 9), so they are used by importing them, and `higher_order.l2` holds their tests.
+
 | File | Input | Output |
 |---|---|---|
 | `length` | list | the number of items |

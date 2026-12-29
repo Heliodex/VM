@@ -99,6 +99,8 @@ A string is a type of its own in the checker, `Str`, and at run time an ordinary
 
 ## No untyped values
 
+The input check was shallow for maps and functions. Maps are now walked, with one primitive, `entries` (SPEC.md section 4), which gives the pairs as a list for the check that already walks lists. It costs an allocation of two cells a key; the alternative, reading the i-th entry and the size, needs two primitives. L2 has no name for it. A function cannot be checked at all, so a program whose input type holds one is refused. That makes `lib/map`, `lib/filter` and `lib/fold` libraries only: `lib/higher_order.l2` holds their tests.
+
 L2 had `untyped e`, of type `Dyn`, and `check e`, which tested a value against the type its later use required. They were removed: nothing used them, what `check` tested came from code far from it, and a library that exported a check left that type open, so the importer's check accepted anything. The input check remains.
 
 ## Order of work

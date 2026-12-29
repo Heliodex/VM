@@ -89,6 +89,13 @@ func prim(tag int, vals []Value) (Value, string) {
 		}, ""
 	case primEmpty:
 		return (*Map)(nil), ""
+	case primEntries:
+		m, ok := vals[0].(*Map)
+		if !ok {
+			return nil, "a map operation on a value that is not a map"
+		}
+
+		return m.entries(NIL), ""
 	case primGet, primPut:
 		m, ok := vals[0].(*Map)
 		if !ok {

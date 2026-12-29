@@ -35,13 +35,13 @@ type Test =
 	| KAny
 	| KNil
 	| KInt
-	| KFn
+	| KNo Str
 	| KPair ⟨Test Test⟩
 	| KList ⟨Test Test⟩
 	| KSum [⟨Int Test⟩]
 	| KRec Str
 	| KFixdef ⟨Str Test⟩
-	| KMap
+	| KMap ⟨Test Test⟩
 	| KStr
 type InputCheck =
 	| NoInputCheck
@@ -1546,6 +1546,37 @@ let ctorTyOf = fn e
 		ECtor p -> (snd (snd (snd (snd p))))
 		ERecC p -> (snd (snd (snd (snd p))))
 		_ -> (TVar 0)
+; The stack of describeTop is the named types it is inside, each as (key . (name . size of the key)).
+letrec onStack = fn (key stack)
+	match stack
+		~ -> 0
+		cons ⟨k _⟩ rest -> (if (= k key) 1 (onStack key rest))
+; How many on the stack have this name and are smaller. A type that holds larger instances of itself, as in type T a = N (T [a]), has no end of them.
+letrec smaller = fn (name size stack)
+	match stack
+		~ -> 0
+		cons ⟨_ ⟨n s⟩⟩ rest ->
+			let more = (smaller name size rest)
+			(if (if (= n name) (< s size) 0) (+ 1 more) more)
+letrec noCheckCtors = fn (cs noCheck)
+	match cs
+		~ -> ""
+		cons ⟨_ test⟩ rest ->
+			let why = (noCheck test)
+			(if (= why "") (noCheckCtors rest noCheck) why)
+; Why a test cannot be run, or "".
+letrec noCheck = fn test
+	let either = fn (a b)
+		let why = (noCheck a)
+		(if (= why "") (noCheck b) why)
+	match test
+		KNo why -> why
+		KPair ⟨a b⟩ -> (either a b)
+		KList ⟨a b⟩ -> (either a b)
+		KMap ⟨a b⟩ -> (either a b)
+		KSum cs -> (noCheckCtors cs noCheck)
+		KFixdef ⟨_ body⟩ -> (noCheck body)
+		_ -> ""
 let describeTop = fn (bs env t)
 	letrec
 		describeGo = fn (bs env stack used t)
@@ -1556,22 +1587,29 @@ let describeTop = fn (bs env t)
 			match name
 				"Int" -> ⟨KInt used⟩
 				"Str" -> ⟨KStr used⟩
-				"->" -> ⟨KFn used⟩
+				"->" -> ⟨(KNo "holds a function") used⟩
 				"pair" -> (describePair bs env stack used args)
-				; A map's values are not tested: only that the input is a map.
-				"Map" -> ⟨KMap used⟩
+				"Map" -> (describeMap bs env stack used args)
 				_ -> (describeNamed bs env stack used name args)
 		describePair = fn (bs env stack used args)
 			let ⟨aTest aUsed⟩ = (describeGo bs env stack used (hdOr args (TVar 0)))
 			let ⟨bTest bUsed⟩ =
 				(describeGo bs env stack aUsed (hdOr (tl args) (TVar 0)))
 			⟨(KPair ⟨aTest bTest⟩) bUsed⟩
+		describeMap = fn (bs env stack used args)
+			let ⟨kTest kUsed⟩ = (describeGo bs env stack used (hdOr args (TVar 0)))
+			let ⟨vTest vUsed⟩ =
+				(describeGo bs env stack kUsed (hdOr (tl args) (TVar 0)))
+			⟨(KMap ⟨kTest vTest⟩) vUsed⟩
 		describeNamed = fn (bs env stack used name args)
 			let key = (render bs (TCon ⟨name args⟩))
-			if (= (memberB key stack) 1)
+			let size = (lenOf (chars key))
+			if (= (onStack key stack) 1)
 				⟨(KRec key) (addB key used)⟩
+			elseif (< 7 (smaller name size stack))
+				⟨(KNo (cat "holds ever larger types made with " name)) used⟩
 			else
-				let body = (describeBody bs env (cons key stack) used name args)
+				let body = (describeBody bs env (cons ⟨key ⟨name size⟩⟩ stack) used name args)
 				if (= (memberB key (snd body)) 1)
 					⟨(KFixdef ⟨key (fst body)⟩) (snd body)⟩
 				else
@@ -1657,8 +1695,6 @@ letrec canonGo = fn (l m n out)
 		(canonGo (tl l) m n (catL out (cons (hdOr l 0) ~)))
 let canonVars = fn s
 	(str (fst (canonGo (chars s) ~ 0 ~)))
-let inputInfo = fn (bs env inp)
-	(HasInputCheck ⟨(describeTop bs env inp) (canonVars (render bs inp))⟩)
 let inferBodyT = fn (st env ex)
 	let ⟨retTy stRet⟩ = (fresh st 0)
 	let r =
@@ -1689,7 +1725,20 @@ let inferBodyT = fn (st env ex)
 				(tArrow inp outp)
 		; The program's type goes with the result, so that its output can be printed.
 		let scheme = (Scheme ⟨~ (zonk (bindsOf st2) (fst r))⟩)
-		⟨(render (bindsOf st2) (fst r)) ⟨(errsOf st2) ⟨(inputInfo (bindsOf st2) env inp) [scheme]⟩⟩⟩
+		let test = (describeTop (bindsOf st2) env inp)
+		let what = (canonVars (render (bindsOf st2) inp))
+		let why = (noCheck test)
+		; A program with another error may have an input type that means nothing.
+		let st3 =
+			if (if (= (@ (errsOf st2)) 1) (if (= why "") 0 1) 0)
+				addErr
+					st2
+					posMsg
+						(atOfE ex)
+						(cat "the input cannot be checked: its type " (cat what (cat " " why)))
+			else
+				st2
+		⟨(render (bindsOf st3) (fst r)) ⟨(errsOf st3) ⟨(HasInputCheck ⟨test what⟩) [scheme]⟩⟩⟩
 ; The variables of an interface are numbered from 1, as the builtins' are: below every variable of the file that imports it, whose bindings an instantiation reads first.
 letrec numberVars = fn (vars n)
 	if (= (@ vars) 1)

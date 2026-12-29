@@ -213,6 +213,8 @@ func TestMapPrimitives(t *testing.T) {
 		"other value": {op(primEq, ab, put(ba, 1, 11)), Small(0)},
 		"other keys": {op(primEq, ab, put(put(empty, 1, 10), 3, 20)), Small(0)},
 		"fewer keys": {op(primEq, ab, put(empty, 1, 10)), Small(0)},
+		"entries of none": {op(primEntries, empty), NIL},
+		"entries in key order": {op(primEntries, ba), pipeList([]Value{tuple(Small(1), Small(10)), tuple(Small(2), Small(20))})},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d[0].Body = c.body
@@ -223,6 +225,7 @@ func TestMapPrimitives(t *testing.T) {
 
 	for name, body := range map[string]*Node{
 		"not a map": op(primGet, lit(NIL), lit(Small(1)), lit(NIL)),
+		"entries of no map": op(primEntries, lit(NIL)),
 		"a map as a key": op(primPut, empty, empty, lit(NIL)),
 		"a function inside": op(primEq, op(primPut, empty, lit(Small(1)), ref(d[0])), op(primPut, empty, lit(Small(1)), lit(NIL))),
 	} {

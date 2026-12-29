@@ -69,13 +69,13 @@ type Test =
 	| KAny
 	| KNil
 	| KInt
-	| KFn
+	| KNo Str
 	| KPair ⟨Test Test⟩
 	| KList ⟨Test Test⟩
 	| KSum [⟨Int Test⟩]
 	| KRec Str
 	| KFixdef ⟨Str Test⟩
-	| KMap
+	| KMap ⟨Test Test⟩
 	| KStr
 let hd = fn (l d)
 	match l
@@ -311,8 +311,11 @@ let stepIndex = fn (side e)
 			else
 				(CIndex ⟨(+ 2 side) e⟩)
 		_ -> (CIndex ⟨(+ 2 side) e⟩)
+; A step of a path: 0 the head, 1 the tail, 2 the payload, 3 the list of a map's (key . value) pairs, which only the input check takes.
+let stepLast = fn (op e)
+	(if (= op 2) (CPayload e) (CPrimN ⟨16 [e]⟩))
 let stepOp = fn (op e)
-	(if (= op 0) (stepIndex 0 e) (if (= op 1) (stepIndex 1 e) (CPayload e)))
+	(if (= op 0) (stepIndex 0 e) (if (= op 1) (stepIndex 1 e) (stepLast op e)))
 letrec applyPath = fn (e path)
 	match path
 		~ -> e
@@ -335,13 +338,25 @@ letrec sumFold = fn (cs base path scope chain pred)
 				(CPrim2 ⟨17 ⟨(CTagof (valueOf base path scope)) (QInt tag)⟩⟩)
 			let pay = (pred test base (appendOp path 2) scope)
 			(sumFold rest base path scope (CIf ⟨tagIs pay chain⟩) pred)
+let isAny = fn test
+	match test
+		KAny -> 1
+		_ -> 0
 letrec compilePred = fn (test base path scope)
 	match test
 		KAny -> (QInt 1)
 		KNil -> (kindIs base path scope 1)
 		KInt -> (kindIs base path scope 0)
-		KFn -> (kindIs base path scope 3)
-		KMap -> (kindIs base path scope 7)
+		; The checker refuses a program whose test holds one.
+		KNo _ -> (QInt 0)
+		KMap ⟨k v⟩ ->
+			let isMap = (kindIs base path scope 7)
+			if (if (isAny k) (isAny v) 0)
+				isMap
+			else
+				let entries = (KFixdef ⟨"entries" (KList ⟨(KPair ⟨k v⟩) (KRec "entries")⟩)⟩)
+				let all = (compilePred entries base (appendOp path 3) scope)
+				(CIf ⟨isMap all (QInt 0)⟩)
 		KStr ->
 			let ints = (KFixdef ⟨"ints" (KList ⟨KInt (KRec "ints")⟩)⟩)
 			let tagIs =

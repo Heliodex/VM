@@ -1,0 +1,20 @@
+The tests of map, filter and fold, which take functions and so are not programs by themselves. The input is a list of integers; the output is ⟨the squares ⟨those below 3 ⟨the sum from 0 the items reversed⟩⟩⟩.
+---
+map = lib/map.l2
+filter = lib/filter.l2
+fold = lib/fold.l2
+---
+fn xs
+	let square = fn x
+		(* x x)
+	let small = fn x
+		(< x 3)
+	let add = fn p
+		(+ (fst p) (snd p))
+	let push = fn p
+		(cons (snd p) (fst p))
+	⟨(map ⟨square xs⟩) (filter ⟨small xs⟩) (fold ⟨add 0 xs⟩) (fold ⟨push ~ xs⟩)⟩
+---
+[1 5 2 4] => ⟨[1 25 4 16] [1 2] 12 [4 2 5 1]⟩ fuel 1000
+~ => ⟨~ ~ 0 ~⟩ fuel 1000
+[3 -4] => ⟨[9 16] [-4] -1 [-4 3]⟩ fuel 1000

@@ -13,7 +13,7 @@ The compiler:
 
 - `pipeline.go`: runs the six stages (layout, tokenizer, parser, checker, desugarer, lift) on the machine. A file is compiled once in a build.
 - `cache.go`: the module cache. A file is stored under a hash of the compiler, its text and its imports' interfaces. `p9` keeps it in the user's cache folder. It is never pruned.
-- `link.go`: reads a module (lift's output) and joins modules into one table. The input check is added here, to the program that is run only.
+- `link.go`: reads a module (lift's output) and joins modules into one table. The input check is added here, to the program that is run only; a program whose input type holds a function is refused by the checker (`../l2/SPEC.md` section 9).
 - `programfile.go`, `text.go`: the program file's sections, and text as `Str` values.
 - `testdata/seed.p9`: the six stages, each a program, each preceded by its length. After a change to the compiler's sources, `P9_SEED_WRITE=1 go test -run Seed` rebuilds it.
 

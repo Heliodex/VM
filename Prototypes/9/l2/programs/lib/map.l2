@@ -1,4 +1,4 @@
-Applies a function to every item of a list. The input is the pair (f . xs): f is a function of one argument, and the output is the list of its results.
+Applies a function to every item of a list. The input is the pair (f . xs): f is a function of one argument, and the output is the list of its results. It takes a function, so it is used by importing it: its tests are in higher_order.l2.
 ---
 
 ---
@@ -10,10 +10,3 @@ fn p
 			cons h t -> (cons (f h) (m t))
 	(m (snd p))
 ---
-⟨(fn x
-	(+ x 1)) [1 2 3]⟩ => [2 3 4] fuel 1000
-⟨(fn x
-	x) ~⟩ => ~ fuel 1000
-⟨(fn x
-	(* x x)) [3 -4]⟩ => [9 16] fuel 1000
-
