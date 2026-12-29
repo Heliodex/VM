@@ -40,6 +40,13 @@ func prim(tag int, vals []Value) (Value, string) {
 	case 5:
 		return bit(compare(vals[0], vals[1]) < 0), ""
 	case primEq:
+		// Most comparisons are of two integers, such as a character against a literal.
+		if x, ok := vals[0].(Small); ok {
+			if y, ok := vals[1].(Small); ok {
+				return bit(x == y), ""
+			}
+		}
+
 		same, msg := deepEqual(vals[0], vals[1])
 		if msg != "" {
 			return nil, msg
