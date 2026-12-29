@@ -1,20 +1,54 @@
-The tests of map, filter and fold, which take functions and so are not programs by themselves. The input is a list of integers; the output is ⟨the squares ⟨those below 3 ⟨the sum from 0 the items reversed⟩⟩⟩.
+The tests of map, filter and fold, which take functions and so are not programs by themselves. The input names a case and gives its list; the functions are here. The output is a list, so a sum is a list of one number.
 ---
 map = lib/map.l2
 filter = lib/filter.l2
 fold = lib/fold.l2
 ---
-fn xs
-	let square = fn x
-		(* x x)
-	let small = fn x
-		(< x 3)
-	let add = fn p
-		(+ (fst p) (snd p))
-	let push = fn p
-		(cons (snd p) (fst p))
-	⟨(map ⟨square xs⟩) (filter ⟨small xs⟩) (fold ⟨add 0 xs⟩) (fold ⟨push ~ xs⟩)⟩
+type Case =
+	| Increment [Int]
+	| Identity [Int]
+	| Square [Int]
+	| Below3 [Int]
+	| Nothing [Int]
+	| Sum ⟨Int [Int]⟩
+	| Backwards [Int]
+fn c
+	match c
+		Increment xs ->
+			let f = fn x
+				(+ x 1)
+			(map ⟨f xs⟩)
+		Identity xs ->
+			let f = fn x
+				x
+			(map ⟨f xs⟩)
+		Square xs ->
+			let f = fn x
+				(* x x)
+			(map ⟨f xs⟩)
+		Below3 xs ->
+			let small = fn x
+				(< x 3)
+			(filter ⟨small xs⟩)
+		Nothing xs ->
+			let never = fn x
+				0
+			(filter ⟨never xs⟩)
+		Sum ⟨init xs⟩ ->
+			let add = fn p
+				(+ (fst p) (snd p))
+			[(fold ⟨add init xs⟩)]
+		Backwards xs ->
+			let push = fn p
+				(cons (snd p) (fst p))
+			(fold ⟨push ~ xs⟩)
 ---
-[1 5 2 4] => ⟨[1 25 4 16] [1 2] 12 [4 2 5 1]⟩ fuel 1000
-~ => ⟨~ ~ 0 ~⟩ fuel 1000
-[3 -4] => ⟨[9 16] [-4] -1 [-4 3]⟩ fuel 1000
+(Increment [1 2 3]) => [2 3 4] fuel 1000
+(Identity ~) => ~ fuel 1000
+(Square [3 -4]) => [9 16] fuel 1000
+(Below3 [1 5 2 4]) => [1 2] fuel 1000
+(Below3 ~) => ~ fuel 1000
+(Nothing [1 2]) => ~ fuel 1000
+(Sum ⟨0 [1 2 3]⟩) => [6] fuel 1000
+(Sum ⟨7 ~⟩) => [7] fuel 1000
+(Backwards [1 2]) => [2 1] fuel 1000
