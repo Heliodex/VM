@@ -243,19 +243,35 @@ letrec binds = fn (p at)
 								match t
 									~ -> (lookup (snd x) id)
 									_ -> (IIf ⟨(code (fst x)) (lookup (snd x) id) (choose t id)⟩)
+					; A name every alternative finds in the same place needs no test to say which matched.
+					letrec alike = fn (l id way)
+						match l
+							~ -> 1
+							cons x t -> (if (= (lookup (snd x) id) way) (alike t id way) 0)
+					letrec same = fn (l id)
+						match l
+							~ -> INil
+							cons x t ->
+								(if (alike t id (lookup (snd x) id)) (lookup (snd x) id) (choose l id))
 					letrec each = fn l
 						match l
 							~ -> ~
-							cons b t -> (cons ⟨(fst b) (choose all (fst b))⟩ (each t))
+							cons b t -> (cons ⟨(fst b) (same all (fst b))⟩ (each t))
 					(each (binds one at))
 		_ -> ~
-; The arms of a match on the value in variable 999999. body lowers an arm's body or a guard.
-letrec armsI = fn (arms body)
+; if c then yes else no. A c that only negates another, as a cons pattern's test or <= does, costs nothing: the branches change places.
+letrec branch = fn (c yes no)
+	match c
+		IIf p ->
+			let ⟨x a b⟩ = p
+			(if (if (= a (II 0)) (= b (II 1)) 0) (branch x no yes) (IIf ⟨c yes no⟩))
+		_ -> (IIf ⟨c yes no⟩)
+; The arms of a match on the value at at. body lowers an arm's body or a guard.
+letrec armsI = fn (arms at body)
 	match arms
 		~ -> (II 0)
 		cons (CArm a) more ->
 			let ⟨p guard b⟩ = a
-			let at = (IVar 999999)
 			let t = (test p at)
 			let names = (binds p at)
 			let inside = (lets names (body b))
@@ -263,19 +279,21 @@ letrec armsI = fn (arms body)
 				match guard
 					~ -> t
 					cons g _ -> (both t (When (lets names (body g))))
-			match sure
-				Always -> inside
-				When x -> (IIf ⟨x inside (armsI more body)⟩)
+			; The arms cover every value, and each is reachable, so the last has no guard and needs no test.
+			if (= more ~)
+				inside
+			else
+				match sure
+					Always -> inside
+					When x -> (branch x inside (armsI more at body))
+; A match of a variable reads it where it is; any other value is held in variable 999999.
+let matched = fn (value arms body)
+	match value
+		IVar v -> (armsI arms value body)
+		_ -> (letI 999999 value (armsI arms (IVar 999999) body))
 let single = fn arms
 	match arms
-		cons (CArm a) ~ ->
-			let ⟨pat guard _⟩ = a
-			if (= guard ~)
-				match (test pat (IVar 999999))
-					Always -> 1
-					When unused -> 0
-			else
-				0
+		cons _ ~ -> 1
 		_ -> 0
 ; A core without a ?.
 letrec
@@ -294,8 +312,8 @@ letrec
 				(letI id (low v) (low b))
 			KIf p ->
 				let ⟨a b d⟩ = p
-				(IIf ⟨(low a) (low b) (low d)⟩)
-			KMatch p -> (letI 999999 (low (fst p)) (armsI (snd p) low))
+				(branch (low a) (low b) (low d))
+			KMatch p -> (matched (low (fst p)) (snd p) low)
 			_ -> (build c (mapL low (children c)))
 	; The body of a function: a ? in it leaves it.
 	whole = fn c
@@ -332,11 +350,11 @@ letrec
 					fn (av m)
 						let branches =
 							fn (free j)
-								(IIf ⟨av (cps b free j) (cps d free j)⟩)
+								(branch av (cps b free j) (cps d free j))
 						(join m branches k)
 				(cps a n after)
 			KMatch p ->
-				; One arm that matches everything, as a let's pattern does, needs no function for what follows.
+				; A match of one arm, as a let's pattern is, needs no function for what follows.
 				if (single (snd p))
 					let bound =
 						fn (sv m)
@@ -353,7 +371,9 @@ letrec
 		match arms
 			cons (CArm a) more ->
 				let ⟨pat guard b⟩ = a
-				(letI 999999 sv (lets (binds pat (IVar 999999)) (cps b m k)))
+				match sv
+					IVar v -> (lets (binds pat sv) (cps b m k))
+					_ -> (letI 999999 sv (lets (binds pat (IVar 999999)) (cps b m k)))
 			~ -> INil
 	cpsMatch = fn (p n k)
 		let after =
@@ -363,7 +383,7 @@ letrec
 						let arm =
 							fn x
 								(cps x free j)
-						(letI 999999 sv (armsI (snd p) arm))
+						(matched sv (snd p) arm)
 				(join m branches k)
 		(cps (fst p) n after)
 	; k is written once, as a function that each branch calls.

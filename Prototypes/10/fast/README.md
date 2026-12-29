@@ -25,7 +25,7 @@ L2's `lift` stage then makes the module. `l3.go` finds the files a program uses,
 
 - All the files of a program are compiled together into one module. Nothing is cached, so every run compiles.
 - A `?` is compiled by writing the function it is in as continuations, only where there is one.
-- A pattern compiles to a test that is true or false, so no arm's code is written twice. Arms are tried in order, and tests are not shared between them.
+- A pattern compiles to a test that is true or false, so no arm's code is written twice. Arms are tried in order, and tests are not shared between them. The last arm is not tested.
 - A map holds each value inside a `Some`, so `map.get` is one primitive.
 - `std/` is the library. `chars`, `of` and the map's primitives are built into the checker for those files.
 
@@ -41,13 +41,4 @@ After a change to `../l3/compiler/`, `P10_SEED_WRITE=1 go test -run L3Seed` rebu
 
 ## The two ports, against L2
 
-`words.l3` and `json.l3` give the same bytes as the L2 programs, on a 418 KB text and a 148 KB JSON file of random data. Milliseconds, the best of 7 runs of the whole process on a 4-core machine:
-
-| | L2 | L3 |
-| --- | ---: | ---: |
-| word counter, compile (empty input) | 156, or 22 cached | 168 |
-| word counter, the 418 KB text | 1074 (cached) | 1374 |
-| JSON printer, compile (tiny input) | 302, or 22 cached | 262 |
-| JSON printer, the 148 KB file | 369 (cached) | 731 |
-
-Taking away each one's compile time, L3 runs the word counter about 15% slower than L2 (about 1.21 s against 1.05 s) and the JSON printer about 35% slower (0.47 s against 0.35 s). The likely cause, not measured, is that each arm of a `match` tests the value again from the start, where the port matches lists against many first characters; compiling a `match` to a decision tree would test it once.
+`words.l3` and `json.l3` give the same bytes as the L2 programs, on a 418 KB text and a 148 KB JSON file of random data. Their run time is about L2's, and their steps fewer (`../DESIGN.md`). L2 keeps its compiled files, and L3 does not yet, so each run of an `.l3` file also compiles it, which takes 150 to 300 ms.

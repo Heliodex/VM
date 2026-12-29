@@ -961,6 +961,11 @@ let ctorValue = fn (tag n)
 		(KCtor ⟨tag ~⟩)
 	else
 		(KLam ⟨(range 0 n) (KCtor ⟨tag (localsOf (range 0 n))⟩) 0⟩)
+; The variable that receives a parameter or a let's value: the name's own when the pattern is a name, so that nothing is copied.
+let holder = fn (p st)
+	match p
+		CBind b -> ⟨b st⟩
+		_ -> (newId st)
 let lineCode = fn (ctx pos)
 	(+ (* (cfile ctx) 1000000) (lineOf pos))
 ; Wraps a body in the matches its parameters' patterns need.
@@ -968,8 +973,7 @@ letrec unpack = fn (pats ids body)
 	match ⟨pats ids⟩
 		⟨(cons p ps) (cons id more)⟩ ->
 			match p
-				CBind b ->
-					(KLet ⟨b (KLocal id) (unpack ps more body)⟩)
+				CBind _ -> (unpack ps more body)
 				CAny -> (unpack ps more body)
 				_ -> (KMatch ⟨(KLocal id) [(CArm ⟨p ~ (unpack ps more body)⟩)]⟩)
 		_ -> body
@@ -997,7 +1001,7 @@ letrec paramList = fn (ctx st pats ts ps)
 		⟨(cons p more) (cons t others)⟩ ->
 			let ⟨c st2 ps2⟩ = (patsOr ctx st p t ps)?
 			if (irrefutable c)
-				let ⟨id st3⟩ = (newId st2)
+				let ⟨id st3⟩ = (holder c st2)
 				let ⟨cs ids st4 ps3⟩ = (paramList ctx st3 more others ps2)?
 				(Ok ⟨(cons c cs) (cons id ids) st4 ps3⟩)
 			else
@@ -1254,7 +1258,7 @@ letrec infer = fn (ctx st e want)
 		let ⟨v st3⟩ = (infer ctx st2 value vt)?
 		let ⟨p st4 ps⟩ = (patsOr ctx st3 pat vt noNames)?
 		if (irrefutable p)
-			let ⟨id st5⟩ = (newId st4)
+			let ⟨id st5⟩ = (holder p st4)
 			let ⟨b st6⟩ = (infer (withNames ctx ps) st5 then want)?
 			(Ok ⟨(KLet ⟨id v (unpack [p] [id] b)⟩) st6⟩)
 		else
