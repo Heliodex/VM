@@ -12,7 +12,9 @@ This is the L2 counterpart of the L1 standard library it was ported from (in an 
 
 ## What is here
 
-`map`, `filter` and `fold` take a function, which a program's input cannot hold (`../../SPEC.md` section 9), so they are used by importing them, and `higher_order.l2` holds their tests.
+`map`, `filter` and `fold` take a function, which a program's input cannot hold (`../../SPEC.md` section 9), and `compare` takes two arguments, so they are used by importing them, and `higher_order.l2` holds their tests.
+
+`<` compares two Ints or two Strs, so `max`, `min`, `insert` and `sort` work on either when imported. Run as the program, their input is Int (`../../SPEC.md` section 6).
 
 | File | Input | Output |
 |---|---|---|
@@ -29,10 +31,11 @@ This is the L2 counterpart of the L1 standard library it was ported from (in an 
 | `contains` | `(x . xs)` | 1 if x is in xs, else 0 |
 | `unwrap_or` | `(r . default)` | the `Ok` value, or the default |
 | `insert` | `(x . xs)` | xs, sorted, with x inserted |
-| `sort` | list of integers | the sorted list (imports `insert`) |
+| `sort` | list | the sorted list (imports `insert`) |
 | `map` | `(f . xs)` | the results of f on each item |
 | `filter` | `(pred . xs)` | the items that pred accepts |
 | `fold` | `(f . (init . xs))` | f applied from the left, starting from init |
+| `compare` | `a`, then `b`: two Ints or two Strs | -1, 0 or 1 as a comes before, is or comes after b |
 | `concat` | `(a . b)`, two Strs | the Str of a followed by b |
 | `str_length` | Str | the number of its code points |
 | `join` | `(separator . strs)` | the Strs with the separator between them, in linear time |

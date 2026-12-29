@@ -1,50 +1,44 @@
-Counts the words of a text. The output is a list of ⟨count word⟩, one for each different word, in no order that is promised.
-A map cannot be listed, so the words are also kept in a list, each added when it is first met.
+Counts the words of a text. The output is a list of ⟨count word⟩, one for each different word, in code point order of the words.
 ---
 table = words/char.l2
 reverse = lib/reverse.l2
 ---
 ; The word is its code points, the last first.
-let add = fn (word counts seen)
+let add = fn (word counts)
 	match word
-		~ -> ⟨counts seen⟩
+		~ -> counts
 		_ ->
 			let w = (str (reverse word))
-			let n = (mapGet counts w 0)
-			⟨(mapPut counts w (+ n 1)) (if n seen (cons w seen))⟩
-letrec scan = fn (text word counts seen)
+			(mapPut counts w (+ (mapGet counts w 0) 1))
+letrec scan = fn (text word counts)
 	match text
-		~ -> (add word counts seen)
+		~ -> (add word counts)
 		cons c rest ->
 			match ((kind table) c)
-				Letter -> (scan rest (cons ((lower table) c) word) counts seen)
+				Letter -> (scan rest (cons ((lower table) c) word) counts)
 				Joiner ->
-					(scan rest (if (= word ~) word (cons c word)) counts seen)
+					(scan rest (if (= word ~) word (cons c word)) counts)
 				Apostrophe ->
 					match ⟨word rest⟩
 						⟨(cons _ _) (cons next _)⟩ ->
 							match ((kind table) next)
-								Letter -> (scan rest (cons 39 word) counts seen)
+								Letter -> (scan rest (cons 39 word) counts)
 								_ ->
-									let ⟨more all⟩ = (add word counts seen)
-									(scan rest ~ more all)
+									(scan rest ~ (add word counts))
 						_ ->
-							let ⟨more all⟩ = (add word counts seen)
-							(scan rest ~ more all)
+							(scan rest ~ (add word counts))
 				Separator ->
-					let ⟨more all⟩ = (add word counts seen)
-					(scan rest ~ more all)
-letrec entries = fn (seen counts acc)
-	match seen
+					(scan rest ~ (add word counts))
+; The map's (word . count) pairs, each turned round.
+letrec turned = fn (pairs acc)
+	match pairs
 		~ -> acc
-		cons w rest ->
-			(entries rest counts (cons ⟨(mapGet counts w 0) w⟩ acc))
+		cons ⟨w n⟩ rest -> (turned rest (cons ⟨n w⟩ acc))
 fn text
-	let ⟨counts seen⟩ = (scan (chars text) ~ mapEmpty ~)
-	(entries seen counts ~)
+	(turned (reverse (mapEntries (scan (chars text) ~ mapEmpty))) ~)
 ---
 "" => ~ fuel 10000
 " .,\n" => ~ fuel 10000
-"b a B" => [⟨2 "b"⟩ ⟨1 "a"⟩] fuel 10000
-"don't 'quoted' rock'n'roll dogs'" => [⟨1 "don't"⟩ ⟨1 "quoted"⟩ ⟨1 "rock'n'roll"⟩ ⟨1 "dogs"⟩] fuel 100000
+"b a B" => [⟨1 "a"⟩ ⟨2 "b"⟩] fuel 10000
+"don't 'quoted' rock'n'roll dogs'" => [⟨1 "dogs"⟩ ⟨1 "don't"⟩ ⟨1 "quoted"⟩ ⟨1 "rock'n'roll"⟩] fuel 100000
 "Don’t DON'T" => [⟨2 "don't"⟩] fuel 10000

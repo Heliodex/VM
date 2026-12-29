@@ -4,9 +4,11 @@ The first part of the L2 checker, written in L2 with no mutation. The state is a
 type Ty =
 	| TVar Int
 	| TCon ⟨Str [Ty]⟩
+; Ordered is an unbound variable that < has been used on: it may only stand for Int or Str. The number is the level, as in Unbound.
 type Bind =
 	| Unbound Int
 	| Bound Ty
+	| Ordered Int
 type St =
 	| St ⟨Int ⟨(Map Int Bind) [Str]⟩⟩
 type Scheme =
@@ -152,7 +154,17 @@ let setB = fn (bs id b)
 let levelOf = fn b
 	match b
 		Unbound lv -> lv
+		Ordered lv -> lv
 		Bound t -> 0
+let isOrdered = fn (bs id)
+	match (findB bs id)
+		Ordered _ -> 1
+		_ -> 0
+; The variable, still unbound, at another level.
+let atLevel = fn (b level)
+	match b
+		Ordered _ -> (Ordered level)
+		_ -> (Unbound level)
 let fresh = fn (st level)
 	let n = (nextOf st)
 	⟨(TVar n) (mkSt (+ n 1) (setB (bindsOf st) n (Unbound level)) (errsOf st))⟩
@@ -161,7 +173,7 @@ letrec prune = fn (bs t)
 		TVar id ->
 			match (findB bs id)
 				Bound u -> (prune bs u)
-				Unbound lv -> t
+				_ -> t
 		TCon p -> t
 letrec occurs = fn (bs id t)
 	letrec all = fn args
@@ -182,7 +194,7 @@ letrec lowerT = fn (bs t level)
 			(lowerArgs (lowerT b (hdOr args (TVar 0)) level) (tl args))
 	match (prune bs t)
 		TVar y ->
-			(if (< level (levelOf (findB bs y))) (setB bs y (Unbound level)) bs)
+			(if (< level (levelOf (findB bs y))) (setB bs y (atLevel (findB bs y) level)) bs)
 		TCon p -> (lowerArgs bs (snd p))
 let hasArgs = fn (bs a)
 	match (prune bs a)
@@ -244,17 +256,33 @@ let mismatch = fn (st a e)
 			cat
 				(render (bindsOf st) e)
 				(cat ", but this is " (render (bindsOf st) a))
+let setBinds = fn (st bs)
+	(mkSt (nextOf st) bs (errsOf st))
+let bindAny = fn (st id t)
+	setBinds
+		st
+		setB
+			(lowerT (bindsOf st) t (levelOf (findB (bindsOf st) id)))
+			id
+			(Bound t)
+let order = fn (st id)
+	(setBinds st (setB (bindsOf st) id (Ordered (levelOf (findB (bindsOf st) id)))))
+; Binds an ordered variable to t, which is pruned: another variable becomes ordered too, and of the other types only Int and Str will do.
+let bindOrdered = fn (st id t)
+	match t
+		TVar y -> (order (bindAny st id t) y)
+		TCon ⟨name _⟩ ->
+			if (if (= name "Int") 1 (= name "Str"))
+				(bindAny st id t)
+			else
+				(addErr st (cat "< compares Ints or Strs, not " (render (bindsOf st) t)))
 let bindVar = fn (st id t)
 	if (occurs (bindsOf st) id t)
 		(addErr st (cat (varName id) " would be an infinite type"))
+	elseif (isOrdered (bindsOf st) id)
+		(bindOrdered st id t)
 	else
-		mkSt
-			(nextOf st)
-			setB
-				(lowerT (bindsOf st) t (levelOf (findB (bindsOf st) id)))
-				id
-				(Bound t)
-			(errsOf st)
+		(bindAny st id t)
 letrec unify = fn (st a0 e0)
 	letrec unifyArgs = fn (st0 aa ea)
 		if (= (@ aa) 1)
@@ -299,8 +327,13 @@ letrec freeAbove = fn (bs level t acc)
 			else
 				acc
 		TCon p -> (argsFree acc (snd p))
+; A scheme's variables are numbers above 0. One written negative is ordered: an instance of it may only be Int or Str.
+letrec signed = fn (bs vars)
+	match vars
+		~ -> ~
+		cons v rest -> (cons (if (isOrdered bs v) (- 0 v) v) (signed bs rest))
 let generalize = fn (st level t)
-	(Scheme ⟨(freeAbove (bindsOf st) level t ~) t⟩)
+	(Scheme ⟨(signed (bindsOf st) (freeAbove (bindsOf st) level t ~)) t⟩)
 let schemeVars = fn s
 	match s
 		Scheme p -> (fst p)
@@ -325,7 +358,11 @@ letrec instMap = fn (st level m vars)
 		⟨st m⟩
 	else
 		let ⟨var st1⟩ = (fresh st level)
-		(instMap st1 level (cons ⟨(first vars) var⟩ m) (tl vars))
+		let v = (first vars)
+		if (< v 0)
+			(instMap (order st1 (nextOf st)) level (cons ⟨(- 0 v) var⟩ m) (tl vars))
+		else
+			(instMap st1 level (cons ⟨v var⟩ m) (tl vars))
 let instantiate = fn (st level s)
 	let ⟨st1 m⟩ = (instMap st level ~ (schemeVars s))
 	⟨(subst (bindsOf st1) m (schemeTy s)) st1⟩
@@ -397,7 +434,7 @@ let mono = fn (name ty)
 let poly = fn (vars name ty)
 	⟨name (EVar (Scheme ⟨vars ty⟩))⟩
 let builtinList =
-	[(mono "+" (tArrow tInt (tArrow tInt tInt))) (mono "-" (tArrow tInt (tArrow tInt tInt))) (mono "*" (tArrow tInt (tArrow tInt tInt))) (mono "<" (tArrow tInt (tArrow tInt tInt))) (poly [1] "=" (tArrow (TVar 1) (tArrow (TVar 1) tInt))) (mono "/" (tArrow tInt (tArrow tInt (tRes tInt tStr)))) (mono "%" (tArrow tInt (tArrow tInt (tRes tInt tStr)))) (poly [1] "@" (tArrow (TVar 1) tInt)) (poly [1] "head" (tArrow (tList (TVar 1)) (tRes (TVar 1) tStr))) (poly [1] "tail" (tArrow (tList (TVar 1)) (tRes (tList (TVar 1)) tStr))) (poly [1 2] "fst" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 1))) (poly [1 2] "snd" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 2))) (poly [1] "cons" (tArrow (TVar 1) (tArrow (tList (TVar 1)) (tList (TVar 1))))) (mono "chars" (tArrow tStr (tList tInt))) (mono "str" (tArrow (tList tInt) tStr)) (poly [1] "fix" (tArrow (tArrow (TVar 1) (TVar 1)) (TVar 1))) (poly [1 2] "mapEmpty" (tMap (TVar 1) (TVar 2))) (poly [1 2] "mapGet" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (TVar 2))))) (poly [1 2] "mapPut" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (tMap (TVar 1) (TVar 2)))))) ⟨"#Map" (ESum ⟨"Map" ⟨[1 2] ~⟩⟩)⟩ ⟨"Ok" (ECtor ⟨"Result" ⟨[1 2] ⟨0 ⟨1 (TVar 1)⟩⟩⟩⟩)⟩ ⟨"Err" (ECtor ⟨"Result" ⟨[1 2] ⟨1 ⟨1 (TVar 2)⟩⟩⟩⟩)⟩ ⟨"#Result" (ESum ⟨"Result" ⟨[1 2] [⟨"Ok" ⟨0 1⟩⟩ ⟨"Err" ⟨1 1⟩⟩]⟩⟩)⟩ ⟨"#list" (ESum ⟨"list" ⟨[1] [⟨"~" ⟨0 0⟩⟩ ⟨"cons" ⟨1 1⟩⟩]⟩⟩)⟩]
+	[(mono "+" (tArrow tInt (tArrow tInt tInt))) (mono "-" (tArrow tInt (tArrow tInt tInt))) (mono "*" (tArrow tInt (tArrow tInt tInt))) (poly [-1] "<" (tArrow (TVar 1) (tArrow (TVar 1) tInt))) (poly [1] "=" (tArrow (TVar 1) (tArrow (TVar 1) tInt))) (mono "/" (tArrow tInt (tArrow tInt (tRes tInt tStr)))) (mono "%" (tArrow tInt (tArrow tInt (tRes tInt tStr)))) (poly [1] "@" (tArrow (TVar 1) tInt)) (poly [1] "head" (tArrow (tList (TVar 1)) (tRes (TVar 1) tStr))) (poly [1] "tail" (tArrow (tList (TVar 1)) (tRes (tList (TVar 1)) tStr))) (poly [1 2] "fst" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 1))) (poly [1 2] "snd" (tArrow (tPair (TVar 1) (TVar 2)) (TVar 2))) (poly [1] "cons" (tArrow (TVar 1) (tArrow (tList (TVar 1)) (tList (TVar 1))))) (mono "chars" (tArrow tStr (tList tInt))) (mono "str" (tArrow (tList tInt) tStr)) (poly [1] "fix" (tArrow (tArrow (TVar 1) (TVar 1)) (TVar 1))) (poly [1 2] "mapEmpty" (tMap (TVar 1) (TVar 2))) (poly [1 2] "mapGet" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (TVar 2))))) (poly [1 2] "mapPut" (tArrow (tMap (TVar 1) (TVar 2)) (tArrow (TVar 1) (tArrow (TVar 2) (tMap (TVar 1) (TVar 2)))))) (poly [1 2] "mapEntries" (tArrow (tMap (TVar 1) (TVar 2)) (tList (tPair (TVar 1) (TVar 2))))) ⟨"#Map" (ESum ⟨"Map" ⟨[1 2] ~⟩⟩)⟩ ⟨"Ok" (ECtor ⟨"Result" ⟨[1 2] ⟨0 ⟨1 (TVar 1)⟩⟩⟩⟩)⟩ ⟨"Err" (ECtor ⟨"Result" ⟨[1 2] ⟨1 ⟨1 (TVar 2)⟩⟩⟩⟩)⟩ ⟨"#Result" (ESum ⟨"Result" ⟨[1 2] [⟨"Ok" ⟨0 1⟩⟩ ⟨"Err" ⟨1 1⟩⟩]⟩⟩)⟩ ⟨"#list" (ESum ⟨"list" ⟨[1] [⟨"~" ⟨0 0⟩⟩ ⟨"cons" ⟨1 1⟩⟩]⟩⟩)⟩]
 let envEmpty = (EN ⟨~ ~⟩)
 letrec envKid = fn (kids b)
 	match kids
@@ -1695,6 +1732,14 @@ letrec canonGo = fn (l m n out)
 		(canonGo (tl l) m n (catL out (cons (hdOr l 0) ~)))
 let canonVars = fn s
 	(str (fst (canonGo (chars s) ~ 0 ~)))
+; The input of the program that is run has to be checked, and "Int or Str" cannot be: the two halves of a pair could differ. So what is still ordered in it is Int.
+letrec intVars = fn (bs vars)
+	match vars
+		~ -> bs
+		cons v rest ->
+			(intVars (if (isOrdered bs v) (setB bs v (Bound tInt)) bs) rest)
+let defaultInput = fn (st inp)
+	(setBinds st (intVars (bindsOf st) (freeAbove (bindsOf st) (- 0 2) inp ~)))
 let inferBodyT = fn (st env ex)
 	let ⟨retTy stRet⟩ = (fresh st 0)
 	let r =
@@ -1717,12 +1762,13 @@ let inferBodyT = fn (st env ex)
 	else
 		let ⟨inp stInp⟩ = (fresh st1 0)
 		let ⟨outp stOutp⟩ = (fresh stInp 0)
-		let st2 =
+		let unified =
 			unifyAt
 				stOutp
 				(atOfE ex)
 				(fst r)
 				(tArrow inp outp)
+		let st2 = (defaultInput unified inp)
 		; The program's type goes with the result, so that its output can be printed.
 		let scheme = (Scheme ⟨~ (zonk (bindsOf st2) (fst r))⟩)
 		let test = (describeTop (bindsOf st2) env inp)
@@ -1746,6 +1792,12 @@ letrec numberVars = fn (vars n)
 	else
 		let ⟨ids pairs⟩ = (numberVars (tl vars) (+ n 1))
 		⟨(cons n ids) (cons ⟨(first vars) (TVar n)⟩ pairs)⟩
+; The new numbers of an interface's variables, negative for those that were ordered.
+letrec renumbered = fn (bs vars ids)
+	match ⟨vars ids⟩
+		⟨(cons v vs) (cons n ns)⟩ ->
+			(cons (if (isOrdered bs v) (- 0 n) n) (renumbered bs vs ns))
+		_ -> ~
 ; A file that is imported: its value may be of any kind, has no input to check, and gives the file's interface, the scheme of its value.
 let libraryBody = fn (st env ex)
 	let rv = (fresh st 0)
@@ -1758,8 +1810,9 @@ let libraryBody = fn (st env ex)
 	let st1 = (snd r)
 	let bs = (bindsOf st1)
 	let ty = (zonk bs (fst r))
-	let ⟨ids pairs⟩ = (numberVars (freeAbove bs (- 0 1) ty ~) 1)
-	let scheme = (Scheme ⟨ids (subst mapEmpty pairs ty)⟩)
+	let vars = (freeAbove bs (- 0 1) ty ~)
+	let ⟨ids pairs⟩ = (numberVars vars 1)
+	let scheme = (Scheme ⟨(renumbered bs vars ids) (subst mapEmpty pairs ty)⟩)
 	⟨(render bs (fst r)) ⟨(errsOf st1) ⟨NoInputCheck [scheme]⟩⟩⟩
 letrec bindImports = fn (imps env)
 	if (= (@ imps) 1)

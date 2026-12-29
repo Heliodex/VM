@@ -6,21 +6,11 @@ sort = words/sort.l2
 show = lib/show_int.l2
 reverse = lib/reverse.l2
 ---
-; Whether the code points a come before b.
-letrec less = fn (a b)
-	match ⟨a b⟩
-		⟨_ ~⟩ -> 0
-		⟨~ _⟩ -> 1
-		⟨(cons x xs) (cons y ys)⟩ ->
-			if (= x y)
-				(less xs ys)
-			else
-				(< x y)
 let before = fn (a b)
 	let ⟨countA wordA⟩ = a
 	let ⟨countB wordB⟩ = b
 	if (= countA countB)
-		(less (chars wordA) (chars wordB))
+		(< wordA wordB)
 	else
 		(< countB countA)
 ; The output is built from its end.

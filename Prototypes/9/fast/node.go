@@ -39,6 +39,7 @@ const (
 	primEmpty = 13
 
 	// The primitives that are not an integer operation or a read of one value.
+	primLess = 5
 	primEq = 6
 	primTagof = 10
 	primPayload = 11

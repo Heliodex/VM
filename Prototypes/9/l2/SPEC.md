@@ -36,7 +36,7 @@ A name that starts with `A` to `Z` is a type or a constructor; it cannot be boun
 
 Keywords, which cannot be bound: `fn let letrec if match cond with type`. `_` and `~` cannot be bound either. In the layout, a line starting with `else` or `elseif` belongs to an `if`.
 
-The primitives `+ - * / % < = @ head tail fst snd fix` cannot be bound. The other built-in names, `cons chars str mapEmpty mapGet mapPut`, can be shadowed.
+The primitives `+ - * / % < = @ head tail fst snd fix` cannot be bound. The other built-in names, `cons chars str mapEmpty mapGet mapPut mapEntries`, can be shadowed.
 
 ## 3. Layout
 
@@ -138,7 +138,7 @@ The first clause whose test is nonzero gives the value. The last clause is `_ ->
 | --- | --- | --- |
 | `+ - *` | `Int -> Int -> Int` | |
 | `/ %` | `Int -> Int -> Result Int Str` | rounds down, so the remainder has the divisor's sign; `Err "division by zero"`, `Err "remainder by zero"` |
-| `<` | `Int -> Int -> Int` | 1 or 0 |
+| `<` | `a -> a -> Int`, `a` being `Int` or `Str` | 1 or 0 (below) |
 | `=` | `a -> a -> Int` | deep equality, 1 or 0; reaching a function is a run-time error |
 | `@` | `a -> Int` | the kind |
 | `head` | `[a] -> Result a Str` | `Err "head of an empty list"` |
@@ -151,8 +151,13 @@ The first clause whose test is nonzero gives the value. The last clause is `_ ->
 | `mapEmpty` | `Map k v` | |
 | `mapGet` | `Map k v -> k -> v -> v` | the value at a key, or the third argument |
 | `mapPut` | `Map k v -> k -> v -> Map k v` | a new map |
+| `mapEntries` | `Map k v -> [⟨k v⟩]` | the pairs (key . value), in key order |
 
 An infix form does not exist.
+
+### Order
+
+`<` takes two `Int`s or two `Str`s. `Str`s are ordered by their code points, the first that differs deciding, and a `Str` comes before any longer one that starts with it. There is no locale, case folding or normalization: `"Z"` comes before `"a"`, and `"z"` before `"é"`. `lib/compare.l2` gives -1, 0 or 1.
 
 ### Str
 
@@ -161,6 +166,8 @@ A string literal is a `Str`, a type distinct from `[Int]`. `=` and map keys work
 ### Maps
 
 A key is any value holding no function and no map; otherwise the run ends with an error. Two maps are equal when their keys and values are, however they were built.
+
+`mapEntries` lists keys in increasing order: `Int` keys and `Str` keys as `<` orders them. Other keys are ordered as `../SPEC.md` section 4 says (a pair by its first part, then its second; a list item by item, a prefix first; constructors by their place in the declaration, then their value).
 
 ## 6. Types
 
@@ -216,6 +223,10 @@ let q = with p
 ## 7. Inference
 
 Hindley–Milner: `let` and `letrec` bindings are generalized, parameters and pattern bindings are not. A `letrec` is monomorphic within its own group. There are no annotations.
+
+There are no type classes, with one built-in exception. A type variable that `<` is used on is **ordered**: it stands for `Int` or `Str` and nothing else, and giving it another type is the error `< compares Ints or Strs, not T`. Being ordered is part of a generalized type, within a file and across imports, so `let less = fn (a b) (< a b)` works on both, and each use picks one. As always, a parameter is not generalized: a function passed `<` can use it at one type only. Which comparison runs is decided by the values, so a generic function needs no second copy.
+
+In the program that is run, an ordered variable left in the input's type becomes `Int`: `fn p (< (fst p) (snd p))` takes `⟨Int Int⟩`, and refuses two `Str`s with `expected ⟨Int Int⟩`. The input check could not say "both `Int` or both `Str`". To take `Str`s, use the input somewhere only a `Str` can go. An imported file is not affected.
 
 The value of the program that is run must be a function, and its input type one that can be checked (section 9). An error is reported as `stage: line L, column C: message`; when the checker finds several, `p9` shows the first.
 

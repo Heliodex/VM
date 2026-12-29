@@ -291,6 +291,8 @@ let appKind2 = fn (name n tbl)
 let appKindMap = fn (name n tbl)
 	if (if (= name "mapGet") 1 (= name "mapPut"))
 		(if (< n 3) 0 7)
+	elseif (= name "mapEntries")
+		(if (< n 1) 0 2)
 	else
 		(appKind2 name n tbl)
 let appKind = fn (name n tbl)
@@ -411,6 +413,7 @@ let unaryOf = fn (name e)
 	match name
 		"chars" -> (CPayload e)
 		"str" -> (strOf e)
+		"mapEntries" -> (CPrimN ⟨16 [e]⟩)
 		"head" -> (headCheck e)
 		"tail" -> (tailCheck e)
 		"fst" -> (stepIndex 0 e)
@@ -436,10 +439,11 @@ let resolveNonPrim2 = fn (name at tbl)
 		(Ok (CLam (unaryOf name (CVar 0))))
 	else
 		(resolveNonPrim3 name at tbl)
-; The map's primitives: mapEmpty is a value, mapGet and mapPut take a map, a key and a value.
+; The map's primitives: mapEmpty is a value, mapGet and mapPut take a map, a key and a value, and mapEntries takes a map.
 let mapValue = fn name
 	match name
 		"mapEmpty" -> (CPrimN ⟨13 ~⟩)
+		"mapEntries" -> (CLam (unaryOf name (CVar 0)))
 		_ ->
 			let tag = (if (= name "mapGet") 14 15)
 			(CLam (CLam (CLam (CPrimN ⟨tag [(CVar 2) (CVar 1) (CVar 0)]⟩))))
@@ -448,6 +452,7 @@ let isMapName = fn name
 		"mapEmpty" -> 1
 		"mapGet" -> 1
 		"mapPut" -> 1
+		"mapEntries" -> 1
 		_ -> 0
 let resolveNonCons = fn (name at tbl)
 	if (= (isMapName name) 1)

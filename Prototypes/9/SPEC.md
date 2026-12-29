@@ -42,7 +42,7 @@ A body runs in a frame: the arguments in slots 0 to `arity - 1`, then one slot f
 
 ## 4. Primitives
 
-Tags 0 to 12 are the old spec's. Four more work on maps:
+Tags 0 to 12 are the old spec's, except that `<` (tag 5) also takes two `Str`s: it gives 1 when the list of code points of the first is before that of the second in the order of keys (below), and else 0. Anything but two integers or two `Str`s ends the run with an error. Four more work on maps:
 
 | Tag | Name | Arity | Rule |
 | ---: | --- | ---: | --- |
@@ -51,7 +51,7 @@ Tags 0 to 12 are the old spec's. Four more work on maps:
 | 15 | put | 3 | `put m k v`: `m` with key `k` set to `v`; `m` is unchanged |
 | 16 | entries | 1 | `entries m`: the list of the pairs (key . value) of `m`, one for each key, in increasing order of the keys; nil when it has none |
 
-`entries` is the only way to walk a map. The compiler's input check is what uses it; L2 has no name for it.
+`entries` is the only way to walk a map. L2 calls it `mapEntries`, and the compiler's input check uses it too.
 
 `m` must be a map and `k` a key, or the run ends with an error. A key is any value with no function and no map in it. Keys are ordered by kind (integers, then nil, cells, constructors), then by contents: integers by value, cells by head and then tail, constructors by tag and then payload.
 

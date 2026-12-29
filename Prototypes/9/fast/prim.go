@@ -11,10 +11,25 @@ func bit(b bool) Value {
 	return Small(0)
 }
 
+// less is < on anything but two Smalls: two integers, or two Strs, which are ordered by their code points, a prefix first, as map keys are (key.go).
+func less(a, b Value) (Value, string) {
+	if isInt(a) && isInt(b) {
+		return bit(compare(a, b) < 0), ""
+	}
+
+	if x, ok := codesOf(a); ok {
+		if y, ok := codesOf(b); ok {
+			return bit(order(x, y) < 0), ""
+		}
+	}
+
+	return nil, "< needs two integers or two strings"
+}
+
 // prim applies primitive tag to vals (SPEC.md section 4). It gives the result, or a message when the primitive is an error. The message is empty when there is none.
 func prim(tag int, vals []Value) (Value, string) {
-	if tag >= 0 && tag <= 5 && (!isInt(vals[0]) || !isInt(vals[1])) {
-		// Tags 0 to 5 are the integer operations; = (6) is deep equality, below.
+	if tag >= 0 && tag <= 4 && (!isInt(vals[0]) || !isInt(vals[1])) {
+		// Tags 0 to 4 are the integer operations; < (5) and = (6) are below.
 		return nil, fmt.Sprintf("the integer operation %d needs integers", tag)
 	}
 
@@ -37,8 +52,14 @@ func prim(tag int, vals []Value) (Value, string) {
 		}
 
 		return modFloor(vals[0], vals[1]), ""
-	case 5:
-		return bit(compare(vals[0], vals[1]) < 0), ""
+	case primLess:
+		if x, ok := vals[0].(Small); ok {
+			if y, ok := vals[1].(Small); ok {
+				return bit(x < y), ""
+			}
+		}
+
+		return less(vals[0], vals[1])
 	case primEq:
 		// Most comparisons are of two integers, such as a character against a literal.
 		if x, ok := vals[0].(Small); ok {

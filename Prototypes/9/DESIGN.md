@@ -99,7 +99,7 @@ A string is a type of its own in the checker, `Str`, and at run time an ordinary
 
 ## No untyped values
 
-The input check was shallow for maps and functions. Maps are now walked, with one primitive, `entries` (SPEC.md section 4), which gives the pairs as a list for the check that already walks lists. It costs an allocation of two cells a key; the alternative, reading the i-th entry and the size, needs two primitives. L2 has no name for it. A function cannot be checked at all, so a program whose input type holds one is refused. That makes `lib/map`, `lib/filter` and `lib/fold` libraries only: `lib/higher_order.l2` holds their tests.
+The input check was shallow for maps and functions. Maps are now walked, with one primitive, `entries` (SPEC.md section 4), which gives the pairs as a list for the check that already walks lists. It costs an allocation of two cells a key; the alternative, reading the i-th entry and the size, needs two primitives. L2 had no name for it at first; it is now `mapEntries` (below). A function cannot be checked at all, so a program whose input type holds one is refused. That makes `lib/map`, `lib/filter` and `lib/fold` libraries only: `lib/higher_order.l2` holds their tests.
 
 L2 had `untyped e`, of type `Dyn`, and `check e`, which tested a value against the type its later use required. They were removed: nothing used them, what `check` tested came from code far from it, and a library that exported a check left that type open, so the importer's check accepted anything. The input check remains.
 
@@ -214,3 +214,28 @@ A word-frequency count (`l2/programs/words/`, four files) reads its input as a `
 **Profiled** on the 1 MB inputs, inside one Go process. Counting takes about 2.4 s (120 million steps, about 120 a byte) whatever the words are. Sorting takes 0.25 s for prose and 5 s for unique (300 million steps), and writing 0.4 to 1.1 s. The CPU profile is the evaluator, with the collector beside it; no primitive stands out, and map operations are under 10%. So the cost of many different words is the comparisons of the sort, in L2 code. **Not changed:** comparing two words with nested `match`es instead of `match ⟨a b⟩`, which builds a pair at each letter, took the unique run from 8.6 s to 8.1 s, 6%, and did nothing clear for prose.
 
 No bug in the language was found.
+
+### `<` on Str, and `mapEntries`
+
+**`<` takes `Int`s or `Str`s** (`l2/SPEC.md` section 7). The checker has no type classes, so this is one built-in restriction: a variable that `<` is used on is ordered, and stays so through generalization and interfaces (a scheme writes it as a negative number). The machine chooses the comparison from the values, so nothing is compiled differently by type and nothing depends on code far from it. Tag 5 does the two-`Str` comparison with the order the map already uses for keys, so the two agree. The one place where an ordered variable must be settled is the input of the program that is run, which has to be checked: it becomes `Int`, which is what `<` meant before. The other rules considered were to refuse such a program, which would have broken `lib/max`, `min`, `insert` and `sort` as programs, and an "Int or Str" input check, which would let a pair of one of each through to `<`.
+
+**`mapEntries`** is `entries` with a name. The word counter lost its list of words first met, and now returns the words in code point order.
+
+**Measured** as above (`p9 -stdin`, 4-core Linux container, Go 1.27.5), the same inputs, medians of 5 runs (3 at 10 MB), the variants interleaved; every output was the same as the Python counter's. Each column adds to the one before. *Before* is the previous commit. The old programs on the new `p9` were 0 to 2% faster than on the old one, so `Int` `<` is no slower; the gains below are from the programs.
+
+| Input | Before | Old programs, new `p9` | `<` on `Str` | and `mapEntries` | (`mapEntries` alone) | Peak memory, before and after |
+| --- | --- | --- | --- | --- | --- | --- |
+| prose 100 KB | 0.39 s | 0.38 s | 0.34 s | 0.31 s | 0.35 s | 25, 24 MB |
+| prose 1 MB | 2.86 s | 2.85 s | 2.63 s | 2.50 s | 2.63 s | 98, 78 MB |
+| prose 10 MB | 23.3 s | 22.5 s | 22.2 s | 21.6 s | 21.6 s | 592, 585 MB |
+| unique 100 KB | 0.87 s | 0.88 s | 0.64 s | 0.52 s | 0.69 s | 29, 29 MB |
+| unique 1 MB | 8.95 s | 8.84 s | 6.57 s | 5.05 s | 6.39 s | 153, 146 MB |
+| unique 10 MB | 103 s | 101 s | 72.8 s | 54.6 s | 70.7 s | 1.32, 1.63 GB |
+| noise 100 KB | 0.48 s | 0.46 s | 0.40 s | 0.36 s | 0.42 s | 25, 24 MB |
+| noise 1 MB | 5.00 s | 4.88 s | 4.02 s | 3.42 s | 3.88 s | 135, 131 MB |
+| noise 10 MB | 56.2 s | 54.8 s | 43.6 s | 36.1 s | 42.3 s | 1.23, 1.27 GB |
+
+`<` alone is worth little on prose (1 to 8%), where there are few different words to sort, and 13 to 28% where there are many. `mapEntries` saves the second lookup, and also hands the sort its words already in order, which is probably most of its gain on many different words (not measured apart). The two gains overlap, so they do not add. Peak memory for unique 10 MB rose by 0.3 GB with `mapEntries`: the pairs, their reversal and the turned pairs are more cells for each word than the old list was.
+
+Left: with the words already in order, a stable sort by count alone would compare no strings. `words/sort.l2` is not stable.
+

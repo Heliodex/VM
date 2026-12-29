@@ -1,0 +1,9 @@
+Says how two Ints, or two Strs, are ordered: -1 when a comes before b, 0 when they are the same and 1 when it comes after. Strs are ordered by their code points, as < orders them. It takes a and then b, so it is used by importing it; higher_order.l2 holds its tests.
+---
+---
+fn (a b)
+	if (< a b)
+		-1
+	else
+		(< b a)
+---
