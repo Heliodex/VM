@@ -159,4 +159,22 @@ The stricter check found one arm in the checker that nothing could reach. There 
 
 **Also:** a file whose value is a record cannot have tests, since tests apply the value to an input.
 
-**Packed strings** would not by themselves lower the peak here. `chars` makes the whole list again, and the program keeps it to find the line and column of an error. The output is built as a list before `str` sees it. The gain would need a way to walk a `Str` without `chars`, and to build one without a list. Short strings in the tree would shrink.
+**Packed strings** would not by themselves lower the peak here. `chars` would have to make the whole list again, and the program keeps it to find the line and column of an error. The output is built as a list before `str` sees it. The gain would need a way to walk a `Str` without `chars`, and to build one without a list. Short strings in the tree would shrink.
+
+**Profiled again**, with Go's CPU and allocation profiles, on generated records (100 KB, 1 MB, 10 MB; 4-core Linux container, Go 1.28rc1). A 1 MB run is 154 million steps, about 16 ns each. Nearly all the time is the evaluator. Allocation is `cons` (63% of the bytes), constructors (16%), the input `Str` (15%) and the output text (4%); a cell is 32 bytes. The collector runs beside the program and `gctrace` puts it at 3 to 4% of the CPU time available; `GOGC=200` did not change the time. Live heap reached 930 MB during a 10 MB run.
+
+**Fixed**, two things that stood out. `=` on two integers, which is what a character against a literal is, went through the deep comparison, which asked each value its kind twice. A primitive put its operands on the operand stack, with a write barrier for each, though it has at most three and keeps none. On 1 MB inside one Go process (medians of 6 runs, interleaved): 2.87 s, then 2.63 s with the first, then 2.47 s with both. With `p9 -stdin` (5 runs each, outputs identical, steps unchanged):
+
+| Input | Before | After | Peak memory before | After |
+| --- | --- | --- | --- | --- |
+| 100 KB | 0.33 s | 0.28 s | 27 MB | 27 MB |
+| 1 MB | 2.90 s | 2.45 s | 156 MB | 157 MB |
+| 10 MB | 28.2 s | 25.1 s | 1.42 GB | 1.40 GB |
+
+Compiling without a cache is faster too: `BenchmarkBuild` 7.1 s to 6.1 s, `types.l2` 2.5 s to 2.2 s, `desugar.l2` 1.45 s to 1.26 s.
+
+**Tried and left out:** a path for `+`, `-` and `<` on two small integers (no change), and one for `if` on a small integer (1 to 3%, within the spread).
+
+**Not tried, but measured:** building `p9` with a CPU profile of this run (Go's `-pgo`) takes 1 MB from 2.45 s to 2.20 s. It needs a `default.pgo` file kept up to date in `cmd/p9`, and the profile here is of one program only.
+
+**Left:** peak memory is the three lists (input, tree, output) at 32 bytes a cell, which needs another representation. Time is the cost of walking forms, which needs a different evaluator (compiling a body to something flatter), not a small change.
