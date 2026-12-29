@@ -78,7 +78,7 @@ let describe = fn ts
 		KdStr _ -> "a string"
 		KdName w -> w
 		KdUpper w -> w
-		KdSym s -> s
+		KdSym s -> (if (= s "neg") "-" s)
 		KdNL -> "a new line"
 		KdIn -> "an indented line"
 		KdDe -> "the end of the block"
@@ -151,7 +151,7 @@ let startsAtom = fn ts
 		KdStr _ -> 1
 		KdName _ -> 1
 		KdUpper _ -> 1
-		KdSym s -> (if (= s "(") 1 (if (= s "[") 1 (= s "{")))
+		KdSym s -> (if (member s ["(" "[" "{" "neg"]) 1 0)
 		_ -> 0
 let startsPat = fn ts
 	match (kindOf ts)
@@ -448,7 +448,12 @@ letrec
 			match args
 				~ -> f
 				_ -> (XApp ⟨f args (posOf ts)⟩)
-		if (isSym left "?")
+		; A negation is an Int, so it is never called, and ? after it is a mistake.
+		if (if (isSym ts "neg") (if (= args ~) 0 1) 0)
+			(errAt (posOf ts) "- negates only what is right after it: to negate a call, put it in brackets, -(f x)")
+		elseif (if (isSym ts "neg") (isSym left "?") 0)
+			(errAt (posOf left) "- binds before ?: write -(x?)")
+		elseif (isSym left "?")
 			(Ok ⟨(XTry ⟨e (posOf left)⟩) (tl left)⟩)
 		elseif (isSym left "\\")
 			(errAt (posOf left) "put brackets round a lambda that is an argument")
@@ -460,9 +465,15 @@ letrec
 			(appArgs rest (cons a acc))
 		else
 			(Ok ⟨(rev acc ~) ts⟩)
+	; A negation takes the operand right after it, with its fields, and is 0 less that.
 	postfix = fn ts
-		let ⟨a rest⟩ = (atom ts)?
-		(fields a rest)
+		if (isSym ts "neg")
+			let ⟨a rest⟩ = (postfix (tl ts))?
+			let pos = (posOf ts)
+			(Ok ⟨(XBin ⟨"-" (XInt ⟨0 pos⟩) a pos⟩) rest⟩)
+		else
+			let ⟨a rest⟩ = (atom ts)?
+			(fields a rest)
 	fields = fn (a ts)
 		if (isSym ts ".")
 			if (if (spacedOf ts) 1 (spacedOf (tl ts)))
@@ -502,6 +513,8 @@ letrec
 					(Ok ⟨(XList ⟨items pos⟩) left⟩)
 				elseif (= s "{")
 					(update (tl ts) pos)
+				elseif (= s "-")
+					(errAt pos "expected a value, but found -; to negate, write it with no space after it: -x")
 				else
 					(unexpected ts "a value")
 			_ -> (unexpected ts "a value")

@@ -162,18 +162,38 @@ let symAt = fn r
 	else
 		let one = (str [(first r)])
 		(if (member one oneChar) ⟨one (after r) 1⟩ ⟨"" r 0⟩)
-; Whether a token ends an operand, so that a - right after it subtracts.
-let endsOperand = fn acc
+; Whether a - here may negate as far as what comes before it goes: nothing, or an opening bracket. Space may too.
+let atStart = fn acc
 	match acc
+		~ -> 1
 		cons (Tok t) _ ->
 			match (fst t)
-				KdInt _ -> 1
-				KdStr _ -> 1
-				KdName w -> (if (isKw w) 0 1)
-				KdUpper _ -> 1
-				KdSym s -> (member s [")" "]" "}" "?"])
+				KdSym s -> (member s opens)
+				_ -> 0
+; Whether the character is space between tokens: a line break, a comment and the end count.
+let isGap = fn c
+	(if (< c 0) 1 (member c [32 9 13 10 59]))
+; Whether the tokens so far are the path of a use, where / has no spaces.
+letrec inUse = fn acc
+	match acc
+		cons (Tok t) more ->
+			match (fst t)
+				KdName _ -> (inUse more)
+				KdSym s -> (if (= s "use") 1 (if (= s "/") (inUse more) 0))
 				_ -> 0
 		~ -> 0
+; A - with space, or an opening bracket, before it and none after it negates.
+let negates = fn (r acc spaced)
+	if (= (first r) 45)
+		if (if spaced 1 (atStart acc))
+			if (isGap (second r))
+				0
+			else
+				(if (= (second r) 62) 0 1)
+		else
+			0
+	else
+		0
 ; The next token at r: its kind, what follows, and its width.
 let token = fn (r acc spaced ln col)
 	let c = (first r)
@@ -188,9 +208,15 @@ let token = fn (r acc spaced ln col)
 			(errAt ln col "a number runs into a name")
 		else
 			(Ok ⟨(KdInt v) left n⟩)
-	elseif (if (= c 45) (if (isDigit (second r)) (if spaced 1 (if (endsOperand acc) 0 1)) 0) 0)
-		let ⟨v left n⟩ = (number (after r) 0 0)
-		(Ok ⟨(KdInt (- 0 v)) left (+ n 1)⟩)
+	elseif (negates r acc spaced)
+		if (isDigit (second r))
+			let ⟨v left n⟩ = (number (after r) 0 0)
+			if (isNameC (first left))
+				(errAt ln col "a number runs into a name")
+			else
+				(Ok ⟨(KdInt (- 0 v)) left (+ n 1)⟩)
+		else
+			(Ok ⟨(KdSym "neg") (after r) 1⟩)
 	elseif (= c 34)
 		let ⟨back left n⟩ = (quoted (after r) 34 ~ 1 ln col)?
 		(Ok ⟨(KdStr (str (rev back ~))) left n⟩)
@@ -205,6 +231,23 @@ let token = fn (r acc spaced ln col)
 			(errAt ln col (cat "unexpected character " (str [c])))
 		else
 			(Ok ⟨(KdSym s) left n⟩)
+; A binary operator has space on both sides.
+let spacing = fn (kind rest acc spaced ln col)
+	match kind
+		KdSym s ->
+			; The first token of all is left to the parser, which has a better thing to say.
+			if (if (= acc ~) 0 (member s continuing))
+				if (if spaced (isGap (first rest)) 0)
+					(Ok 0)
+				elseif (if (= s "/") (inUse acc) 0)
+					(Ok 0)
+				elseif (= s "-")
+					(errAt ln col "put a space on both sides of - to subtract: a - b. To negate, write it with a space or an opening bracket before it and none after it: -x")
+				else
+					(errAt ln col (cat "put a space on both sides of " s))
+			else
+				(Ok 0)
+		_ -> (Ok 0)
 let isBlock = fn frames
 	match frames
 		cons (Frame f) _ -> (fst f)
@@ -323,6 +366,7 @@ letrec scan = fn (r ln col frames acc fresh ind spaced)
 	else
 		let pos = (posOf ln col)
 		let ⟨kind left n⟩ = (token r acc spaced ln col)?
+		let ok = (spacing kind left acc spaced ln col)?
 		let closing =
 			match kind
 				KdSym s -> (member s closes)

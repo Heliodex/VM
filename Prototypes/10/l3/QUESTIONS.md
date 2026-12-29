@@ -10,7 +10,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 ## Missing
 
 3. **Which characters a name has.** *Chosen:* ASCII letters, digits and `_`, not starting with a digit; a type or constructor starts with `A`–`Z`. No `'`, `-` or `?`, and no non-ASCII letters.
-4. **`-` before a digit.** *Chosen:* `-5` is a number when a space precedes it or nothing that ends an operand does. So `a-5` and `a - 5` subtract, and `a -5` applies `a` to -5. There is no negation of a name: write `0 - n`.
+4. **`-` before a digit.** *Resolved:* a binary operator has space on both sides, and a `-` with space or an opening bracket before it and none after it negates a number, a name or a bracketed expression (SPEC.md section 4). *Chosen* where that leaves room: negation takes the operand right after it with its `.field`s, so `-p.x` negates the field; `-f x` and `-x?` are errors that ask for brackets; a `,` or `=` is not space, so `[1,-2]` is an error.
 5. **How tightly `?` binds.** *Resolved:* it applies to the whole call before it, as in L2 (SPEC.md section 6).
 6. **What `?` needs to know.** *Chosen:* it must be known there whether the value is a `Result` or an `Option`, from the value or else from what the enclosing function returns. A `?` is not allowed in a guard. It may be anywhere else, including an argument, a branch, or the right side of `and`.
 7. **Whether `let` takes a pattern.** *Resolved:* it takes any pattern that every value matches, and a refutable one is an error (SPEC.md section 3).

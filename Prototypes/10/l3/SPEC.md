@@ -148,6 +148,7 @@ From tightest to loosest:
 
 | Operators | Meaning | Groups |
 | --- | --- | --- |
+| `-x` | negation, of an `Int` | prefix |
 | `f x` | application | left |
 | `* / %` | | left |
 | `+ -` | | left |
@@ -161,7 +162,22 @@ From tightest to loosest:
 
 `++` is `[a] -> [a] -> [a]`, and `..` is `Str -> Str -> Str`.
 
-`not` is a function. There are no user-defined operators. `-5` with no space is a number.
+`not` is a function. There are no user-defined operators.
+
+### Spaces
+
+The **binary operators** are `*` `/` `%` `+` `-` `::` `++` `..` `|>` `==` `!=` `<` `<=` `>` `>=` `and` `or`. Each must have space on both sides. A line break or a comment counts, so a line may start `+ x`. `(a)+(b)`, `a-b`, `1..2` and `s..t` are errors. The `/` in the path of a `use` is not an operator. Nothing here applies to `.`, `?`, `,`, `->`, `=>`, `=`, `:`, `|` or `\`.
+
+A `-` with space, an opening bracket or the start of the file before it, and no space after it, is **negation**. So `a - b` subtracts, `a -b` applies `a` to the negation of `b`, and `a-b` and `a- b` are errors. A line that starts `-x` is a new expression, not a continuation.
+
+Negation takes the operand right after it with its `.field`s, and binds before application and `?`:
+
+- `-5` is a number, also in a pattern. `-x` and `-(a + b)` are only expressions.
+- `-p.x` negates the field.
+- `f -x` applies `f` to `-x`.
+- `-f x` and `-x?` are errors: write `-(f x)` or `-(x?)`.
+
+Negating anything but an `Int` is a type error.
 
 A **character literal** such as `'a'` is an `Int`, its code point: `'a' == 97`. It takes the escapes of a string, and `\'`. It may be used as a pattern.
 
