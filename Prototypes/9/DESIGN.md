@@ -237,5 +237,5 @@ No bug in the language was found.
 
 `<` alone is worth little on prose (1 to 8%), where there are few different words to sort, and 13 to 28% where there are many. `mapEntries` saves the second lookup, and also hands the sort its words already in order, which is probably most of its gain on many different words (not measured apart). The two gains overlap, so they do not add. Peak memory for unique 10 MB rose by 0.3 GB with `mapEntries`: the pairs, their reversal and the turned pairs are more cells for each word than the old list was.
 
-Left: with the words already in order, a stable sort by count alone would compare no strings. `words/sort.l2` is not stable.
+`words/sort.l2` is now stable, so the words, which arrive in order, are sorted by count alone. Against the sort before it, on mostly unique words: 1 MB 5.09 to 4.79 s, 10 MB 54.9 to 50.9 s; noise at 10 MB 35.7 to 34.2 s; prose and inputs of 100 KB did not change measurably.
 
