@@ -1,0 +1,31 @@
+; The tokens, and the positions they are at. Each type is laid out as the one of the same name in ../compiler/ast.l2 (the same constructors in the same order, each with the same values), so that the L2 parser reads these tokens as they are.
+use str
+
+pub(all) type Kind =
+	| KdInt Int
+	| KdStr Str
+	| KdName Str
+	| KdUpper Str
+	| KdSym Str
+	| KdNL
+	| KdIn
+	| KdDe
+	| KdEof
+
+; A token: what it is, its position (line * 100000 + column) and whether space came before it.
+pub(all) type Tok = Tok Kind Int Bool
+
+pub(all) type Place = { line : Int, col : Int }
+
+pub position : Place -> Int
+position at = at.line * 100000 + at.col
+
+; A token that the layout makes, which is written nowhere in the source.
+pub layout : Kind -> Place -> Tok
+layout kind at = Tok kind (position at) True
+
+pub error : Place -> Str -> Result a Str
+error at message =
+	Err (str.join "" ["line ", str.show_int at.line, ", column ", str.show_int at.col, ": ", message])
+
+test position (Place { line = 2, col = 7 }) == 200007

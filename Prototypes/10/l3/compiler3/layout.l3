@@ -1,0 +1,137 @@
+; Layout: indentation becomes KdIn, KdNL and KdDe. It is read in the file, and in the body of a lambda that is inside brackets.
+use list
+use token as tok
+
+; What layout is read in: the file, then each open bracket, and each block a lambda opens inside a bracket. levels are the indentations open there, the innermost first; inside a bracket there are none, and layout is not read. waiting is from a lambda's \ to its ->.
+pub(all) type Frame = { levels : [Int], waiting : Bool }
+
+; The frames and the tokens so far, the last first.
+pub(all) type State = { frames : [Frame], done : [tok.Tok] }
+
+pub file : [Frame]
+file = [Frame { levels = [0], waiting = False }]
+
+isBlock : [Frame] -> Bool
+isBlock frames =
+	match frames
+		Frame { levels = _ :: _ } :: _ => True
+		_ => False
+
+; Whether there is anything inside the file's own frame.
+pub isNested : [Frame] -> Bool
+isNested frames =
+	match frames
+		_ :: _ :: _ => True
+		_ => False
+
+; Whether the next token is the first that layout puts in a new line.
+pub readsLayout : [Frame] -> Bool
+readsLayout frames = isBlock frames
+
+top : [Int] -> Int
+top levels =
+	match levels
+		level :: _ => level
+		[] => -1
+
+dedent : [Int] -> Int -> tok.Place -> [tok.Tok] -> ([Int], [tok.Tok])
+dedent levels indent at done =
+	match levels
+		level :: outer if indent < level => dedent outer indent at (tok.layout tok.KdDe at :: done)
+		_ => (levels, done)
+
+; Whether a line that starts with this continues the line above.
+continues : tok.Kind -> Bool
+continues kind =
+	match kind
+		tok.KdSym s => isBinary s
+		_ => False
+
+pub isBinary : Str -> Bool
+isBinary s =
+	match s
+		"*" | "/" | "%" | "+" | "-" | "::" | "++" | ".." | "==" => True
+		"!=" | "<" | "<=" | ">" | ">=" | "|>" | "and" | "or" => True
+		_ => False
+
+; The tokens that a line's start puts before its first token, which is kind, indented by indent tabs.
+lineStart : tok.Kind -> [Int] -> Int -> tok.Place -> [tok.Tok] -> Result ([Int], [tok.Tok]) Str
+lineStart kind levels indent at done =
+	match done
+		[] =>
+			if indent > 0 then
+				tok.error at "the first declaration starts in the first column"
+			else
+				Ok (levels, done)
+		_ if continues kind and indent > 0 => Ok (levels, done)
+		_ if top levels < indent => Ok (indent :: levels, tok.layout tok.KdIn at :: done)
+		_ =>
+			let (left, out) = dedent levels indent at done
+			if top left < indent then
+				tok.error at "this line's indentation matches no line above it"
+			else
+				Ok (left, tok.layout tok.KdNL at :: out)
+
+outermost : [Int] -> Int
+outermost levels =
+	match levels
+		[level] => level
+		_ :: outer => outermost outer
+		[] => 0
+
+; Layout at the first token of a line, where layout is read.
+pub newLine : tok.Kind -> State -> Int -> tok.Place -> Result State Str
+newLine kind state indent at =
+	match state.frames
+		frame :: more =>
+			; Inside a bracket the last level is that of the line with the ->.
+			if isNested state.frames and outermost frame.levels >= indent then
+				tok.error at "the lines of a lambda's body inside brackets are indented more than the line with its ->; a closing bracket ends it"
+			else
+				let (levels, done) = lineStart kind frame.levels indent at state.done ?
+				Ok (State { frames = { frame with levels } :: more, done })
+		[] => Ok state
+
+; The blocks of the levels end, all but the outermost.
+ends : [Int] -> tok.Place -> [tok.Tok] -> [tok.Tok]
+ends levels at done =
+	match levels
+		_ :: (next :: outer) => ends (next :: outer) at (tok.layout tok.KdDe at :: done)
+		_ => done
+
+; A closing bracket ends the blocks of the lambdas inside its bracket, and then the bracket.
+pub close : State -> tok.Place -> Result State Str
+close state at =
+	match state.frames
+		Frame { levels = [] } :: more => Ok (State { frames = more, done = state.done })
+		frame :: _ :: more => Ok (State { frames = more, done = ends frame.levels at state.done })
+		_ => tok.error at "a bracket closes that none opened"
+
+pub open : [Frame] -> [Frame]
+open frames = Frame { levels = [], waiting = False } :: frames
+
+pub setWaiting : [Frame] -> Bool -> [Frame]
+setWaiting frames waiting =
+	match frames
+		frame :: more => { frame with waiting } :: more
+		[] => []
+
+; The frames after a lambda's ->. One that ends its line inside a bracket opens a block, whose lines are indented more than that line.
+pub arrow : [Frame] -> Bool -> Int -> [Frame]
+arrow frames endsLine indent =
+	match frames
+		Frame { waiting = True, levels } :: more =>
+			let done = Frame { levels, waiting = False } :: more
+			match levels
+				[] if endsLine => Frame { levels = [indent], waiting = False } :: done
+				_ => done
+		_ => frames
+
+; All the tokens, in order: the file's blocks end, and then the file.
+pub finish : State -> tok.Place -> [tok.Tok]
+finish state at =
+	match state.frames
+		frame :: _ =>
+			let (_, done) = dedent frame.levels 0 at state.done
+			list.reverse (tok.layout tok.KdEof at :: done)
+		[] => list.reverse state.done

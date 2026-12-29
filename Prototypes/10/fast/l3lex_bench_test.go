@@ -1,0 +1,77 @@
+package fast
+
+import (
+	"strings"
+	"testing"
+)
+
+// lexWork is a long source: the L3 files of the library, the programs and the compiler in L3, over and over.
+func lexWork(t testing.TB) string {
+	t.Helper()
+
+	var all strings.Builder
+
+	for name, text := range repoSources(t) {
+		if strings.HasSuffix(name, ".l3") && strings.Contains(name, "10/l3/programs/json") {
+			all.WriteString(text)
+		}
+	}
+
+	return strings.Repeat(all.String(), 8)
+}
+
+func BenchmarkL3Lex(b *testing.B) {
+	old, new := l3Lexers(b)
+	text := lexWork(b)
+
+	source, err := pipeSource(text)
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	for _, stage := range []struct {
+		name string
+		program *Program
+	}{{"inL2", old}, {"inL3", new}} {
+		b.Run(stage.name, func(b *testing.B) {
+			var o Outcome
+
+			b.SetBytes(int64(len(text)))
+
+			for b.Loop() {
+				o = RunBody(stage.program, source, Unlimited)
+			}
+
+			b.ReportMetric(float64(o.Steps), "steps")
+		})
+	}
+}
+
+// The time to compile each version of the stage, from source, with no cache.
+func BenchmarkL3LexCompile(b *testing.B) {
+	stages, err := L3Stages()
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	l2, err := SeedStages()
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	b.Run("inL2", func(b *testing.B) {
+		for b.Loop() {
+			if _, err := NewCompiler(l2, FileLoader("../l3/")).Compile("compiler/lex.l2"); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.Run("inL3", func(b *testing.B) {
+		for b.Loop() {
+			if _, err := CompileL3(stages, l2, FileLoader(l3Compiler3), "lex.l3"); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}

@@ -1,0 +1,349 @@
+package fast
+
+import (
+	"bytes"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+// The L3 compiler written in L3 (../l3/compiler3/) so far is its first stage, the tokenizer and layout. It is used only here: p10 compiles with the stages in L2. The stage is held against ../l3/compiler/lex.l2, whose values it must give exactly, since the L2 parser reads them. No adapter is needed: an L3 constructor, tuple, list, Str, Bool and Result are laid out as L2's are, and the types of ../l3/compiler3/token.l3 are declared in the order of ../l3/compiler/ast.l2's.
+
+const l3Compiler3 = "../l3/compiler3/"
+
+// l3Function is the function that a file of a compiled program defines at the top level, as a program of its own, which takes its one argument as a stage takes its input. The module keeps no names, so it is found by the line of its signature, which is the line the machine keeps for it.
+func l3Function(t testing.TB, c *L3Compiled, load Loader, file, name string) *Program {
+	t.Helper()
+
+	text, _ := load(file)
+	line := 0
+
+	for i, s := range strings.Split(text, "\n") {
+		if strings.HasPrefix(strings.TrimPrefix(s, "pub "), name+" :") {
+			line = i + 1
+		}
+	}
+
+	var found []*Def
+
+	for _, d := range c.Program.Defs {
+		if f, l := c.Place(d); f == file && l == line && d.Arity == 1 {
+			found = append(found, d)
+		}
+	}
+
+	if len(found) != 1 {
+		t.Fatalf("%s: %d functions on line %d of %s", name, len(found), line, file)
+	}
+
+	return &Program{
+		Defs: c.Program.Defs,
+		Entry: found[0].Index,
+	}
+}
+
+func l3Lexers(t testing.TB) (old, new *Program) {
+	t.Helper()
+
+	stages, err := L3Stages()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	l2, err := SeedStages()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	load := FileLoader(l3Compiler3)
+
+	c, err := CompileL3(stages, l2, load, "lex.l3")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return stages["lex"], l3Function(t, c, load, "lex.l3", "lex")
+}
+
+// sameTokens runs both stages on a text, and reports whether they gave tokens or an error message.
+func sameTokens(t testing.TB, old, new *Program, name, text string) bool {
+	t.Helper()
+
+	source, err := pipeSource(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	run := func(p *Program) (Outcome, []byte) {
+		o := RunBody(p, source, Unlimited)
+		if o.Status != "value" {
+			return o, nil
+		}
+
+		b, err := EncodeValue(o.Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		return o, b
+	}
+
+	a, ab := run(old)
+	b, bb := run(new)
+
+	if a.Status != b.Status || a.Message != b.Message || !bytes.Equal(ab, bb) {
+		t.Fatalf("%s: %q\nin L2: %s %s %s\nin L3: %s %s %s", name, text, a.Status, a.Message, FormatValue(a.Value), b.Status, b.Message, FormatValue(b.Value))
+	}
+
+	if a.Status != "value" {
+		t.Fatalf("%s: %q: both %s %s", name, text, a.Status, a.Message)
+	}
+
+	return a.Value.(*Con).Tag == 0
+}
+
+// repoSources are the sources of every L3 file of the repository, and every string of the Go tests here, which hold the sources of the error cases.
+func repoSources(t testing.TB) (sources map[string]string) {
+	t.Helper()
+
+	sources = map[string]string{}
+
+	err := filepath.WalkDir("../../..", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".l3" {
+			return err
+		}
+
+		b, err := os.ReadFile(path)
+		sources[path] = string(b)
+
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests, err := filepath.Glob("*_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range tests {
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		n := 0
+
+		ast.Inspect(f, func(node ast.Node) bool {
+			if lit, ok := node.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if s, err := strconv.Unquote(lit.Value); err == nil && utf8.ValidString(s) {
+					n++
+					sources[path+" string "+strconv.Itoa(n)] = s
+				}
+			}
+
+			return true
+		})
+	}
+
+	return sources
+}
+
+// Pieces that the random texts are made of: what the tokenizer or the layout treats apart from other characters.
+var lexPieces = []string{
+	" ", " ", " ", "\t", "\t", "\n", "\n", "\n", "\r", ";", "\"", "'", "\\", "(", ")", "[", "]", "{", "}",
+	"\\x ->", "->", "=>", "-", "--", "+", "++", "*", "/", "%", "::", ":", "..", ".", "==", "=", "!=", "!", "<", "<=", ">", ">=", "|>", "|", ",", "?", "#", "@", "_",
+	"a", "x", "B", "n", "t", "r", "0", "1", "99999999999999999999", "use", "as", "and", "or", "if", "match", "é", "😀", "\x00",
+}
+
+func randomText(r *rand.Rand, n int) string {
+	var b strings.Builder
+
+	for range n {
+		switch r.IntN(40) {
+		case 0:
+			c := rune(r.IntN(utf8.MaxRune + 1))
+			if utf8.ValidRune(c) {
+				b.WriteRune(c)
+			}
+		case 1:
+			b.WriteByte(byte(r.IntN(128)))
+		default:
+			b.WriteString(lexPieces[r.IntN(len(lexPieces))])
+		}
+	}
+
+	return b.String()
+}
+
+// randomLines is lines of odd indentation, with brackets and lambdas that open and close blocks.
+func randomLines(r *rand.Rand) string {
+	starts := []string{"", "", "", "+ ", "- ", "-", "|> ", "and ", "| ", ") ", "] ", "; "}
+	middles := []string{"a", "a", "f x", "1", "match y", "_ => 0", "let z = 1", "(", "[", "{", ")", "]", "}", "f (g", "\"s", "'c'"}
+	ends := []string{"", "", "", "", " \\x ->", " (\\x ->", " (\\x y -> ; c", " [\\a ->", " \\x", " ->", ")", " )", "]", " +", ",", " ", "\r"}
+
+	var b strings.Builder
+
+	for range 1 + r.IntN(14) {
+		b.WriteString(strings.Repeat("\t", r.IntN(5)))
+
+		if r.IntN(25) == 0 {
+			b.WriteString(strings.Repeat(" ", 1+r.IntN(3)))
+		}
+
+		b.WriteString(starts[r.IntN(len(starts))])
+		b.WriteString(middles[r.IntN(len(middles))])
+		b.WriteString(ends[r.IntN(len(ends))])
+		b.WriteString("\n")
+	}
+
+	return b.String()
+}
+
+// mutate changes a few places of a text: something is put in, taken out or doubled.
+func mutate(r *rand.Rand, text string) string {
+	runes := []rune(text)
+
+	for range 1 + r.IntN(4) {
+		i := r.IntN(len(runes) + 1)
+		j := min(len(runes), i+r.IntN(4))
+
+		var in []rune
+
+		switch r.IntN(3) {
+		case 0:
+			in = []rune(lexPieces[r.IntN(len(lexPieces))])
+			j = i
+		case 1:
+			in = []rune(lexPieces[r.IntN(len(lexPieces))])
+		}
+
+		runes = append(runes[:i:i], append(in, runes[j:]...)...)
+	}
+
+	return string(runes)
+}
+
+// P10_L3LEX_FULL=1 runs the whole sweep.
+func TestL3LexInL3(t *testing.T) {
+	old, new := l3Lexers(t)
+	sources := repoSources(t)
+
+	var tokens, errs int
+
+	// The whole sweep takes a minute, so it is asked for.
+	every, cuts, mutations, random := 64, 8, 2, 1000
+	if os.Getenv("P10_L3LEX_FULL") != "" {
+		every, cuts, mutations, random = 1, 60, 10, 20000
+	}
+
+	check := func(name, text string) {
+		t.Helper()
+
+		if sameTokens(t, old, new, name, text) {
+			tokens++
+		} else {
+			errs++
+		}
+	}
+
+	for name, text := range sources {
+		check(name, text)
+	}
+
+	whole := len(sources)
+	r := rand.New(rand.NewPCG(1, 2))
+
+	var names []string
+
+	for name := range sources {
+		names = append(names, name)
+	}
+
+	// The order of a map is not the same from run to run, and the random texts should be.
+	slices.Sort(names)
+
+	for n, name := range names {
+		text := sources[name]
+
+		// Every L3 file, and one in every few of the tests' strings.
+		if n%every != 0 && !strings.HasSuffix(name, ".l3") {
+			continue
+		}
+
+		// Every prefix of a short source, and some of a long one.
+		if len(text) <= 60*cuts {
+			for i := range text {
+				check(name+" truncated", text[:i])
+			}
+		} else {
+			for range cuts {
+				i := r.IntN(len(text))
+				for !utf8.RuneStart(text[i]) {
+					i--
+				}
+
+				check(name+" truncated", text[:i])
+			}
+		}
+
+		// A mutation of part of a long source is as good as one of all of it, and quicker.
+		for range mutations {
+			part := []rune(text)
+			if len(part) > 500 {
+				start := r.IntN(len(part) - 500)
+				part = part[start : start+500]
+			}
+
+			check(name+" mutated", mutate(r, string(part)))
+		}
+	}
+
+	for range random {
+		check("random", randomText(r, r.IntN(40)))
+	}
+
+	for range random {
+		check("lines", randomLines(r))
+	}
+
+	t.Logf("%d sources as they are; %d texts in all, %d with tokens and %d with an error", whole, tokens+errs, tokens, errs)
+}
+
+// Every message the tokenizer has is given by at least one text, and both stages give it.
+func TestL3LexInL3Messages(t *testing.T) {
+	old, new := l3Lexers(t)
+
+	for _, text := range []string{
+		"  a", "f =\n\t\ta\n\tb", "(", ")", "  \n f", "\"a", "'a\n", "\"\\q\"", "\"ab\\", "''", "'ab'", "1a", "-1a", "#", "a!", "a-b", "a+b", "a- b",
+		"f (\\x ->\n\tx)", "f =\n\tg (\\x ->\n\t\tx\n\t1)", "f =\n  1", "a\r\n\t\"\\n\\t\\r\\0\\'\\\"\\\\\" '\\'' -x (-1) [-y] a -b", "use a/b\nx = a / b", "a ; c", "",
+	} {
+		sameTokens(t, old, new, "message", text)
+	}
+}
+
+func FuzzL3Lex(f *testing.F) {
+	for _, text := range repoSources(f) {
+		if len(text) < 400 {
+			f.Add(text)
+		}
+	}
+
+	old, new := l3Lexers(f)
+
+	f.Fuzz(func(t *testing.T, text string) {
+		if utf8.ValidString(text) && len(text) < 4000 {
+			sameTokens(t, old, new, "fuzz", text)
+		}
+	})
+}

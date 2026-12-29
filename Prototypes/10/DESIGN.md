@@ -77,3 +77,17 @@ Median of 7 whole processes, in ms. An edit appends a comment to the program's o
 | tests with `-nocache` | 183 | 209 | 331 | 308 |
 
 The `-nocache` rows differ by noise and by when the collector runs: over 30 runs each it was 189 and 203 ms for `words.l3`, 327 and 321 for `json.l3`. Decoding L2's seed only when lift needs it made compiling 15% slower, as less was live while the front end allocated and the collector ran 8 times instead of 5, so it is decoded with L3's.
+
+## The first stage in L3
+
+The tokenizer and layout written in L3 (`../l3/compiler3/`) against the one written in L2 (`../l3/compiler/lex.l2`), which give the same values. `go test -run '^$' -bench L3Lex -benchmem`, on 93 KB of L3 source, on a 4-core machine:
+
+| | in L2 | in L3 |
+| --- | ---: | ---: |
+| steps (millions) | 31.2 | 23.6 |
+| ms to run | 520–650 | 560–615 |
+| allocations (millions) | 1.23 | 2.14 |
+| ms to compile, from source, no cache | 405–450 | 335–390 |
+
+L3 takes a quarter fewer steps and about the same time: the runs overlap. It allocates more, much of it because the L3 version keeps where it is in records, and `with` makes a whole new record at every character. The L2 version passes eight arguments instead. The two compile times are of different compilers, and L3's includes the library it uses.
+

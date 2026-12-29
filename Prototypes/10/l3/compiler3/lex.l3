@@ -1,0 +1,148 @@
+; The tokenizer and layout of L3, the first stage of the compiler: the source to Ok of the tokens, or Err of a message. It is ../compiler/lex.l2 written in L3, and gives the same result for every text.
+use chars
+use layout
+use str
+use token as tok
+use token_reader as reader
+
+; Where the reading is. fresh is whether no token of this line has been read, and indent is the tabs the line starts with.
+type Cursor = { at : tok.Place, state : layout.State, fresh : Bool, indent : Int, spaced : Bool }
+
+forward : Cursor -> Int -> Cursor
+forward cursor n =
+	let at = tok.Place { line = cursor.at.line, col = cursor.at.col + n }
+	{ cursor with at }
+
+nextLine : Cursor -> Cursor
+nextLine cursor =
+	let at = tok.Place { line = cursor.at.line + 1, col = 1 }
+	{ cursor with at, fresh = True, indent = 0, spaced = True }
+
+scan : [Int] -> Cursor -> Result [tok.Tok] Str
+scan text cursor =
+	match text
+		[] =>
+			if layout.isNested cursor.state.frames then
+				tok.error cursor.at "a bracket is never closed"
+			else
+				Ok (layout.finish cursor.state cursor.at)
+		'\n' :: rest => scan rest (nextLine cursor)
+		; A comment takes no columns: only a line break or the end follows it.
+		';' :: _ => scan (chars.toLineEnd text) ({ cursor with spaced = True })
+		'\t' :: _ if cursor.fresh => indentation text cursor 0
+		' ' :: rest | '\r' :: rest | '\t' :: rest => blank text rest cursor
+		_ => token text cursor
+
+indentation : [Int] -> Cursor -> Int -> Result [tok.Tok] Str
+indentation text cursor tabs =
+	match text
+		'\t' :: rest => indentation rest cursor (tabs + 1)
+		_ => scan text ({ forward cursor tabs with indent = tabs, spaced = True })
+
+skipSpaces : [Int] -> Int -> ([Int], Int)
+skipSpaces text n =
+	match text
+		' ' :: rest | '\r' :: rest => skipSpaces rest (n + 1)
+		_ => (text, n)
+
+; Space that is not the tabs a line starts with. A line that layout reads may not start with spaces, unless nothing is on it.
+blank : [Int] -> [Int] -> Cursor -> Result [tok.Tok] Str
+blank text rest cursor =
+	match text
+		' ' :: _ if cursor.fresh and layout.readsLayout cursor.state.frames =>
+			let (left, n) = skipSpaces text 0
+			match left
+				[] | '\n' :: _ | ';' :: _ => scan left ({ forward cursor n with spaced = True })
+				_ => tok.error cursor.at "a line is indented with tabs, not spaces"
+		_ => scan rest ({ forward cursor 1 with spaced = True })
+
+; Whether a - here may negate as far as what comes before it goes: nothing, or an opening bracket.
+atStart : [tok.Tok] -> Bool
+atStart done =
+	match done
+		[] => True
+		tok.Tok (tok.KdSym s) _ _ :: _ => opens s
+		_ => False
+
+opens : Str -> Bool
+opens s =
+	match s
+		"(" | "[" | "{" => True
+		_ => False
+
+closes : Str -> Bool
+closes s =
+	match s
+		")" | "]" | "}" => True
+		_ => False
+
+; Whether the tokens so far are the path of a use, where / has no spaces.
+inUse : [tok.Tok] -> Bool
+inUse done =
+	match done
+		tok.Tok (tok.KdName _) _ _ :: more => inUse more
+		tok.Tok (tok.KdSym "/") _ _ :: more => inUse more
+		tok.Tok (tok.KdSym "use") _ _ :: _ => True
+		_ => False
+
+; A binary operator has space on both sides. The first token of all is left to the parser, which has a better thing to say.
+spacing : reader.Read -> Cursor -> Result Bool Str
+spacing read cursor =
+	match read.kind
+		tok.KdSym s if layout.isBinary s =>
+			match cursor.state.done
+				[] => Ok True
+				_ if cursor.spaced and startsGap read.rest => Ok True
+				done if s == "/" and inUse done => Ok True
+				_ if s == "-" => tok.error cursor.at "put a space on both sides of - to subtract: a - b. To negate, write it with a space or an opening bracket before it and none after it: -x"
+				_ => tok.error cursor.at ("put a space on both sides of " .. s)
+		_ => Ok True
+
+; The end of the text counts as space.
+startsGap : [Int] -> Bool
+startsGap text =
+	match text
+		c :: _ => chars.isGap c
+		[] => True
+
+; The layout that comes before a token.
+before : tok.Kind -> Cursor -> Result layout.State Str
+before kind cursor =
+	match kind
+		tok.KdSym s if closes s => layout.close cursor.state cursor.at
+		_ if cursor.fresh and layout.readsLayout cursor.state.frames => layout.newLine kind cursor.state cursor.indent cursor.at
+		_ => Ok cursor.state
+
+; The frames after a token.
+after : tok.Kind -> [layout.Frame] -> [Int] -> Int -> [layout.Frame]
+after kind frames rest indent =
+	match kind
+		tok.KdSym s if opens s => layout.open frames
+		tok.KdSym "\\" => layout.setWaiting frames True
+		tok.KdSym "->" => layout.arrow frames (chars.restBlank rest) indent
+		_ => frames
+
+token : [Int] -> Cursor -> Result [tok.Tok] Str
+token text cursor =
+	let mayNegate = cursor.spaced or atStart cursor.state.done
+	let read = reader.read text mayNegate cursor.at ?
+	let _ = spacing read cursor ?
+	let state = before read.kind cursor ?
+	let done = tok.Tok read.kind (tok.position cursor.at) cursor.spaced :: state.done
+	let frames = after read.kind state.frames read.rest cursor.indent
+	let next = { forward cursor read.width with state = layout.State { frames, done }, fresh = False, spaced = False }
+	scan read.rest next
+
+pub lex : Str -> Result [tok.Tok] Str
+lex source =
+	let start = Cursor {
+		at = tok.Place { line = 1, col = 1 },
+		state = layout.State { frames = layout.file, done = [] },
+		fresh = True,
+		indent = 0,
+		spaced = False
+	}
+	scan (str.chars source) start
+
+test lex "" == Ok [tok.Tok tok.KdEof 100001 True]
+test lex "a-1" == Err "line 1, column 2: put a space on both sides of - to subtract: a - b. To negate, write it with a space or an opening bracket before it and none after it: -x"

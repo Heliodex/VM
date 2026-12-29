@@ -35,7 +35,7 @@ After a change to `../l3/compiler/`, `P10_SEED_WRITE=1 go test -run L3Seed` rebu
 
 ## Not done
 
-- The compiler is not yet written in L3.
+- The compiler is not yet written in L3: only its first stage is, in `../l3/compiler3/`, and `p10` does not use it. `l3lex_test.go` holds it against `lex.l2` (`P10_L3LEX_FULL=1` for the whole sweep, `-fuzz FuzzL3Lex` for more). See `../l3/FRICTION.md`.
 - A plain test that fails is reported by its line, without the two values.
 - A value that needs itself is reported by the machine by its number, not its name.
 
