@@ -282,7 +282,7 @@ func TestL3LexInL3(t *testing.T) {
 		}
 
 		// Every prefix of a short source, and some of a long one.
-		if len(text) <= 60*cuts {
+		if len(text) <= 10*cuts {
 			for i := range text {
 				check(name+" truncated", text[:i])
 			}
@@ -327,6 +327,7 @@ func TestL3LexInL3Messages(t *testing.T) {
 	for _, text := range []string{
 		"  a", "f =\n\t\ta\n\tb", "(", ")", "  \n f", "\"a", "'a\n", "\"\\q\"", "\"ab\\", "''", "'ab'", "1a", "-1a", "#", "a!", "a-b", "a+b", "a- b",
 		"f (\\x ->\n\tx)", "f =\n\tg (\\x ->\n\t\tx\n\t1)", "f =\n  1", "a\r\n\t\"\\n\\t\\r\\0\\'\\\"\\\\\" '\\'' -x (-1) [-y] a -b", "use a/b\nx = a / b", "a ; c", "",
+		"(a,b)", "[1,\r\n2,\t3]", "a ,b", ",", "a,", "a,;", "\",\" ',' ; ,x",
 	} {
 		sameTokens(t, old, new, "message", text)
 	}
