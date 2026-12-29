@@ -312,10 +312,14 @@ func (r *recRun) call(node *Node, env []Value, tail bool) (Value, bool) {
 
 // prim evaluates a primitive on its operands.
 func (r *recRun) prim(node *Node, env []Value) Value {
-	base := len(r.vs)
-	vals := r.operands(node.Kids, env)
-	res, msg := prim(node.Tag, vals)
-	r.vs = r.vs[:base]
+	// A primitive has at most three arguments, and does not keep the slice, so they are held on the Go stack rather than on the operand stack.
+	var vals [3]Value
+
+	for i, kid := range node.Kids {
+		vals[i] = r.operand(kid, env)
+	}
+
+	res, msg := prim(node.Tag, vals[:len(node.Kids)])
 
 	if msg != "" {
 		r.fail(msg)
