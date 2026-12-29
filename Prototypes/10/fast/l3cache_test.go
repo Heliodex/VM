@@ -1,0 +1,162 @@
+package fast
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+)
+
+// What is compiled again after each kind of change: main uses mid, which uses leaf, and both use the library.
+func TestL3Cache(t *testing.T) {
+	cache := &Cache{
+		Dir: t.TempDir(),
+	}
+	files := map[string]string{
+		"leaf.l3": "pub base : Int\nbase = 1\n",
+		"mid.l3": "use leaf\n\npub twice : Int -> Int\ntwice n = (n + leaf.base) * 2\n",
+		"main.l3": "use mid\n\ntest mid.twice 1 == 4\n",
+	}
+	load := func(path string) (string, bool) {
+		s, ok := files[path]
+
+		return s, ok
+	}
+	compiler := []byte("one")
+	run := func(step string, cache *Cache, cached bool, parsed int, pass bool) {
+		t.Helper()
+
+		c, err := CompileL3Cached(cache, compiler, load, "main.l3")
+		if err != nil {
+			t.Fatalf("%s: %v", step, err)
+		}
+
+		if c.Cached != cached || c.Parsed != parsed {
+			t.Errorf("%s: cached %v and %d files parsed, want %v and %d", step, c.Cached, c.Parsed, cached, parsed)
+		}
+
+		if o := c.Test(0); Passed(o) != pass {
+			t.Errorf("%s: %s %v, want a pass: %v", step, o.Status, o.Value, pass)
+		}
+	}
+
+	// The prelude and the three files.
+	run("first", cache, false, 4, true)
+	run("again", cache, true, 0, true)
+	run("no cache", nil, false, 4, true)
+
+	files["main.l3"] = "use mid\n\ntest mid.twice 2 == 4\n"
+
+	run("the file", cache, false, 1, false)
+
+	files["leaf.l3"] = "pub base : Int\nbase = 0\n"
+
+	run("a used file's used file", cache, false, 1, true)
+
+	// An edit that is undone finds what was kept before.
+	files["leaf.l3"] = "pub base : Int\nbase = 1\n"
+
+	run("undone", cache, true, 0, false)
+
+	// The type of a used file changes: the file that uses it is checked again, and refused, as it is every time.
+	files["leaf.l3"] = "pub base : Str\nbase = \"a\"\n"
+
+	_, plain := CompileL3Cached(nil, compiler, load, "main.l3")
+
+	for range 2 {
+		if _, err := CompileL3Cached(cache, compiler, load, "main.l3"); err == nil || plain == nil || err.Error() != plain.Error() {
+			t.Errorf("a type: %v, want %v", err, plain)
+		}
+	}
+
+	delete(files, "leaf.l3")
+
+	if _, err := CompileL3Cached(cache, compiler, load, "main.l3"); err == nil {
+		t.Error("a file that is gone: no error")
+	}
+
+	files["leaf.l3"] = "pub base : Int\nbase = 1\n"
+	// A file may not have a library file's name, however much is kept.
+	files["prelude.l3"] = "pub x : Int\nx = 1\n"
+	_, plain = CompileL3Cached(nil, compiler, load, "main.l3")
+
+	if _, err := CompileL3Cached(cache, compiler, load, "main.l3"); (err == nil) != (plain == nil) {
+		t.Errorf("a library name: %v, want %v", err, plain)
+	}
+
+	delete(files, "prelude.l3")
+
+	compiler = []byte("two")
+
+	run("another compiler", cache, false, 4, false)
+
+	entries, err := filepath.Glob(filepath.Join(cache.Dir, "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	kept := map[string][]byte{}
+
+	for _, e := range entries {
+		if kept[e], err = os.ReadFile(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	damage := map[string]func([]byte) []byte{
+		"cut short": func(b []byte) []byte { return b[:len(b)-1] },
+		"emptied": func([]byte) []byte { return nil },
+		"a bit changed": func(b []byte) []byte {
+			b = bytes.Clone(b)
+			b[len(b)-1] ^= 1
+
+			return b
+		},
+		// A whole entry under another's key.
+		"swapped": func([]byte) []byte { return kept[entries[0]] },
+	}
+
+	for name, f := range damage {
+		for _, e := range entries {
+			if err := os.WriteFile(e, f(kept[e]), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		if name == "swapped" {
+			if err := os.WriteFile(entries[0], kept[entries[1]], 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		run(name, cache, false, 4, false)
+		run(name+", again", cache, true, 0, false)
+	}
+
+	// Writers at once, with readers: every one gets a whole program.
+	shared := &Cache{
+		Dir: t.TempDir(),
+	}
+
+	var wait sync.WaitGroup
+
+	for range 8 {
+		wait.Go(func() {
+			for range 3 {
+				c, err := CompileL3Cached(shared, compiler, load, "main.l3")
+				if err != nil {
+					t.Error(err)
+				} else if o := c.Test(0); o.Status != "value" || Passed(o) {
+					t.Errorf("at once: %s %v", o.Status, o.Value)
+				}
+			}
+		})
+	}
+
+	wait.Wait()
+
+	if left, _ := filepath.Glob(filepath.Join(shared.Dir, "tmp-*")); len(left) > 0 {
+		t.Errorf("temporary files left: %v", left)
+	}
+}

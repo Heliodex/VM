@@ -10,6 +10,8 @@ import (
 )
 
 // The L3 compiler (../l3/SPEC.md). Its front end is four programs written in L2 (../l3/compiler/): the tokenizer and layout, the parser, the checker and the lowering. The lowering gives the desugarer's code, which L2's lift stage makes into a module. All the files of a program are checked together and make one module.
+//
+// With a cache, two things are kept (../DESIGN.md): the declarations of each file, under its text, and the module of each program, under the path and text of every file it is made of. Both keys have the compiler (CompilerID) in them.
 
 type (
 	// L3Compiled is an L3 program compiled and linked. Its entry takes the pair (which . input): which is -1 to run main, or the number of a test.
@@ -19,6 +21,9 @@ type (
 		Tests []L3Test // those of the file that was compiled
 		files []string
 		firstTest int
+		// Cached is whether the module was read from the cache, and Parsed counts the files that were parsed, not read from it.
+		Cached bool
+		Parsed int
 	}
 
 	// L3Test is a test of the file: its line, its source line and its fuel (0 when it states none).
@@ -31,10 +36,14 @@ type (
 		path string
 		std bool
 		decls Value
+		key string // of the declarations: the compiler and the text
 	}
 
 	l3Build struct {
-		stages Stages
+		stages func() (Stages, error)
+		cache *Cache // nil for none
+		compiler []byte
+		parsed int
 		load Loader
 		done map[string]bool // false while a file's uses are being loaded
 		units []l3Unit
@@ -140,17 +149,58 @@ func stageResult(stages Stages, stage string, input Value) (Value, error) {
 	return con.Payload, nil
 }
 
-func (b *l3Build) parse(text string) (Value, error) {
+// key is a cache key of this compiler: what is kept, then what it is made from.
+func (b *l3Build) key(kind string, parts ...string) string {
+	k := newKeyHash()
+
+	k.add({cacheVersion})
+	k.add(b.compiler)
+	k.add([]byte(kind))
+
+	for _, part := range parts {
+		k.add([]byte(part))
+	}
+
+	return k.String()
+}
+
+// parse gives a file's declarations, and the key they are kept under. A file that does not parse is not kept.
+func (b *l3Build) parse(text string) (Value, string, error) {
+	var key string
+
+	if b.cache != nil {
+		key = b.key("l3 file", text)
+
+		if v, ok := b.cache.get(key); ok {
+			return v, key, nil
+		}
+	}
+
+	stages, err := b.stages()
+	if err != nil {
+		return nil, "", err
+	}
+
 	v, err := pipeSource(text)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 
-	if v, err = stageResult(b.stages, "lex", v); err != nil {
-		return nil, err
+	if v, err = stageResult(stages, "lex", v); err != nil {
+		return nil, "", err
 	}
 
-	return stageResult(b.stages, "parse", v)
+	if v, err = stageResult(stages, "parse", v); err != nil {
+		return nil, "", err
+	}
+
+	b.parsed++
+
+	if b.cache != nil {
+		b.cache.put(key, v)
+	}
+
+	return v, key, nil
 }
 
 // file loads a file and, before it, those it uses. path has no .l3.
@@ -184,7 +234,7 @@ func (b *l3Build) file(path, name string) error {
 		}
 	}
 
-	decls, err := b.parse(text)
+	decls, key, err := b.parse(text)
 	if err != nil {
 		return fmt.Errorf("%s.l3: %w", path, err)
 	}
@@ -210,6 +260,7 @@ func (b *l3Build) file(path, name string) error {
 		path: path,
 		std: stdErr == nil,
 		decls: decls,
+		key: key,
 	})
 
 	return nil
@@ -223,14 +274,76 @@ func boolValue(b bool) Value {
 	return Small(0)
 }
 
-// CompileL3 compiles the program whose file is at path (ending .l3), reading with load the files it uses. lift is the L2 compiler's stages.
+// CompileL3 compiles the program whose file is at path (ending .l3), reading with load the files it uses. l2 is the L2 compiler's stages, for lift.
 func CompileL3(stages, l2 Stages, load Loader, path string) (*L3Compiled, error) {
 	b := &l3Build{
-		stages: stages,
+		stages: func() (Stages, error) {
+			return stages, nil
+		},
 		load: load,
 		done: map[string]bool{},
 	}
 
+	return b.compile(func() (Stages, error) {
+		return l2, nil
+	}, path)
+}
+
+// CompileL3Cached is CompileL3 with the built-in stages, keeping what it compiles in cache; a nil cache keeps nothing. compiler names the program that compiles (CompilerID): nothing kept by another is read. The stages are only decoded when something has to be compiled.
+func CompileL3Cached(cache *Cache, compiler []byte, load Loader, path string) (*L3Compiled, error) {
+	b := &l3Build{
+		// L2's stages, which only lift needs, are decoded with L3's and not after parsing: what they hold keeps the collector from running as often while the front end allocates (15% of a compile).
+		stages: func() (Stages, error) {
+			if _, err := SeedStages(); err != nil {
+				return nil, err
+			}
+
+			return L3Stages()
+		},
+		cache: cache,
+		compiler: compiler,
+		load: load,
+		done: map[string]bool{},
+	}
+
+	return b.compile(SeedStages, path)
+}
+
+// module checks and lowers the files, and lifts them into the entry that is kept: (1 when there is a main, else 0 . the lift stage's output).
+func (b *l3Build) module(l2 func() (Stages, error), units []Value) (Value, error) {
+	stages, err := b.stages()
+	if err != nil {
+		return nil, err
+	}
+
+	checked, err := stageResult(stages, "check", pipeList(units))
+	if err != nil {
+		return nil, err
+	}
+
+	// Checked is one constructor: ⟨definitions main tests⟩.
+	parts := checked.(*Con).Payload.(*Cell)
+	hasMain := boolValue(parts.Tail.(*Cell).Head.(Small) >= 0)
+
+	code, err := stageRun(stages, "lower", checked)
+	if err != nil {
+		return nil, err
+	}
+
+	lift, err := l2()
+	if err != nil {
+		return nil, err
+	}
+
+	lifted, err := stageRun(lift, "lift", tuple(Small(0), code))
+	if err != nil {
+		return nil, err
+	}
+
+	return tuple(hasMain, lifted), nil
+}
+
+func (b *l3Build) compile(l2 func() (Stages, error), path string) (*L3Compiled, error) {
 	name, ok := strings.CutSuffix(path, ".l3")
 	if !ok {
 		return nil, fmt.Errorf("%s does not end in .l3", path)
@@ -240,7 +353,9 @@ func CompileL3(stages, l2 Stages, load Loader, path string) (*L3Compiled, error)
 		return nil, err
 	}
 
-	c := &L3Compiled{}
+	c := &L3Compiled{
+		Parsed: b.parsed,
+	}
 	units := make([]Value, len(b.units))
 
 	for i, u := range b.units {
@@ -276,26 +391,42 @@ func CompileL3(stages, l2 Stages, load Loader, path string) (*L3Compiled, error)
 		}
 	}
 
-	checked, err := stageResult(stages, "check", pipeList(units))
-	if err != nil {
-		return nil, err
+	var (
+		key string
+		entry Value
+		err error
+	)
+
+	if b.cache != nil {
+		// Every file that was read, in the order they were loaded, with whether it is the library's: the root's path is the last.
+		var parts []string
+
+		for _, u := range b.units {
+			parts = append(parts, u.path, fmt.Sprint(u.std), u.key)
+		}
+
+		key = b.key("l3 program", parts...)
+		entry, c.Cached = b.cache.get(key)
 	}
 
-	// Checked is one constructor: ⟨definitions main tests⟩.
-	parts := checked.(*Con).Payload.(*Cell)
-	c.HasMain = parts.Tail.(*Cell).Head.(Small) >= 0
+	if !c.Cached {
+		if entry, err = b.module(l2, units); err != nil {
+			return nil, err
+		}
 
-	code, err := stageRun(stages, "lower", checked)
-	if err != nil {
-		return nil, err
+		if b.cache != nil {
+			b.cache.put(key, entry)
+		}
 	}
 
-	lifted, err := stageRun(l2, "lift", tuple(Small(0), code))
-	if err != nil {
-		return nil, err
+	kept, ok := entry.(*Cell)
+	if !ok {
+		return nil, fmt.Errorf("a compiled program is %T", entry)
 	}
 
-	m, err := ModuleOf(lifted, nil)
+	c.HasMain = kept.Head == Small(1)
+
+	m, err := ModuleOf(kept.Tail, nil)
 	if err != nil {
 		return nil, err
 	}

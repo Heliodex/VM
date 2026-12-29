@@ -9,20 +9,21 @@ import (
 )
 
 // An L3 program file: with no input its tests are run; with one, or with -stdin, its main is run on the text.
-func runL3(root, name string, args []string, stdin bool) {
-	stages, err := fast.L3Stages()
-	if err != nil {
-		fail(err)
-	}
+func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
+	// Without knowing which compiler this is, nothing kept can be trusted.
+	var id []byte
 
-	l2, err := fast.SeedStages()
-	if err != nil {
-		fail(err)
+	if cache != nil {
+		var err error
+
+		if id, err = fast.CompilerID(); err != nil {
+			cache = nil
+		}
 	}
 
 	load := fast.FileLoader(root)
 
-	c, err := fast.CompileL3(stages, l2, load, name)
+	c, err := fast.CompileL3Cached(cache, id, load, name)
 	if err != nil {
 		fail(err)
 	}

@@ -19,9 +19,24 @@ import (
 	"strings"
 )
 
+// build may be set with -ldflags; the tests use it to make another binary.
+var build string
+
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "p10:", err)
 	os.Exit(1)
+}
+
+// userCache is where compiled files are kept, or nil for nowhere.
+func userCache(off bool) *fast.Cache {
+	dir, err := os.UserCacheDir()
+	if err != nil || off {
+		return nil
+	}
+
+	return &fast.Cache{
+		Dir: filepath.Join(dir, "p10"),
+	}
 }
 
 // outcome is a run of the program as text: the value, or why there is none.
@@ -73,7 +88,7 @@ func main() {
 	}
 
 	if strings.HasSuffix(name, ".l3") {
-		runL3(*root, filepath.ToSlash(name), flag.Args()[1:], *stdin)
+		runL3(*root, filepath.ToSlash(name), flag.Args()[1:], *stdin, userCache(*noCache))
 		return
 	}
 
@@ -84,12 +99,7 @@ func main() {
 
 	load := fast.FileLoader(*root)
 	compiler := fast.NewCompiler(stages, load)
-
-	if dir, err := os.UserCacheDir(); err == nil && !*noCache {
-		compiler.Cache = {
-			Dir: filepath.Join(dir, "p10"),
-		}
-	}
+	compiler.Cache = userCache(*noCache)
 
 	c, err := compiler.Compile(filepath.ToSlash(name))
 	if err != nil {

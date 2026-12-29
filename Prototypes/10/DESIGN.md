@@ -35,4 +35,45 @@ The earlier figures (15% and 35% slower) came from whole processes, taking one r
 
 - Arms are still tried in order, each testing from the start. A decision tree would share the tests. It was not the main cost in these programs.
 - A function called by name is not put in place where it is called: `peek`, `isDigit` and `within` are calls, as they are in L2.
-- Compiling is not cached: each run of `p10` on an `.l3` file spends 150 to 300 ms on it.
+- The checker, the lowering and lift work on the whole program, so an edit to any file runs all three again (see Caching).
+
+## Caching
+
+### Where compile time went
+
+One process, the seeds included, in ms. These are single runs, and vary by a third or more.
+
+| Program | decode seeds | lex | parse | check | lower | lift | link |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `words.l3` | 20 | 60 | 27 | 60 | 7 | 12 | 0.2 |
+| `json.l3` | 20 | 75 | 45 | 60 | 14 | 26 | 0.4 |
+
+The library is about half of lexing and parsing `words.l3`, and a sixth of that for `json.l3`. Checking all of `words.l3` but its own two files took 27 ms of the 60.
+
+### What is kept
+
+Two things, in the folder L2's cache uses:
+
+- The declarations of each file, under the compiler and the file's text. Lexing and parsing read nothing else, so this is sound as it stands, and it takes the library out of the two slowest stages.
+- The lift stage's output for a program (and whether it has a main), under the compiler and, for every file in load order, its path, whether it is the library's, and its text. A run still reads every file and walks the `use`s, so there is no list of dependencies that could be out of date. On a hit no stage is decoded or run, and the result goes through the same `ModuleOf` and `Link` as a fresh one, with the same lines for reporting where a run stopped.
+
+The compiler is named by the hash of the running binary, which holds the Go code, both seeds and the library: no version number has to be remembered for L3. On Linux it is read from `/proc/self/exe`, the file that is running even if it has been rebuilt since. Elsewhere it is read from the binary's path, and a rebuild during a run could then file the old compiler's work under the new one.
+
+An entry starts with a hash of its key and bytes (this now holds for L2's entries too), so a damaged one is compiled again. It is written to a temporary file and renamed. Errors are not kept.
+
+### Not per module
+
+Checking, lowering and lifting each file apart would need the checker to give and take interfaces, the lowering and lift to number definitions across modules, and keys made from the interfaces. An edit would then save at most the library's share of those three stages, about 40 ms of 80 for `words.l3`. That is a large change to the compiler for that gain, so it is not done.
+
+### Before and after
+
+Median of 7 whole processes, in ms. An edit appends a comment to the program's own file.
+
+| | `words.l3` before | after | `json.l3` before | after |
+| --- | --- | --- | --- | --- |
+| tests, nothing changed | 204 | 11 | 334 | 13 |
+| `main` on a short text, nothing changed | 206 | 8 | 325 | 12 |
+| tests after an edit | 226 | 130 | 335 | 195 |
+| tests with `-nocache` | 183 | 209 | 331 | 308 |
+
+The `-nocache` rows differ by noise and by when the collector runs: over 30 runs each it was 189 and 203 ms for `words.l3`, 327 and 321 for `json.l3`. Decoding L2's seed only when lift needs it made compiling 15% slower, as less was live while the front end allocated and the collector ran 8 times instead of 5, so it is decoded with L3's.

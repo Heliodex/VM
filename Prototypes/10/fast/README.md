@@ -23,7 +23,8 @@ A `.l2` file runs as with `p9`.
 
 L2's `lift` stage then makes the module. `l3.go` finds the files a program uses, and runs the stages.
 
-- All the files of a program are compiled together into one module. Nothing is cached, so every run compiles.
+- All the files of a program are compiled together into one module.
+- Compiled files are cached in the user's cache folder, under `p10`: each file's declarations, and each program's module (`../DESIGN.md`, Caching). A run with nothing changed takes about 10 ms, and one after an edit 130 to 200 ms. `-nocache` turns it off. Nothing is ever removed from the folder; it is safe to delete.
 - A `?` is compiled by writing the function it is in as continuations, only where there is one.
 - A pattern compiles to a test that is true or false, so no arm's code is written twice. Arms are tried in order, and tests are not shared between them. The last arm is not tested.
 - A map holds each value inside a `Some`, so `map.get` is one primitive.
@@ -35,10 +36,9 @@ After a change to `../l3/compiler/`, `P10_SEED_WRITE=1 go test -run L3Seed` rebu
 
 - `test for` (properties) is refused.
 - The compiler is not yet written in L3.
-- There is no cache of compiled files.
 - A test that fails is reported by its line, without the two values.
 - A value that needs itself is reported by the machine by its number, not its name.
 
 ## The two ports, against L2
 
-`words.l3` and `json.l3` give the same bytes as the L2 programs, on a 418 KB text and a 148 KB JSON file of random data. Their run time is about L2's, and their steps fewer (`../DESIGN.md`). L2 keeps its compiled files, and L3 does not yet, so each run of an `.l3` file also compiles it, which takes 150 to 300 ms.
+`words.l3` and `json.l3` give the same bytes as the L2 programs, on a 418 KB text and a 148 KB JSON file of random data. Their run time is about L2's, and their steps fewer (`../DESIGN.md`). Both keep what they compile.
