@@ -1,0 +1,10 @@
+Head gives Ok of the first item of a list, and an Err for nil. tail is the same, and its Err is a Result too.
+---
+
+---
+fn l
+	(head l)
+---
+[4 5] => Ok 4 fuel 1000
+~ => Err "head of an empty list" fuel 1000
+

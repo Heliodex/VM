@@ -1,0 +1,20 @@
+A record constructor that is not the last constructor of its type: its fields are the block below its | line, and matching on it gives the value back.
+---
+
+---
+type Tr =
+	| TNode
+		value: Int
+	| TEmpty
+fn x
+	let node =
+		TNode
+			value = x
+	match node
+		TNode
+			value = v
+		-> v
+		TEmpty -> 0
+---
+3 => 3 fuel 1000
+0 => 0 fuel 1000

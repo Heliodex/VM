@@ -1,0 +1,961 @@
+The L2 parser, written in L2: stage 2 of the L2 compiler in L2. It takes the token list the tokenizer gives (lex.prog) and gives Ok of the program, (decls . expr), or Err with the message the Luau parser gives. Every node is a constructor whose payload ends in its position (line . col). The layouts are:
+EInt (n . at), EStr (bytes . at), ENil at, EName (name . at), EList (items . at), EPair (a . (b . at)), EApp (f . (args . at)), EFn (names . (body . at)), ELet (name . (value . (body . (rec . at)))), EMutual (bindings . (body . at)), EIf (c . (t . (e . at))), EMatch (scrut . (arms . at)), ETry (e . at), ELetP (pat . (value . (body . at))), a let with a pattern.
+A binding is (name . (value . at)), an arm is (pat . (body . at)), a pattern is PCon (name . (bind . at)), PBind (name . at) or PWild at, where bind is the name or nil. A declaration is (name . (params . (cons . at))), a constructor is (name . (payload . at)), and a type is TName (name . at), TApp (name . (args . at)), TPair (a . (b . at)), TList (item . at), TFun (a . (b . at)), or NoType.
+---
+
+---
+type Kind =
+	| LParen
+	| RParen
+	| LBrack
+	| RBrack
+	| LBrace
+	| RBrace
+	| Dot
+	| Arrow
+	| Question
+	| Newline
+	| Eof
+	| Num Int
+	| Text Str
+	| Sym Str
+	| Colon
+	| Comma
+	| LAngle
+	| RAngle
+type Expr =
+	| EInt ⟨Int ⟨Int Int⟩⟩
+	| EStr ⟨Str ⟨Int Int⟩⟩
+	| ENil ⟨Int Int⟩
+	| EName ⟨Str ⟨Int Int⟩⟩
+	| EList ⟨[Expr] ⟨Int Int⟩⟩
+	| EPair ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩
+	| EApp ⟨Expr ⟨[Expr] ⟨Int Int⟩⟩⟩
+	| EFn ⟨[Str] ⟨Expr ⟨Int Int⟩⟩⟩
+	| ELet ⟨Str ⟨Expr ⟨Expr ⟨Int ⟨Int Int⟩⟩⟩⟩⟩
+	| EMutual ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Expr ⟨Int Int⟩⟩⟩
+	| EIf ⟨Expr ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩⟩
+	| EMatch ⟨Expr ⟨[⟨Pat ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| ETry ⟨Expr ⟨Int Int⟩⟩
+	| ERec ⟨Str ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| EWith ⟨Expr ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| ELetP ⟨Pat ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩⟩
+type Pat =
+	| PCon ⟨Str ⟨Pat ⟨Int Int⟩⟩⟩
+	| PBind ⟨Str ⟨Int Int⟩⟩
+	| PWild ⟨Int Int⟩
+	| PRec ⟨Str ⟨[⟨Str ⟨Str ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
+	| PNil ⟨Int Int⟩
+	| PCons ⟨Pat ⟨Pat ⟨Int Int⟩⟩⟩
+	| PPair ⟨Pat ⟨Pat ⟨Int Int⟩⟩⟩
+	| PInt ⟨Int ⟨Int Int⟩⟩
+	| PStr ⟨Str ⟨Int Int⟩⟩
+type Ty =
+	| TName ⟨Str ⟨Int Int⟩⟩
+	| TApp ⟨Str ⟨[Ty] ⟨Int Int⟩⟩⟩
+	| TPair ⟨Ty ⟨Ty ⟨Int Int⟩⟩⟩
+	| TList ⟨Ty ⟨Int Int⟩⟩
+	| TFun ⟨Ty ⟨Ty ⟨Int Int⟩⟩⟩
+	| NoType
+	| TRec [⟨Str ⟨Ty ⟨Int Int⟩⟩⟩]
+let tok = fn ts
+	match ts
+		cons t _ -> t
+		~ -> ⟨Eof ⟨0 ⟨0 0⟩⟩⟩
+let after = fn ts
+	match ts
+		cons _ t -> t
+		~ -> ~
+let first = fn l
+	match l
+		cons c _ -> c
+		~ -> -1
+let kn = fn t
+	match (fst t)
+		LParen -> 0
+		RParen -> 1
+		LBrack -> 2
+		RBrack -> 3
+		LBrace -> 4
+		RBrace -> 5
+		Dot -> 6
+		Arrow -> 7
+		Question -> 8
+		Newline -> 9
+		Eof -> 10
+		Num -> 11
+		Text -> 12
+		Sym -> 13
+		Colon -> 14
+		Comma -> 15
+		LAngle -> 16
+		RAngle -> 17
+let isLine = fn s
+	(if (= s 1) 1 (= s 3))
+let isNoRec = fn s
+	(if (= s 2) 1 (= s 3))
+let noRecSig = fn s
+	(if (isLine s) 3 2)
+letrec norm = fn (ts sig)
+	(if (isLine sig) ts (if (= (kn (tok ts)) 9) (norm (after ts) sig) ts))
+let ln = fn t
+	(fst (snd t))
+let cl = fn t
+	(fst (snd (snd t)))
+let at = fn t
+	⟨(ln t) (cl t)⟩
+let symOf = fn t
+	match (fst t)
+		Sym w -> w
+		_ -> ""
+let numOf = fn t
+	match (fst t)
+		Num v -> v
+		_ -> 0
+let bytesOf = fn t
+	match (fst t)
+		Text b -> b
+		_ -> ""
+let isSymT = fn t
+	(= (kn t) 13)
+let isWord = fn (t w)
+	(if (= (kn t) 13) (= (symOf t) w) 0)
+let isKw = fn t
+	match (symOf t)
+		"fn" -> 1
+		"let" -> 1
+		"letrec" -> 1
+		"if" -> 1
+		"match" -> 1
+		"type" -> 1
+		"cond" -> 1
+		"with" -> 1
+		_ -> 0
+let isCapB = fn w
+	let c = (first (chars w))
+	(if (< c 65) 0 (if (< 90 c) 0 1))
+let atomStartT = fn t
+	if (= (kn t) 11)
+		1
+	elseif (= (kn t) 12)
+		1
+	elseif (= (kn t) 0)
+		1
+	elseif (= (kn t) 2)
+		1
+	elseif (= (kn t) 16)
+		1
+	elseif (isSymT t)
+		(if (isWord t "_") 0 (if (isKw t) 0 1))
+	else
+		0
+let typeAtomStartT = fn t
+	if (isSymT t)
+		(if (isWord t "|") 0 1)
+	elseif (= (kn t) 0)
+		1
+	elseif (= (kn t) 16)
+		1
+	else
+		(= (kn t) 2)
+let kindText = fn c
+	match c
+		0 -> "("
+		1 -> ")"
+		2 -> "["
+		3 -> "]"
+		4 -> "{"
+		5 -> "}"
+		6 -> "."
+		7 -> "->"
+		8 -> "?"
+		9 -> "NL"
+		10 -> "eof"
+		11 -> "int"
+		12 -> "str"
+		14 -> ":"
+		15 -> ","
+		16 -> "⟨"
+		17 -> "⟩"
+		_ -> "sym"
+let rest = fn l
+	match l
+		cons _ t -> t
+		~ -> ~
+letrec catL = fn (a b)
+	match a
+		~ -> b
+		cons x t -> (cons x (catL t b))
+let cat = fn (a b)
+	(str (catL (chars a) (chars b)))
+letrec showInt = fn n
+	if (< n 10)
+		(Ok (str [(+ 48 n)]))
+	else
+		let q = (/ n 10)?
+		let r = (% n 10)?
+		let s = (showInt q)?
+		(Ok (cat s (str [(+ 48 r)])))
+let lineCol = fn (ln0 cl0)
+	let a = (showInt ln0)?
+	let b = (showInt cl0)?
+	(Ok (cat "line " (cat a (cat ", column " (cat b ": ")))))
+let failAt = fn (ln0 cl0 msg)
+	let pre = (lineCol ln0 cl0)?
+	(Err (cat pre msg))
+let failTok = fn (t msg)
+	(failAt (ln t) (cl t) msg)
+let showSigned = fn n
+	if (< n 0)
+		let m = (showInt (- 0 n))?
+		(Ok (cat "-" m))
+	else
+		(showInt n)
+let afterText = fn t
+	if (= (kn t) 13)
+		(Ok (symOf t))
+	elseif (= (kn t) 11)
+		(showSigned (numOf t))
+	else
+		(Ok (kindText (kn t)))
+let expectK = fn (ts sig code)
+	let n = (norm ts sig)
+	let t = (tok n)
+	if (= (kn t) code)
+		(Ok ⟨t (after n)⟩)
+	else
+		(failTok t (cat "expected " (cat (kindText code) " here")))
+let expectW = fn (ts sig w)
+	let n = (norm ts sig)
+	let t = (tok n)
+	if (isWord t w)
+		(Ok ⟨t (after n)⟩)
+	else
+		(failTok t (cat "expected " (cat w " here")))
+let requireCap = fn (t msg)
+	(if (isCapB (symOf t)) (Ok 1) (failTok t msg))
+let letNameBad = fn t
+	(failTok t (cat (symOf t) " cannot be bound by let"))
+let letNameOk = fn t
+	if (isKw t)
+		(letNameBad t)
+	elseif (isWord t "_")
+		(letNameBad t)
+	elseif (isCapB (symOf t))
+		(letNameBad t)
+	else
+		(Ok 1)
+letrec skipNL = fn ts
+	(if (= (kn (tok ts)) 9) (skipNL (after ts)) ts)
+letrec fieldItems = fn (ts item)
+	let n = (skipNL ts)
+	let t = (tok n)
+	if (= (kn t) 5)
+		(Ok ⟨~ (after n)⟩)
+	elseif (= (kn t) 15)
+		(failTok t "a field goes on its own line, not after a comma")
+	else
+		let ⟨one r⟩ = (item n)?
+		if (= (kn (tok r)) 15)
+			(failTok (tok r) "a field goes on its own line, not after a comma")
+		elseif (if (= (kn (tok r)) 9) 1 (= (kn (tok r)) 5))
+			let ⟨others left⟩ = (fieldItems r item)?
+			(Ok ⟨(cons one others) left⟩)
+		else
+			failTok
+				(tok r)
+				"a field ends at the end of its line; wrap a longer value in parentheses"
+let fieldLines = fn (ts sig item)
+	let br = (expectK ts sig 4)?
+	if (= (kn (tok (snd br))) 9)
+		let ⟨items left⟩ = (fieldItems (snd br) item)?
+		if (= (@ items) 1)
+			failTok
+				(tok (skipNL (snd br)))
+				"a field list needs at least one field"
+		else
+			(Ok ⟨items left⟩)
+	else
+		failTok
+			(tok (snd br))
+			"a field list needs a newline after {, before its first field"
+let fieldName = fn n
+	let ⟨word after⟩ = (expectK n 1 13)?
+	if (if (isKw word) 1 (if (isWord word "_") 1 (isCapB (symOf word))))
+		(failTok word "a field's name starts with a lowercase letter")
+	else
+		(Ok ⟨(symOf word) after⟩)
+let fieldBind = fn n
+	let ⟨named left⟩ = (fieldName n)?
+	let ⟨_ afterEq⟩ = (expectW left 1 "=")?
+	let ⟨var after⟩ = (expectK afterEq 1 13)?
+	if (isWord var "_")
+		(Ok ⟨⟨named ⟨"" (at (tok n))⟩⟩ after⟩)
+	elseif (if (isKw var) 1 (isCapB (symOf var)))
+		(failTok var "a field is bound to a lowercase name, or to _")
+	else
+		(Ok ⟨⟨named ⟨(symOf var) (at (tok n))⟩⟩ after⟩)
+let recStart = fn (n sig)
+	if (isNoRec sig)
+		0
+	elseif (isCapB (symOf (tok n)))
+		(= (kn (tok (after n))) 4)
+	else
+		0
+let isLitT = fn t
+	(if (= (kn t) 11) 1 (= (kn t) 12))
+; Whether a token can start the pattern of a constructor's payload, or of a part of a pair or a list.
+let patStartT = fn t
+	if (isSymT t)
+		(if (isKw t) 0 1)
+	elseif (isLitT t)
+		1
+	else
+		(if (= (kn t) 0) 1 (= (kn t) 16))
+; Whether a let's target is a pattern, and not just a name.
+let isPatTok = fn t
+	if (= (kn t) 0)
+		1
+	elseif (= (kn t) 16)
+		1
+	elseif (isLitT t)
+		1
+	elseif (isSymT t)
+		(if (isWord t "_") 1 (if (isWord t "~") 1 (isCapB (symOf t))))
+	else
+		0
+let parseSymAtom = fn (n t)
+	if (isWord t "~")
+		(Ok ⟨(ENil (at t)) (after n)⟩)
+	elseif (isKw t)
+		(failTok t (cat (symOf t) " cannot be used as a value here"))
+	elseif (isWord t "_")
+		(failTok t "_ is only a pattern, and cannot be used as a value")
+	else
+		(Ok ⟨(EName ⟨(symOf t) (at t)⟩) (after n)⟩)
+let tyP = fn f
+	match f
+		TName p -> p
+		_ -> ⟨"" ⟨0 0⟩⟩
+let isCapTy = fn f
+	match f
+		TName p -> (isCapB (fst p))
+		_ -> 0
+let closeParen = fn (ty ts)
+	let ⟨_ after⟩ = (expectK ts 0 1)?
+	(Ok ⟨ty after⟩)
+let closeAngle = fn (ty ts)
+	let ⟨_ after⟩ = (expectK ts 0 17)?
+	(Ok ⟨ty after⟩)
+let atOf = fn e
+	match e
+		EInt ⟨_ at⟩ -> at
+		EStr ⟨_ at⟩ -> at
+		ENil at -> at
+		EName ⟨_ at⟩ -> at
+		EList ⟨_ at⟩ -> at
+		EPair ⟨_ _ at⟩ -> at
+		EApp ⟨_ _ at⟩ -> at
+		EFn ⟨_ _ at⟩ -> at
+		ELet ⟨_ _ _ _ at⟩ -> at
+		EMutual ⟨_ _ at⟩ -> at
+		EIf ⟨_ _ _ at⟩ -> at
+		EMatch ⟨_ _ at⟩ -> at
+		ETry ⟨_ at⟩ -> at
+		ERec ⟨_ _ at⟩ -> at
+		EWith ⟨_ _ at⟩ -> at
+		ELetP ⟨_ _ _ at⟩ -> at
+let isFnE = fn e
+	match e
+		EFn p -> 1
+		_ -> 0
+let bindStart = fn n
+	(if (isSymT (tok n)) (isWord (tok (after n)) "=") 0)
+let lineEnd = fn ts
+	(if (= (kn (tok ts)) 9) 1 (= (kn (tok ts)) 5))
+let condEnd = fn ts
+	if (= (lineEnd ts) 1)
+		(Ok 1)
+	else
+		failTok
+			(tok ts)
+			"a cond clause ends at the end of its line; wrap a longer body in parentheses"
+; A cond's clauses are (is the _ clause . (test . (body . at))), and a block's items (is a binding . (target . (value . at))), its body last. A target is the pattern a binding binds, a PBind for a name.
+letrec buildCond = fn l
+	match l
+		cons ⟨catch test body at⟩ rest ->
+			(if (= catch 1) body (EIf ⟨test body (buildCond rest) at⟩))
+		~ -> (ENil ⟨0 0⟩)
+letrec hasCatch = fn l
+	match l
+		~ -> 0
+		cons ⟨catch _⟩ rest -> (if (= catch 1) 1 (hasCatch rest))
+; A let of a name, or of a pattern.
+let letOf = fn (target value body rec at)
+	match target
+		PBind ⟨name _⟩ -> (ELet ⟨name value body rec at⟩)
+		_ -> (ELetP ⟨target value body at⟩)
+let boundName = fn target
+	match target
+		PBind ⟨name _⟩ -> name
+		_ -> ""
+letrec buildLets = fn l
+	match l
+		cons ⟨_ _ value _⟩ ~ -> value
+		cons ⟨_ target value at⟩ rest ->
+			(letOf target value (buildLets rest) 0 at)
+		~ -> (ENil ⟨0 0⟩)
+letrec bindsOf = fn l
+	match l
+		cons ⟨_ target value at⟩ (cons next rest) ->
+			(cons ⟨(boundName target) value at⟩ (bindsOf (cons next rest)))
+		_ -> ~
+letrec lastExpr = fn l
+	match l
+		cons ⟨_ _ value _⟩ ~ -> value
+		cons _ rest -> (lastExpr rest)
+		~ -> (ENil ⟨0 0⟩)
+fn toks
+	letrec
+		parseType = fn (ts sig)
+			let ⟨baseT afterBase⟩ = (parseBaseType ts sig)?
+			let n = (norm afterBase sig)
+			if (= (kn (tok n)) 7)
+				let ⟨resT afterResult⟩ = (parseType (after n) sig)?
+				(Ok ⟨(TFun ⟨baseT ⟨resT (at (tok n))⟩⟩) afterResult⟩)
+			else
+				(Ok ⟨baseT n⟩)
+		parseBaseType = fn (ts sig)
+			let ⟨atomT after⟩ = (parseTypeAtom ts sig)?
+			(baseTail atomT after sig)
+		baseTail = fn (f rest sig)
+			if (isCapTy f)
+				let ⟨args after⟩ = (parseTypeArgs rest sig)?
+				if (= (@ args) 1)
+					(Ok ⟨f after⟩)
+				else
+					Ok
+						⟨(TApp ⟨(fst (tyP f)) ⟨args (snd (tyP f))⟩⟩) after⟩
+			else
+				(Ok ⟨f rest⟩)
+		parseTypeArgs = fn (ts sig)
+			let n = (norm ts sig)
+			if (typeAtomStartT (tok n))
+				let ⟨argT after⟩ = (parseTypeAtom n sig)?
+				let ⟨others left⟩ = (parseTypeArgs after sig)?
+				(Ok ⟨(cons argT others) left⟩)
+			else
+				(Ok ⟨~ n⟩)
+		parseTypeAtom = fn (ts sig)
+			let n = (norm ts sig)
+			let t = (tok n)
+			if (isSymT t)
+				(Ok ⟨(TName ⟨(symOf t) (at t)⟩) (after n)⟩)
+			elseif (= (kn t) 0)
+				(parseParenType (after n) t)
+			elseif (= (kn t) 16)
+				(parseAngleType (after n) t)
+			elseif (= (kn t) 2)
+				(parseBrackType (after n) t)
+			else
+				(failTok t "expected a type")
+		parseParenType = fn (ts t)
+			let ⟨innerT after⟩ = (parseType ts 0)?
+			let n1 = (norm after 0)
+			if (= (kn (tok n1)) 6)
+				failTok
+					(tok n1)
+					"a pair type is written with angled brackets, ⟨a b⟩"
+			else
+				(closeParen innerT n1)
+		parseAngleType = fn (ts t)
+			let ⟨firstT afterFirst⟩ = (parseTypeAtom ts 0)?
+			let n = (norm afterFirst 0)
+			if (= (kn (tok n)) 17)
+				(failTok (tok n) "a pair type needs two parts")
+			else
+				let ⟨restT after⟩ = (angleRestT n t)?
+				(closeAngle (TPair ⟨firstT ⟨restT (at t)⟩⟩) after)
+		angleRestT = fn (ts t)
+			let ⟨partT afterPart⟩ = (parseTypeAtom ts 0)?
+			let n = (norm afterPart 0)
+			if (= (kn (tok n)) 17)
+				(Ok ⟨partT afterPart⟩)
+			else
+				let ⟨restT after⟩ = (angleRestT n t)?
+				(Ok ⟨(TPair ⟨partT ⟨restT (at t)⟩⟩) after⟩)
+		parseBrackType = fn (ts t)
+			let ⟨itemT afterItem⟩ = (parseType ts 0)?
+			let ⟨_ after⟩ = (expectK afterItem 0 3)?
+			(Ok ⟨(TList ⟨itemT (at t)⟩) after⟩)
+		parseTypeDecl = fn ts
+			let start = (tok ts)
+			let ⟨named afterName⟩ = (expectK (after ts) 1 13)?
+			let u =
+				(requireCap named "a type's name starts with a capital letter")?
+			let ⟨params afterPs⟩ = (paramsLoop afterName)?
+			let ⟨_ afterEq⟩ = (expectW afterPs 1 "=")?
+			let ⟨ctors after⟩ = (consLoop afterEq)?
+			Ok
+				⟨⟨(symOf named) ⟨params ⟨ctors (at start)⟩⟩⟩ after⟩
+		paramsLoop = fn ts
+			let n = (norm ts 1)
+			let t = (tok n)
+			if (isSymT t)
+				if (isCapB (symOf t))
+					(Ok ⟨~ n⟩)
+				elseif (isWord t "=")
+					(Ok ⟨~ n⟩)
+				else
+					let ⟨others left⟩ = (paramsLoop (after n))?
+					(Ok ⟨(cons (symOf t) others) left⟩)
+			else
+				(Ok ⟨~ n⟩)
+		consLoop = fn ts
+			let ⟨conName afterConName⟩ = (expectK ts 1 13)?
+			let u =
+				(requireCap conName "a constructor's name starts with a capital letter")?
+			let ⟨pay afterPay⟩ = (payloadOf afterConName)?
+			let con = ⟨(symOf conName) ⟨pay (at conName)⟩⟩
+			if (isWord (tok afterPay) "|")
+				let ⟨others left⟩ = (consLoop (after afterPay))?
+				(Ok ⟨(cons con others) left⟩)
+			else
+				(Ok ⟨(cons con ~) afterPay⟩)
+		payloadOf = fn ts
+			if (= (kn (tok ts)) 4)
+				let ⟨fields after⟩ = (fieldLines ts 1 parseFieldDecl)?
+				(Ok ⟨(TRec fields) after⟩)
+			elseif (typeAtomStartT (tok ts))
+				(parseTypeAtom ts 1)
+			else
+				(Ok ⟨NoType ts⟩)
+		parseFieldDecl = fn ts
+			let ⟨named afterName⟩ = (fieldName ts)?
+			let ⟨_ afterColon⟩ = (expectK afterName 1 14)?
+			let ⟨fieldT after⟩ = (parseType afterColon 1)?
+			(Ok ⟨⟨named ⟨fieldT (at (tok ts))⟩⟩ after⟩)
+		parseFieldInit = fn ts
+			let ⟨field afterName⟩ = (fieldName ts)?
+			let ⟨_ afterEq⟩ = (expectW afterName 1 "=")?
+			let ⟨value after⟩ = (parseExpr afterEq 1)?
+			(Ok ⟨⟨field ⟨value (at (tok ts))⟩⟩ after⟩)
+		parseRecLit = fn (n sig)
+			let t = (tok n)
+			let ⟨inits afterInits⟩ = (fieldLines (after n) sig parseFieldInit)?
+			(Ok ⟨(ERec ⟨(symOf t) ⟨inits (at t)⟩⟩) afterInits⟩)
+		parseWith = fn (ts sig)
+			let start = (tok ts)
+			let ⟨base_ afterBase⟩ = (parseAtom (after ts) (noRecSig sig))?
+			let ⟨fields after⟩ = (fieldLines afterBase sig parseFieldInit)?
+			(Ok ⟨(EWith ⟨base_ ⟨fields (at start)⟩⟩) after⟩)
+		parseExpr = fn (ts sig)
+			let n = (norm ts sig)
+			let t = (tok n)
+			match (symOf t)
+				"fn" -> (parseFn n sig)
+				"let" -> (parseLet n sig)
+				"letrec" -> (parseLet n sig)
+				"if" -> (parseIf n sig)
+				"match" -> (parseMatch n sig)
+				"cond" -> (parseCond n sig)
+				"with" -> (parseWith n sig)
+				_ -> (parseAppTail n sig)
+		parseAppTail = fn (n sig)
+			let ⟨app afterApp⟩ = (parseApp n sig)?
+			let n2 = (norm afterApp sig)
+			if (= (kn (tok n2)) 8)
+				(Ok ⟨(ETry ⟨app (at (tok n2))⟩) (after n2)⟩)
+			else
+				(Ok ⟨app n2⟩)
+		parseApp = fn (ts sig)
+			let ⟨callee afterCallee⟩ = (parseAtom ts sig)?
+			let ⟨args after⟩ = (argsLoop afterCallee sig)?
+			if (= (@ args) 1)
+				(Ok ⟨callee after⟩)
+			else
+				(Ok ⟨(EApp ⟨callee ⟨args (atOf callee)⟩⟩) after⟩)
+		argsLoop = fn (ts sig)
+			let n = (norm ts sig)
+			if (atomStartT (tok n))
+				let ⟨arg after⟩ = (parseAtom n sig)?
+				let ⟨others left⟩ = (argsLoop after sig)?
+				(Ok ⟨(cons arg others) left⟩)
+			else
+				(Ok ⟨~ n⟩)
+		parseAtom = fn (ts sig)
+			let n = (norm ts sig)
+			let t = (tok n)
+			if (= (kn t) 11)
+				(Ok ⟨(EInt ⟨(numOf t) (at t)⟩) (after n)⟩)
+			elseif (= (kn t) 12)
+				(Ok ⟨(EStr ⟨(bytesOf t) (at t)⟩) (after n)⟩)
+			elseif (= (kn t) 0)
+				(parseParenExpr (after n) t)
+			elseif (= (kn t) 16)
+				(parseAngleExpr (after n) t)
+			elseif (= (kn t) 2)
+				(parseListExpr (after n) t)
+			elseif (= (kn t) 13)
+				(if (recStart n sig) (parseRecLit n sig) (parseSymAtom n t))
+			else
+				(failTok t "expected a value here")
+		parseParenExpr = fn (ts t)
+			let ⟨inner after⟩ = (parseExpr ts 0)?
+			let n1 = (norm after 0)
+			if (= (kn (tok n1)) 6)
+				failTok
+					(tok n1)
+					"a pair is written with angled brackets, ⟨a b⟩"
+			else
+				(closeParen inner n1)
+		parseAngleExpr = fn (ts t)
+			let ⟨firstE afterFirst⟩ = (parseAtom ts 0)?
+			let n = (norm afterFirst 0)
+			if (= (kn (tok n)) 17)
+				(failTok (tok n) "a pair needs two parts")
+			else
+				let ⟨restE after⟩ = (angleRestE n t)?
+				(closeAngle (EPair ⟨firstE ⟨restE (at t)⟩⟩) after)
+		angleRestE = fn (ts t)
+			let ⟨partE afterPart⟩ = (parseAtom ts 0)?
+			let n = (norm afterPart 0)
+			if (= (kn (tok n)) 17)
+				(Ok ⟨partE afterPart⟩)
+			else
+				let ⟨restE after⟩ = (angleRestE n t)?
+				(Ok ⟨(EPair ⟨partE ⟨restE (at t)⟩⟩) after⟩)
+		parseListExpr = fn (ts t)
+			let ⟨items after⟩ = (itemsLoop ts)?
+			(Ok ⟨(EList ⟨items (at t)⟩) after⟩)
+		itemsLoop = fn ts
+			let n = (norm ts 0)
+			let t = (tok n)
+			if (= (kn t) 3)
+				(Ok ⟨~ (after n)⟩)
+			elseif (= (kn t) 10)
+				(failTok t "a list is never closed")
+			else
+				let ⟨item after⟩ = (parseAtom n 0)?
+				let ⟨others left⟩ = (itemsLoop after)?
+				(Ok ⟨(cons item others) left⟩)
+		parseFn = fn (ts sig)
+			let start = (tok ts)
+			let n1 = (norm (after ts) sig)
+			let ⟨names after⟩ = (paramList n1 sig)?
+			if (= (@ names) 1)
+				(failTok start "fn needs at least one parameter")
+			else
+				(parseFnBody after start sig names)
+		paramList = fn (n1 sig)
+			if (= (kn (tok n1)) 0)
+				(paramsParen (after n1))
+			else
+				let ⟨name after⟩ = (expectK n1 sig 13)?
+				(Ok ⟨(cons (symOf name) ~) after⟩)
+		paramsParen = fn ts
+			let n = (norm ts 0)
+			if (= (kn (tok n)) 1)
+				(Ok ⟨~ (after n)⟩)
+			else
+				let ⟨name afterName⟩ = (expectK n 0 13)?
+				let ⟨others left⟩ = (paramsParen afterName)?
+				(Ok ⟨(cons (symOf name) others) left⟩)
+		parseFnBody = fn (rest start sig names)
+			if (= (kn (tok rest)) 9)
+				let n = (norm rest 0)
+				let ⟨body after⟩ = (parseExpr n sig)?
+				(Ok ⟨(EFn ⟨names ⟨body (at start)⟩⟩) after⟩)
+			else
+				failTok
+					(tok rest)
+					"a function's body starts on the line after its parameters"
+		parseCond = fn (ts sig)
+			let start = (tok ts)
+			let br = (expectK (after ts) sig 4)?
+			if (= (kn (tok (snd br))) 9)
+				let ⟨clauses after⟩ = (clausesLoop (snd br) 0)?
+				if (= (hasCatch clauses) 1)
+					(Ok ⟨(buildCond clauses) after⟩)
+				else
+					(failTok start "a cond needs a _ clause as its last clause")
+			else
+				failTok
+					(tok (snd br))
+					"a cond needs a newline after {, before its first clause"
+		clausesLoop = fn (ts seen)
+			let n = (norm ts 0)
+			let t = (tok n)
+			if (= (kn t) 5)
+				(Ok ⟨~ (after n)⟩)
+			elseif (= seen 1)
+				(failTok t "the _ clause of a cond is its last clause")
+			else
+				(clauseItem n)
+		clauseItem = fn n
+			if (isWord (tok n) "_")
+				let ⟨_ afterArrow⟩ = (expectK (after n) 1 7)?
+				let ⟨body after⟩ = (parseExpr afterArrow 1)?
+				let ok = (condEnd after)?
+				let ⟨others left⟩ = (clausesLoop after 1)?
+				Ok
+					⟨(cons ⟨1 ⟨(ENil ⟨0 0⟩) ⟨body (at (tok n))⟩⟩⟩ others) left⟩
+			else
+				let ⟨test afterTest⟩ = (parseExpr n 1)?
+				let ⟨_ afterArrow⟩ = (expectK afterTest 1 7)?
+				let ⟨body after⟩ = (parseExpr afterArrow 1)?
+				let ok = (condEnd after)?
+				let ⟨others left⟩ = (clausesLoop after 0)?
+				Ok
+					⟨(cons ⟨0 ⟨test ⟨body (at (tok n))⟩⟩⟩ others) left⟩
+		parseBlock = fn (ts sig)
+			let start = (tok ts)
+			let br = (expectK (after ts) sig 4)?
+			if (= (kn (tok (snd br))) 9)
+				let ⟨items after⟩ = (blockItems (snd br) (isWord start "letrec") 0)?
+				if (isWord start "letrec")
+					Ok
+						⟨(EMutual ⟨(bindsOf items) ⟨(lastExpr items) (at start)⟩⟩) after⟩
+				else
+					(Ok ⟨(buildLets items) after⟩)
+			else
+				failTok
+					(tok (snd br))
+					"a block needs a newline after {, before its first item"
+		blockItems = fn (ts rec seen)
+			let n = (norm ts 0)
+			let t = (tok n)
+			if (= (kn t) 5)
+				if (= seen 1)
+					(Ok ⟨~ (after n)⟩)
+				else
+					(failTok t "a block needs a body after its bindings")
+			elseif (= seen 1)
+				(failTok t "a block's body is its last item")
+			elseif (patBindStart n)
+				(patBindItem n rec)
+			elseif (bindStart n)
+				(bindItem n rec)
+			else
+				(bodyItem n rec)
+		bindItem = fn (n rec)
+			let nr = (expectK n 1 13)?
+			let chk = (letNameOk (fst nr))?
+			let ⟨_ afterEq⟩ = (expectW (snd nr) 1 "=")?
+			let v = (parseExpr afterEq 1)?
+			if (= (kn (tok (snd v))) 9)
+				if (= rec 1)
+					if (isFnE (fst v))
+						(bindMore nr (PBind ⟨(symOf (fst nr)) (at (fst nr))⟩) v rec)
+					else
+						failTok
+							(fst nr)
+							"a letrec block binds fns, so the functions can call each other"
+				else
+					(bindMore nr (PBind ⟨(symOf (fst nr)) (at (fst nr))⟩) v rec)
+			else
+				failTok
+					(tok (snd v))
+					"a block binding ends at the end of its line; wrap a longer value in parentheses"
+		patBindStart = fn n
+			if (isPatTok (tok n))
+				match (parsePattern n)
+					Ok p -> (isWord (tok (snd p)) "=")
+					Err _ -> 0
+			else
+				0
+		patBindItem = fn (n rec)
+			let ⟨target after⟩ = (parsePattern n)?
+			let ⟨_ afterEq⟩ = (expectW after 1 "=")?
+			let v = (parseExpr afterEq 1)?
+			if (= rec 1)
+				(failTok (tok n) "letrec binds names, not patterns")
+			elseif (= (kn (tok (snd v))) 9)
+				(bindMore ⟨(tok n) after⟩ target v rec)
+			else
+				failTok
+					(tok (snd v))
+					"a block binding ends at the end of its line; wrap a longer value in parentheses"
+		bindMore = fn (nr target v rec)
+			let ⟨others left⟩ = (blockItems (snd v) rec 0)?
+			Ok
+				⟨(cons ⟨1 ⟨target ⟨(fst v) (at (fst nr))⟩⟩⟩ others) left⟩
+		bodyItem = fn (n rec)
+			let ⟨bodyE afterBody⟩ = (parseExpr n 1)?
+			if (= (lineEnd afterBody) 1)
+				let ⟨others left⟩ = (blockItems afterBody rec 1)?
+				Ok
+					⟨(cons ⟨0 ⟨(PWild (at (tok n))) ⟨bodyE (at (tok n))⟩⟩⟩ others) left⟩
+			else
+				failTok
+					(tok afterBody)
+					"a block's body ends at the end of its line; wrap a longer body in parentheses"
+		parseLet = fn (ts sig)
+			if (= (kn (tok (norm (after ts) sig))) 4)
+				(parseBlock ts sig)
+			else
+				let start = (tok ts)
+				let n = (norm (after ts) sig)
+				if (isPatTok (tok n))
+					if (isWord start "letrec")
+						(failTok (tok n) "letrec binds a name, not a pattern")
+					else
+						let ⟨target after⟩ = (parsePattern n)?
+						(letEquals after sig start target)
+				else
+					let ⟨name after⟩ = (expectK n sig 13)?
+					let chk = (letNameOk name)?
+					(letEquals after sig start (PBind ⟨(symOf name) (at name)⟩))
+		letEquals = fn (ts sig start target)
+			let ⟨_ afterEq⟩ = (expectW ts sig "=")?
+			if (isLine sig)
+				failTok
+					start
+					"a let in a match arm needs parentheses around it"
+			else
+				(letValue afterEq start target)
+		letValue = fn (ts start target)
+			let ⟨bound afterBound⟩ = (parseExpr ts 1)?
+			let rest = afterBound
+			if (= (kn (tok rest)) 9)
+				let n = (norm rest 0)
+				let ⟨body after⟩ = (parseExpr n 0)?
+				Ok
+					⟨(letOf target bound body (if (isWord start "letrec") 1 0) (at start)) after⟩
+			else
+				failTok
+					(tok rest)
+					"a let value ends at the end of its line; wrap a longer value in parentheses"
+		parseIf = fn (ts sig)
+			let start = (tok ts)
+			let ⟨test afterTest⟩ = (parseAtom (after ts) sig)?
+			let ⟨then afterThen⟩ = (parseAtom afterTest sig)?
+			let ⟨other after⟩ = (parseAtom afterThen sig)?
+			(Ok ⟨(EIf ⟨test ⟨then ⟨other (at start)⟩⟩⟩) after⟩)
+		parseMatch = fn (ts sig)
+			let start = (tok ts)
+			let ⟨scrut afterScrut⟩ = (parseExpr (after ts) (noRecSig sig))?
+			let ⟨_ b⟩ = (expectK afterScrut sig 4)?
+			if (= (kn (tok b)) 9)
+				let ⟨arms afterArms⟩ = (armsLoop b)?
+				if (= (@ arms) 1)
+					(failTok start "a match needs at least one arm")
+				else
+					Ok
+						⟨(EMatch ⟨scrut ⟨arms (at start)⟩⟩) (after afterArms)⟩
+			else
+				failTok
+					(tok b)
+					"a match needs a newline after {, before its first arm"
+		armsLoop = fn ts
+			let n = (norm ts 0)
+			if (= (kn (tok n)) 5)
+				(Ok ⟨~ n⟩)
+			else
+				let ⟨pat afterPat⟩ = (parsePattern n)?
+				let ⟨_ afterArrow⟩ = (expectK afterPat 1 7)?
+				let body = (parseExpr afterArrow 1)?
+				let r = (snd body)
+				if (isArmEnd (tok r))
+					let ⟨others left⟩ = (armsLoop r)?
+					Ok
+						⟨(cons ⟨pat ⟨(fst body) (at (tok n))⟩⟩ others) left⟩
+				else
+					failTok
+						(tok r)
+						"an arm ends at the end of its line; wrap a longer body in parentheses"
+		; A pattern: an arm's, or one in parentheses. Only here does a constructor take a payload, and cons its parts.
+		parsePattern = fn ts
+			let t = (tok ts)
+			if (if (isWord t "cons") (if (= (kn (tok (after ts))) 7) 0 1) 0)
+				(parseConsPat ts)
+			elseif (if (isCapB (symOf t)) (if (= (kn (tok (after ts))) 4) 0 (if (isWord (tok (after ts)) "=") 0 (patStartT (tok (after ts))))) 0)
+				let ⟨part afterPart⟩ = (parsePatAtom (after ts))?
+				(Ok ⟨(PCon ⟨(symOf t) ⟨part (at t)⟩⟩) afterPart⟩)
+			else
+				(parsePatAtom ts)
+		parsePart = fn ts
+			if (patStartT (tok ts))
+				(parsePatAtom ts)
+			else
+				(failTok (tok ts) "cons takes a pattern for the head, and one for the tail")
+		parseConsPat = fn ts
+			let ⟨headP afterHead⟩ = (parsePart (after ts))?
+			let ⟨tailP after⟩ = (parsePart afterHead)?
+			(Ok ⟨(PCons ⟨headP ⟨tailP (at (tok ts))⟩⟩) after⟩)
+		parsePatAtom = fn ts
+			let t = (tok ts)
+			if (= (kn t) 0)
+				let ⟨inner afterInner⟩ = (parsePattern (norm (after ts) 0))?
+				let ⟨_ after⟩ = (expectK afterInner 0 1)?
+				(Ok ⟨inner after⟩)
+			elseif (= (kn t) 16)
+				(parsePairPat (after ts) t)
+			elseif (= (kn t) 11)
+				(Ok ⟨(PInt ⟨(numOf t) (at t)⟩) (after ts)⟩)
+			elseif (= (kn t) 12)
+				(Ok ⟨(PStr ⟨(bytesOf t) (at t)⟩) (after ts)⟩)
+			elseif (patStartT t)
+				(parseSymPat ts t)
+			else
+				(failTok t "expected a pattern here")
+		parseSymPat = fn (ts t)
+			if (isWord t "_")
+				(Ok ⟨(PWild (at t)) (after ts)⟩)
+			elseif (isWord t "~")
+				(Ok ⟨(PNil (at t)) (after ts)⟩)
+			elseif (isCapB (symOf t))
+				if (= (kn (tok (after ts))) 4)
+					let ⟨fields afterFields⟩ = (fieldLines (after ts) 1 fieldBind)?
+					(Ok ⟨(PRec ⟨(symOf t) ⟨fields (at t)⟩⟩) afterFields⟩)
+				else
+					(Ok ⟨(PCon ⟨(symOf t) ⟨(PWild (at t)) (at t)⟩⟩) (after ts)⟩)
+			else
+				(Ok ⟨(PBind ⟨(symOf t) (at t)⟩) (after ts)⟩)
+		; The parts of a pair pattern, after ⟨. As in an expression, more than two nest to the right.
+		parsePairPat = fn (ts t)
+			let ⟨firstP afterFirst⟩ = (parsePatAtom (norm ts 0))?
+			let n = (norm afterFirst 0)
+			if (= (kn (tok n)) 17)
+				(failTok (tok n) "a pair needs two parts")
+			else
+				let ⟨restP after⟩ = (patRest n t)?
+				(closeAngle (PPair ⟨firstP ⟨restP (at t)⟩⟩) after)
+		patRest = fn (ts t)
+			let ⟨partP afterPart⟩ = (parsePatAtom ts)?
+			let n = (norm afterPart 0)
+			if (= (kn (tok n)) 17)
+				(Ok ⟨partP n⟩)
+			else
+				let ⟨restP after⟩ = (patRest n t)?
+				(Ok ⟨(PPair ⟨partP ⟨restP (at t)⟩⟩) after⟩)
+		declsLoop = fn ts
+			let n = (norm ts 0)
+			if (isWord (tok n) "type")
+				let d = (parseTypeDecl n)?
+				if (isEndOfLine (tok (snd d)))
+					let ⟨others left⟩ = (declsLoop (snd d))?
+					(Ok ⟨(cons (fst d) others) left⟩)
+				else
+					failTok
+						(tok (snd d))
+						"a type declaration ends at the end of its line"
+			else
+				(Ok ⟨~ n⟩)
+		parseProgram = fn ts
+			let ⟨decls afterDecls⟩ = (declsLoop ts)?
+			let ⟨body afterBody⟩ = (parseExpr afterDecls 0)?
+			let n = (norm afterBody 0)
+			if (= (kn (tok n)) 10)
+				(Ok ⟨decls body⟩)
+			else
+				let txt = (afterText (tok n))?
+				(failTok (tok n) (cat "unexpected " (cat txt " after the expression")))
+		isEndOfLine = fn t
+			(if (= (kn t) 9) 1 (= (kn t) 10))
+		isArmEnd = fn t
+			(if (= (kn t) 9) 1 (= (kn t) 5))
+	(parseProgram toks)
+---
+[⟨(Num 1) 1 1 0⟩ ⟨Eof 1 2 0⟩] => Ok ⟨~ (EInt ⟨1 1 1⟩)⟩ fuel 100000
+

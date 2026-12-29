@@ -1,0 +1,19 @@
+A number in decimal, as a Str.
+---
+---
+fn n
+	letrec go = fn (m acc)
+		match (% m 10)
+			Err _ -> acc
+			Ok r ->
+				match (/ m 10)
+					Err _ -> acc
+					Ok q ->
+						let out = (cons (+ 48 r) acc)
+						(if (= q 0) out (go q out))
+	(str (if (< n 0) (cons 45 (go (- 0 n) ~)) (go n ~)))
+---
+0 => "0" fuel 100000
+7 => "7" fuel 100000
+1200 => "1200" fuel 100000
+-45 => "-45" fuel 100000

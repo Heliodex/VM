@@ -1,0 +1,14 @@
+Keeps the items of a list that a test accepts. The input is the pair (pred . xs): pred is a function of one argument that gives nonzero for an item to keep. The output is the kept items, in order. It takes a function, so it is used by importing it: its tests are in higher_order.l2.
+---
+
+---
+fn p
+	let pred = (fst p)
+	letrec f = fn l
+		match l
+			~ -> ~
+			cons h t ->
+				let r = (f t)
+				(if (pred h) (cons h r) r)
+	(f (snd p))
+---
