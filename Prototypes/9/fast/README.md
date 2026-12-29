@@ -38,31 +38,9 @@ A run that stops early lists the functions it was in, innermost first, by the li
 
 The program's input is the whole standard input as a `Str`, and it must be valid UTF-8. A result that is a `Str`, or `Ok` of one, is written as it is; `Err` of a `Str` goes to the standard error, with exit status 1; anything else is printed as usual. A character takes about 32 bytes of memory in the input (40 above U+00FF), and a run needs several times that. A program that takes a `Str` is run without the input check, which would walk all of it.
 
-## L2 in this prototype
+## The language
 
-The language is Prototype 8's (`../../8/l2/SPEC.md`), with these differences:
-
-- Text is a type of its own, `Str`, not `[Int]`. A string literal is a `Str`. `chars` gives its code points and `str` makes one of a list of integers; both are values, and a binding may shadow them. `=` and map keys work on it, the error of `/`, `%`, `head`, `tail` and `check` is a `Str`, and a type declaration cannot take the name.
-- `match` also takes lists and pairs apart, and patterns nest.
-
-      match l
-          ~ -> 0
-          cons ⟨k v⟩ rest -> (+ (* k v) (sum rest))
-
-      pattern ::= _ | name | Int | Str | ~ | Name | Name part | cons part part | ⟨part part …⟩ | Name { fields } | ( pattern )
-      part    ::= _ | name | Int | Str | ~ | Name | ⟨part part …⟩ | Name { fields } | ( pattern )
-
-  `~` is the empty list, `cons h t` any other, and `⟨a b⟩` a pair; as in an expression, `⟨a b c⟩` is `⟨a ⟨b c⟩⟩`. A constructor with a payload, or `cons`, needs parentheses where it is a part: `Some (Ok v)`, `cons a (cons b _)`. A name binds what is there, once in a pattern. A record pattern's fields still take only a name or `_`; in an indented file it can only be a whole arm, or the last thing on its line. There is no `[a b c]`.
-
-  An integer, negative too, or a string literal is a pattern wherever a part is one: `cons 110 rest`, `⟨"Int" _⟩`, `Some -1`. It matches a value that `=` would call equal. A match on `Int` or `Str` needs a catch-all, and the missing case is given as a literal no arm names (`match does not cover Some 1`); a repeated literal is an unreachable arm. There are no ranges, guards or or-patterns.
-
-  The first arm that matches is taken. The checker refuses a match that misses a value, with an example of each (`match does not cover None, Some None`), and an arm that the arms above it leave nothing to match, a repeated one among them. No `Result` is involved, and matching allocates nothing. Arms are tried in turn: a test that two arms share is made twice.
-
-- `let` also takes a pattern that every value matches: `let ⟨value state⟩ = e`, also in a `let` block and after `?` (`let ⟨a b⟩ = (f x)?`). It is a `match` of one arm, so its names are not generalized, and `_` may be bound this way. Any other pattern is refused with a value it does not cover. `letrec` and `mutual` bind names only.
-
-- A map, of type `Map k v`: `mapEmpty`, `mapGet m key default` and `mapPut m key value`. A key is any data: integers, strings, pairs, constructors, but no function or map. A program's input check tests that a map is a map, not what is in it.
-- An imported file's value may be anything, and the types it declares are visible to its importers.
-- A top-level value is computed only when it is used.
+`../l2/SPEC.md` describes L2 as this prototype compiles it.
 
 ## Tests
 
