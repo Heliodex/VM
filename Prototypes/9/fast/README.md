@@ -50,4 +50,6 @@ From this folder:
     go test -run '^$' -bench Build .
     forkmat -all -w .
 
+The tests read `../l2/`, which is outside the module, so Go's test cache does not see changes there: after editing a `.l2` file, use `go test -count=1 ./...`.
+
 `seed_test.go` checks the fixed point, and `programs_test.go` runs the tests of the program files, and `import_test.go` tests imports. `table_test.go` tests the table, top-level values and the map. `p8_test.go` turns each of Prototype 8's cases into a table and requires the same result, message and step count. It is the only thing that imports Prototype 8, and it goes when Prototype 8's cases are no longer the reference.

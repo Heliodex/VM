@@ -184,3 +184,33 @@ Compiling without a cache is faster too: `BenchmarkBuild` 7.1 s to 6.1 s, `types
 **Not tried, but measured:** building `p9` with a CPU profile of this run (Go's `-pgo`) takes 1 MB from 2.45 s to 2.20 s. It needs a `default.pgo` file kept up to date in `cmd/p9`, and the profile here is of one program only.
 
 **Left:** peak memory is the three lists (input, tree, output) at 32 bytes a cell, which needs another representation. Time is the cost of walking forms, which needs a different evaluator (compiling a body to something flatter), not a small change.
+
+### The third program
+
+A word-frequency count (`l2/programs/words/`, four files) reads its input as a `Str` and writes a line for each different word, its count, a tab and the word, the most frequent first and words of one count in code point order. It passed its tests but for two layout or type mistakes and one wrong expectation.
+
+**What a word is.** L2 has no Unicode tables, so a code point is part of a word unless `words/char.l2` lists it as punctuation, space, symbol or emoji. An apostrophe (`'` or `’`, written `'`) is kept between two letters; joiners and variation selectors are kept inside a word. Only ASCII, Latin-1, basic Greek and basic Cyrillic letters are lowered: `Ł` and `ł` stay two words, and final sigma is not treated. There is no normalization, so composed and decomposed spellings differ, and text written without spaces (Chinese, Japanese) gives whole runs as words.
+
+**No way to list a map.** The counter keeps, beside the map, a list of the words in the order first met, and reads each count again at the end. Here that is a few lines, a cell for each different word, and a second lookup. It works only because one piece of code does all the insertion: a map got from elsewhere, or two maps to be merged, could not be walked. Counting is also a `mapGet` and then a `mapPut`. `entries` stays internal.
+
+**Friction.** `<` is for integers, so ordering two words is a recursive function over their code points, though the map already orders its keys. There are no character literals or range patterns: the classifier is a `match` of numbers with a chain of `if`s under it. `letrec f = fn …` followed by more bindings must be rewritten as a `letrec` block, and the error for getting this wrong ("a line is followed by more lines") does not say so.
+
+**The library** lacks: a merge sort, or any sort that takes its order (`lib/sort` is an insertion sort of integers, so `words/sort.l2` was written); comparing two `Str`s; whether a number is in a range; lower case and character classes; getting a map value and whether it was there.
+
+**Measured** with `p9 -stdin` on a 4-core Linux container; wall time and peak resident memory from `wait4`, three runs (two for the last), which agreed within 2% in time. The output was compared with a Python counter written from the rules above, and was the same for every input. *Prose* draws from 20,000 words by Zipf's law, *unique* has mostly different words, *noise* is random characters.
+
+| Input | Different words | Time | Peak memory |
+| --- | --- | --- | --- |
+| prose 100 KB | 3,574 | 0.43 s | 26 MB |
+| prose 1 MB | 13,736 | 2.9 s | 80–105 MB |
+| prose 10 MB | 25,125 | 23 s | 590 MB |
+| unique 100 KB | 10,436 | 0.92 s | 29 MB |
+| unique 1 MB | 97,015 | 9.0 s | 147 MB |
+| unique 10 MB | 894,863 | 102 s | 1.3 GB |
+| noise 100 KB | 4,379 | 0.50 s | 26 MB |
+| noise 1 MB | 42,362 | 5.0 s | 135 MB |
+| noise 10 MB | 405,960 | 56 s | 1.25 GB |
+
+**Profiled** on the 1 MB inputs, inside one Go process. Counting takes about 2.4 s (120 million steps, about 120 a byte) whatever the words are. Sorting takes 0.25 s for prose and 5 s for unique (300 million steps), and writing 0.4 to 1.1 s. The CPU profile is the evaluator, with the collector beside it; no primitive stands out, and map operations are under 10%. So the cost of many different words is the comparisons of the sort, in L2 code. **Not changed:** comparing two words with nested `match`es instead of `match ⟨a b⟩`, which builds a pair at each letter, took the unique run from 8.6 s to 8.1 s, 6%, and did nothing clear for prose.
+
+No bug in the language was found.

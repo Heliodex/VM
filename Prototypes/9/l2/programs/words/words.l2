@@ -1,0 +1,48 @@
+Counts the words of a text. The input is the text, a Str; the output is a Str with a line for each different word, its count, a tab and the word, the most frequent first and words of one count in code point order.
+Run it with p9 -stdin. words/char.l2 says what a word is and which letters are lowered.
+---
+count = words/count.l2
+sort = words/sort.l2
+show = lib/show_int.l2
+reverse = lib/reverse.l2
+---
+; Whether the code points a come before b.
+letrec less = fn (a b)
+	match ⟨a b⟩
+		⟨_ ~⟩ -> 0
+		⟨~ _⟩ -> 1
+		⟨(cons x xs) (cons y ys)⟩ ->
+			if (= x y)
+				(less xs ys)
+			else
+				(< x y)
+let before = fn (a b)
+	let ⟨countA wordA⟩ = a
+	let ⟨countB wordB⟩ = b
+	if (= countA countB)
+		(less (chars wordA) (chars wordB))
+	else
+		(< countB countA)
+; The output is built from its end.
+letrec onto = fn (back rest)
+	match back
+		~ -> rest
+		cons c more -> (onto more (cons c rest))
+let put = fn (s rest)
+	(onto (reverse (chars s)) rest)
+letrec write = fn (back rest)
+	match back
+		~ -> rest
+		cons ⟨n word⟩ more ->
+			let line = (put word (cons 10 rest))
+			(write more (put (show n) (cons 9 line)))
+fn text
+	let sorted = (sort before (count text))
+	(str (write (reverse sorted) ~))
+---
+"" => "" fuel 100000
+"the cat saw The dog; the end." => "3\tthe\n1\tcat\n1\tdog\n1\tend\n1\tsaw\n" fuel 100000
+"b a ab a b a" => "3\ta\n2\tb\n1\tab\n" fuel 100000
+"ÉCOLE école Ärger ΑΒΓ αβγ МИР мир Ёж ёж" => "2\técole\n2\tαβγ\n2\tмир\n2\tёж\n1\tärger\n" fuel 100000
+"naïve—naïve… 日本語。日本語、x×y 😀hi❤️\r\n" => "2\tnaïve\n2\t日本語\n1\thi\n1\tx\n1\ty\n" fuel 100000
+42 => Err "expected Str" fuel 100000
