@@ -95,7 +95,11 @@ Bootstrapping is once: Prototype 8 runs the new compiler to produce modules, and
 
 A string is a type of its own in the checker, `Str`, and at run time an ordinary con (SPEC.md section 1): no new value kind and no new primitive. So a program can print text as text and lists of integers as numbers, without guessing. L2 sees inside only through `chars : Str -> [Int]` and `str : [Int] -> Str`, which leaves the representation free to change.
 
-`=`, map keys and `check` work on a `Str` as on any data. A string literal is a `Str`, and so are the messages of `/`, `%`, `head`, `tail`, `check` and the input check. The layout and tokenizer stages take the code points once and work on the list.
+`=`, map keys and the input check work on a `Str` as on any data. A string literal is a `Str`, and so are the messages of `/`, `%`, `head`, `tail` and the input check. The layout and tokenizer stages take the code points once and work on the list.
+
+## No untyped values
+
+L2 had `untyped e`, of type `Dyn`, and `check e`, which tested a value against the type its later use required. They were removed: nothing used them, what `check` tested came from code far from it, and a library that exported a check left that type open, so the importer's check accepted anything. The input check remains.
 
 ## Order of work
 

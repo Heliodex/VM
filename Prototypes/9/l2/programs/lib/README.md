@@ -43,4 +43,4 @@ This is the L2 counterpart of the L1 standard library it was ported from (in an 
 
 ## Not here
 
-- **`equal`.** The L1 version compares any two data values, all the way down. In L2 that needs a type that covers every kind of value, and the checker has none: a value used by kind must be `Dyn` and checked first. It can be added once untyped data has a form that the library can take apart.
+- **`equal`.** The L1 version compares any two data values, all the way down. In L2 that needs a type that covers every kind of value, and the checker has none. It can be added once untyped data has a form that the library can take apart.

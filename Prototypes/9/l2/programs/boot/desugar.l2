@@ -1,4 +1,4 @@
-The L2 desugarer, written in L2: the stage that turns the parser's tree into the machine's expressions, as Prototypes/6/L2/desugar.luau does. It covers literals, names, lists and pairs, application, fn, let, letrec, if, match (on Result, on the program's sums and on records), the checked primitives, early return (?), user sums and records, with, check and untyped (their run-time tests come in with the input), mutual groups, and the imports and the check of the program's input. Each function gives Ok of its result, or Err with the message the host gives, with the same line and column.
+The L2 desugarer, written in L2: the stage that turns the parser's tree into the machine's expressions, as Prototypes/6/L2/desugar.luau does. It covers literals, names, lists and pairs, application, fn, let, letrec, if, match (on Result, on the program's sums and on records), the checked primitives, early return (?), user sums and records, with, mutual groups, and the imports and the check of the program's input. Each function gives Ok of its result, or Err with the message the host gives, with the same line and column.
 ---
 ---
 type Expr =
@@ -15,8 +15,6 @@ type Expr =
 	| EIf ⟨Expr ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩⟩
 	| EMatch ⟨Expr ⟨[⟨Pat ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| ETry ⟨Expr ⟨Int Int⟩⟩
-	| ECheck ⟨Expr ⟨Int Int⟩⟩
-	| EUntyped ⟨Expr ⟨Int Int⟩⟩
 	| ERec ⟨Str ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| EWith ⟨Expr ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| ELetP ⟨Pat ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩⟩
@@ -143,8 +141,6 @@ let errAt = fn (at msg)
 	let l = (showInt (fst at))?
 	let c = (showInt (snd at))?
 	(Err (cat "line " (cat l (cat ", column " (cat c (cat ": " msg))))))
-let sameAt = fn (a b)
-	(if (= (fst a) (fst b)) (= (snd a) (snd b)) 0)
 let primTable =
 	[⟨"+" 11⟩ ⟨"-" 12⟩ ⟨"*" 13⟩ ⟨"/" 14⟩ ⟨"%" 15⟩ ⟨"<" 16⟩ ⟨"=" 17⟩ ⟨"@" 18⟩]
 letrec primIn = fn (tbl s)
@@ -181,8 +177,6 @@ let atOf = fn e
 		EIf ⟨_ _ _ at⟩ -> at
 		EMatch ⟨_ _ at⟩ -> at
 		ETry ⟨_ at⟩ -> at
-		ECheck ⟨_ at⟩ -> at
-		EUntyped ⟨_ at⟩ -> at
 		ERec ⟨_ _ at⟩ -> at
 		EWith ⟨_ _ at⟩ -> at
 		ELetP ⟨_ _ _ at⟩ -> at
@@ -544,14 +538,6 @@ let collectLetP = fn (p acc mode coll)
 	let ⟨ec left⟩ = (coll value acc (childMode mode))?
 	let body2 = (collectScope body mode coll)?
 	(Ok ⟨(EMatch ⟨ec [⟨pat body2 at⟩] at⟩) left⟩)
-let collectUntyped = fn (p acc mode coll)
-	let ⟨e at⟩ = p
-	let ⟨ec left⟩ = (coll e acc (childMode mode))?
-	(Ok ⟨(EUntyped ⟨ec at⟩) left⟩)
-let collectCheck = fn (p acc mode coll)
-	let ⟨e at⟩ = p
-	let ⟨ec left⟩ = (coll e acc (childMode mode))?
-	(Ok ⟨(ECheck ⟨ec at⟩) left⟩)
 let collectMutual = fn (p acc mode coll)
 	let ⟨bs body at⟩ = p
 	let body2 = (collectScope body mode coll)?
@@ -575,19 +561,12 @@ letrec collect = fn (node acc mode)
 		EPair p -> (collectPair p acc mode collect)
 		ELet p -> (collectLet p acc mode collect)
 		ELetP p -> (collectLetP p acc mode collect)
-		EUntyped p -> (collectUntyped p acc mode collect)
-		ECheck p -> (collectCheck p acc mode collect)
 		EMutual p -> (collectMutual p acc mode collect)
 		EIf p -> (collectIf p acc mode collect)
 		EMatch p -> (collectMatch p acc mode collect)
 		_ -> (Ok ⟨node acc⟩)
 let contextifyR = fn body
 	(collectScope body 0 collect)
-letrec findTest = fn (tbl at)
-	match tbl
-		~ -> (Err "a check has no test")
-		cons ⟨pos test⟩ rest ->
-			(if (sameAt pos at) (Ok test) (findTest rest at))
 let finishTop = fn (code inputTest)
 	match inputTest
 		NoInputCheck -> code
@@ -733,7 +712,7 @@ letrec withCheck = fn (fields names con prev)
 							" is not a field of "
 							(cat con ", which the with takes from its first field")
 ; The program's parts, then what is made of them.
-let run = fn (imports decls expr tests importCodes inputTest)
+let run = fn (imports decls expr importCodes inputTest)
 	let ctors = (buildCtors decls)?
 	let scope = (pushNames ~ imports)
 	let body = (contextifyR expr)?
@@ -759,8 +738,6 @@ let run = fn (imports decls expr tests importCodes inputTest)
 					errAt
 						at
 						"? was not rewritten: it is in a place the early-return rule does not reach"
-				ECheck ⟨e at⟩ -> (desugarCheck e at scope)
-				EUntyped ⟨e _⟩ -> (desugar e scope)
 				ERec ⟨name fields at⟩ -> (recLit name fields at scope)
 				EWith ⟨base fields at⟩ -> (withExpr base fields at scope)
 				ERawFix ⟨value _⟩ -> (desugarRawFix value scope)
@@ -888,15 +865,6 @@ let run = fn (imports decls expr tests importCodes inputTest)
 			let tt = (desugar t scope)?
 			let ee = (desugar e scope)?
 			(Ok (CIf ⟨cc ⟨tt ee⟩⟩))
-		desugarCheck = fn (e at scope)
-			let v = (desugar e scope)?
-			let ⟨what test⟩ = (findTest tests at)?
-			let okCode = (CConstruct ⟨0 (CVar 0)⟩)
-			let errCode =
-				(CConstruct ⟨1 (strCode (cat "expected " what))⟩)
-			let checked =
-				(CIf ⟨(compilePred test "v" ~ ["v"]) okCode errCode⟩)
-			(Ok (CApp ⟨(CLam checked) v⟩))
 		desugarMatch = fn (scrut arms scope)
 			let s = (desugar scrut scope)?
 			let b = (buildArms arms (pushNames scope (cons " scrut" ~)))?
@@ -1054,7 +1022,7 @@ let run = fn (imports decls expr tests importCodes inputTest)
 			(Ok (finishTop (wrapImports code importCodes) inputTest))
 	(finalize body scope importCodes inputTest)
 fn input
-	let ⟨imports decls expr tests importCodes inputTest⟩ = input
-	(run imports decls expr tests importCodes inputTest)
+	let ⟨imports decls expr importCodes inputTest⟩ = input
+	(run imports decls expr importCodes inputTest)
 ---
-⟨~ ~ (EInt ⟨5 1 1⟩) ~ ~ NoInputCheck⟩ => Ok (QInt 5) fuel 100000
+⟨~ ~ (EInt ⟨5 1 1⟩) ~ NoInputCheck⟩ => Ok (QInt 5) fuel 100000

@@ -1,5 +1,5 @@
 The L2 parser, written in L2: stage 2 of the L2 compiler in L2. It takes the token list the tokenizer gives (lex.prog) and gives Ok of the program, (decls . expr), or Err with the message the Luau parser gives. Every node is a constructor whose payload ends in its position (line . col). The layouts are:
-EInt (n . at), EStr (bytes . at), ENil at, EName (name . at), EList (items . at), EPair (a . (b . at)), EApp (f . (args . at)), EFn (names . (body . at)), ELet (name . (value . (body . (rec . at)))), EMutual (bindings . (body . at)), EIf (c . (t . (e . at))), EMatch (scrut . (arms . at)), ETry (e . at), ECheck (e . at), EUntyped (e . at), ELetP (pat . (value . (body . at))), a let with a pattern.
+EInt (n . at), EStr (bytes . at), ENil at, EName (name . at), EList (items . at), EPair (a . (b . at)), EApp (f . (args . at)), EFn (names . (body . at)), ELet (name . (value . (body . (rec . at)))), EMutual (bindings . (body . at)), EIf (c . (t . (e . at))), EMatch (scrut . (arms . at)), ETry (e . at), ELetP (pat . (value . (body . at))), a let with a pattern.
 A binding is (name . (value . at)), an arm is (pat . (body . at)), a pattern is PCon (name . (bind . at)), PBind (name . at) or PWild at, where bind is the name or nil. A declaration is (name . (params . (cons . at))), a constructor is (name . (payload . at)), and a type is TName (name . at), TApp (name . (args . at)), TPair (a . (b . at)), TList (item . at), TFun (a . (b . at)), or NoType.
 ---
 
@@ -37,8 +37,6 @@ type Expr =
 	| EIf ⟨Expr ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩⟩
 	| EMatch ⟨Expr ⟨[⟨Pat ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| ETry ⟨Expr ⟨Int Int⟩⟩
-	| ECheck ⟨Expr ⟨Int Int⟩⟩
-	| EUntyped ⟨Expr ⟨Int Int⟩⟩
 	| ERec ⟨Str ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| EWith ⟨Expr ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| ELetP ⟨Pat ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩⟩
@@ -129,8 +127,6 @@ let isKw = fn t
 		"letrec" -> 1
 		"if" -> 1
 		"match" -> 1
-		"check" -> 1
-		"untyped" -> 1
 		"type" -> 1
 		"cond" -> 1
 		"with" -> 1
@@ -366,8 +362,6 @@ let atOf = fn e
 		EIf ⟨_ _ _ at⟩ -> at
 		EMatch ⟨_ _ at⟩ -> at
 		ETry ⟨_ at⟩ -> at
-		ECheck ⟨_ at⟩ -> at
-		EUntyped ⟨_ at⟩ -> at
 		ERec ⟨_ _ at⟩ -> at
 		EWith ⟨_ _ at⟩ -> at
 		ELetP ⟨_ _ _ at⟩ -> at
@@ -564,8 +558,6 @@ fn toks
 				"letrec" -> (parseLet n sig)
 				"if" -> (parseIf n sig)
 				"match" -> (parseMatch n sig)
-				"check" -> (parseCheck n sig)
-				"untyped" -> (parseUntyped n sig)
 				"cond" -> (parseCond n sig)
 				"with" -> (parseWith n sig)
 				_ -> (parseAppTail n sig)
@@ -937,14 +929,6 @@ fn toks
 			else
 				let ⟨restP after⟩ = (patRest n t)?
 				(Ok ⟨(PPair ⟨partP ⟨restP (at t)⟩⟩) after⟩)
-		parseCheck = fn (ts sig)
-			let start = (tok ts)
-			let ⟨arg afterArg⟩ = (parseAtom (after ts) sig)?
-			(Ok ⟨(ECheck ⟨arg (at start)⟩) afterArg⟩)
-		parseUntyped = fn (ts sig)
-			let start = (tok ts)
-			let ⟨arg afterArg⟩ = (parseAtom (after ts) sig)?
-			(Ok ⟨(EUntyped ⟨arg (at start)⟩) afterArg⟩)
 		declsLoop = fn ts
 			let n = (norm ts 0)
 			if (isWord (tok n) "type")

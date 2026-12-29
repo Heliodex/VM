@@ -8,7 +8,7 @@ type Bind =
 	| Unbound Int
 	| Bound Ty
 type St =
-	| St ⟨Int ⟨(Map Int Bind) ⟨[Str] [⟨⟨Int Int⟩ Ty⟩]⟩⟩⟩
+	| St ⟨Int ⟨(Map Int Bind) [Str]⟩⟩
 type Scheme =
 	| Scheme ⟨[Int] Ty⟩
 type Entry =
@@ -75,8 +75,6 @@ type Expr =
 	| EIf ⟨Expr ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩⟩
 	| EMatch ⟨Expr ⟨[⟨Pat ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| ETry ⟨Expr ⟨Int Int⟩⟩
-	| ECheck ⟨Expr ⟨Int Int⟩⟩
-	| EUntyped ⟨Expr ⟨Int Int⟩⟩
 	| ERec ⟨Str ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| EWith ⟨Expr ⟨[⟨Str ⟨Expr ⟨Int Int⟩⟩⟩] ⟨Int Int⟩⟩⟩
 	| ELetP ⟨Pat ⟨Expr ⟨Expr ⟨Int Int⟩⟩⟩⟩
@@ -137,22 +135,15 @@ let bindsOf = fn st
 		St ⟨_ bs _⟩ -> bs
 let errsOf = fn st
 	match st
-		St ⟨_ _ es _⟩ -> es
-let pendOf = fn st
-	match st
-		St ⟨_ _ _ pend⟩ -> pend
+		St ⟨_ _ es⟩ -> es
 let mkSt = fn (n bs es)
-	(St ⟨n ⟨bs ⟨es ~⟩⟩⟩)
-let restate = fn (st n bs es)
-	(St ⟨n ⟨bs ⟨es (pendOf st)⟩⟩⟩)
-let addPend = fn (st at ty)
-	(St ⟨(nextOf st) ⟨(bindsOf st) ⟨(errsOf st) (cons ⟨at ty⟩ (pendOf st))⟩⟩⟩)
+	(St ⟨n ⟨bs es⟩⟩)
 letrec snoc = fn (l x)
 	match l
 		~ -> (cons x ~)
 		cons h t -> (cons h (snoc t x))
 let addErr = fn (st msg)
-	(restate st (nextOf st) (bindsOf st) (snoc (errsOf st) msg))
+	(mkSt (nextOf st) (bindsOf st) (snoc (errsOf st) msg))
 ; The bindings are a map from a variable's number to what it is bound to.
 let findB = fn (bs id)
 	(mapGet bs id (Unbound 0))
@@ -164,7 +155,7 @@ let levelOf = fn b
 		Bound t -> 0
 let fresh = fn (st level)
 	let n = (nextOf st)
-	⟨(TVar n) (restate st (+ n 1) (setB (bindsOf st) n (Unbound level)) (errsOf st))⟩
+	⟨(TVar n) (mkSt (+ n 1) (setB (bindsOf st) n (Unbound level)) (errsOf st))⟩
 letrec prune = fn (bs t)
 	match t
 		TVar id ->
@@ -257,8 +248,7 @@ let bindVar = fn (st id t)
 	if (occurs (bindsOf st) id t)
 		(addErr st (cat (varName id) " would be an infinite type"))
 	else
-		restate
-			st
+		mkSt
 			(nextOf st)
 			setB
 				(lowerT (bindsOf st) t (levelOf (findB (bindsOf st) id)))
@@ -276,11 +266,7 @@ letrec unify = fn (st a0 e0)
 			else
 				(unifyArgs st1 (tl aa) (tl ea))
 	let unifyCon = fn (st2 na aa ne ea a e)
-		if (if (= na "Dyn") (= ne "Dyn") 0)
-			st2
-		elseif (if (= na "Dyn") 1 (= ne "Dyn"))
-			(mismatch st2 a e)
-		elseif (if (= na ne) (= (lenOf aa) (lenOf ea)) 0)
+		if (if (= na ne) (= (lenOf aa) (lenOf ea)) 0)
 			(unifyArgs st2 aa ea)
 		else
 			(mismatch st2 a e)
@@ -386,8 +372,6 @@ let atOfE = fn e
 		EIf p -> (snd (snd (snd p)))
 		EMatch p -> (snd (snd p))
 		ETry p -> (snd p)
-		ECheck p -> (snd p)
-		EUntyped p -> (snd p)
 letrec lastMsg = fn l
 	(if (= (@ (tl l)) 1) (hdOr l "") (lastMsg (tl l)))
 let posMsg = fn (at msg)
@@ -397,7 +381,6 @@ let posMsg = fn (at msg)
 			(showNat (fst at))
 			(cat ", column " (cat (showNat (snd at)) (cat ": " msg)))
 let tInt = (TCon ⟨"Int" ~⟩)
-let tDyn = (TCon ⟨"Dyn" ~⟩)
 let tStr = (TCon ⟨"Str" ~⟩)
 let tArrow = fn (a b)
 	(TCon ⟨"->" [a b]⟩)
@@ -459,8 +442,7 @@ letrec envFromList = fn l
 let builtinEnv = (envFromList builtinList)
 let addPos = fn (st0 st1 at)
 	if (< (lenOf (errsOf st0)) (lenOf (errsOf st1)))
-		restate
-			st1
+		mkSt
 			(nextOf st1)
 			(bindsOf st1)
 			(snoc (errsOf st0) (posMsg at (lastMsg (errsOf st1))))
@@ -1289,13 +1271,6 @@ letrec infer = fn (st env node level)
 						(tRes (fst rr) errT)
 						(retOf env)
 				(if (= (grew (snd rr) s2) 1) (fresh s2 level) ⟨okT s2⟩)
-		ECheck p ->
-			let r = (infer st env (fst p) level)
-			let ⟨var st1⟩ = (fresh (snd r) (- 0 1))
-			⟨(tRes var tStr) (addPend st1 (atOfE node) var)⟩
-		EUntyped p ->
-			let r = (infer st env (fst p) level)
-			⟨tDyn (snd r)⟩
 		ERec p -> (recLit infer st env p level)
 		ELetP p -> (inferLetP infer st env p level)
 		EWith p -> (withE infer st env p level)
@@ -1579,7 +1554,6 @@ let describeTop = fn (bs env t)
 				TCon p -> (describeCon bs env stack used (fst p) (snd p))
 		describeCon = fn (bs env stack used name args)
 			match name
-				"Dyn" -> ⟨KAny used⟩
 				"Int" -> ⟨KInt used⟩
 				"Str" -> ⟨KStr used⟩
 				"->" -> ⟨KFn used⟩
@@ -1683,14 +1657,6 @@ letrec canonGo = fn (l m n out)
 		(canonGo (tl l) m n (catL out (cons (hdOr l 0) ~)))
 let canonVars = fn s
 	(str (fst (canonGo (chars s) ~ 0 ~)))
-letrec checksOf = fn (bs env pend)
-	if (= (@ pend) 1)
-		~
-	else
-		let p = (hdOr pend ⟨⟨0 0⟩ (TVar 0)⟩)
-		cons
-			⟨(fst p) ⟨(canonVars (render bs (snd p))) (describeTop bs env (snd p))⟩⟩
-			(checksOf bs env (tl pend))
 let inputInfo = fn (bs env inp)
 	(HasInputCheck ⟨(describeTop bs env inp) (canonVars (render bs inp))⟩)
 let inferBodyT = fn (st env ex)
@@ -1711,7 +1677,7 @@ let inferBodyT = fn (st env ex)
 					cat
 						"the program must be a function of its input, but it is "
 						(render (bindsOf st1) (fst r))
-		⟨(render (bindsOf st3) (fst r)) ⟨(errsOf st3) ⟨~ ⟨NoInputCheck ~⟩⟩⟩⟩
+		⟨(render (bindsOf st3) (fst r)) ⟨(errsOf st3) ⟨NoInputCheck ~⟩⟩⟩
 	else
 		let ⟨inp stInp⟩ = (fresh st1 0)
 		let ⟨outp stOutp⟩ = (fresh stInp 0)
@@ -1723,7 +1689,7 @@ let inferBodyT = fn (st env ex)
 				(tArrow inp outp)
 		; The program's type goes with the result, so that its output can be printed.
 		let scheme = (Scheme ⟨~ (zonk (bindsOf st2) (fst r))⟩)
-		⟨(render (bindsOf st2) (fst r)) ⟨(errsOf st2) ⟨(checksOf (bindsOf st2) env (pendOf st2)) ⟨(inputInfo (bindsOf st2) env inp) [scheme]⟩⟩⟩⟩
+		⟨(render (bindsOf st2) (fst r)) ⟨(errsOf st2) ⟨(inputInfo (bindsOf st2) env inp) [scheme]⟩⟩⟩
 ; The variables of an interface are numbered from 1, as the builtins' are: below every variable of the file that imports it, whose bindings an instantiation reads first.
 letrec numberVars = fn (vars n)
 	if (= (@ vars) 1)
@@ -1745,7 +1711,7 @@ let libraryBody = fn (st env ex)
 	let ty = (zonk bs (fst r))
 	let ⟨ids pairs⟩ = (numberVars (freeAbove bs (- 0 1) ty ~) 1)
 	let scheme = (Scheme ⟨ids (subst mapEmpty pairs ty)⟩)
-	⟨(render bs (fst r)) ⟨(errsOf st1) ⟨(checksOf bs env (pendOf st1)) ⟨NoInputCheck [scheme]⟩⟩⟩⟩
+	⟨(render bs (fst r)) ⟨(errsOf st1) ⟨NoInputCheck [scheme]⟩⟩⟩
 letrec bindImports = fn (imps env)
 	if (= (@ imps) 1)
 		env
@@ -1755,14 +1721,14 @@ letrec bindImports = fn (imps env)
 ; The request InferM: whether the file is the program that is run, the schemes of its imports by name, and its parse, whose declarations include those it imports.
 let inferModule = fn (isRoot imps prog)
 	match (declareAll (mkSt 1000 mapEmpty ~) (bindImports imps builtinEnv) (fst prog))
-		Err msg -> ⟨"" ⟨(cons msg ~) ⟨~ ⟨NoInputCheck ~⟩⟩⟩⟩
+		Err msg -> ⟨"" ⟨(cons msg ~) ⟨NoInputCheck ~⟩⟩⟩
 		Ok d ->
 			if isRoot
 				(inferBodyT (fst d) (snd d) (snd prog))
 			else
 				(libraryBody (fst d) (snd d) (snd prog))
 let padR = fn r
-	⟨(fst r) ⟨(snd r) ⟨~ ⟨NoInputCheck ~⟩⟩⟩⟩
+	⟨(fst r) ⟨(snd r) ⟨NoInputCheck ~⟩⟩⟩
 fn p
 	match p
 		Unify q -> (padR (runUnify q))
@@ -1773,23 +1739,21 @@ fn p
 		Unused5 _ -> (padR ⟨"" ~⟩)
 		InferM q -> (inferModule (fst q) (fst (snd q)) (snd (snd q)))
 ---
-Unify ⟨(TCon ⟨"Int" ~⟩) (TCon ⟨"Int" ~⟩)⟩ => ⟨"Int" ~ ~ NoInputCheck ~⟩ fuel 1000000
-Unify ⟨(TCon ⟨"Int" ~⟩) (TCon ⟨"list" [(TCon ⟨"Int" ~⟩)]⟩)⟩ => ⟨"Int" ["expected [Int], but this is Int"] ~ NoInputCheck ~⟩ fuel 1000000
-Unify ⟨(TVar 1) (TCon ⟨"Int" ~⟩)⟩ => ⟨"Int" ~ ~ NoInputCheck ~⟩ fuel 1000000
-Unify ⟨(TVar 1) (TVar 2)⟩ => ⟨"?2" ~ ~ NoInputCheck ~⟩ fuel 1000000
-Unify ⟨(TVar 1) (TCon ⟨"list" [(TVar 1)]⟩)⟩ => ⟨"?1" ["?1 would be an infinite type"] ~ NoInputCheck ~⟩ fuel 1000000
-Unify ⟨(TCon ⟨"Dyn" ~⟩) (TCon ⟨"Int" ~⟩)⟩ => ⟨"Dyn" ["expected Int, but this is Dyn"] ~ NoInputCheck ~⟩ fuel 1000000
-Unify ⟨(TVar 1) (TCon ⟨"Dyn" ~⟩)⟩ => ⟨"Dyn" ~ ~ NoInputCheck ~⟩ fuel 1000000
-Unify ⟨(TCon ⟨"pair" [(TCon ⟨"Int" ~⟩) (TCon ⟨"Int" ~⟩)]⟩) (TCon ⟨"list" [(TCon ⟨"Int" ~⟩)]⟩)⟩ => ⟨"⟨Int Int⟩" ["expected [Int], but this is ⟨Int Int⟩"] ~ NoInputCheck ~⟩ fuel 1000000
-Unify ⟨(TCon ⟨"->" [(TCon ⟨"Int" ~⟩) (TCon ⟨"Int" ~⟩)]⟩) (TCon ⟨"->" [(TCon ⟨"Int" ~⟩) (TCon ⟨"Int" ~⟩)]⟩)⟩ => ⟨"(Int -> Int)" ~ ~ NoInputCheck ~⟩ fuel 1000000
-Unify ⟨(TCon ⟨"->" [(TCon ⟨"Int" ~⟩) (TCon ⟨"Int" ~⟩)]⟩) (TCon ⟨"->" [(TCon ⟨"list" [(TCon ⟨"Int" ~⟩)]⟩) (TCon ⟨"list" [(TCon ⟨"Int" ~⟩)]⟩)]⟩)⟩ => ⟨"(Int -> Int)" ["expected [Int], but this is Int"] ~ NoInputCheck ~⟩ fuel 1000000
-Unify ⟨(TCon ⟨"Option" [(TCon ⟨"Int" ~⟩)]⟩) (TCon ⟨"Option" [(TVar 3)]⟩)⟩ => ⟨"Option Int" ~ ~ NoInputCheck ~⟩ fuel 1000000
-Gen ⟨-1 (TVar 1)⟩ => ⟨"forall ?1. ?1" ~ ~ NoInputCheck ~⟩ fuel 1000000
-Gen ⟨-1 (TCon ⟨"->" [(TVar 1) (TVar 2)]⟩)⟩ => ⟨"forall ?1 ?2. (?1 -> ?2)" ~ ~ NoInputCheck ~⟩ fuel 1000000
-Gen ⟨-1 (TCon ⟨"Int" ~⟩)⟩ => ⟨"Int" ~ ~ NoInputCheck ~⟩ fuel 1000000
-Gen ⟨0 (TVar 1)⟩ => ⟨"?1" ~ ~ NoInputCheck ~⟩ fuel 1000000
-Inst ⟨0 (Scheme ⟨[1] (TCon ⟨"->" [(TVar 1) (TVar 1)]⟩)⟩)⟩ => ⟨"(?1000 -> ?1000)" ~ ~ NoInputCheck ~⟩ fuel 1000000
-Inst ⟨0 (Scheme ⟨[1 2] (TCon ⟨"->" [(TVar 1) (TVar 2)]⟩)⟩)⟩ => ⟨"(?1000 -> ?1001)" ~ ~ NoInputCheck ~⟩ fuel 1000000
-Inst ⟨0 (Scheme ⟨[] (TVar 5)⟩)⟩ => ⟨"?5" ~ ~ NoInputCheck ~⟩ fuel 1000000
-Inst ⟨0 (Scheme ⟨[1] (TCon ⟨"list" [(TVar 1)]⟩)⟩)⟩ => ⟨"[?1000]" ~ ~ NoInputCheck ~⟩ fuel 1000000
+Unify ⟨(TCon ⟨"Int" ~⟩) (TCon ⟨"Int" ~⟩)⟩ => ⟨"Int" ~ NoInputCheck ~⟩ fuel 1000000
+Unify ⟨(TCon ⟨"Int" ~⟩) (TCon ⟨"list" [(TCon ⟨"Int" ~⟩)]⟩)⟩ => ⟨"Int" ["expected [Int], but this is Int"] NoInputCheck ~⟩ fuel 1000000
+Unify ⟨(TVar 1) (TCon ⟨"Int" ~⟩)⟩ => ⟨"Int" ~ NoInputCheck ~⟩ fuel 1000000
+Unify ⟨(TVar 1) (TVar 2)⟩ => ⟨"?2" ~ NoInputCheck ~⟩ fuel 1000000
+Unify ⟨(TVar 1) (TCon ⟨"list" [(TVar 1)]⟩)⟩ => ⟨"?1" ["?1 would be an infinite type"] NoInputCheck ~⟩ fuel 1000000
+Unify ⟨(TCon ⟨"pair" [(TCon ⟨"Int" ~⟩) (TCon ⟨"Int" ~⟩)]⟩) (TCon ⟨"list" [(TCon ⟨"Int" ~⟩)]⟩)⟩ => ⟨"⟨Int Int⟩" ["expected [Int], but this is ⟨Int Int⟩"] NoInputCheck ~⟩ fuel 1000000
+Unify ⟨(TCon ⟨"->" [(TCon ⟨"Int" ~⟩) (TCon ⟨"Int" ~⟩)]⟩) (TCon ⟨"->" [(TCon ⟨"Int" ~⟩) (TCon ⟨"Int" ~⟩)]⟩)⟩ => ⟨"(Int -> Int)" ~ NoInputCheck ~⟩ fuel 1000000
+Unify ⟨(TCon ⟨"->" [(TCon ⟨"Int" ~⟩) (TCon ⟨"Int" ~⟩)]⟩) (TCon ⟨"->" [(TCon ⟨"list" [(TCon ⟨"Int" ~⟩)]⟩) (TCon ⟨"list" [(TCon ⟨"Int" ~⟩)]⟩)]⟩)⟩ => ⟨"(Int -> Int)" ["expected [Int], but this is Int"] NoInputCheck ~⟩ fuel 1000000
+Unify ⟨(TCon ⟨"Option" [(TCon ⟨"Int" ~⟩)]⟩) (TCon ⟨"Option" [(TVar 3)]⟩)⟩ => ⟨"Option Int" ~ NoInputCheck ~⟩ fuel 1000000
+Gen ⟨-1 (TVar 1)⟩ => ⟨"forall ?1. ?1" ~ NoInputCheck ~⟩ fuel 1000000
+Gen ⟨-1 (TCon ⟨"->" [(TVar 1) (TVar 2)]⟩)⟩ => ⟨"forall ?1 ?2. (?1 -> ?2)" ~ NoInputCheck ~⟩ fuel 1000000
+Gen ⟨-1 (TCon ⟨"Int" ~⟩)⟩ => ⟨"Int" ~ NoInputCheck ~⟩ fuel 1000000
+Gen ⟨0 (TVar 1)⟩ => ⟨"?1" ~ NoInputCheck ~⟩ fuel 1000000
+Inst ⟨0 (Scheme ⟨[1] (TCon ⟨"->" [(TVar 1) (TVar 1)]⟩)⟩)⟩ => ⟨"(?1000 -> ?1000)" ~ NoInputCheck ~⟩ fuel 1000000
+Inst ⟨0 (Scheme ⟨[1 2] (TCon ⟨"->" [(TVar 1) (TVar 2)]⟩)⟩)⟩ => ⟨"(?1000 -> ?1001)" ~ NoInputCheck ~⟩ fuel 1000000
+Inst ⟨0 (Scheme ⟨[] (TVar 5)⟩)⟩ => ⟨"?5" ~ NoInputCheck ~⟩ fuel 1000000
+Inst ⟨0 (Scheme ⟨[1] (TCon ⟨"list" [(TVar 1)]⟩)⟩)⟩ => ⟨"[?1000]" ~ NoInputCheck ~⟩ fuel 1000000
 

@@ -60,7 +60,7 @@ func unbindable(name string) string {
 	switch name {
 	case "+", "-", "*", "/", "%", "<", "=", "@", "head", "tail", "fst", "snd", "fix":
 		return "is a primitive, and cannot be bound"
-	case "fn", "let", "letrec", "if", "match", "cond", "with", "check", "untyped", "type", "_", "~":
+	case "fn", "let", "letrec", "if", "match", "cond", "with", "type", "_", "~":
 		return "cannot be bound"
 	}
 

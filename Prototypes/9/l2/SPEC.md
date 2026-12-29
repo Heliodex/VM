@@ -34,7 +34,7 @@ fn n
 
 A name that starts with `A` to `Z` is a type or a constructor; it cannot be bound.
 
-Keywords, which cannot be bound: `fn let letrec if match cond with check untyped type`. `_` and `~` cannot be bound either. In the layout, a line starting with `else` or `elseif` belongs to an `if`.
+Keywords, which cannot be bound: `fn let letrec if match cond with type`. `_` and `~` cannot be bound either. In the layout, a line starting with `else` or `elseif` belongs to an `if`.
 
 The primitives `+ - * / % < = @ head tail fst snd fix` cannot be bound. The other built-in names, `cons chars str mapEmpty mapGet mapPut`, can be shadowed.
 
@@ -90,7 +90,6 @@ expr ::= atom atom*            application, curried: f a b is (f a) b
        | let target = expr … | letrec name = expr …
        | if atom atom atom     nonzero is true
        | match expr arms | cond clauses
-       | check atom | untyped atom                (section 9)
        | with atom fields
 atom ::= Int | Str | name | ~ | [atom*] | ⟨atom atom atom*⟩ | (expr) | record
 ```
@@ -185,7 +184,7 @@ type Point = Point
 	y: Int
 ```
 
-A constructor carries one value or none. A declaration's type variables are lowercase and must be its parameters. `Ok` and `Err`, of the built-in `Result a e`, are declared already. A type or constructor name is declared once; `Int`, `Str`, `Result` and `Map` are taken. `Dyn` cannot be written.
+A constructor carries one value or none. A declaration's type variables are lowercase and must be its parameters. `Ok` and `Err`, of the built-in `Result a e`, are declared already. A type or constructor name is declared once; `Int`, `Str`, `Result` and `Map` are taken.
 
 A constructor with a value is a function (`(map Ok xs)`); one without is a value.
 
@@ -228,21 +227,11 @@ The value of the program that is run must be a function. An error is reported as
 
 It may appear where it runs whenever its function does: in a `let` value, an argument, a list item, a pair part, an `if` condition, a `match` scrutinee, or the body. In an `if` branch, a `match` arm or a `let` body it is allowed when that `if`, `match` or `let` is itself the function's result. Elsewhere it is an error.
 
-## 9. Dyn: untyped values
+## 9. The input check
 
-`untyped e` gives `e`'s value the type `Dyn`, which unifies only with `Dyn` or a type variable. `check e` gives `Ok v` when the value has the shape of the type its use requires, and otherwise `Err` of a `Str` such as `"expected Int"`. `e` may be of any type.
+The program's input is checked against its inferred input type before it runs. A refused input is not run: the result is `Err` of a `Str` such as `"expected Int"`, and `p9` prints `the input is refused:` and the message.
 
-```
-match (check (untyped x))
-	Ok v -> (+ v 1)
-	Err _ -> 0
-```
-
-A check is deep through integers, strings, pairs, lists, constructors and records. It is **shallow** in two places: a function is only checked to be a function, and a map only to be a map. Using either at the wrong type can end the run with an error such as `the integer operation 0 needs integers`.
-
-### The input check
-
-The program's input is checked against its inferred input type in the same way. A refused input is not run: the result is `Err` of the message, and `p9` prints `the input is refused:` and the message.
+The check is deep through integers, strings, pairs, lists, constructors and records. It is **shallow** in two places: a function is only checked to be a function, and a map only to be a map. Using either at the wrong type can end the run with an error such as `the integer operation 0 needs integers`.
 
 ## 10. Imports
 
@@ -305,7 +294,7 @@ Errors that types do not prevent:
 
 - `=` reaching a function;
 - a map key holding a function or a map;
-- a value of the wrong shape out of a shallow check (section 9);
+- a function or a map of the wrong type in the input, which the input check does not look into (section 9);
 - a field function or `with` on another constructor of the type (section 6).
 
 A run that nests calls or forms more than 400,000 deep ends with `host_limit`. Tail calls do not nest.

@@ -309,8 +309,8 @@ func tuple(items ...Value) Value {
 }
 
 // lift desugars and lifts an expression with these declarations and imports. The desugarer is given the imports' names and no code for them, so they stay free in its output, and lift makes them the module's imports.
-func (c *Compiler) lift(decls, expr, checks, inputTest Value, names []Value) (Value, error) {
-	code, err := c.result("desugar", tuple(pipeList(names), decls, expr, checks, NIL, inputTest))
+func (c *Compiler) lift(decls, expr, inputTest Value, names []Value) (Value, error) {
+	code, err := c.result("desugar", tuple(pipeList(names), decls, expr, NIL, inputTest))
 	if err != nil {
 		return nil, err
 	}
@@ -327,8 +327,8 @@ func (c *Compiler) lift(decls, expr, checks, inputTest Value, names []Value) (Va
 	return lifted, nil
 }
 
-func (c *Compiler) module(decls, expr, checks, inputTest Value, names []Value, imports []*Module) (*Module, error) {
-	lifted, err := c.lift(decls, expr, checks, inputTest, names)
+func (c *Compiler) module(decls, expr, inputTest Value, names []Value, imports []*Module) (*Module, error) {
+	lifted, err := c.lift(decls, expr, inputTest, names)
 	if err != nil {
 		return nil, err
 	}
@@ -355,7 +355,7 @@ func (c *Compiled) Eval(text string) (Value, error) {
 		return nil, err
 	}
 
-	m, err := c.compiler.module(u.declList(), parsed.Tail, NIL, noInputCheck, u.importNames, u.imports)
+	m, err := c.compiler.module(u.declList(), parsed.Tail, noInputCheck, u.importNames, u.imports)
 	if err != nil {
 		return nil, err
 	}
@@ -437,7 +437,7 @@ func (c *Compiler) build(file *ProgramFile, name string, u *unit, libs []*unit, 
 		root = 1
 	}
 
-	// The checker's request InferM (tag 6). Its result is (text . (errors . (checks . (input test . schemes)))).
+	// The checker's request InferM (tag 6). Its result is (text . (errors . (input test . schemes))).
 	checked, err := c.run("check", &Con{
 		Tag: 6,
 		Payload: tuple(root, pipeList(schemes), tuple(seen.declList(), parsed.Tail)),
@@ -460,12 +460,7 @@ func (c *Compiler) build(file *ProgramFile, name string, u *unit, libs []*unit, 
 		return nil, fmt.Errorf("check: %s", pipeText(first.Head))
 	}
 
-	rest, ok := errs.Tail.(*Cell)
-	if !ok {
-		return nil, fmt.Errorf("the checker's result has no checks")
-	}
-
-	info, ok := rest.Tail.(*Cell)
+	info, ok := errs.Tail.(*Cell)
 	if !ok {
 		return nil, fmt.Errorf("the checker's result has no interface")
 	}
@@ -476,7 +471,7 @@ func (c *Compiler) build(file *ProgramFile, name string, u *unit, libs []*unit, 
 		scheme = list.Head
 	}
 
-	lifted, err := c.lift(seen.declList(), parsed.Tail, rest.Head, noInputCheck, u.importNames)
+	lifted, err := c.lift(seen.declList(), parsed.Tail, noInputCheck, u.importNames)
 	if err != nil {
 		return nil, err
 	}
@@ -640,7 +635,7 @@ func (c *Compiler) Compile(path string) (*Compiled, error) {
 			return nil, err
 		}
 
-		check, err = c.module(u.declList(), parsed.Tail, NIL, u.inputTest, nil, nil)
+		check, err = c.module(u.declList(), parsed.Tail, u.inputTest, nil, nil)
 		if err != nil {
 			return nil, fmt.Errorf("the input check: %w", err)
 		}
