@@ -1,4 +1,4 @@
-Sorts a list by merging, in tail calls only, so a long list does not nest the run. It takes before and then the list, where before says whether its first item goes ahead of its second, so it is used by importing it.
+Sorts a list by merging, keeping items in their order when neither goes ahead of the other, in tail calls only, so a long list does not nest the run. It takes before and then the list, where before says whether its first item goes ahead of its second, so it is used by importing it.
 ---
 reverse = lib/reverse.l2
 ---
@@ -21,8 +21,8 @@ fn (before items)
 	letrec pairs = fn (runs done)
 		match runs
 			cons a (cons b rest) -> (pairs rest (cons (merge a b ~) done))
-			cons a ~ -> (cons a done)
-			~ -> done
+			cons a ~ -> (reverse (cons a done))
+			~ -> (reverse done)
 	letrec all = fn runs
 		match runs
 			~ -> ~
@@ -32,5 +32,5 @@ fn (before items)
 		match l
 			~ -> acc
 			cons x rest -> (singles rest (cons [x] acc))
-	(all (singles items ~))
+	(all (reverse (singles items ~)))
 ---

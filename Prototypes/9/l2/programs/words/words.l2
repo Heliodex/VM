@@ -6,13 +6,11 @@ sort = words/sort.l2
 show = lib/show_int.l2
 reverse = lib/reverse.l2
 ---
+; The counts arrive in code point order of their words, and the sort keeps that order among words of one count, so only the counts are compared.
 let before = fn (a b)
-	let ⟨countA wordA⟩ = a
-	let ⟨countB wordB⟩ = b
-	if (= countA countB)
-		(< wordA wordB)
-	else
-		(< countB countA)
+	let ⟨countA _⟩ = a
+	let ⟨countB _⟩ = b
+	(< countB countA)
 ; The output is built from its end.
 letrec onto = fn (back rest)
 	match back
@@ -35,4 +33,5 @@ fn text
 "b a ab a b a" => "3\ta\n2\tb\n1\tab\n" fuel 100000
 "ÉCOLE école Ärger ΑΒΓ αβγ МИР мир Ёж ёж" => "2\técole\n2\tαβγ\n2\tмир\n2\tёж\n1\tärger\n" fuel 100000
 "naïve—naïve… 日本語。日本語、x×y 😀hi❤️\r\n" => "2\tnaïve\n2\t日本語\n1\thi\n1\tx\n1\ty\n" fuel 100000
+"g c e a f b d g g b" => "3\tg\n2\tb\n1\ta\n1\tc\n1\td\n1\te\n1\tf\n" fuel 100000
 42 => Err "expected Str" fuel 100000
