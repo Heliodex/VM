@@ -188,3 +188,12 @@ lets n =
 	Some h
 
 test lets 1 == Some 4 and lets 0 == None
+
+; ? applies to the whole call before it, and an operator ends the call.
+positive : Int -> Option Int
+positive n = if n > 0 then Some n else None
+
+sums : Int -> Int -> Option Int
+sums a b = Some (a + positive b? + (b |> positive)?)
+
+test sums 1 2 == Some 5 and sums 1 0 == None

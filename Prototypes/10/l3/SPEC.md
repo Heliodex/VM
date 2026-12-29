@@ -232,6 +232,7 @@ match (word, rest)
 - Arms must cover every value, and each must be reachable.
 - `cond` is gone: it is `else if`.
 - `e?` gives the value of `Ok`, or returns the `Err` from the enclosing definition. It also works on `Option`. Inside a lambda it leaves the **lambda**, not the definition around it.
+- `?` applies to the whole call before it: `parse text ?` and `parse text?` are both `(parse text)?`, and `list.sum xs?` is `(list.sum xs)?`. To apply it to an argument, put brackets round it: `add (parse a)? 1`. An operator ends the call, so `a + f b?` is `a + (f b)?`, and in `x |> f?` it applies to `f` alone: write `(x |> f)?`.
 
 **Why:** the word counter nested three `match`es for what is one guard, and the compiler had about 180 comparisons that literal patterns only partly replaced.
 

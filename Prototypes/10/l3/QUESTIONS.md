@@ -11,7 +11,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 3. **Which characters a name has.** *Chosen:* ASCII letters, digits and `_`, not starting with a digit; a type or constructor starts with `A`–`Z`. No `'`, `-` or `?`, and no non-ASCII letters.
 4. **`-` before a digit.** *Chosen:* `-5` is a number when a space precedes it or nothing that ends an operand does. So `a-5` and `a - 5` subtract, and `a -5` applies `a` to -5. There is no negation of a name: write `0 - n`.
-5. **How tightly `?` binds.** *Chosen:* it applies to the whole application before it, as in L2: `list.sum xs?` is `(list.sum xs)?`. *Or:* bind it to the last atom.
+5. **How tightly `?` binds.** *Resolved:* it applies to the whole call before it, as in L2 (SPEC.md section 6).
 6. **What `?` needs to know.** *Chosen:* it must be known there whether the value is a `Result` or an `Option`, from the value or else from what the enclosing function returns. A `?` is not allowed in a guard. It may be anywhere else, including an argument, a branch, or the right side of `and`.
 7. **Whether `let` takes a pattern.** *Resolved:* it takes any pattern that every value matches, and a refutable one is an error (SPEC.md section 3).
 8. **Constructors as functions.** *Chosen:* a constructor is a function of its values, curried, and can be passed and partly applied (`list.map Circle xs`).
