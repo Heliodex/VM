@@ -1,0 +1,175 @@
+package fast
+
+import (
+	"strings"
+	"testing"
+)
+
+const l3Main = "pub main : Str -> Str\nmain t = t\n\n"
+
+// Each case is refused with a message that names the file, the line, the column and the mistake.
+func TestL3Errors(t *testing.T) {
+	cases := []struct {
+		name, source, want string
+	}{
+		{"spaces", "f : Int\nf =\n  1\n", "line 3, column 1: a line is indented with tabs, not spaces"},
+		{"no signature", "f = 1\n", "line 1, column 1: f has no signature directly above it"},
+		{"signature apart", "f : Int\ng : Int\ng = 1\nf = 2\n", "line 1, column 1: f has a signature but no definition directly below it"},
+		{"signature alone", "f : Int\n", "line 1, column 1: f has a signature but no definition"},
+		{"unbound", "f : Int\nf = g\n", "line 2, column 5: g is not defined"},
+		{"mismatch", "f : Int\nf = \"a\"\n", "line 2, column 5: expected Int, but this is Str"},
+		{"fixed variable", "f : a -> a\nf x = 1\n", "line 2, column 7: expected a, but this is Int"},
+		{"missing constraint", "f : a -> a -> Bool\nf x y = x < y\n", "line 2, column 11: this needs Ord a in the signature"},
+		{"comparing functions", "f : Bool\nf = (\\x -> x) == (\\y -> y)\n", "line 2, column 15: _ -> _ cannot be compared: it holds a function"},
+		{"map as key", "use map\nf : Int\nf =\n\tlet m = map.put map.empty (map.put map.empty 1 1) 2\n\t1\n", "cannot be a map key"},
+		{"not covered", "type T = A | B Int\nf : T -> Int\nf t =\n\tmatch t\n\t\tA => 1\n", "line 4, column 2: match does not cover (B _)"},
+		{"tuple not covered", "f : ([Int], Bool) -> Int\nf t =\n\tmatch t\n\t\t([], _) => 1\n\t\t(_ :: _, True) => 1\n", "match does not cover ((_ :: _), False)"},
+		{"guard does not cover", "f : Int -> Int\nf n =\n\tmatch n\n\t\t_ if n > 0 => 1\n", "match does not cover _"},
+		{"unreachable", "f : Int -> Int\nf n =\n\tmatch n\n\t\t_ => 1\n\t\t0 => 2\n", "line 5, column 3: this arm is never reached"},
+		{"or binds differently", "type S = R Int Int | C Int\nf : S -> Int\nf s =\n\tmatch s\n\t\tR w h | C w => w\n", "every alternative must bind the same names"},
+		{"refutable parameter", "f : Option Int -> Int\nf (Some x) = x\n", "line 2, column 4: a parameter is a name or a pattern that every value matches"},
+		{"private type in pub", "type T = A\npub f : T -> Int\nf x = 1\n", "line 2, column 1: f is pub, but mentions the type T, which is not"},
+		{"chained comparison", "f : Bool\nf = 1 < 2 < 3\n", "line 2, column 11: comparisons do not chain"},
+		{"arrow in an arm", "f : Int -> Int\nf n =\n\tmatch n\n\t\t_ -> 1\n", "line 4, column 5: an arm uses =>"},
+		{"block ends in let", "f : Int\nf =\n\tlet x = 1\n", "line 3, column 2: a block ends in an expression"},
+		{"two expressions", "f : Int\nf =\n\t1\n\t2\n", "line 4, column 2: a block is any number of lets"},
+		{"alias cycle", "alias A = [A]\nf : A\nf = []\n", "the alias A refers to itself"},
+		{"defined twice", "f : Int\nf = 1\nf : Int\nf = 2\n", "line 3, column 1: f is defined twice"},
+		{"unknown record", "type P = { x : Int }\nf : Int\nf =\n\tlet g = \\p -> p.x\n\t1\n", "line 4, column 16: the record whose field this reads must have a known type"},
+		{"question in the wrong function", "f : Int -> Int\nf x = (Ok x)?\n", "? returns an Err"},
+		{"infinite type", "f : Int\nf =\n\tlet g = \\x -> x x\n\t1\n", "would need a type that holds itself"},
+		{"let is not generic", "f : Int\nf =\n\tlet id = \\x -> x\n\tlet a = id \"s\"\n\tid 1\n", "line 5, column 2: expected Int, but this is Str"},
+		{"let is not recursive", "f : Int\nf =\n\tlet g = \\x -> g x\n\t1\n", "line 3, column 16: g is not defined"},
+		{"too many arguments", "g : Int -> Int\ng x = x\nf : Int\nf = g 1 2\n", "does not take 2 arguments"},
+		{"unclosed bracket", "f : Int\nf = (1 +\n", "a bracket is never closed"},
+		{"unclosed string", "f : Str\nf = \"abc\n", "line 2, column 5: a string or character is never closed"},
+		{"properties", "test for xs : [Int]\n\tTrue\n", "line 1, column 1: test for is not built yet"},
+		{"unknown type", "f : Nope\nf = 1\n", "line 1, column 5: Nope is not a type"},
+		{"test not Bool", "test 1 + 1\n", "line 1, column 8: expected Bool, but this is Int"},
+		{"main type", "pub main : Int -> Int\nmain x = x\n", "p10 runs only a main of type Str -> Str"},
+		{"question in a guard", "f : Option Int -> Option Int\nf x =\n\tmatch x\n\t\t_ if x? > 0 => x\n\t\t_ => x\n", "? cannot be used in a guard"},
+		{"missing field", "type P = { x : Int, y : Int }\nf : P\nf = P { x = 1 }\n", "P needs the field y"},
+		{"built-in type", "type Option = A\n", "Option is a built-in type"},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := compileL3(t, files(map[string]string{"a.l3": c.source}), "a.l3")
+			if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "a.l3: line ") {
+				t.Fatalf("got %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
+// Names from other files are written with their file's prefix, and each level of a type shows what it says.
+func TestL3Files(t *testing.T) {
+	shapes := `pub(all) type Pair a = Pair a a
+
+pub(all) type Point = { x : Int, y : Int }
+
+pub type Counter = Counter Int
+
+type Hidden = Hidden
+
+pub start : Counter
+start = Counter 0
+
+pub bump : Counter -> Counter
+bump (Counter n) = Counter (n + 1)
+
+pub read : Counter -> Int
+read (Counter n) = n
+
+pub swap : Pair a -> Pair a
+swap (Pair a b) = Pair b a
+
+pub max : Ord a. a -> a -> a
+max a b = if a < b then b else a
+
+pub alias Both = Pair Int
+
+secret : Int
+secret = 1
+`
+	load := func(main string) Loader {
+		return files(map[string]string{
+			"a.l3":            main,
+			"deep/shapes.l3":  shapes,
+			"loop.l3":         "use loop2\n",
+			"loop2.l3":        "use loop\n",
+			"deep/private.l3": "test False\n",
+		})
+	}
+	good := `use deep/shapes as sh
+use deep/private
+use list
+
+p : sh.Point
+p = sh.Point { x = 1, y = 2 }
+
+both : sh.Both
+both = sh.Pair 1 2
+
+first : sh.Point -> Int
+first point =
+	match point
+		sh.Point { x } => x
+
+test sh.swap both == sh.Pair 2 1
+test first p + p.y == 3
+test sh.read (sh.bump sh.start) == 1
+test sh.bump sh.start != sh.start
+test sh.max "a" "b" == "b" and sh.max 2 1 == 2
+test (list.map sh.swap [both] |> list.length) == 1
+
+pub main : Str -> Str
+main text = text
+`
+	c, err := compileL3(t, load(good), "a.l3")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The tests of the files used are checked, and are not run.
+	if len(c.Tests) != 6 {
+		t.Fatalf("%d tests, want 6", len(c.Tests))
+	}
+
+	for i, test := range c.Tests {
+		if o := c.Test(i); !Passed(o) {
+			t.Errorf("line %d: %s %s", test.Line, o.Status, o.Message)
+		}
+	}
+
+	// A file may not take the name of one of the standard library.
+	_, err = compileL3(t, files(map[string]string{"a.l3": "use list\n", "list.l3": ""}), "a.l3")
+	if err == nil || !strings.Contains(err.Error(), "name of a file of the standard library") {
+		t.Fatalf("got %v", err)
+	}
+
+	bad := []struct {
+		name, source, want string
+	}{
+		{"opaque constructor", "use deep/shapes\nf : Int\nf = shapes.read (shapes.Counter 1)\n", "shapes.Counter belongs to a type that is not pub(all)"},
+		{"opaque pattern", "use deep/shapes\nf : shapes.Counter -> Int\nf (shapes.Counter n) = n\n", "shapes.Counter belongs to a type that is not pub(all)"},
+		{"private type", "use deep/shapes\nf : shapes.Hidden -> Int\nf x = 1\n", "a.l3: line 2, column 5: shapes.Hidden is not pub"},
+		{"private value", "use deep/shapes\nf : Int\nf = shapes.secret\n", "a.l3: line 3, column 5: shapes.secret is not pub"},
+		{"no such value", "use deep/shapes\nf : Int\nf = shapes.nothing\n", "deep/shapes has no value nothing"},
+		{"no prefix", "use deep/shapes\nf : Int\nf = bump\n", "bump is not defined"},
+		{"file not used", "f : Int\nf = shapes.secret\n", "shapes is not defined"},
+		{"prefix and value", "use list\nf : Int -> Int\nf list = list.length\n", "list is both a value and a file here"},
+		{"generic stays", "use deep/shapes\nf : Bool\nf = shapes.max True False == True\n", "Bool cannot be ordered"},
+		{"cycle", "use loop\n", "loop uses itself"},
+		{"missing", "use nothing\n", "cannot find nothing.l3"},
+	}
+
+	for _, c := range bad {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := compileL3(t, load(c.source), "a.l3")
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("got %v, want %q", err, c.want)
+			}
+		})
+	}
+}
