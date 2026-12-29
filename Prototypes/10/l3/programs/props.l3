@@ -37,35 +37,46 @@ endsLine s =
 putAll : [(Int, Int)] -> Map Int Int -> Map Int Int
 putAll pairs m = list.fold (\into (k, v) -> map.put into k v) m pairs
 
-test for xs : [Int] list.reverse (list.reverse xs) == xs
+test for xs : [Int]
+	list.reverse (list.reverse xs) == xs
 test for xs : [Int], ys : [Int]
 	list.reverse (xs ++ ys) == list.reverse ys ++ list.reverse xs
-test for xs : [Int], n : Int list.take n xs ++ list.drop n xs == xs
+test for xs : [Int], n : Int
+	list.take n xs ++ list.drop n xs == xs
 test for xs : [Int], n : Int
 	match list.nth n xs
 		Some x => list.contains x xs
 		None => n < 0 or n >= list.length xs
-test for xs : [Int] sorted (list.sort xs)
-test for xs : [Int], x : Int occurrences x (list.sort xs) == occurrences x xs
+test for xs : [Int]
+	sorted (list.sort xs)
+test for xs : [Int], x : Int
+	occurrences x (list.sort xs) == occurrences x xs
 test for xs : [Int]
 	stable (list.sort_by (\(a, _) (b, _) -> a < b) (numbered xs 0))
 test for xs : [Int], ys : [Int]
 	list.sum (xs ++ ys) == list.sum xs + list.sum ys
 
-test for n : Int str.parse_int (str.show_int n) == Ok n
-test for s : Str str.of (str.chars s) == s
-test for s : Str str.join "," (str.split ',' s) == s
+test for n : Int
+	str.parse_int (str.show_int n) == Ok n
+test for s : Str
+	str.of (str.chars s) == s
+test for s : Str
+	str.join "," (str.split ',' s) == s
 test for s : Str
 	let joined = str.join "\n" (str.lines s)
 	if endsLine s then joined .. "\n" == s else joined == s
 
 test for pairs : [(Int, Int)]
 	sorted (list.map (\(k, _) -> k) (map.entries (putAll pairs map.empty)))
-test for m : Map Int Str, k : Int, v : Str map.get (map.put m k v) k == Some v
+test for m : Map Int Str, k : Int, v : Str
+	map.get (map.put m k v) k == Some v
 
 test for o : Option Int, d : Int
 	option.or_else d (option.map (\x -> x) o) == option.or_else d o
-test for r : Result Int Str result.map (\x -> x) r == r
+test for r : Result Int Str
+	result.map (\x -> x) r == r
 
-test for a : Int, b : Int int.min a b <= int.max a b and int.min a b + int.max a b == a + b
-test for n : Int int.abs n >= 0 and (int.abs n == n or int.abs n + n == 0)
+test for a : Int, b : Int
+	int.min a b <= int.max a b and int.min a b + int.max a b == a + b
+test for n : Int
+	int.abs n >= 0 and (int.abs n == n or int.abs n + n == 0)

@@ -651,7 +651,7 @@ let definition = fn ts
 let testBody = fn (vars ts fuel pos)
 	let ⟨e left⟩ = (body ts)?
 	(done left (DTest ⟨vars e fuel pos⟩))
-; A property's type may be followed by the body on the same line, so a built-in name takes only as many types as it has parameters.
+; A property's body goes below its variables. So that a body written after a built-in type is reported where it starts, the name takes only as many types as it has parameters.
 let builtinArity = fn ts
 	match (kindOf ts)
 		KdUpper n ->
@@ -685,13 +685,34 @@ let varType = fn ts
 				else
 					(Ok ⟨named rest⟩)
 			_ -> (ty ts)
+; The position of the first type variable given to a named type, or -1. It is what a body on the same line looks like after a type such as Color, and no property may have one.
+letrec argVar = fn (t given)
+	letrec any = fn (ts given2)
+		match ts
+			~ -> -1
+			cons one more ->
+				let at = (argVar one given2)
+				(if (< at 0) (any more given2) at)
+	match t
+		YVar p -> (if given (snd p) -1)
+		YCon p ->
+			let ⟨_ _ args _⟩ = p
+			(any args 1)
+		YList p -> (argVar (fst p) 0)
+		YTup p -> (any (fst p) 0)
+		YFun p ->
+			let ⟨a b _⟩ = p
+			(any [a b] 0)
 ; The variables of a property, name : Type, between commas, and what follows them.
 letrec forVars = fn (ts acc)
 	let ⟨name rest⟩ = (lowerName ts)?
 	let afterColon = (expect rest ":")?
 	let ⟨t left⟩ = (varType afterColon)?
 	let all = (cons ⟨name t (posOf ts)⟩ acc)
-	if (isSym left ",")
+	let at = (argVar t 0)
+	if (< -1 at)
+		(errAt at "a property's types cannot hold a type variable; if the body starts here, put it on the line below, indented")
+	elseif (isSym left ",")
 		(forVars (tl left) all)
 	else
 		(Ok ⟨(rev all ~) left⟩)
@@ -719,7 +740,10 @@ let testDecl = fn (ts pos)
 	if (isDefName main)
 		if (= (defName main) "for")
 			let ⟨vars left⟩ = (forVars (tl main) ~)?
-			(testBody vars left fuel pos)
+			if (isIn left)
+				(testBody vars left fuel pos)
+			else
+				(errAt (posOf left) "the body of a property goes on the line below its variables, indented")
 		else
 			(testBody ~ main fuel pos)
 	else

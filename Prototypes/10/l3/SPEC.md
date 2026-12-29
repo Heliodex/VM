@@ -260,7 +260,7 @@ test for xs : [Int], n : Int
 	list.take n xs ++ list.drop n xs == xs
 ```
 
-- The body, on the same line or a block below, is a `Bool` that must be `True` for every choice of values.
+- The body is a block on the lines below the variables, never on their line. It is a `Bool` that must be `True` for every choice of values.
 - It is run 100 times. Values favour the awkward ones: `0`, `-1`, `[]`, `""` and repeats.
 - The random seed is fixed, so a run gives the same result every time.
 - A failure is **shrunk**, and the simplest failing values found are reported: `failed for xs = [0], n = -1`.
