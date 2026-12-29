@@ -309,7 +309,7 @@ letrec
 		elseif (isSym ts "\\")
 			(lambda ts)
 		else
-			(pipe ts)
+			(orE ts)
 	body = fn ts
 		if (isIn ts)
 			(block (tl ts))
@@ -337,7 +337,7 @@ letrec
 			else
 				(unexpected rest "the end of the line")
 	ifExpr = fn ts
-		let ⟨c afterC⟩ = (pipe (tl ts))?
+		let ⟨c afterC⟩ = (orE (tl ts))?
 		let afterThen = (expect afterC "then")?
 		let ⟨yes afterYes⟩ = (body afterThen)?
 		let atElse = (if (if (isNL afterYes) (isSym (tl afterYes) "else") 0) (tl afterYes) afterYes)
@@ -345,7 +345,7 @@ letrec
 		let ⟨no left⟩ = (body afterElse)?
 		(Ok ⟨(XIf ⟨c yes no (posOf ts)⟩) left⟩)
 	matchExpr = fn ts
-		let ⟨scrut rest⟩ = (pipe (tl ts))?
+		let ⟨scrut rest⟩ = (orE (tl ts))?
 		if (isIn rest)
 			let ⟨found left⟩ = (arms (tl rest) ~)?
 			(Ok ⟨(XMatch ⟨scrut found (posOf ts)⟩) left⟩)
@@ -369,7 +369,7 @@ letrec
 				(unexpected rest "the end of the arm")
 	guardOf = fn ts
 		if (isSym ts "if")
-			let ⟨g rest⟩ = (pipe (tl ts))?
+			let ⟨g rest⟩ = (orE (tl ts))?
 			(Ok ⟨[g] rest⟩)
 		else
 			(Ok ⟨~ ts⟩)
@@ -381,15 +381,6 @@ letrec
 				let afterArrow = (expect rest "->")?
 				let ⟨e left⟩ = (body afterArrow)?
 				(Ok ⟨(XLam ⟨params e (posOf ts)⟩) left⟩)
-	pipe = fn ts
-		let ⟨a rest⟩ = (orE ts)?
-		(pipes a rest)
-	pipes = fn (a ts)
-		if (isSym ts "|>")
-			let ⟨f rest⟩ = (orE (tl ts))?
-			(pipes (XApp ⟨f [a] (posOf ts)⟩) rest)
-		else
-			(Ok ⟨a ts⟩)
 	orE = fn ts
 		let ⟨a rest⟩ = (andE ts)?
 		if (isSym rest "or")
@@ -404,11 +395,21 @@ letrec
 			(Ok ⟨(XBin ⟨"and" a b (posOf rest)⟩) left⟩)
 		else
 			(Ok ⟨a rest⟩)
-	cmpE = fn ts
+	; |> is looser than the joins and tighter than the comparisons.
+	pipe = fn ts
 		let ⟨a rest⟩ = (catE ts)?
+		(pipes a rest)
+	pipes = fn (a ts)
+		if (isSym ts "|>")
+			let ⟨f rest⟩ = (catE (tl ts))?
+			(pipes (XApp ⟨f [a] (posOf ts)⟩) rest)
+		else
+			(Ok ⟨a ts⟩)
+	cmpE = fn ts
+		let ⟨a rest⟩ = (pipe ts)?
 		let op = (symOf rest)
 		if (isCmp op)
-			let ⟨b left⟩ = (catE (tl rest))?
+			let ⟨b left⟩ = (pipe (tl rest))?
 			if (isCmp (symOf left))
 				(errAt (posOf left) "comparisons do not chain: use and, or brackets")
 			else
@@ -519,7 +520,7 @@ letrec
 		let ⟨value left⟩ = (expr afterEq)?
 		(Ok ⟨⟨name value (posOf ts)⟩ left⟩)
 	update = fn (ts pos)
-		let ⟨base rest⟩ = (pipe ts)?
+		let ⟨base rest⟩ = (orE ts)?
 		let afterWith = (expect rest "with")?
 		let ⟨inits left⟩ = (commas afterWith "}" fieldInit ~)?
 		(Ok ⟨(XWith ⟨base inits pos⟩) left⟩)

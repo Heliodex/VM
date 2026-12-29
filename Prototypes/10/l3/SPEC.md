@@ -136,10 +136,12 @@ From tightest to loosest:
 | `* / %` | | left |
 | `+ -` | | left |
 | `::` `++` `..` | cons, join lists, join strings | right |
+| `\|>` | `x \|> f` is `f x` | left |
 | `== != < <= > >=` | give `Bool` | do not chain |
 | `and` | stops early | right |
 | `or` | stops early | right |
-| `\|>` | `x \|> f` is `f x` | left |
+
+`|>` is between the joins and the comparisons, so `xs |> list.sum == 3` compares the sum, and `x :: rest |> list.reverse` reverses the whole list.
 
 `++` is `[a] -> [a] -> [a]`, and `..` is `Str -> Str -> Str`.
 

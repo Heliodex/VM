@@ -6,8 +6,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 1. **`option.or` is named after an operator.** Section 9 lists `or : a -> Option a -> a`, and section 4 makes `or` an operator.
    *Chosen:* a definition named `or` is allowed only in the library's `option`, and `option.or` can be written. *Or:* rename it (`option.with_default`, `option.value_or`), which removes the special case.
-2. **`|>` is loosest, so it takes in comparisons.** `xs |> list.sum == 3` is `xs |> (list.sum == 3)`, a type error. In a test, brackets are needed.
-   *Chosen:* as the table says. *Or:* put `|>` above the comparisons.
+2. **`|>` was loosest, so it took in comparisons.** *Resolved:* `|>` binds tighter than the comparisons, and looser than `::`, `++`, `..` and arithmetic (SPEC.md section 4).
 
 ## Missing
 
