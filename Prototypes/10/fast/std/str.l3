@@ -1,0 +1,61 @@
+; chars and of are built in.
+use list
+
+pub length : Str -> Int
+length s = list.length (chars s)
+
+; The separator and the parts, the last part first, put together from the end.
+joinBack : [Int] -> [Str] -> [Int] -> [Int]
+joinBack separator parts done =
+	match parts
+		[] => done
+		[first] => chars first ++ done
+		last :: rest => joinBack separator rest (separator ++ chars last ++ done)
+
+pub join : Str -> [Str] -> Str
+join separator parts = of (joinBack (chars separator) (list.reverse parts) [])
+
+splitFrom : Int -> [Int] -> [Int] -> [Str] -> [Str]
+splitFrom separator text part parts =
+	match text
+		[] => list.reverse (of (list.reverse part) :: parts)
+		c :: rest if c == separator => splitFrom separator rest [] (of (list.reverse part) :: parts)
+		c :: rest => splitFrom separator rest (c :: part) parts
+
+; There is always at least one part.
+pub split : Int -> Str -> [Str]
+split separator s = splitFrom separator (chars s) [] []
+
+; A newline at the end does not start another line, and "" has no lines.
+pub lines : Str -> [Str]
+lines s =
+	match list.reverse (split '\n' s)
+		"" :: before => list.reverse before
+		found => list.reverse found
+
+digits : Int -> [Int] -> [Int]
+digits n done =
+	match (n / 10, n % 10)
+		(Ok q, Ok r) if q == 0 => r + '0' :: done
+		(Ok q, Ok r) => digits q (r + '0' :: done)
+		_ => done
+
+pub show_int : Int -> Str
+show_int n = if n < 0 then of ('-' :: digits (0 - n) []) else of (digits n [])
+
+number : [Int] -> Int -> Result Int Str
+number text so_far =
+	match text
+		[] => Ok so_far
+		c :: rest if c >= '0' and c <= '9' => number rest (so_far * 10 + (c - '0'))
+		_ => Err "not a number"
+
+pub parse_int : Str -> Result Int Str
+parse_int s =
+	match chars s
+		[] => Err "not a number"
+		['-'] => Err "not a number"
+		'-' :: rest =>
+			let n = number rest 0 ?
+			Ok (0 - n)
+		text => number text 0

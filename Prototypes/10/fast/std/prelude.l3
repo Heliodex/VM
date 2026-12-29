@@ -1,0 +1,13 @@
+; Seen by every file without use. Only Option, Result and not can be named.
+pub(all) type Option a = Some a | None
+
+pub(all) type Result a e = Ok a | Err e
+
+pub append : [a] -> [a] -> [a]
+append xs ys =
+	match xs
+		[] => ys
+		x :: rest => x :: append rest ys
+
+pub concat : Str -> Str -> Str
+concat a b = of (append (chars a) (chars b))

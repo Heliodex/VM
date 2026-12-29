@@ -1,0 +1,240 @@
+The tokenizer and layout of L3. The input is the source as a Str; the output is Ok of the tokens or Err of a message. Indentation becomes KdIn, KdNL and KdDe; inside brackets, and before a line that starts with an operator, it gives nothing.
+---
+ast = compiler/ast.l2
+---
+let first = fn l
+	match l
+		cons c _ -> c
+		~ -> -1
+let after = fn l
+	match l
+		cons _ t -> t
+		~ -> ~
+let second = fn l
+	(first (after l))
+letrec rev = fn (l acc)
+	match l
+		~ -> acc
+		cons c t -> (rev t (cons c acc))
+letrec catL = fn (a b)
+	match a
+		~ -> b
+		cons c t -> (cons c (catL t b))
+let cat = fn (a b)
+	(str (catL (chars a) (chars b)))
+letrec showNat = fn n
+	match (/ n 10)
+		Err _ -> ""
+		Ok q ->
+			match (% n 10)
+				Err _ -> ""
+				Ok r ->
+					if (< n 10)
+						(str [(+ 48 n)])
+					else
+						(cat (showNat q) (str [(+ 48 r)]))
+let errAt = fn (ln col msg)
+	(Err (cat "line " (cat (showNat ln) (cat ", column " (cat (showNat col) (cat ": " msg))))))
+let within = fn (lo hi c)
+	(if (< c lo) 0 (< c (+ hi 1)))
+let isDigit = fn c
+	(within 48 57 c)
+let isLower = fn c
+	(if (= c 95) 1 (within 97 122 c))
+let isUpper = fn c
+	(within 65 90 c)
+let isNameC = fn c
+	(if (isLower c) 1 (if (isUpper c) 1 (isDigit c)))
+let posOf = fn (ln col)
+	(+ (* ln 100000) col)
+letrec member = fn (x l)
+	match l
+		~ -> 0
+		cons y t -> (if (= x y) 1 (member x t))
+let continuing = ["*" "/" "%" "+" "-" "::" "++" ".." "==" "!=" "<" "<=" ">" ">=" "|>" "and" "or"]
+let twoChar = ["::" "++" ".." "==" "!=" "<=" ">=" "|>" "->" "=>"]
+let oneChar = ["*" "/" "%" "+" "-" "<" ">" "=" "(" ")" "[" "]" "{" "}" "," "." ":" "?" "\\" "|"]
+let opens = ["(" "[" "{"]
+let closes = [")" "]" "}"]
+; The name at the start of the text, the last character first, and what follows it.
+letrec word = fn (r acc n)
+	if (isNameC (first r))
+		(word (after r) (cons (first r) acc) (+ n 1))
+	else
+		⟨acc r n⟩
+letrec number = fn (r acc n)
+	if (isDigit (first r))
+		(number (after r) (+ (* acc 10) (- (first r) 48)) (+ n 1))
+	else
+		⟨acc r n⟩
+let escapeOf = fn (e quote)
+	if (= e 34)
+		34
+	elseif (= e 92)
+		92
+	elseif (= e 110)
+		10
+	elseif (= e 116)
+		9
+	elseif (= e 114)
+		13
+	elseif (= e 48)
+		0
+	elseif (= e quote)
+		quote
+	else
+		-1
+; The text of a string or character literal after its opening quote, the last first.
+letrec quoted = fn (r quote acc n ln col)
+	let c = (first r)
+	if (if (< c 0) 1 (= c 10))
+		(errAt ln col "a string or character is never closed")
+	elseif (= c quote)
+		(Ok ⟨acc (after r) (+ n 1)⟩)
+	elseif (= c 92)
+		let v = (escapeOf (second r) quote)
+		if (< v 0)
+			(errAt ln (+ col n) "unknown escape")
+		else
+			(quoted (after (after r)) quote (cons v acc) (+ n 2) ln col)
+	else
+		(quoted (after r) quote (cons c acc) (+ n 1) ln col)
+letrec toLineEnd = fn r
+	if (if (= (first r) 10) 1 (< (first r) 0))
+		r
+	else
+		(toLineEnd (after r))
+letrec tabs = fn (r n)
+	if (= (first r) 9)
+		(tabs (after r) (+ n 1))
+	else
+		⟨r n⟩
+letrec spaces = fn (r n)
+	if (if (= (first r) 32) 1 (= (first r) 13))
+		(spaces (after r) (+ n 1))
+	else
+		⟨r n⟩
+let mk = fn (kind pos spaced)
+	(Tok ⟨kind pos spaced⟩)
+letrec dedent = fn (stack ind pos acc)
+	if (< ind (first stack))
+		(dedent (after stack) ind pos (cons (mk KdDe pos 1) acc))
+	else
+		⟨stack acc⟩
+let isKw = fn w
+	(member w ["use" "as" "type" "alias" "pub" "test" "if" "then" "else" "match" "let" "and" "or" "with"])
+let opensLine = fn kind
+	match kind
+		KdSym s -> (member s continuing)
+		_ -> 0
+; The tokens that a line's start puts before its first token.
+let lineStart = fn (kind stack ind pos acc ln col)
+	match acc
+		~ ->
+			if (< 0 ind)
+				(errAt ln col "the first declaration starts in the first column")
+			else
+				(Ok ⟨stack acc⟩)
+		_ ->
+			if (if (opensLine kind) (< 0 ind) 0)
+				(Ok ⟨stack acc⟩)
+			elseif (< (first stack) ind)
+				(Ok ⟨(cons ind stack) (cons (mk KdIn pos 1) acc)⟩)
+			else
+				let ⟨left acc2⟩ = (dedent stack ind pos acc)
+				if (< (first left) ind)
+					(errAt ln col "this line's indentation matches no line above it")
+				else
+					(Ok ⟨left (cons (mk KdNL pos 1) acc2)⟩)
+let finish = fn (stack pos acc)
+	let ⟨_ acc2⟩ = (dedent stack 0 pos acc)
+	(Ok (rev (cons (mk KdEof pos 1) acc2) ~))
+let symAt = fn r
+	let two = (str [(first r) (second r)])
+	if (member two twoChar)
+		⟨two (after (after r)) 2⟩
+	else
+		let one = (str [(first r)])
+		(if (member one oneChar) ⟨one (after r) 1⟩ ⟨"" r 0⟩)
+; Whether a token ends an operand, so that a - right after it subtracts.
+let endsOperand = fn acc
+	match acc
+		cons (Tok t) _ ->
+			match (fst t)
+				KdInt _ -> 1
+				KdStr _ -> 1
+				KdName w -> (if (isKw w) 0 1)
+				KdUpper _ -> 1
+				KdSym s -> (member s [")" "]" "}" "?"])
+				_ -> 0
+		~ -> 0
+; The next token at r: its kind, what follows, and its width.
+let token = fn (r acc spaced ln col)
+	let c = (first r)
+	if (if (isLower c) 1 (isUpper c))
+		let ⟨back left n⟩ = (word r ~ 0)
+		let w = (str (rev back ~))
+		let kind = (if (isUpper c) (KdUpper w) (if (isKw w) (KdSym w) (KdName w)))
+		(Ok ⟨kind left n⟩)
+	elseif (isDigit c)
+		let ⟨v left n⟩ = (number r 0 0)
+		if (isNameC (first left))
+			(errAt ln col "a number runs into a name")
+		else
+			(Ok ⟨(KdInt v) left n⟩)
+	elseif (if (= c 45) (if (isDigit (second r)) (if spaced 1 (if (endsOperand acc) 0 1)) 0) 0)
+		let ⟨v left n⟩ = (number (after r) 0 0)
+		(Ok ⟨(KdInt (- 0 v)) left (+ n 1)⟩)
+	elseif (= c 34)
+		let ⟨back left n⟩ = (quoted (after r) 34 ~ 1 ln col)?
+		(Ok ⟨(KdStr (str (rev back ~))) left n⟩)
+	elseif (= c 39)
+		let ⟨back left n⟩ = (quoted (after r) 39 ~ 1 ln col)?
+		match back
+			cons one ~ -> (Ok ⟨(KdInt one) left n⟩)
+			_ -> (errAt ln col "a character literal holds one character")
+	else
+		let ⟨s left n⟩ = (symAt r)
+		if (= n 0)
+			(errAt ln col (cat "unexpected character " (str [c])))
+		else
+			(Ok ⟨(KdSym s) left n⟩)
+; depth is how many brackets are open. fresh is 1 before the first token of a line.
+letrec scan = fn (r ln col depth stack acc fresh ind spaced)
+	let c = (first r)
+	if (< c 0)
+		if (< 0 depth)
+			(errAt ln col "a bracket is never closed")
+		else
+			(finish stack (posOf ln col) acc)
+	elseif (= c 10)
+		(scan (after r) (+ ln 1) 1 depth stack acc 1 0 1)
+	elseif (= c 59)
+		(scan (toLineEnd r) ln col depth stack acc fresh ind 1)
+	elseif (if fresh (= c 9) 0)
+		let ⟨left n⟩ = (tabs r 0)
+		(scan left ln (+ col n) depth stack acc 1 n 1)
+	elseif (if (= c 32) 1 (if (= c 13) 1 (= c 9)))
+		if (if fresh (if (= depth 0) (= c 32) 0) 0)
+			let ⟨left n⟩ = (spaces r 0)
+			if (if (= (first left) 10) 1 (if (= (first left) 59) 1 (< (first left) 0)))
+				(scan left ln (+ col n) depth stack acc fresh ind 1)
+			else
+				(errAt ln col "a line is indented with tabs, not spaces")
+		else
+			(scan (after r) ln (+ col 1) depth stack acc fresh ind 1)
+	else
+		let pos = (posOf ln col)
+		let ⟨kind left n⟩ = (token r acc spaced ln col)?
+		let ⟨stack2 acc2⟩ = (if (if fresh (= depth 0) 0) (lineStart kind stack ind pos acc ln col) (Ok ⟨stack acc⟩))?
+		let depth2 =
+			match kind
+				KdSym s -> (if (member s opens) (+ depth 1) (if (member s closes) (- depth 1) depth))
+				_ -> depth
+		if (< depth2 0)
+			(errAt ln col "a bracket closes that none opened")
+		else
+			(scan left ln (+ col n) depth2 stack2 (cons (mk kind pos spaced) acc2) 0 ind 0)
+fn src
+	(scan (chars src) 1 1 0 [0] ~ 1 0 0)
+---

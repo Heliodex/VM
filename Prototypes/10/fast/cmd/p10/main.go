@@ -1,10 +1,12 @@
-// Command p9 compiles and runs L2 program files on Prototype 9.
+// Command p10 compiles and runs L3 and L2 program files on Prototype 10, whose machine is Prototype 9's.
 //
-//	p9 [-root dir] file.l2          runs the file's tests
-//	p9 [-root dir] file.l2 input    runs the program on the input, an L2 expression, and prints the result
-//	p9 [-root dir] -stdin file.l2   runs it on the standard input, as a Str, and writes a Str result as it is
+//	p10 [-root dir] file.l2          runs the file's tests
+//	p10 [-root dir] file.l2 input    runs the program on the input, an L2 expression, and prints the result
+//	p10 [-root dir] -stdin file.l2   runs it on the standard input, as a Str, and writes a Str result as it is
 //
-// Imports are read under the root, which is the file's folder unless -root says otherwise. Compiled files are kept in the user's cache folder, under p9; -nocache turns that off.
+// A .l3 file (../../../l3/SPEC.md) takes the same forms; its input is the text itself, and its main is Str -> Str.
+//
+// Imports are read under the root, which is the file's folder unless -root says otherwise. Compiled files are kept in the user's cache folder, under p10; -nocache turns that off.
 package main
 
 import (
@@ -18,7 +20,7 @@ import (
 )
 
 func fail(err error) {
-	fmt.Fprintln(os.Stderr, "p9:", err)
+	fmt.Fprintln(os.Stderr, "p10:", err)
 	os.Exit(1)
 }
 
@@ -49,7 +51,7 @@ func main() {
 	noCache := flag.Bool("nocache", false, "compile every file, and keep nothing")
 	stdin := flag.Bool("stdin", false, "run the program on the standard input, as a Str")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: p9 [-root dir] [-nocache] file.l2 [input]\n       p9 [-root dir] [-nocache] -stdin file.l2")
+		fmt.Fprintln(os.Stderr, "usage: p10 [-root dir] [-nocache] file.l2 [input]\n       p10 [-root dir] [-nocache] -stdin file.l2")
 	}
 
 	flag.Parse()
@@ -70,6 +72,11 @@ func main() {
 		fail(fmt.Errorf("%s is not under the root %s", path, *root))
 	}
 
+	if strings.HasSuffix(name, ".l3") {
+		runL3(*root, filepath.ToSlash(name), flag.Args()[1:], *stdin)
+		return
+	}
+
 	stages, err := fast.SeedStages()
 	if err != nil {
 		fail(err)
@@ -80,7 +87,7 @@ func main() {
 
 	if dir, err := os.UserCacheDir(); err == nil && !*noCache {
 		compiler.Cache = {
-			Dir: filepath.Join(dir, "p9"),
+			Dir: filepath.Join(dir, "p10"),
 		}
 	}
 
@@ -134,7 +141,7 @@ func main() {
 
 		switch {
 		case failed:
-			fmt.Fprintln(os.Stderr, "p9: the program failed:", text)
+			fmt.Fprintln(os.Stderr, "p10: the program failed:", text)
 			os.Exit(1)
 		case isText:
 			os.Stdout.WriteString(text)

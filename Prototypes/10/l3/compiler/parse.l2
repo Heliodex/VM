@@ -1,0 +1,755 @@
+The parser of L3. The input is the tokens; the output is Ok of the declarations, in the order of the file, or Err of a message. The tokens are first cut into one piece for each declaration.
+---
+ast = compiler/ast.l2
+---
+letrec rev = fn (l acc)
+	match l
+		~ -> acc
+		cons c t -> (rev t (cons c acc))
+letrec catL = fn (a b)
+	match a
+		~ -> b
+		cons c t -> (cons c (catL t b))
+let cat = fn (a b)
+	(str (catL (chars a) (chars b)))
+letrec showNat = fn n
+	match (/ n 10)
+		Err _ -> ""
+		Ok q ->
+			match (% n 10)
+				Err _ -> ""
+				Ok r ->
+					if (< n 10)
+						(str [(+ 48 n)])
+					else
+						(cat (showNat q) (str [(+ 48 r)]))
+let errAt = fn (pos msg)
+	match (/ pos 100000)
+		Err e -> (Err e)
+		Ok ln ->
+			let col = (- pos (* ln 100000))
+			(Err (cat "line " (cat (showNat ln) (cat ", column " (cat (showNat col) (cat ": " msg))))))
+letrec member = fn (x l)
+	match l
+		~ -> 0
+		cons y t -> (if (= x y) 1 (member x t))
+; The end of the tokens stands for itself.
+let kindOf = fn ts
+	match ts
+		cons (Tok t) _ -> (fst t)
+		~ -> KdEof
+let posOf = fn ts
+	match ts
+		cons (Tok t) _ -> (fst (snd t))
+		~ -> 0
+let spacedOf = fn ts
+	match ts
+		cons (Tok t) _ -> (snd (snd t))
+		~ -> 1
+let tl = fn ts
+	match ts
+		cons _ t -> t
+		~ -> ~
+let symOf = fn ts
+	match (kindOf ts)
+		KdSym s -> s
+		_ -> ""
+let isSym = fn (ts s)
+	(= (symOf ts) s)
+let isEnd = fn ts
+	match (kindOf ts)
+		KdEof -> 1
+		_ -> 0
+let isIn = fn ts
+	match (kindOf ts)
+		KdIn -> 1
+		_ -> 0
+let isDe = fn ts
+	match (kindOf ts)
+		KdDe -> 1
+		_ -> 0
+let isNL = fn ts
+	match (kindOf ts)
+		KdNL -> 1
+		_ -> 0
+let describe = fn ts
+	match (kindOf ts)
+		KdInt _ -> "a number"
+		KdStr _ -> "a string"
+		KdName w -> w
+		KdUpper w -> w
+		KdSym s -> s
+		KdNL -> "a new line"
+		KdIn -> "an indented line"
+		KdDe -> "the end of the block"
+		KdEof -> "the end of the declaration"
+let unexpected = fn (ts want)
+	(errAt (posOf ts) (cat "expected " (cat want (cat ", but found " (describe ts)))))
+let expect = fn (ts s)
+	if (isSym ts s)
+		(Ok (tl ts))
+	else
+		(unexpected ts s)
+let lowerName = fn ts
+	match (kindOf ts)
+		KdName w -> (Ok ⟨w (tl ts)⟩)
+		_ -> (unexpected ts "a name")
+let upperName = fn ts
+	match (kindOf ts)
+		KdUpper w -> (Ok ⟨w (tl ts)⟩)
+		_ -> (unexpected ts "a capitalized name")
+; A name a definition or a use of one may take: or is the one operator that option's function is named after.
+let isDefName = fn ts
+	match (kindOf ts)
+		KdName _ -> 1
+		KdSym s -> (= s "or")
+		_ -> 0
+let defName = fn ts
+	match (kindOf ts)
+		KdName w -> w
+		KdSym s -> s
+		_ -> ""
+; Whether the tokens start prefix.Name or prefix.name, with nothing between.
+let isDotted = fn ts
+	let rest = (tl ts)
+	if (isSym rest ".")
+		if (spacedOf rest)
+			0
+		elseif (spacedOf (tl rest))
+			0
+		else
+			1
+	else
+		0
+let afterDot = fn ts
+	(tl (tl ts))
+let upperAfterDot = fn ts
+	if (isDotted ts)
+		match (kindOf (afterDot ts))
+			KdUpper _ -> 1
+			_ -> 0
+	else
+		0
+; A list of items separated by commas, up to a closing symbol.
+letrec commas = fn (ts close item acc)
+	if (isSym ts close)
+		(Ok ⟨(rev acc ~) (tl ts)⟩)
+	else
+		let ⟨one rest⟩ = (item ts)?
+		if (isSym rest ",")
+			(commas (tl rest) close item (cons one acc))
+		elseif (isSym rest close)
+			(Ok ⟨(rev (cons one acc) ~) (tl rest)⟩)
+		else
+			(unexpected rest (cat ", or " close))
+let startsTyAtom = fn ts
+	match (kindOf ts)
+		KdName _ -> 1
+		KdUpper _ -> 1
+		KdSym s -> (if (= s "(") 1 (= s "["))
+		_ -> 0
+let startsAtom = fn ts
+	match (kindOf ts)
+		KdInt _ -> 1
+		KdStr _ -> 1
+		KdName _ -> 1
+		KdUpper _ -> 1
+		KdSym s -> (if (= s "(") 1 (if (= s "[") 1 (= s "{")))
+		_ -> 0
+let startsPat = fn ts
+	match (kindOf ts)
+		KdInt _ -> 1
+		KdStr _ -> 1
+		KdName _ -> 1
+		KdUpper _ -> 1
+		KdSym s -> (if (= s "(") 1 (= s "["))
+		_ -> 0
+letrec
+	ty = fn ts
+		let ⟨a rest⟩ = (tyApp ts)?
+		if (isSym rest "->")
+			let ⟨b left⟩ = (ty (tl rest))?
+			(Ok ⟨(YFun ⟨a b (posOf rest)⟩) left⟩)
+		else
+			(Ok ⟨a rest⟩)
+	tyApp = fn ts
+		match (kindOf ts)
+			KdUpper n ->
+				let ⟨args left⟩ = (tyArgs (tl ts) ~)?
+				(Ok ⟨(YCon ⟨"" n args (posOf ts)⟩) left⟩)
+			KdName p ->
+				if (upperAfterDot ts)
+					let ⟨n rest⟩ = (upperName (afterDot ts))?
+					let ⟨args left⟩ = (tyArgs rest ~)?
+					(Ok ⟨(YCon ⟨p n args (posOf ts)⟩) left⟩)
+				else
+					(tyAtom ts)
+			_ -> (tyAtom ts)
+	tyArgs = fn (ts acc)
+		if (startsTyAtom ts)
+			let ⟨a rest⟩ = (tyAtom ts)?
+			(tyArgs rest (cons a acc))
+		else
+			(Ok ⟨(rev acc ~) ts⟩)
+	tyAtom = fn ts
+		match (kindOf ts)
+			KdName p ->
+				if (upperAfterDot ts)
+					let ⟨n rest⟩ = (upperName (afterDot ts))?
+					(Ok ⟨(YCon ⟨p n ~ (posOf ts)⟩) rest⟩)
+				else
+					(Ok ⟨(YVar ⟨p (posOf ts)⟩) (tl ts)⟩)
+			KdUpper n -> (Ok ⟨(YCon ⟨"" n ~ (posOf ts)⟩) (tl ts)⟩)
+			KdSym s ->
+				if (= s "[")
+					let ⟨a rest⟩ = (ty (tl ts))?
+					let left = (expect rest "]")?
+					(Ok ⟨(YList ⟨a (posOf ts)⟩) left⟩)
+				elseif (= s "(")
+					let ⟨items left⟩ = (commas (tl ts) ")" ty ~)?
+					match items
+						cons one ~ -> (Ok ⟨one left⟩)
+						cons _ _ -> (Ok ⟨(YTup ⟨items (posOf ts)⟩) left⟩)
+						~ -> (unexpected ts "a type")
+				else
+					(unexpected ts "a type")
+			_ -> (unexpected ts "a type")
+letrec
+	pattern = fn ts
+		let ⟨p rest⟩ = (patCons ts)?
+		if (isSym rest "|")
+			(patAlts rest [p] (posOf ts))
+		else
+			(Ok ⟨p rest⟩)
+	patAlts = fn (ts acc pos)
+		if (isSym ts "|")
+			let ⟨p rest⟩ = (patCons (tl ts))?
+			(patAlts rest (cons p acc) pos)
+		else
+			(Ok ⟨(PAlt ⟨(rev acc ~) pos⟩) ts⟩)
+	patCons = fn ts
+		let ⟨p rest⟩ = (patApp ts)?
+		if (isSym rest "::")
+			let ⟨q left⟩ = (patCons (tl rest))?
+			(Ok ⟨(PConsP ⟨p q (posOf rest)⟩) left⟩)
+		else
+			(Ok ⟨p rest⟩)
+	patApp = fn ts
+		match (kindOf ts)
+			KdUpper n -> (patCtor "" n (tl ts) (posOf ts))
+			KdName m ->
+				if (upperAfterDot ts)
+					let ⟨n rest⟩ = (upperName (afterDot ts))?
+					(patCtor m n rest (posOf ts))
+				else
+					(patAtom ts)
+			_ -> (patAtom ts)
+	patCtor = fn (m n rest pos)
+		if (isSym rest "{")
+			(patRecord m n (tl rest) pos)
+		else
+			let ⟨args left⟩ = (patArgs rest ~)?
+			(Ok ⟨(PCtor ⟨m n args pos⟩) left⟩)
+	patRecord = fn (m n rest pos)
+		let ⟨fields left⟩ = (commas rest "}" patField ~)?
+		(Ok ⟨(PRecord ⟨m n fields pos⟩) left⟩)
+	patField = fn ts
+		let ⟨name rest⟩ = (lowerName ts)?
+		if (isSym rest "=")
+			let ⟨p left⟩ = (pattern (tl rest))?
+			(Ok ⟨⟨name p (posOf ts)⟩ left⟩)
+		else
+			(Ok ⟨⟨name (PVar ⟨name (posOf ts)⟩) (posOf ts)⟩ rest⟩)
+	patArgs = fn (ts acc)
+		if (startsPat ts)
+			let ⟨p rest⟩ = (patAtom ts)?
+			(patArgs rest (cons p acc))
+		else
+			(Ok ⟨(rev acc ~) ts⟩)
+	patAtom = fn ts
+		let pos = (posOf ts)
+		match (kindOf ts)
+			KdInt n -> (Ok ⟨(PNum ⟨n pos⟩) (tl ts)⟩)
+			KdStr s -> (Ok ⟨(PText ⟨s pos⟩) (tl ts)⟩)
+			KdName w ->
+				if (upperAfterDot ts)
+					let ⟨n rest⟩ = (upperName (afterDot ts))?
+					if (isSym rest "{")
+						(patRecord w n (tl rest) pos)
+					else
+						(Ok ⟨(PCtor ⟨w n ~ pos⟩) rest⟩)
+				else
+					(Ok ⟨(if (= w "_") (PAny pos) (PVar ⟨w pos⟩)) (tl ts)⟩)
+			KdUpper n ->
+				if (isSym (tl ts) "{")
+					(patRecord "" n (tl (tl ts)) pos)
+				else
+					(Ok ⟨(PCtor ⟨"" n ~ pos⟩) (tl ts)⟩)
+			KdSym s ->
+				if (= s "(")
+					let ⟨items left⟩ = (commas (tl ts) ")" pattern ~)?
+					match items
+						cons one ~ -> (Ok ⟨one left⟩)
+						cons _ _ -> (Ok ⟨(PTuple ⟨items pos⟩) left⟩)
+						~ -> (unexpected ts "a pattern")
+				elseif (= s "[")
+					let ⟨items left⟩ = (commas (tl ts) "]" pattern ~)?
+					(Ok ⟨(PList ⟨items pos⟩) left⟩)
+				else
+					(unexpected ts "a pattern")
+			_ -> (unexpected ts "a pattern")
+let isCmp = fn s
+	(member s ["==" "!=" "<" "<=" ">" ">="])
+letrec
+	expr = fn ts
+		if (isSym ts "if")
+			(ifExpr ts)
+		elseif (isSym ts "match")
+			(matchExpr ts)
+		elseif (isSym ts "\\")
+			(lambda ts)
+		else
+			(pipe ts)
+	body = fn ts
+		if (isIn ts)
+			(block (tl ts))
+		else
+			(expr ts)
+	block = fn ts
+		if (isSym ts "let")
+			let pos = (posOf ts)
+			let ⟨name afterName⟩ = (lowerName (tl ts))?
+			let afterEq = (expect afterName "=")?
+			let ⟨value rest⟩ = (body afterEq)?
+			if (isNL rest)
+				let ⟨then left⟩ = (block (tl rest))?
+				(Ok ⟨(XLet ⟨name value then pos⟩) left⟩)
+			elseif (isDe rest)
+				(errAt pos "a block ends in an expression, not a let")
+			else
+				(unexpected rest "a new line after the let")
+		else
+			let ⟨e rest⟩ = (expr ts)?
+			if (isDe rest)
+				(Ok ⟨e (tl rest)⟩)
+			elseif (isNL rest)
+				(errAt (posOf (tl rest)) "a block is any number of lets and then one expression")
+			else
+				(unexpected rest "the end of the line")
+	ifExpr = fn ts
+		let ⟨c afterC⟩ = (pipe (tl ts))?
+		let afterThen = (expect afterC "then")?
+		let ⟨yes afterYes⟩ = (body afterThen)?
+		let atElse = (if (if (isNL afterYes) (isSym (tl afterYes) "else") 0) (tl afterYes) afterYes)
+		let afterElse = (expect atElse "else")?
+		let ⟨no left⟩ = (body afterElse)?
+		(Ok ⟨(XIf ⟨c yes no (posOf ts)⟩) left⟩)
+	matchExpr = fn ts
+		let ⟨scrut rest⟩ = (pipe (tl ts))?
+		if (isIn rest)
+			let ⟨found left⟩ = (arms (tl rest) ~)?
+			(Ok ⟨(XMatch ⟨scrut found (posOf ts)⟩) left⟩)
+		else
+			(unexpected rest "arms on the lines below, indented")
+	arms = fn (ts acc)
+		let pos = (posOf ts)
+		let ⟨p afterP⟩ = (pattern ts)?
+		let ⟨guard afterG⟩ = (guardOf afterP)?
+		if (isSym afterG "->")
+			(errAt (posOf afterG) "an arm uses =>; -> is for function types and lambdas")
+		else
+			let afterArrow = (expect afterG "=>")?
+			let ⟨e rest⟩ = (body afterArrow)?
+			let all = (cons (Arm ⟨p guard e pos⟩) acc)
+			if (isNL rest)
+				(arms (tl rest) all)
+			elseif (isDe rest)
+				(Ok ⟨(rev all ~) (tl rest)⟩)
+			else
+				(unexpected rest "the end of the arm")
+	guardOf = fn ts
+		if (isSym ts "if")
+			let ⟨g rest⟩ = (pipe (tl ts))?
+			(Ok ⟨[g] rest⟩)
+		else
+			(Ok ⟨~ ts⟩)
+	lambda = fn ts
+		let ⟨params rest⟩ = (patArgs (tl ts) ~)?
+		match params
+			~ -> (unexpected (tl ts) "a parameter")
+			_ ->
+				let afterArrow = (expect rest "->")?
+				let ⟨e left⟩ = (body afterArrow)?
+				(Ok ⟨(XLam ⟨params e (posOf ts)⟩) left⟩)
+	pipe = fn ts
+		let ⟨a rest⟩ = (orE ts)?
+		(pipes a rest)
+	pipes = fn (a ts)
+		if (isSym ts "|>")
+			let ⟨f rest⟩ = (orE (tl ts))?
+			(pipes (XApp ⟨f [a] (posOf ts)⟩) rest)
+		else
+			(Ok ⟨a ts⟩)
+	orE = fn ts
+		let ⟨a rest⟩ = (andE ts)?
+		if (isSym rest "or")
+			let ⟨b left⟩ = (orE (tl rest))?
+			(Ok ⟨(XBin ⟨"or" a b (posOf rest)⟩) left⟩)
+		else
+			(Ok ⟨a rest⟩)
+	andE = fn ts
+		let ⟨a rest⟩ = (cmpE ts)?
+		if (isSym rest "and")
+			let ⟨b left⟩ = (andE (tl rest))?
+			(Ok ⟨(XBin ⟨"and" a b (posOf rest)⟩) left⟩)
+		else
+			(Ok ⟨a rest⟩)
+	cmpE = fn ts
+		let ⟨a rest⟩ = (catE ts)?
+		let op = (symOf rest)
+		if (isCmp op)
+			let ⟨b left⟩ = (catE (tl rest))?
+			if (isCmp (symOf left))
+				(errAt (posOf left) "comparisons do not chain: use and, or brackets")
+			else
+				(Ok ⟨(XBin ⟨op a b (posOf rest)⟩) left⟩)
+		else
+			(Ok ⟨a rest⟩)
+	catE = fn ts
+		let ⟨a rest⟩ = (addE ts)?
+		let op = (symOf rest)
+		if (member op ["::" "++" ".."])
+			let ⟨b left⟩ = (catE (tl rest))?
+			(Ok ⟨(XBin ⟨op a b (posOf rest)⟩) left⟩)
+		else
+			(Ok ⟨a rest⟩)
+	addE = fn ts
+		let ⟨a rest⟩ = (mulE ts)?
+		(adds a rest)
+	adds = fn (a ts)
+		let op = (symOf ts)
+		if (member op ["+" "-"])
+			let ⟨b rest⟩ = (mulE (tl ts))?
+			(adds (XBin ⟨op a b (posOf ts)⟩) rest)
+		else
+			(Ok ⟨a ts⟩)
+	mulE = fn ts
+		let ⟨a rest⟩ = (appE ts)?
+		(muls a rest)
+	muls = fn (a ts)
+		let op = (symOf ts)
+		if (member op ["*" "/" "%"])
+			let ⟨b rest⟩ = (appE (tl ts))?
+			(muls (XBin ⟨op a b (posOf ts)⟩) rest)
+		else
+			(Ok ⟨a ts⟩)
+	appE = fn ts
+		let ⟨f rest⟩ = (postfix ts)?
+		let ⟨args left⟩ = (appArgs rest ~)?
+		let e =
+			match args
+				~ -> f
+				_ -> (XApp ⟨f args (posOf ts)⟩)
+		if (isSym left "?")
+			(Ok ⟨(XTry ⟨e (posOf left)⟩) (tl left)⟩)
+		elseif (isSym left "\\")
+			(errAt (posOf left) "put brackets round a lambda that is an argument")
+		else
+			(Ok ⟨e left⟩)
+	appArgs = fn (ts acc)
+		if (startsAtom ts)
+			let ⟨a rest⟩ = (postfix ts)?
+			(appArgs rest (cons a acc))
+		else
+			(Ok ⟨(rev acc ~) ts⟩)
+	postfix = fn ts
+		let ⟨a rest⟩ = (atom ts)?
+		(fields a rest)
+	fields = fn (a ts)
+		if (isSym ts ".")
+			if (if (spacedOf ts) 1 (spacedOf (tl ts)))
+				(errAt (posOf ts) "a . reads a field, and is written with no spaces")
+			else
+				let ⟨name rest⟩ = (lowerName (tl ts))?
+				(fields (XField ⟨a name (posOf ts)⟩) rest)
+		else
+			(Ok ⟨a ts⟩)
+	atom = fn ts
+		let pos = (posOf ts)
+		match (kindOf ts)
+			KdInt n -> (Ok ⟨(XInt ⟨n pos⟩) (tl ts)⟩)
+			KdStr s -> (Ok ⟨(XStr ⟨s pos⟩) (tl ts)⟩)
+			KdName w ->
+				if (isDotted ts)
+					let after = (afterDot ts)
+					match (kindOf after)
+						KdUpper n -> (ctorAtom w n (tl after) pos)
+						_ ->
+							if (isDefName after)
+								(Ok ⟨(XQual ⟨w (defName after) pos⟩) (tl after)⟩)
+							else
+								(unexpected after "a name")
+				else
+					(Ok ⟨(XName ⟨w pos⟩) (tl ts)⟩)
+			KdUpper n -> (ctorAtom "" n (tl ts) pos)
+			KdSym s ->
+				if (= s "(")
+					let ⟨items left⟩ = (commas (tl ts) ")" expr ~)?
+					match items
+						cons one ~ -> (Ok ⟨one left⟩)
+						cons _ _ -> (Ok ⟨(XTuple ⟨items pos⟩) left⟩)
+						~ -> (unexpected (tl ts) "a value")
+				elseif (= s "[")
+					let ⟨items left⟩ = (commas (tl ts) "]" expr ~)?
+					(Ok ⟨(XList ⟨items pos⟩) left⟩)
+				elseif (= s "{")
+					(update (tl ts) pos)
+				else
+					(unexpected ts "a value")
+			_ -> (unexpected ts "a value")
+	ctorAtom = fn (m n rest pos)
+		if (isSym rest "{")
+			let ⟨inits left⟩ = (commas (tl rest) "}" fieldInit ~)?
+			(Ok ⟨(XRecord ⟨m n inits pos⟩) left⟩)
+		else
+			(Ok ⟨(XCtor ⟨m n pos⟩) rest⟩)
+	fieldInit = fn ts
+		let ⟨name rest⟩ = (lowerName ts)?
+		let afterEq = (expect rest "=")?
+		let ⟨value left⟩ = (expr afterEq)?
+		(Ok ⟨⟨name value (posOf ts)⟩ left⟩)
+	update = fn (ts pos)
+		let ⟨base rest⟩ = (pipe ts)?
+		let afterWith = (expect rest "with")?
+		let ⟨inits left⟩ = (commas afterWith "}" fieldInit ~)?
+		(Ok ⟨(XWith ⟨base inits pos⟩) left⟩)
+let done = fn (ts value)
+	if (isEnd ts)
+		(Ok value)
+	else
+		(unexpected ts "the end of the declaration")
+let isLayout = fn t
+	match t
+		Tok p ->
+			match (fst p)
+				KdIn -> 1
+				KdDe -> 1
+				KdNL -> 1
+				_ -> 0
+letrec flat = fn (ts acc)
+	match ts
+		~ -> (rev acc ~)
+		cons t rest -> (flat rest (if (isLayout t) acc (cons t acc)))
+let endAt = fn pos
+	(Tok ⟨KdEof pos 1⟩)
+; The tokens cut at each new line in the first column.
+letrec pieces = fn (ts depth cur acc)
+	match ts
+		~ -> (rev acc ~)
+		cons t rest ->
+			match t
+				Tok p ->
+					match (fst p)
+						KdEof ->
+							match cur
+								~ -> (rev acc ~)
+								_ -> (rev (cons (rev (cons t cur) ~) acc) ~)
+						KdNL ->
+							if (= depth 0)
+								(pieces rest 0 ~ (cons (rev (cons (endAt (fst (snd p))) cur) ~) acc))
+							else
+								(pieces rest depth (cons t cur) acc)
+						KdIn -> (pieces rest (+ depth 1) (cons t cur) acc)
+						KdDe -> (pieces rest (- depth 1) (cons t cur) acc)
+						_ -> (pieces rest depth (cons t cur) acc)
+letrec pathParts = fn (ts path last)
+	if (isSym ts "/")
+		let ⟨name rest⟩ = (lowerName (tl ts))?
+		(pathParts rest (cat path (cat "/" name)) name)
+	else
+		(Ok ⟨path last ts⟩)
+let useDecl = fn (ts pos)
+	let ⟨name rest⟩ = (lowerName ts)?
+	let ⟨path last left⟩ = (pathParts rest name name)?
+	if (isSym left "as")
+		let ⟨alias end⟩ = (lowerName (tl left))?
+		(done end (DUse ⟨path alias pos⟩))
+	else
+		(done left (DUse ⟨path last pos⟩))
+letrec params = fn (ts acc)
+	match (kindOf ts)
+		KdName w -> (params (tl ts) (cons w acc))
+		_ -> ⟨(rev acc ~) ts⟩
+letrec ctors = fn (ts acc)
+	let ⟨name rest⟩ = (upperName ts)?
+	let ⟨args left⟩ = (tyArgs rest ~)?
+	let all = (cons ⟨name args (posOf ts)⟩ acc)
+	if (isSym left "|")
+		(ctors (tl left) all)
+	else
+		(done left (BSum (rev all ~)))
+let recField = fn ts
+	let ⟨name rest⟩ = (lowerName ts)?
+	let afterColon = (expect rest ":")?
+	let ⟨t left⟩ = (ty afterColon)?
+	(Ok ⟨⟨name t (posOf ts)⟩ left⟩)
+let typeBody = fn ts
+	if (isSym ts "{")
+		let ⟨fields left⟩ = (commas (tl ts) "}" recField ~)?
+		(done left (BRec fields))
+	else
+		(ctors (if (isSym ts "|") (tl ts) ts) ~)
+let typeDecl = fn (vis ts pos)
+	let ⟨name rest⟩ = (upperName ts)?
+	let ⟨vars afterVars⟩ = (params rest ~)
+	let afterEq = (expect afterVars "=")?
+	let b = (typeBody afterEq)?
+	(Ok (DType ⟨vis name vars b pos⟩))
+let aliasDecl = fn (vis ts pos)
+	let ⟨name rest⟩ = (upperName ts)?
+	let ⟨vars afterVars⟩ = (params rest ~)
+	let afterEq = (expect afterVars "=")?
+	let ⟨t left⟩ = (ty afterEq)?
+	(done left (DAlias ⟨vis name vars t pos⟩))
+let isClass = fn ts
+	match (kindOf ts)
+		KdUpper w -> (member w ["Ord" "Eq" "Key"])
+		_ -> 0
+let startsConstraints = fn ts
+	if (isClass ts)
+		match (kindOf (tl ts))
+			KdName _ -> (if (isSym (tl (tl ts)) ".") 1 (isSym (tl (tl ts)) ","))
+			_ -> 0
+	else
+		0
+letrec constraints = fn (ts acc)
+	if (isClass ts)
+		let ⟨class afterClass⟩ = (upperName ts)?
+		let ⟨var rest⟩ = (lowerName afterClass)?
+		let all = (cons ⟨class var (posOf ts)⟩ acc)
+		if (isSym rest ",")
+			(constraints (tl rest) all)
+		else
+			let left = (expect rest ".")?
+			(Ok ⟨(rev all ~) left⟩)
+	else
+		(unexpected ts "Ord, Eq or Key")
+let signature = fn ts
+	let ⟨cs rest⟩ = (if (startsConstraints ts) (constraints ts ~) (Ok ⟨~ ts⟩))?
+	let ⟨t left⟩ = (ty rest)?
+	(done left ⟨cs t⟩)
+letrec defParams = fn (ts acc)
+	if (isSym ts "=")
+		(Ok ⟨(rev acc ~) (tl ts)⟩)
+	elseif (startsPat ts)
+		let ⟨p rest⟩ = (patAtom ts)?
+		(defParams rest (cons p acc))
+	else
+		(unexpected ts "a parameter or =")
+let definition = fn ts
+	let ⟨ps afterEq⟩ = (defParams (tl ts) ~)?
+	let ⟨e left⟩ = (body afterEq)?
+	(done left ⟨ps e⟩)
+let testBody = fn (ts fuel pos)
+	let ⟨e left⟩ = (body ts)?
+	(done left (DTest ⟨e fuel pos⟩))
+let testDecl = fn (ts pos)
+	; fuel n, at the end, is not part of the expression.
+	let back = (rev ts ~)
+	let ⟨main fuel⟩ =
+		match back
+			cons end (cons (Tok n) (cons (Tok w) more)) ->
+				match (fst w)
+					KdName word ->
+						match (fst n)
+							KdInt f -> (if (= word "fuel") ⟨(rev (cons end more) ~) f⟩ ⟨ts 0⟩)
+							_ -> ⟨ts 0⟩
+					_ -> ⟨ts 0⟩
+			_ -> ⟨ts 0⟩
+	if (isDefName main)
+		if (= (defName main) "for")
+			(errAt pos "test for is not built yet: only plain tests are")
+		else
+			(testBody main fuel pos)
+	else
+		(testBody main fuel pos)
+let isSig = fn ts
+	(if (isDefName ts) (isSym (tl ts) ":") 0)
+let startsDef = fn ts
+	(isDefName ts)
+let mkDef = fn (vis name cs t ps e pos)
+	Def
+		dpub = vis
+		dname = name
+		dcons = cs
+		dsig = t
+		dparams = ps
+		dbody = e
+		dat = pos
+; The signature's definition is the piece after it.
+let defOf = fn (vis name pos sig next)
+	match next
+		~ -> (errAt pos (cat name " has a signature but no definition directly below it"))
+		cons ts _ ->
+			if (isSig ts)
+				(errAt pos (cat name " has a signature but no definition directly below it"))
+			elseif (= (defName ts) name)
+				let ⟨ps e⟩ = (definition ts)?
+				let ⟨cs t⟩ = sig
+				let d = (mkDef vis name cs t ps e pos)
+				(Ok (DDef d))
+			else
+				(errAt pos (cat name " has a signature but no definition directly below it"))
+let visibility = fn ts
+	if (isSym ts "pub")
+		let rest = (tl ts)
+		if (isSym rest "(")
+			let ⟨word after⟩ = (lowerName (tl rest))?
+			let left = (expect after ")")?
+			if (= word "all")
+				(Ok ⟨2 left⟩)
+			else
+				(unexpected (tl rest) "all")
+		else
+			(Ok ⟨1 rest⟩)
+	else
+		(Ok ⟨0 ts⟩)
+letrec decls = fn (ps acc)
+	match ps
+		~ -> (Ok (rev acc ~))
+		cons piece more ->
+			let pos = (posOf piece)
+			let ⟨vis ts⟩ = (visibility piece)?
+			if (isSym ts "type")
+				let d = (typeDecl vis (flat (tl ts) ~) pos)?
+				(decls more (cons d acc))
+			elseif (isSym ts "alias")
+				if (= vis 2)
+					(errAt pos "pub(all) is for types")
+				else
+					let d = (aliasDecl vis (flat (tl ts) ~) pos)?
+					(decls more (cons d acc))
+			elseif (isSig ts)
+				if (= vis 2)
+					(errAt pos "pub(all) is for types")
+				else
+					let sig = (signature (flat (tl (tl ts)) ~))?
+					let d = (defOf vis (defName ts) pos sig more)?
+					(decls (tl more) (cons d acc))
+			elseif (= vis 1)
+				(errAt pos "pub goes on a signature, a type or an alias")
+			elseif (= vis 2)
+				(errAt pos "pub goes on a signature, a type or an alias")
+			elseif (isSym ts "use")
+				let d = (useDecl (tl ts) pos)?
+				(decls more (cons d acc))
+			elseif (isSym ts "test")
+				let d = (testDecl (tl ts) pos)?
+				(decls more (cons d acc))
+			elseif (isDefName ts)
+				(errAt pos (cat (defName ts) " has no signature directly above it"))
+			else
+				(unexpected ts "a declaration")
+fn toks
+	(decls (pieces toks 0 ~ ~) ~)
+---

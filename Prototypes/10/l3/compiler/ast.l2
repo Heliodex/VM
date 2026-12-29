@@ -1,0 +1,108 @@
+The types the stages of the L3 compiler pass to each other. A position is one number, line * 100000 + column.
+---
+---
+; Tokens. spaced is 1 when whitespace came before the token.
+type Kind =
+	| KdInt Int
+	| KdStr Str
+	| KdName Str
+	| KdUpper Str
+	| KdSym Str
+	| KdNL
+	| KdIn
+	| KdDe
+	| KdEof
+type Tok = Tok ⟨Kind ⟨Int Int⟩⟩
+; The syntax. YCon is prefix, name, arguments, position.
+type Syn =
+	| YVar ⟨Str Int⟩
+	| YCon ⟨Str Str [Syn] Int⟩
+	| YList ⟨Syn Int⟩
+	| YTup ⟨[Syn] Int⟩
+	| YFun ⟨Syn Syn Int⟩
+type Pat =
+	| PAny Int
+	| PVar ⟨Str Int⟩
+	| PNum ⟨Int Int⟩
+	| PText ⟨Str Int⟩
+	| PTuple ⟨[Pat] Int⟩
+	| PList ⟨[Pat] Int⟩
+	| PConsP ⟨Pat Pat Int⟩
+	| PCtor ⟨Str Str [Pat] Int⟩
+	| PRecord ⟨Str Str [⟨Str Pat Int⟩] Int⟩
+	| PAlt ⟨[Pat] Int⟩
+type Expr =
+	| XInt ⟨Int Int⟩
+	| XStr ⟨Str Int⟩
+	| XName ⟨Str Int⟩
+	| XQual ⟨Str Str Int⟩
+	| XCtor ⟨Str Str Int⟩
+	| XTuple ⟨[Expr] Int⟩
+	| XList ⟨[Expr] Int⟩
+	| XApp ⟨Expr [Expr] Int⟩
+	| XBin ⟨Str Expr Expr Int⟩
+	| XTry ⟨Expr Int⟩
+	| XField ⟨Expr Str Int⟩
+	| XRecord ⟨Str Str [⟨Str Expr Int⟩] Int⟩
+	| XWith ⟨Expr [⟨Str Expr Int⟩] Int⟩
+	| XLam ⟨[Pat] Expr Int⟩
+	| XLet ⟨Str Expr Expr Int⟩
+	| XIf ⟨Expr Expr Expr Int⟩
+	| XMatch ⟨Expr [Arm] Int⟩
+; An arm: pattern, guard (none or one), body, position.
+type Arm = Arm ⟨Pat [Expr] Expr Int⟩
+type TBody =
+	| BSum [⟨Str [Syn] Int⟩]
+	| BRec [⟨Str Syn Int⟩]
+type Def = Def
+	dpub: Int
+	dname: Str
+	dcons: [⟨Str Str Int⟩]
+	dsig: Syn
+	dparams: [Pat]
+	dbody: Expr
+	dat: Int
+; Visibility of a type: 0 private, 1 pub, 2 pub(all).
+type Decl =
+	| DUse ⟨Str Str Int⟩
+	| DType ⟨Int Str [Str] TBody Int⟩
+	| DAlias ⟨Int Str [Str] Syn Int⟩
+	| DDef Def
+	| DTest ⟨Expr Int Int⟩
+; A file to check: its path, whether it is part of the standard library, its declarations.
+type Unit = Unit ⟨Str Int [Decl]⟩
+; What the checker gives: names resolved, types gone.
+type Core =
+	| KInt Int
+	| KText Str
+	| KNil
+	| KLocal Int
+	| KGlobal Int
+	| KCell ⟨Core Core⟩
+	| KCtor ⟨Int [Core]⟩
+	| KTup [Core]
+	| KApp ⟨Core [Core]⟩
+	| KPrim ⟨Int [Core]⟩
+	| KLam ⟨[Int] Core Int⟩
+	| KLet ⟨Int Core Core⟩
+	| KIf ⟨Core Core Core⟩
+	| KTry Core
+	| KMatch ⟨Core [CArm]⟩
+	| KField ⟨Core Int Int⟩
+type CArm = CArm ⟨CPat [Core] Core⟩
+; CTag: the tag, the constructors of the type as (name, tag, arity), the parts.
+type CPat =
+	| CAny
+	| CBind Int
+	| CNum Int
+	| CText Str
+	| CBool Int
+	| CNil
+	| CConsP ⟨CPat CPat⟩
+	| CProd [CPat]
+	| CTag ⟨Int [⟨Str Int Int⟩] [CPat]⟩
+	| COr [CPat]
+; The checked program: each definition (value and line), in the order of their numbers; the number of main, or -1; the tests.
+type Checked = Checked ⟨[⟨Core Int⟩] Int [Core]⟩
+0
+---

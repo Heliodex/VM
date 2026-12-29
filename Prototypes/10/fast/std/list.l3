@@ -1,0 +1,106 @@
+; Lists. Every function here runs in tail calls, so a long list does not nest the run.
+
+lengthFrom : [a] -> Int -> Int
+lengthFrom xs n =
+	match xs
+		[] => n
+		_ :: rest => lengthFrom rest (n + 1)
+
+pub length : [a] -> Int
+length xs = lengthFrom xs 0
+
+reverseOnto : [a] -> [a] -> [a]
+reverseOnto xs done =
+	match xs
+		[] => done
+		x :: rest => reverseOnto rest (x :: done)
+
+pub reverse : [a] -> [a]
+reverse xs = reverseOnto xs []
+
+mapOnto : (a -> b) -> [a] -> [b] -> [b]
+mapOnto f xs done =
+	match xs
+		[] => reverse done
+		x :: rest => mapOnto f rest (f x :: done)
+
+pub map : (a -> b) -> [a] -> [b]
+map f xs = mapOnto f xs []
+
+filterOnto : (a -> Bool) -> [a] -> [a] -> [a]
+filterOnto keep xs done =
+	match xs
+		[] => reverse done
+		x :: rest if keep x => filterOnto keep rest (x :: done)
+		_ :: rest => filterOnto keep rest done
+
+pub filter : (a -> Bool) -> [a] -> [a]
+filter keep xs = filterOnto keep xs []
+
+pub fold : (b -> a -> b) -> b -> [a] -> b
+fold f start xs =
+	match xs
+		[] => start
+		x :: rest => fold f (f start x) rest
+
+pub sum : [Int] -> Int
+sum xs = fold (\total x -> total + x) 0 xs
+
+pub contains : Eq a. a -> [a] -> Bool
+contains wanted xs =
+	match xs
+		[] => False
+		x :: rest => x == wanted or contains wanted rest
+
+takeOnto : Int -> [a] -> [a] -> [a]
+takeOnto n xs done =
+	match xs
+		x :: rest if n > 0 => takeOnto (n - 1) rest (x :: done)
+		_ => reverse done
+
+pub take : Int -> [a] -> [a]
+take n xs = takeOnto n xs []
+
+pub drop : Int -> [a] -> [a]
+drop n xs =
+	match xs
+		_ :: rest if n > 0 => drop (n - 1) rest
+		_ => xs
+
+; Counts from 0.
+pub nth : Int -> [a] -> Option a
+nth n xs =
+	match xs
+		[] => None
+		x :: _ if n == 0 => Some x
+		_ :: rest => nth (n - 1) rest
+
+pub sort : Ord a. [a] -> [a]
+sort xs = sort_by (\a b -> a < b) xs
+
+; back holds what is merged so far, the last first.
+merge : (a -> a -> Bool) -> [a] -> [a] -> [a] -> [a]
+merge before left right back =
+	match (left, right)
+		([], _) => reverseOnto back right
+		(_, []) => reverseOnto back left
+		(x :: xs, y :: ys) if before y x => merge before left ys (y :: back)
+		(x :: xs, _) => merge before xs right (x :: back)
+
+mergePairs : (a -> a -> Bool) -> [[a]] -> [[a]] -> [[a]]
+mergePairs before runs done =
+	match runs
+		a :: b :: rest => mergePairs before rest (merge before a b [] :: done)
+		[a] => reverse (a :: done)
+		[] => reverse done
+
+mergeAll : (a -> a -> Bool) -> [[a]] -> [a]
+mergeAll before runs =
+	match runs
+		[] => []
+		[one] => one
+		_ => mergeAll before (mergePairs before runs [])
+
+; Stable. before says whether its first item goes ahead of its second.
+pub sort_by : (a -> a -> Bool) -> [a] -> [a]
+sort_by before xs = mergeAll before (map (\x -> [x]) xs)
