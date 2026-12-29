@@ -944,9 +944,6 @@ letrec arrows = fn (ts ret)
 	match ts
 		~ -> ret
 		cons t more -> (tArrow t (arrows more ret))
-let localsAdd = fn (ctx name id t)
-	with ctx
-		clocals = (mapPut (clocals ctx) name ⟨id t⟩)
 let newId = fn st
 	let id = (snext st)
 	let st2 = with st
@@ -1251,6 +1248,17 @@ letrec infer = fn (ctx st e want)
 					(errAt ctx pos "? cannot be used in a guard")
 				else
 					(Ok ⟨[c] after⟩)
+	; The value is checked first, so that the pattern's names have known types.
+	let letting = fn (pat value then)
+		let ⟨vt st2⟩ = (fresh st)
+		let ⟨v st3⟩ = (infer ctx st2 value vt)?
+		let ⟨p st4 ps⟩ = (patsOr ctx st3 pat vt noNames)?
+		if (irrefutable p)
+			let ⟨id st5⟩ = (newId st4)
+			let ⟨b st6⟩ = (infer (withNames ctx ps) st5 then want)?
+			(Ok ⟨(KLet ⟨id v (unpack [p] [id] b)⟩) st6⟩)
+		else
+			(errAt ctx (patPos pat) "a let takes a pattern that every value matches: use match for one that may not")
 	let matching = fn (scrut arms pos)
 		let ⟨s st2⟩ = (fresh st)
 		let ⟨cs st3⟩ = (infer ctx st2 scrut s)?
@@ -1361,13 +1369,8 @@ letrec infer = fn (ctx st e want)
 			let ⟨pats inner pos⟩ = q
 			(lambda pats inner pos)
 		XLet q ->
-			let ⟨name value then pos⟩ = q
-			let ⟨vt st2⟩ = (fresh st)
-			let ⟨v st3⟩ = (infer ctx st2 value vt)?
-			let ⟨id st4⟩ = (newId st3)
-			let inside = (if (= name "_") ctx (localsAdd ctx name id vt))
-			let ⟨b st5⟩ = (infer inside st4 then want)?
-			(Ok ⟨(KLet ⟨id v b⟩) st5⟩)
+			let ⟨pat value then pos⟩ = q
+			(letting pat value then)
 		XIf q ->
 			let ⟨c yes no pos⟩ = q
 			let ⟨cc st2⟩ = (infer ctx st c tBool)?

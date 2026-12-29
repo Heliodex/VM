@@ -171,3 +171,20 @@ lines =
 	]
 
 test lines == 6
+
+type Wrap = Wrap Int Int
+
+halves : Int -> Option (Int, Int)
+halves n = if n > 0 then Some (n, n + 1) else None
+
+lets : Int -> Option Int
+lets n =
+	let (a, b) = halves n ?
+	let Wrap c d = Wrap b a
+	let R { a = e } = R { a = c + d, b = 0 }
+	let _ = halves e ?
+	let (f, (g, _)) = (e, halves a ?)
+	let h = f + g
+	Some h
+
+test lets 1 == Some 4 and lets 0 == None

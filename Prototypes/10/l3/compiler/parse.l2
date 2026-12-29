@@ -318,12 +318,12 @@ letrec
 	block = fn ts
 		if (isSym ts "let")
 			let pos = (posOf ts)
-			let ⟨name afterName⟩ = (lowerName (tl ts))?
-			let afterEq = (expect afterName "=")?
+			let ⟨p afterP⟩ = (pattern (tl ts))?
+			let afterEq = (expect afterP "=")?
 			let ⟨value rest⟩ = (body afterEq)?
 			if (isNL rest)
 				let ⟨then left⟩ = (block (tl rest))?
-				(Ok ⟨(XLet ⟨name value then pos⟩) left⟩)
+				(Ok ⟨(XLet ⟨p value then pos⟩) left⟩)
 			elseif (isDe rest)
 				(errAt pos "a block ends in an expression, not a let")
 			else

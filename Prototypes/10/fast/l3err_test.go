@@ -52,6 +52,9 @@ func TestL3Errors(t *testing.T) {
 		{"or defined", "or : Int\nor = 1\n", "line 1, column 1: or is an operator, and cannot be defined"},
 		{"Eq through a type", "type F = F (Int -> Int)\nf : F -> Bool\nf x = x == x\n", "line 3, column 9: Int -> Int cannot be compared"},
 		{"constraint of nothing", "f : Ord b. Int -> Int\nf x = x\n", "line 1, column 5: b is not in the signature"},
+		{"refutable let", "f : [Int] -> Int\nf xs =\n\tlet x :: _ = xs\n\tx\n", "line 3, column 8: a let takes a pattern that every value matches"},
+		{"refutable let of a constructor", "f : Option Int -> Int\nf o =\n\tlet Some x = o\n\tx\n", "a let takes a pattern that every value matches"},
+		{"let with parameters", "f : Int\nf =\n\tlet g x = x\n\t1\n", "line 3, column 8: expected ="},
 		{"built-in type", "type Option = A\n", "Option is a built-in type"},
 	}
 

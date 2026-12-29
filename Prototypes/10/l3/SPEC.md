@@ -106,6 +106,7 @@ hypotSquared a b =
 - `name p1 p2 = body`. The body is on the same line, or a block below.
 - A parameter is a name or a pattern that every value matches.
 - A block is any number of `let`s, then one expression.
+- `let` takes a name, or any pattern that every value matches: `let (a, b) = halve xs`, `let Point { x } = p`, `let (q, r) = divide n ?`. A pattern that some value does not match is an error, and takes a `match`.
 - `\x y -> e` is a lambda, a function without a name. Its body is on the same line, or a block below:
 
 ```

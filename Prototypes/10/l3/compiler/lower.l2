@@ -266,6 +266,17 @@ letrec armsI = fn (arms body)
 			match sure
 				Always -> inside
 				When x -> (IIf ⟨x inside (armsI more body)⟩)
+let single = fn arms
+	match arms
+		cons (CArm a) ~ ->
+			let ⟨pat guard _⟩ = a
+			if (= guard ~)
+				match (test pat (IVar 999999))
+					Always -> 1
+					When unused -> 0
+			else
+				0
+		_ -> 0
 ; A core without a ?.
 letrec
 	low = fn c
@@ -325,21 +336,36 @@ letrec
 						(join m branches k)
 				(cps a n after)
 			KMatch p ->
-				let after =
-					fn (sv m)
-						let branches =
-							fn (free j)
-								let arm =
-									fn x
-										(cps x free j)
-								(letI 999999 sv (armsI (snd p) arm))
-						(join m branches k)
-				(cps (fst p) n after)
+				; One arm that matches everything, as a let's pattern does, needs no function for what follows.
+				if (single (snd p))
+					let bound =
+						fn (sv m)
+							(cpsArm (snd p) sv m k)
+					(cps (fst p) n bound)
+				else
+					(cpsMatch p n k)
 			_ ->
 				let after =
 					fn (vs m)
 						(k (build c vs) m)
 				(cpsList (children c) n after)
+	cpsArm = fn (arms sv m k)
+		match arms
+			cons (CArm a) more ->
+				let ⟨pat guard b⟩ = a
+				(letI 999999 sv (lets (binds pat (IVar 999999)) (cps b m k)))
+			~ -> INil
+	cpsMatch = fn (p n k)
+		let after =
+			fn (sv m)
+				let branches =
+					fn (free j)
+						let arm =
+							fn x
+								(cps x free j)
+						(letI 999999 sv (armsI (snd p) arm))
+				(join m branches k)
+		(cps (fst p) n after)
 	; k is written once, as a function that each branch calls.
 	join = fn (m branches k)
 		let j =
