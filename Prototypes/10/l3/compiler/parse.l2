@@ -83,8 +83,23 @@ let describe = fn ts
 		KdIn -> "an indented line"
 		KdDe -> "the end of the block"
 		KdEof -> "the end of the declaration"
+let isBar = fn ts
+	match (kindOf ts)
+		KdSym s -> (= s "|")
+		_ -> 0
+; A | that no pattern takes, here or at the start of the next line, has its own message.
+; The tokens from the first that is not layout.
+letrec pastLayout = fn ts
+	match (kindOf ts)
+		KdNL -> (pastLayout (tl ts))
+		KdIn -> (pastLayout (tl ts))
+		KdDe -> (pastLayout (tl ts))
+		_ -> ts
 let unexpected = fn (ts want)
-	(errAt (posOf ts) (cat "expected " (cat want (cat ", but found " (describe ts)))))
+	if (isBar (pastLayout ts))
+		(errAt (posOf (pastLayout ts)) "this | continues no pattern: a line starting with | goes directly below a match arm's alternatives, indented as the arm's first line, before the =>")
+	else
+		(errAt (posOf ts) (cat "expected " (cat want (cat ", but found " (describe ts)))))
 let expect = fn (ts s)
 	if (isSym ts s)
 		(Ok (tl ts))
@@ -224,6 +239,19 @@ letrec
 			(patAlts rest (cons p acc) pos)
 		else
 			(Ok ⟨(PAlt ⟨(rev acc ~) pos⟩) ts⟩)
+	; The pattern of an arm, whose alternatives may also each start a line: one indented as the arm's first line is, so that only a new line comes before the |.
+	armPattern = fn ts
+		let ⟨p rest⟩ = (patCons ts)?
+		(armAlts rest [p] (posOf ts))
+	armAlts = fn (ts acc pos)
+		let at = (if (if (isNL ts) (isSym (tl ts) "|") 0) (tl ts) ts)
+		if (isSym at "|")
+			let ⟨p rest⟩ = (patCons (tl at))?
+			(armAlts rest (cons p acc) pos)
+		else
+			match acc
+				cons one ~ -> (Ok ⟨one ts⟩)
+				_ -> (Ok ⟨(PAlt ⟨(rev acc ~) pos⟩) ts⟩)
 	patCons = fn ts
 		let ⟨p rest⟩ = (patApp ts)?
 		if (isSym rest "::")
@@ -329,7 +357,7 @@ letrec
 			let ⟨e rest⟩ = (expr ts)?
 			if (isDe rest)
 				(Ok ⟨e (tl rest)⟩)
-			elseif (isNL rest)
+			elseif (if (isNL rest) (if (isSym (tl rest) "|") 0 1) 0)
 				(errAt (posOf (tl rest)) "a block is any number of lets and then one expression")
 			else
 				(unexpected rest "the end of the line")
@@ -350,7 +378,7 @@ letrec
 			(unexpected rest "arms on the lines below, indented")
 	arms = fn (ts acc)
 		let pos = (posOf ts)
-		let ⟨p afterP⟩ = (pattern ts)?
+		let ⟨p afterP⟩ = (armPattern ts)?
 		let ⟨guard afterG⟩ = (guardOf afterP)?
 		if (isSym afterG "->")
 			(errAt (posOf afterG) "an arm uses =>; -> is for function types and lambdas")
@@ -358,7 +386,7 @@ letrec
 			let afterArrow = (expect afterG "=>")?
 			let ⟨e rest⟩ = (body afterArrow)?
 			let all = (cons (Arm ⟨p guard e pos⟩) acc)
-			if (isNL rest)
+			if (if (isNL rest) (if (isSym (tl rest) "|") 0 1) 0)
 				(arms (tl rest) all)
 			elseif (isDe rest)
 				(Ok ⟨(rev all ~) (tl rest)⟩)

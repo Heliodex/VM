@@ -19,7 +19,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 10. **A record type and a constructor with one name.** *Chosen:* an error.
 11. **A local or a top-level name that is also a file's prefix.** *Chosen:* an error where `name.x` is written, since it could mean either.
 12. **Shadowing.** *Chosen:* allowed for locals, over locals and top-level names. A file's own definition may hide `not`. The built-in types and `True`, `False`, `Some`, `None`, `Ok`, `Err` cannot be declared again.
-13. **What `main` may be.** Section 1 says a function of its input. *Chosen:* `p10` runs `Str -> Str` and `Str -> Result Str Str` (the `Err` is written to the standard error), and refuses other types. *Or:* check a structured input as L2 does, which needs a syntax for inputs.
+13. **What `main` may be.** *Resolved:* `Str -> Str` or `Str -> Result Str Str`, whose `Err` is written to the standard error; other types are refused (SPEC.md section 1).
 14. **A file of the program with a library file's name.** *Chosen:* an error. *Or:* the program's file wins.
 15. **`fuel`.** It is not a keyword. *Chosen:* `fuel n` is the last two words of a test. A test with none gets 10,000,000 steps.
 16. **Which tests run.** *Chosen:* those of the file given. Tests of the files it uses are checked but not run.
@@ -31,7 +31,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 ## Consequences of the layout rules worth a second look
 
 21. **No block inside brackets.** *Resolved:* a lambda's `->` at the end of a line inside brackets turns layout on for its body, up to the closing bracket (SPEC.md section 3). A `match` or `let` that is not a lambda's body still cannot be written inside brackets.
-22. **Or-patterns stay on one line.** `|` is not an operator, so a line cannot start with it, except in a `type` declaration. The word counter's table of punctuation is one long line.
+22. **Or-patterns stay on one line.** *Resolved:* a line starting with `|`, indented as a match arm's first line is, continues the arm's pattern (SPEC.md section 6).
 23. **No `else if` guard chains in `match` without `_`.** A chain of range tests is `_ if … =>` arms, which reads less well than L2's `cond`; `if … else if` serves outside a `match`.
 
 ## Properties (`test for`)

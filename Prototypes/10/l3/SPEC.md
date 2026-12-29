@@ -49,7 +49,7 @@ Paths are from the root folder. Cycles between files are an error. Each name sta
 
 ### A program
 
-A program is a file with a `pub main`, a function of its input:
+A program is a file with a `pub main`, a function of its input. Its type is `Str -> Str`, or `Str -> Result Str Str`, whose `Err` is written to the standard error; a `pub main` of any other type is an error.
 
 ```
 pub main : Str -> Str
@@ -244,6 +244,17 @@ match (word, rest)
 ```
 
 - `match` patterns: `_`, a name, a number, a string, a tuple, a list `[]`, `[a, b]` or `h :: t`, a constructor, a record `Point { x, y = 0 }` (fields may be left out), and `p | q | …`, which matches if any alternative does. Every name bound by one alternative must be bound by all of them, with the same type: `Square s | Circle s` is allowed, `Rect w h | Circle w` is not, since `h` is missing from the second.
+- The alternatives of an arm's pattern may be split over lines, each new line starting with `|`:
+
+```
+match c
+	894 | 903
+	| 1548 | 1563
+	| 2404 if strict => Separator
+	_ => Letter
+```
+
+  Such a line is indented exactly as the arm's first line is, and follows it with only blank lines and comments between. The guard and the `=>` come after the last alternative, on its line, and the body follows the `=>` as in any arm. A `|` that ends a line does not continue it, and a line starting with `|` anywhere else is an error (except in a `type` declaration). Inside brackets, such as `Some (1 | 2)`, line breaks already mean nothing.
 - An arm is `pattern => body`, the body on the same line or a block below. `->` is only for function types and lambdas.
 - An arm may have a guard, `if condition`. A guarded arm does not count towards covering.
 - Arms must cover every value, and each must be reachable.
