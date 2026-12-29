@@ -17,7 +17,7 @@ type (
 		Name, File string
 	}
 
-	// ProgramTest is a test: its input and its output (expressions of the program), its fuel, and its outcome: value, error, out_of_fuel or not_data.
+	// ProgramTest is a test: its input and its output (expressions of the program), its fuel, and its outcome: value, error, out_of_fuel or not_data (TestStatus).
 	ProgramTest struct {
 		Line int
 		Input, Output, Outcome string
@@ -44,11 +44,31 @@ func parseProgramImport(text string, line int) (ProgramImport, error) {
 		return {}, fmt.Errorf("line %d: an import is name = path, but this is %s", line, text)
 	}
 
+	if why := unbindable(name); why != "" {
+		return ProgramImport{}, fmt.Errorf("line %d: %s %s", line, name, why)
+	}
+
 	return {
 		Line: line,
 		Name: name,
 		File: file,
 	}, nil
+}
+
+// unbindable is why a name cannot be bound, or "". An import binds its name, so it is refused as a let of it is (../l2/programs/boot: checkBinder in the desugarer, letNameOk in the parser).
+func unbindable(name string) string {
+	switch name {
+	case "+", "-", "*", "/", "%", "<", "=", "@", "head", "tail", "fst", "snd", "fix":
+		return "is a primitive, and cannot be bound"
+	case "fn", "let", "letrec", "if", "match", "cond", "with", "check", "untyped", "type", "_", "~":
+		return "cannot be bound"
+	}
+
+	if name[0] >= 'A' && name[0] <= 'Z' {
+		return "is a constructor, and cannot be bound"
+	}
+
+	return ""
 }
 
 // parseProgramTest reads input => output fuel n.

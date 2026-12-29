@@ -225,7 +225,7 @@ func (c *Compiled) Text(v Value) (s string, isText, failed bool) {
 	return s, isText, failed && isText
 }
 
-// quoted gives a Str as quoted text, with what does not print escaped by its number. It is false for a value that is not a Str, and for one that holds a number that is no code point.
+// quoted gives a Str as quoted text, a literal that reads back as it: ", \\, newline, tab, carriage return and NUL are escaped, and every other character is written as it is. It is false for a value that is not a Str, and for one that holds a number that is no code point.
 func quoted(v Value) (string, bool) {
 	codes, ok := codesOf(v)
 	if !ok {
@@ -250,6 +250,10 @@ func quoted(v Value) (string, bool) {
 			b.WriteString(`\n`)
 		case r == '\t':
 			b.WriteString(`\t`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r == 0:
+			b.WriteString(`\0`)
 		default:
 			b.WriteRune(r)
 		}

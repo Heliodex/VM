@@ -180,7 +180,7 @@ func main() {
 		}
 
 		if test.Outcome != "value" {
-			if o.Status != test.Outcome {
+			if fast.TestStatus(o) != test.Outcome {
 				report("%s, the test expects %s", outcome(c, o), test.Outcome)
 				printAt(load, o.At)
 

@@ -91,18 +91,45 @@ let here = fn (n d)
 	(dcat (mark (nline n) (ncol n)) d)
 let lineErr = fn (ln msg)
 	(Err (str (cat (chars "line ") (cat (showNat ln) (cat (chars ": ") (chars msg))))))
-let isLowerB = fn c
-	(if (< 96 c) (< c 123) (= c 95))
 let isUpperB = fn c
 	(if (< 64 c) (< c 91) 0)
 let isDigitB = fn c
 	(if (< 47 c) (< c 58) 0)
-let isWordB = fn c
-	(if (isLowerB c) 1 (if (isUpperB c) 1 (isDigitB c)))
+; Whether a character can be in a name, as the tokenizer has it: any but whitespace and ( ) [ ] { } ⟨ ⟩ " ; : , ? . and the code 1 of a mark.
+let isNameB = fn c
+	match c
+		1 -> 0
+		9 -> 0
+		10 -> 0
+		13 -> 0
+		32 -> 0
+		34 -> 0
+		40 -> 0
+		41 -> 0
+		44 -> 0
+		46 -> 0
+		58 -> 0
+		59 -> 0
+		63 -> 0
+		91 -> 0
+		93 -> 0
+		123 -> 0
+		125 -> 0
+		10216 -> 0
+		10217 -> 0
+		_ -> 1
+let isArrowB = fn l
+	(if (= (hd l) 45) (if (= (@ (tlOf l)) 1) 0 (= (hd (tlOf l)) 62)) 0)
 letrec wordLen = fn (l n)
-	(if (= (@ l) 1) n (if (isWordB (hd l)) (wordLen (tlOf l) (+ n 1)) n))
+	if (= (@ l) 1)
+		n
+	elseif (isArrowB l)
+		n
+	else
+		(if (isNameB (hd l)) (wordLen (tlOf l) (+ n 1)) n)
+; The length of the name a line starts with, or 0: a name does not start as a constructor or a number does.
 let identLen = fn l
-	(if (= (@ l) 1) 0 (if (isLowerB (hd l)) (wordLen l 0) 0))
+	(if (= (@ l) 1) 0 (if (isUpperB (hd l)) 0 (if (isDigitB (hd l)) 0 (wordLen l 0))))
 letrec startsWith = fn (p l)
 	if (= (@ p) 1)
 		1
@@ -252,6 +279,9 @@ letrec allFieldsOf = fn ks
 		(allFieldsOf (tlOf ks))
 let anyKids = fn ks
 	(if (= (@ ks) 1) 0 1)
+; The forms that are read only where an expression is, and so not as an argument.
+let isBlockForm = fn t
+	(if (startsWith (chars "match ") t) 1 (if (eqL t (chars "cond")) 1 (startsWith (chars "with ") t)))
 letrec
 	fieldValue = fn (value ln cl ks)
 		if (= (@ value) 1)
@@ -378,6 +408,10 @@ letrec
 	argsOf = fn ks
 		if (= (@ ks) 1)
 			(Ok ~)
+		elseif (isBlockForm (ntext (hdN ks)))
+			lineErr
+				(nline (hdN ks))
+				"a match, a cond or a with cannot be an argument: bind it with let first"
 		else
 			let a = (expr (hdN ks))?
 			let more = (argsOf (tlOf ks))?

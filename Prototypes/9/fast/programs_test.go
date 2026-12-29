@@ -52,6 +52,14 @@ func TestPrograms(t *testing.T) {
 				continue
 			}
 
+			if test.Outcome != "value" {
+				if out := Run(c.Program, input, test.Fuel); TestStatus(out) != test.Outcome {
+					t.Errorf("%s:%d: the program is %s, not %s: %s", path, test.Line, TestStatus(out), test.Outcome, out.Message)
+				}
+
+				continue
+			}
+
 			want, err := c.Eval(test.Output)
 			if err != nil {
 				t.Errorf("%s:%d: the output %s: %v", path, test.Line, test.Output, err)

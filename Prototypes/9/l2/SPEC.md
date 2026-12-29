@@ -27,8 +27,8 @@ fn n
 ## 2. Tokens
 
 - **Integers**: digits, with an immediately preceding `-` for a negative one. `- 5` is the name `-` applied to 5. A literal is between -(2^53 - 1) and 2^53 - 1; computed integers have no limit. A token that starts like a number must be one (`1-2` is an error).
-- **Strings**: `"…"`, on one line, with the escapes `\"`, `\\`, `\n`, `\t` and `\0`. There is no `\r` and there are no character literals.
-- **Names**: a run of characters other than whitespace and `( ) [ ] { } ⟨ ⟩ " ; : , ? .`, not including `->`. The name that a `let`, a block binding or a record field line defines is narrower: a lowercase letter or `_`, then letters, digits and `_`.
+- **Strings**: `"…"`, on one line, with the escapes `\"`, `\\`, `\n`, `\t`, `\r` and `\0`. There are no character literals. A printed `Str` escapes exactly these, and writes every other character as it is, so it reads back.
+- **Names**: a run of characters other than whitespace and `( ) [ ] { } ⟨ ⟩ " ; : , ? .`, not including `->`. A `let`, a block binding, a parameter and a record field take the same names (`a-b` is one).
 - **Comments**: `;` to the end of the line.
 - A `.` stands only between spaces, and is an error wherever an expression or a type is read.
 
@@ -69,7 +69,7 @@ fn src
 | record value | `Con`, one `field = value` to a line below |
 | record update | `with e`, one `field = value` to a line below |
 
-A field or binding may have a block value (`name =`). A `match`, `cond`, `let` or `if` cannot be an argument line of an application: bind it with `let` first. A `fn` can.
+A field or binding may have a block value (`name =`). A `match`, `cond`, `with`, `let` or `if` with lines below it cannot be an argument line of an application: bind it with `let` first. A `fn` can.
 
 ```
 let fact = fix
@@ -246,7 +246,7 @@ The program's input is checked against its inferred input type in the same way. 
 
 ## 10. Imports
 
-`name = path` compiles the file at `path`, under the root folder (not relative to the importing file), and binds its value to `name`. An imported value may be anything, not only a function, and is generalized like a `let`.
+`name` is one a `let` could bind: `head`, a keyword or a capitalized name is refused. `name = path` compiles the file at `path`, under the root folder (not relative to the importing file), and binds its value to `name`. An imported value may be anything, not only a function, and is generalized like a `let`.
 
 Every type a file declares is visible to its importers, and to theirs, with its constructors and fields; it is not imported by name. A file reached by two routes declares its types once. Two different files declaring the same type or constructor name are an error. A file that imports itself, directly or not, is an error.
 
@@ -295,7 +295,7 @@ Point
 	y = 2 => 3 fuel 1000
 ```
 
-In place of the output, `error` expects a run-time error and `out_of_fuel` a run that exhausts its fuel. (`not_data` is accepted and no run can give it.) A refused input is a value, `Err "…"`, not an error. The text is split at the first ` => ` and then at the first ` fuel `.
+In place of the output, `error` expects a run-time error and `out_of_fuel` a run that exhausts its fuel. `not_data` expects a run whose value holds a function, which no output can be written for. A refused input is a value, `Err "…"`, not an error. The text is split at the first ` => ` and then at the first ` fuel `.
 
 A step is one form evaluated or one call; `fuel` bounds them (`../SPEC.md` section 5).
 

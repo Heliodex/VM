@@ -82,6 +82,7 @@ let escapeOf = fn e
 		92 -> 92
 		110 -> 10
 		116 -> 9
+		114 -> 13
 		48 -> 0
 		_ -> -2
 let digitsOf = fn ws
