@@ -17,6 +17,7 @@ type Entry =
 	| ESum ⟨Str ⟨[Int] [⟨Str ⟨Int Int⟩⟩]⟩⟩
 	| ERecC ⟨Str ⟨[Int] ⟨Int ⟨[Str] Ty⟩⟩⟩⟩
 	| EAcc ⟨Str ⟨Int Int⟩⟩
+	| EBarred Str ; a field that may not be read or changed, and why
 type Look =
 	| Found Entry
 	| Missing
@@ -501,6 +502,9 @@ let lookupEntry = fn (st e p level)
 		ERecC r ->
 			let ⟨ty st1⟩ = (fresh st level)
 			⟨ty (addErr st1 (posMsg (snd p) (cat (fst p) " is a record: write its fields in braces")))⟩
+		EBarred why ->
+			let ⟨ty st1⟩ = (fresh st level)
+			⟨ty (addErr st1 (posMsg (snd p) why))⟩
 		_ -> (notBound st p level)
 let lookupName = fn (st env p level)
 	match (findE env (fst p))
@@ -879,7 +883,11 @@ let withE = fn (inf st env node level)
 	let ⟨found recName _⟩ = (accOf env field)
 	if (= found 0)
 		let ⟨ty st1⟩ = (fresh st level)
-		⟨ty (addErr st1 (posMsg pos (cat field " is not a field of any record: a with takes its record from its first field")))⟩
+		let why =
+			match (findE env field)
+				Found (EBarred barred) -> barred
+				_ -> (cat field " is not a field of any record: a with takes its record from its first field")
+		⟨ty (addErr st1 (posMsg pos why))⟩
 	else
 		(withRec inf st env base inits recName level)
 let patFail = fn (st at msg)
@@ -1416,6 +1424,13 @@ letrec convFields = fn (env pm fs)
 			let ty = (convType env pm (fst (snd f)))?
 			let more = (convFields env pm (tl fs))?
 			(Ok (cons ty more))
+; The fields of one of several constructors: a value of the type may be another, so only a match can reach them.
+letrec barFields = fn (env sumN names)
+	match names
+		~ -> env
+		cons name rest ->
+			let why = (cat name (cat " is a field of " (cat sumN ", which has more than one constructor: use match")))
+			(barFields (envCons (envCons env ⟨name (EBarred why)⟩) ⟨(cat "@" name) (EBarred why)⟩) sumN rest)
 letrec addAccessors = fn (env cname sumN ids names tys j n)
 	if (= (@ names) 1)
 		env
@@ -1438,7 +1453,10 @@ let recEnv = fn (env pm cname fs k sumN ids)
 	let names = (fieldNames fs)
 	let pay = (payloadOfT tys)
 	let env1 = (envCons env ⟨cname (ERecC ⟨sumN ⟨ids ⟨k ⟨names pay⟩⟩⟩⟩)⟩)
-	(Ok (addAccessors env1 cname sumN ids names tys 1 (lenOf names)))
+	if (< 1 (lenOf (sumSig env sumN)))
+		(Ok (barFields env1 sumN names))
+	else
+		(Ok (addAccessors env1 cname sumN ids names tys 1 (lenOf names)))
 letrec prepSums = fn (st env ds)
 	if (= (@ ds) 1)
 		(Ok ⟨st ⟨env ~⟩⟩)

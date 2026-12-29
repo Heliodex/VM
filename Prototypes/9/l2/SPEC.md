@@ -203,7 +203,7 @@ type S =
 
 Each field name is also a function reading it, `(x p)`, so a field name is declared once among all records in sight. A value names every field once, in any order. `with p` then fields gives a copy with those changed; the fields' types stay the same, and the constructor is the one that has the first field named.
 
-Neither a field function nor `with` checks which constructor it was given. On a type of several constructors, use them only on a value known to be the right one; otherwise the run can end with a machine error (`head of a value that is not a cell`) or give a wrong value. A `match` is checked.
+A field function and `with` work only on the fields of a type with one constructor. A value of a type with several may be any of them, so using one of their fields this way is a check error, and the value is taken apart with `match`.
 
 ```
 let p = Point
