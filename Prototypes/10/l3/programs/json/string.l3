@@ -39,10 +39,11 @@ surrogate : Int -> [Int] -> Result (Int, [Int]) ([Int], Str)
 surrogate c after =
 	match after
 		'\\' :: 'u' :: more if within 55296 56319 c =>
-			let low = hex more 4 0 ?
-			match low
-				(d, rest) if within 56320 57343 d => Ok (65536 + (c - 55296) * 1024 + (d - 56320), rest)
-				_ => Ok (c, after)
+			let (d, rest) = hex more 4 0 ?
+			if within 56320 57343 d then
+				Ok (65536 + (c - 55296) * 1024 + (d - 56320), rest)
+			else
+				Ok (c, after)
 		_ => Ok (c, after)
 
 ; The character a one-letter escape stands for, or -1.

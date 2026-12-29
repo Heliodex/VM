@@ -17,8 +17,8 @@ place l n line col =
 
 report : [Int] -> [Int] -> Str -> Str
 report source left why =
-	match place source (list.length source - list.length left) 1 1
-		(line, column) => str.join "" ["line ", str.show_int line, ", column ", str.show_int column, ": ", why]
+	let (line, column) = place source (list.length source - list.length left) 1 1
+	str.join "" ["line ", str.show_int line, ", column ", str.show_int column, ": ", why]
 
 pub main : Str -> Result Str Str
 main source =

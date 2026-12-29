@@ -58,21 +58,14 @@ signed l acc =
 
 number : [Int] -> Read
 number l =
-	let start =
+	let (text, sign) =
 		match l
 			'-' :: rest => (rest, ['-'])
 			_ => (l, [])
-	match start
-		(text, sign) =>
-			let whole = integer text sign ?
-			match whole
-				(intAcc, intRest) =>
-					let frac = fraction intRest intAcc ?
-					match frac
-						(fracAcc, fracRest) =>
-							let exp = exponent fracRest fracAcc ?
-							match exp
-								(expAcc, rest) => Ok (v.JNum (str.of (list.reverse expAcc)), rest)
+	let (intAcc, intRest) = integer text sign ?
+	let (fracAcc, fracRest) = fraction intRest intAcc ?
+	let (expAcc, rest) = exponent fracRest fracAcc ?
+	Ok (v.JNum (str.of (list.reverse expAcc)), rest)
 
 word : [Int] -> Str -> v.Json -> Read
 word l text value =
@@ -92,9 +85,8 @@ item : [Int] -> Int -> Read
 item l depth =
 	match l
 		'"' :: rest =>
-			let s = jstring.string rest ?
-			match s
-				(text, left) => Ok (v.JStr text, left)
+			let (text, left) = jstring.string rest ?
+			Ok (v.JStr text, left)
 		'[' :: rest =>
 			if depth < 5000 then
 				let inner = ws rest
@@ -119,45 +111,37 @@ item l depth =
 
 elements : [Int] -> Int -> [v.Json] -> Read
 elements l depth acc =
-	let read = item l depth ?
-	match read
-		(value, rest) =>
-			let next = ws rest
-			let all = value :: acc
-			match next
-				',' :: left => elements (ws left) depth all
-				']' :: left => Ok (v.JArr (list.reverse all), left)
-				_ => Err (next, "expected , or ]")
+	let (value, rest) = item l depth ?
+	let next = ws rest
+	let all = value :: acc
+	match next
+		',' :: left => elements (ws left) depth all
+		']' :: left => Ok (v.JArr (list.reverse all), left)
+		_ => Err (next, "expected , or ]")
 
 members : [Int] -> Int -> [(Str, v.Json)] -> Read
 members l depth acc =
 	match l
 		'"' :: quoted =>
-			let s = jstring.string quoted ?
-			match s
-				(name, afterName) =>
-					let colon = ws afterName
-					match colon
-						':' :: rest => member (ws rest) depth name acc
-						_ => Err (colon, "expected :")
+			let (name, afterName) = jstring.string quoted ?
+			let colon = ws afterName
+			match colon
+				':' :: rest => member (ws rest) depth name acc
+				_ => Err (colon, "expected :")
 		_ => Err (l, "expected a name in quotes")
 
 member : [Int] -> Int -> Str -> [(Str, v.Json)] -> Read
 member l depth name acc =
-	let read = item l depth ?
-	match read
-		(value, rest) =>
-			let next = ws rest
-			let all = (name, value) :: acc
-			match next
-				',' :: left => members (ws left) depth all
-				'}' :: left => Ok (v.JObj (list.reverse all), left)
-				_ => Err (next, "expected , or }")
+	let (value, rest) = item l depth ?
+	let next = ws rest
+	let all = (name, value) :: acc
+	match next
+		',' :: left => members (ws left) depth all
+		'}' :: left => Ok (v.JObj (list.reverse all), left)
+		_ => Err (next, "expected , or }")
 
 pub parse : [Int] -> Result v.Json Error
 parse l =
-	let read = item (ws l) 0 ?
-	match read
-		(value, rest) =>
-			let end = ws rest
-			if end == [] then Ok value else Err (end, "more text after the value")
+	let (value, rest) = item (ws l) 0 ?
+	let end = ws rest
+	if end == [] then Ok value else Err (end, "more text after the value")
