@@ -1,0 +1,347 @@
+# L3 (draft 12)
+
+A proposal for discussion. Nothing here is implemented, and the examples have not been run.
+
+L3 keeps what L2 is underneath: pure, strict, statically typed, laid out by indentation, run on the machine of Prototype 9. It changes the surface. Each change answers something that was awkward in the JSON printer, the word counter or the compiler.
+
+## 1. A file is a list of declarations
+
+```
+; A .l3 file. The order of declarations does not matter.
+use list
+use str
+
+pub(all) type Pair a = Pair a a
+
+pub swap : Pair a -> Pair a
+swap (Pair x y) = Pair y x
+
+test swap (Pair 1 2) == Pair 2 1
+```
+
+- A declaration is a `use`, a `type`, an `alias`, a definition with its signature, or a `test`. It starts in the first column.
+- `pub` makes a definition, alias or type visible to files that use this one. Nothing else is.
+- A type has three levels:
+
+| Written | Other files can name the type | Other files can build, read and match it |
+| --- | --- | --- |
+| `type` | no | no |
+| `pub type` | yes | no: only through the file's `pub` definitions |
+| `pub(all) type` | yes | yes |
+
+- A `pub` signature or `pub(all) type` may not mention a type that is not `pub`.
+- Definitions may refer to each other in any order. There is no `let rec`, `letrec`, `mutual` or `fix`.
+- A definition with no parameters is a value, computed when first used, once. It may not need itself.
+- There are no sections and no `---`. Comments start with `;`.
+
+**Why:** a file had one value, so the library was one file per function, and the compiler kept its own copies of helpers.
+
+### Using a file
+
+```
+use list                 ; list.reverse, list.sort
+use json/parse as jp     ; jp.value
+```
+
+A name from another file is **always** written with its file's prefix, so where it comes from is visible where it is used. This goes for types and constructors too: `char.Kind`, `char.Letter`. The prefix is the last part of the path, or the name after `as`. Built-in names, such as `Some`, `Ok` and `Map`, have none.
+
+Paths are from the root folder. Cycles between files are an error. Each name stays as generic as it was where it was defined.
+
+### A program
+
+A program is a file with a `pub main`, a function of its input:
+
+```
+pub main : Str -> Str
+main text = text
+```
+
+## 2. Every top-level definition has a type
+
+- Every top-level definition, `pub` or not, function or value, **must** have a signature.
+- A signature is written **directly above** its definition. Only comments may come between them. A signature without a definition, or apart from it, is an error.
+- A signature's variables are fixed: the definition must work for every type.
+- Local bindings and lambdas take no signature: their types are inferred. A local binding is not generic, so anything generic goes at the top level.
+- There are three constraints, all built in:
+  - `Ord a`: `<` and friends. `Int` and `Str`.
+  - `Eq a`: `==` and `!=`. Any type with no function anywhere in it. Comparing functions is a compile error.
+  - `Key a`: a map key. Any type with no function and no map in it. Every `Key` type is an `Eq` type.
+- Constraints come before the type, separated by commas and ended by a dot: `Ord a, Ord b. a -> a -> b -> b -> Bool`.
+
+```
+pub max : Ord a. a -> a -> a
+max a b = if a < b then b else a
+```
+
+**Why:** a type that came only from later use gave `check` its behaviour, makes `<` assume `Int`, and puts errors far from their cause. With every signature known, each body is checked on its own, in any order, with no need to find which definitions call each other.
+
+### Type aliases
+
+`alias Name a = …` names a type that already exists. It is only a shorthand: the two are the same type.
+
+```
+alias Error = (Int, Str)
+alias Parsed a = Result (a, [Int]) Error
+
+number : [Int] -> Parsed Int
+```
+
+An alias takes all its parameters wherever it is used, and may not refer to itself. `pub` exports it.
+
+## 3. Definitions, functions and blocks
+
+```
+area : Shape -> Int
+area shape =
+	match shape
+		Circle r => 3 * r * r
+		Rect w h => w * h
+
+hypotSquared : Int -> Int -> Int
+hypotSquared a b =
+	let square = \x -> x * x
+	square a + square b
+```
+
+- `name p1 p2 = body`. The body is on the same line, or a block below.
+- A parameter is a name or a pattern that every value matches.
+- A block is any number of `let`s, then one expression.
+- `\x y -> e` is a lambda, a function without a name. Its body is on the same line, or a block below:
+
+```
+let describe = \x ->
+	let doubled = x * 2
+	str.show_int doubled
+```
+
+- `let` binds a value, which may be a lambda. It cannot take parameters, and it cannot use its own name. A function that calls itself is defined at the top level, and is passed what it needs.
+- A lambda sees the names around it.
+- A call in tail position uses no stack.
+
+**Why:** there was no way to write a function on one line. Two forms of function are enough: top-level definitions, which have names, signatures and recursion, and lambdas, for short local helpers.
+
+### Lines and brackets
+
+Indentation is tabs. Inside `(…)`, `[…]` or `{…}`, line breaks and indentation mean nothing, so a long expression is wrapped in brackets. A line that starts with an operator continues the line above.
+
+**Why:** in L2 a bracketed expression had to fit on one line.
+
+## 4. Operators
+
+From tightest to loosest:
+
+| Operators | Meaning | Groups |
+| --- | --- | --- |
+| `f x` | application | left |
+| `* / %` | | left |
+| `+ -` | | left |
+| `::` `++` `..` | cons, join lists, join strings | right |
+| `== != < <= > >=` | give `Bool` | do not chain |
+| `and` | stops early | right |
+| `or` | stops early | right |
+| `\|>` | `x \|> f` is `f x` | left |
+
+`++` is `[a] -> [a] -> [a]`, and `..` is `Str -> Str -> Str`.
+
+`not` is a function. There are no user-defined operators. `-5` with no space is a number.
+
+A **character literal** such as `'a'` is an `Int`, its code point: `'a' == 97`. It takes the escapes of a string, and `\'`. It may be used as a pattern.
+
+`Bool` is a type, `True` or `False`. A condition must be a `Bool`.
+
+`/` and `%` give a `Result Int Str`, which is `Err` for a zero divisor, so the zero case has to be handled:
+
+```
+average : [Int] -> Result Int Str
+average xs =
+	let mean = (list.sum xs / list.length xs)?
+	Ok mean
+```
+
+**Why:** `(+ h (sum t))` is hard to read at any length, and truth was 0 and 1.
+
+## 5. Data
+
+```
+(1, "a")              ; a tuple: (Int, Str)
+[1, 2, 3]             ; a list: [Int]
+[]                    ; the empty list
+0 :: rest
+
+type Shape =
+	| Circle Int
+	| Rect Int Int
+
+type Point = { x : Int, y : Int }
+
+let p = Point { x = 1, y = 2 }
+```
+
+- A constructor takes any number of values.
+- A `type` is either a **choice of constructors**, whose values have no names, or a **record**, `{ name : Type, … }`, which has named fields and no constructor in its declaration. A constructor cannot have named fields: give it a record, `| Node Branch`.
+- A record is built and matched with its type's name: `Point { x = 1, y = 2 }`, `Point { x }`. From another file that is `tree.Point { … }`.
+- `p.x` reads a field, and `{ p with x = 3 }` copies with a change.
+- Different records may share field names. A `.` or `with` needs the record's type to be known at that point, or it is an error.
+- `Str` is as in L2. `str.chars` and `str.of` convert.
+- `Map k v` is used through `map.empty`, `map.get m k`, which gives `Option v`, `map.put m k v` and `map.entries`.
+- `Option a` (`Some a`, `None`) and `Result a e` (`Ok a`, `Err e`) are built in.
+
+`head`, `tail`, `fst`, `snd` and `@` are gone: use `match` or a pattern.
+
+**Why:** one value per constructor meant trees built from nested pairs, read with chains of `fst` and `snd`. `⟨ ⟩` is hard to type. `head` and `tail` duplicated `match`.
+
+## 6. Control
+
+```
+if x < 0 then "negative" else "positive"
+
+if x < 0 then
+	"negative"
+else if x == 0 then
+	"zero"
+else
+	"positive"
+
+match (word, rest)
+	([], _) => done
+	(_, c :: more) if is_letter c => keep c more
+	(_, _) => done
+```
+
+- `match` patterns: `_`, a name, a number, a string, a tuple, a list `[]`, `[a, b]` or `h :: t`, a constructor, a record `Point { x, y = 0 }` (fields may be left out), and `p | q | …`, which matches if any alternative does. Every name bound by one alternative must be bound by all of them, with the same type: `Square s | Circle s` is allowed, `Rect w h | Circle w` is not, since `h` is missing from the second.
+- An arm is `pattern => body`, the body on the same line or a block below. `->` is only for function types and lambdas.
+- An arm may have a guard, `if condition`. A guarded arm does not count towards covering.
+- Arms must cover every value, and each must be reachable.
+- `cond` is gone: it is `else if`.
+- `e?` gives the value of `Ok`, or returns the `Err` from the enclosing definition. It also works on `Option`. Inside a lambda it leaves the **lambda**, not the definition around it.
+
+**Why:** the word counter nested three `match`es for what is one guard, and the compiler had about 180 comparisons that literal patterns only partly replaced.
+
+## 7. Tests
+
+```
+test reverse [1, 2, 3] == [3, 2, 1]
+test main "a b a" == "2\ta\n1\tb\n" fuel 100000
+test sort_by (\a b -> a < b) [2, 1] == [1, 2]
+```
+
+A test is any expression of type `Bool`, type checked, in the scope of its file, private names included. `fuel` is optional.
+
+**Why:** tests could only call the file's value on an input, so `map` and `filter` could not be tested where they were.
+
+### Properties
+
+A test may declare variables with their types. The runner makes up their values:
+
+```
+test for xs : [Int]
+	list.reverse (list.reverse xs) == xs
+
+test for xs : [Int], n : Int
+	list.take n xs ++ list.drop n xs == xs
+```
+
+- The body, on the same line or a block below, is a `Bool` that must be `True` for every choice of values.
+- It is run 100 times. Values favour the awkward ones: `0`, `-1`, `[]`, `""` and repeats.
+- The random seed is fixed, so a run gives the same result every time.
+- A failure is **shrunk**, and the simplest failing values found are reported: `failed for xs = [0], n = -1`.
+- `fuel` bounds each run.
+- To skip values a property is not about, write `if n < 0 then True else …`.
+- A type here may not hold a function or a type variable.
+- A record or constructor is made up field by field, which can produce values that the file's own functions never would. Where a type has rules, make its values through those functions: `for xs : [Int]`, then fold `counter.add` over them.
+
+This is built after the core language: only the test runner is affected.
+
+## 8. An example
+
+The word counter's counting, without its table of characters:
+
+```
+use char
+use list
+use map
+use option
+use str
+
+add : [Int] -> Map Str Int -> Map Str Int
+add word counts =
+	match word
+		[] => counts
+		_ =>
+			let w = word |> list.reverse |> str.of
+			map.put counts w (1 + option.or 0 (map.get counts w))
+
+scan : [Int] -> [Int] -> Map Str Int -> Map Str Int
+scan text word counts =
+	match (word, text)
+		(_, []) => add word counts
+		(_, c :: rest) if char.kind c == char.Letter => scan rest (char.lower c :: word) counts
+		(_ :: _, c :: rest) if char.kind c == char.Joiner => scan rest (c :: word) counts
+		(_ :: _, '\'' :: next :: rest) if char.kind next == char.Letter =>
+			scan (next :: rest) ('\'' :: word) counts
+		(_, _ :: rest) => scan rest [] (add word counts)
+
+pub count : Str -> [(Str, Int)]
+count text = map.entries (scan (str.chars text) [] map.empty)
+```
+
+## 9. The standard library
+
+A first list. These files are used like any other (`use list`).
+
+```
+; list
+length   : [a] -> Int
+reverse  : [a] -> [a]
+map      : (a -> b) -> [a] -> [b]
+filter   : (a -> Bool) -> [a] -> [a]
+fold     : (b -> a -> b) -> b -> [a] -> b
+sum      : [Int] -> Int
+contains : Eq a. a -> [a] -> Bool
+take     : Int -> [a] -> [a]
+drop     : Int -> [a] -> [a]
+nth      : Int -> [a] -> Option a
+sort     : Ord a. [a] -> [a]
+sort_by  : (a -> a -> Bool) -> [a] -> [a]     ; stable; "goes before"
+
+; str
+chars     : Str -> [Int]
+of        : [Int] -> Str
+length    : Str -> Int
+join      : Str -> [Str] -> Str
+split     : Int -> Str -> [Str]
+lines     : Str -> [Str]
+show_int  : Int -> Str
+parse_int : Str -> Result Int Str               ; Err "not a number"
+
+; map
+empty   : Map k v
+get     : Key k. Map k v -> k -> Option v
+put     : Key k. Map k v -> k -> v -> Map k v
+entries : Map k v -> [(k, v)]                   ; in key order
+
+; option
+or    : a -> Option a -> a                      ; the value, or the first argument
+map   : (a -> b) -> Option a -> Option b
+ok_or : e -> Option a -> Result a e
+
+; result
+map     : (a -> b) -> Result a e -> Result b e
+map_err : (e -> f) -> Result a e -> Result a f
+
+; int
+min : Int -> Int -> Int
+max : Int -> Int -> Int
+abs : Int -> Int
+```
+
+## 10. Left out on purpose
+
+Type classes beyond `Ord`, `Eq` and `Key`, user-defined operators, mutation, effects, exceptions, macros, and a separate character type.
+
+## 11. Getting there
+
+1. Agree this document.
+2. Write the parser and checker for L3 in L2, next to the L2 compiler, sharing its desugarer's output and lift.
+3. Port the library, the JSON printer and the word counter, and compare run time.
+4. Rewrite the compiler in L3, and remove L2.
