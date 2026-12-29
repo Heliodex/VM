@@ -28,11 +28,11 @@ func files(texts map[string]string) Loader {
 	}
 }
 
-// Every test of every L3 program file passes. A file in a folder of its own is read with that folder as the root.
+// Every test of every L3 program passes. The programs are the files at the top of the folder, which is their root.
 func TestL3Programs(t *testing.T) {
 	var paths []string
 
-	for _, pattern := range []string{"*.l3", "*/*.l3"} {
+	for _, pattern := range []string{"*.l3"} {
 		found, err := filepath.Glob(l3Programs + pattern)
 		if err != nil {
 			t.Fatal(err)

@@ -1,0 +1,86 @@
+; Reads the rest of a JSON string, after its opening quote. It gives the string and what follows its closing quote, or what was left where it went wrong and why. A surrogate written alone as \u stays in the string as it is, since JSON allows it.
+use list
+use str
+
+; The next character, or -1 at the end.
+peek : [Int] -> Int
+peek l =
+	match l
+		c :: _ => c
+		[] => -1
+
+within : Int -> Int -> Int -> Bool
+within lo hi c = c >= lo and c <= hi
+
+hexDigit : Int -> Int
+hexDigit c =
+	if within '0' '9' c then
+		c - '0'
+	else if within 'a' 'f' c then
+		c - 87
+	else if within 'A' 'F' c then
+		c - 55
+	else
+		-1
+
+hex : [Int] -> Int -> Int -> Result (Int, [Int]) ([Int], Str)
+hex l n acc =
+	if n == 0 then
+		Ok (acc, l)
+	else
+		let d = hexDigit (peek l)
+		if d < 0 then
+			Err (l, "\\u needs four hex digits")
+		else
+			hex (list.drop 1 l) (n - 1) (acc * 16 + d)
+
+; The code point of a \u escape, after the u, is hex's four digits. A high surrogate takes the low one that follows it.
+surrogate : Int -> [Int] -> Result (Int, [Int]) ([Int], Str)
+surrogate c after =
+	match after
+		'\\' :: 'u' :: more if within 55296 56319 c =>
+			let low = hex more 4 0 ?
+			match low
+				(d, rest) if within 56320 57343 d => Ok (65536 + (c - 55296) * 1024 + (d - 56320), rest)
+				_ => Ok (c, after)
+		_ => Ok (c, after)
+
+; The character a one-letter escape stands for, or -1.
+simple : Int -> Int
+simple c =
+	match c
+		'"' => '"'
+		'\\' => '\\'
+		'/' => '/'
+		'b' => 8
+		'f' => 12
+		'n' => '\n'
+		'r' => '\r'
+		't' => '\t'
+		_ => -1
+
+escaped : [Int] -> Result (Int, [Int]) ([Int], Str)
+escaped l =
+	match l
+		'u' :: digits =>
+			match hex digits 4 0
+				Ok (c, after) => surrogate c after
+				Err e => Err e
+		_ =>
+			let s = simple (peek l)
+			if s < 0 then Err (l, "unknown escape") else Ok (s, list.drop 1 l)
+
+body : [Int] -> [Int] -> Result (Str, [Int]) ([Int], Str)
+body l acc =
+	match l
+		[] => Err (l, "the string is never closed")
+		'"' :: rest => Ok (str.of (list.reverse acc), rest)
+		c :: _ if c < 32 => Err (l, "a control character in a string must be escaped")
+		'\\' :: rest =>
+			match escaped rest
+				Ok (c, after) => body after (c :: acc)
+				Err e => Err e
+		c :: rest => body rest (c :: acc)
+
+pub string : [Int] -> Result (Str, [Int]) ([Int], Str)
+string l = body l []

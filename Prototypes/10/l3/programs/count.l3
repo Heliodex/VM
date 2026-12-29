@@ -1,0 +1,29 @@
+; The example of section 8 of the specification.
+use words/char
+use list
+use map
+use option
+use str
+
+add : [Int] -> Map Str Int -> Map Str Int
+add word counts =
+	match word
+		[] => counts
+		_ =>
+			let w = word |> list.reverse |> str.of
+			map.put counts w (1 + option.or 0 (map.get counts w))
+
+scan : [Int] -> [Int] -> Map Str Int -> Map Str Int
+scan text word counts =
+	match (word, text)
+		(_, []) => add word counts
+		(_, c :: rest) if char.kind c == char.Letter => scan rest (char.lower c :: word) counts
+		(_ :: _, c :: rest) if char.kind c == char.Joiner => scan rest (c :: word) counts
+		(_ :: _, '\'' :: next :: rest) if char.kind next == char.Letter =>
+			scan (next :: rest) ('\'' :: word) counts
+		(_, _ :: rest) => scan rest [] (add word counts)
+
+pub count : Str -> [(Str, Int)]
+count text = map.entries (scan (str.chars text) [] map.empty)
+
+test count "b a don't b" == [("a", 1), ("b", 2), ("don't", 1)]

@@ -352,7 +352,11 @@ func (c *L3Compiled) Place(d *Def) (file string, line int) {
 	return c.files[i], d.Line % lineFiles
 }
 
-// L3Text is a Str value's text.
-func L3Text(v Value) string {
-	return pipeText(v)
+// L3Output is what main gave, a Str or a Result Str Str, as text, and whether it is an Err.
+func L3Output(v Value) (text string, failed bool) {
+	if con, ok := v.(*Con); ok && con.Tag < 2 {
+		return pipeText(con.Payload), con.Tag == 1
+	}
+
+	return pipeText(v), false
 }

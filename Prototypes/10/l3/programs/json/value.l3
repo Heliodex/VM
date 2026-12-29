@@ -1,0 +1,9 @@
+; The tree a JSON text is read into. A number is kept as it was written. An object keeps its members in order, and any repeated names.
+
+pub(all) type Json =
+	| JNull
+	| JBool Bool
+	| JNum Str
+	| JStr Str
+	| JArr [Json]
+	| JObj [(Str, Json)]

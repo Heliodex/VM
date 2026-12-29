@@ -1,55 +1,53 @@
-# Prototype 9: the machine (Go)
+# Prototype 10: L3 on the machine of Prototype 9
 
-The machine of `../SPEC.md`. The compiler (`../l2/programs/boot/`) runs on it and compiles itself: steps 1 and 2 of `../DESIGN.md`.
+The machine (`../SPEC.md`, this folder) and the L2 compiler (`../l2/`) are copies of Prototype 9's, unchanged apart from names. L3 (`../l3/SPEC.md`) is new: its compiler is written in L2.
 
-- `value.go`, `int.go`: the values and the integer operations.
-- `map.go`: the map, an AVL tree.
-- `node.go`: forms.
-- `eval.go`: the evaluator, Prototype 8's without the jets and the memo.
-- `prim.go`, `equal.go`: the primitives and deep equality.
-- `format.go`: the writer and the reader of section 6.
+## Running
 
-The compiler:
+    go run ./cmd/p10 ../l3/programs/words.l3                  # the file's tests
+    go run ./cmd/p10 -stdin ../l3/programs/json.l3 < in.json  # main, on the standard input
+    go run ./cmd/p10 ../l3/programs/words.l3 'a b a'          # main, on a text
 
-- `pipeline.go`: runs the six stages (layout, tokenizer, parser, checker, desugarer, lift) on the machine. A file is compiled once in a build.
-- `cache.go`: the module cache. A file is stored under a hash of the compiler, its text and its imports' interfaces. `p9` keeps it in the user's cache folder. It is never pruned.
-- `link.go`: reads a module (lift's output) and joins modules into one table. The input check is added here, to the program that is run only; a program whose input type holds a function is refused by the checker (`../l2/SPEC.md` section 9).
-- `programfile.go`, `text.go`: the program file's sections, and text as `Str` values.
-- `testdata/seed.p9`: the six stages, each a program, each preceded by its length. After a change to the compiler's sources, `P9_SEED_WRITE=1 go test -run Seed` rebuilds it.
+A `.l2` file runs as with `p9`.
 
-## Running a program
+## The L3 compiler
 
-    go run ./cmd/p9 file.l2            # runs its tests
-    go run ./cmd/p9 file.l2 '[1 2 3]'  # runs it on an input
+`../l3/compiler/` has four programs, run one after another:
 
-Imports are read under the file's folder, or under `-root`. An imported file's value may be anything, and it needs no tests; the `type`s it declares are visible to its importers.
+| File | From | To |
+| --- | --- | --- |
+| `lex.l2` | the source | tokens, with the layout as tokens |
+| `parse.l2` | tokens | declarations |
+| `check.l2` | the files of the program, each after those it uses | names resolved, types checked and then gone |
+| `lower.l2` | that | the desugarer's code |
 
-A test runs with the fuel it states, and one that is still running when that is spent is reported. A run on an input has no limit.
+L2's `lift` stage then makes the module. `l3.go` finds the files a program uses, and runs the stages.
 
-Results are printed by the program's type, so constructors have their names. A `Str` is printed in quotes, and a list of integers always as numbers.
+- All the files of a program are compiled together into one module. Nothing is cached, so every run compiles.
+- A `?` is compiled by writing the function it is in as continuations, only where there is one.
+- A pattern compiles to a test that is true or false, so no arm's code is written twice. Arms are tried in order, and tests are not shared between them.
+- A map holds each value inside a `Some`, so `map.get` is one primitive.
+- `std/` is the library. `chars`, `of` and the map's primitives are built into the checker for those files.
 
-Errors give the line and column in the file. The layout stage marks its output with them (the code 1, a line and a column), and the tokenizer reads the marks.
+After a change to `../l3/compiler/`, `P10_SEED_WRITE=1 go test -run L3Seed` rebuilds `testdata/l3seed.p10`. The tests read `../l3/` and `../l2/`, which Go's test cache does not see: use `go test -count=1 ./...`.
 
-A run that stops early lists the functions it was in, innermost first, by the line each is written on. A function left by a tail call is not listed.
+## Not done
 
-## Reading a file
+- `test for` (properties) is refused.
+- The compiler is not yet written in L3.
+- There is no cache of compiled files.
+- A test that fails is reported by its line, without the two values.
+- A value that needs itself is reported by the machine by its number, not its name.
 
-    go run ./cmd/p9 -stdin file.l2 < data.txt
+## The two ports, against L2
 
-The program's input is the whole standard input as a `Str`, and it must be valid UTF-8. A result that is a `Str`, or `Ok` of one, is written as it is; `Err` of a `Str` goes to the standard error, with exit status 1; anything else is printed as usual. A character takes about 32 bytes of memory in the input (40 above U+00FF), and a run needs several times that. A program that takes a `Str` is run without the input check, which would walk all of it.
+`words.l3` and `json.l3` give the same bytes as the L2 programs, on a 418 KB text and a 148 KB JSON file of random data. Milliseconds, the best of 7 runs of the whole process on a 4-core machine:
 
-## The language
+| | L2 | L3 |
+| --- | ---: | ---: |
+| word counter, compile (empty input) | 156, or 22 cached | 168 |
+| word counter, the 418 KB text | 1074 (cached) | 1374 |
+| JSON printer, compile (tiny input) | 302, or 22 cached | 262 |
+| JSON printer, the 148 KB file | 369 (cached) | 731 |
 
-`../l2/SPEC.md` describes L2 as this prototype compiles it.
-
-## Tests
-
-From this folder:
-
-    go test ./...
-    go test -run '^$' -bench Build .
-    forkmat -all -w .
-
-The tests read `../l2/`, which is outside the module, so Go's test cache does not see changes there: after editing a `.l2` file, use `go test -count=1 ./...`.
-
-`seed_test.go` checks the fixed point, and `programs_test.go` runs the tests of the program files, and `import_test.go` tests imports. `table_test.go` tests the table, top-level values and the map. `p8_test.go` turns each of Prototype 8's cases into a table and requires the same result, message and step count. It is the only thing that imports Prototype 8, and it goes when Prototype 8's cases are no longer the reference.
+Taking away each one's compile time, L3 runs the word counter about 15% slower than L2 (about 1.21 s against 1.05 s) and the JSON printer about 35% slower (0.47 s against 0.35 s). The likely cause, not measured, is that each arm of a `match` tests the value again from the start, where the port matches lists against many first characters; compiling a `match` to a decision tree would test it once.

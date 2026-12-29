@@ -62,7 +62,13 @@ func runL3(root, name string, args []string, stdin bool) {
 			os.Exit(1)
 		}
 
-		os.Stdout.WriteString(fast.L3Text(o.Value))
+		text, failed := fast.L3Output(o.Value)
+		if failed {
+			fmt.Fprintln(os.Stderr, "p10: the program failed:", text)
+			os.Exit(1)
+		}
+
+		os.Stdout.WriteString(text)
 
 		return
 	}

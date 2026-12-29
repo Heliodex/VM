@@ -49,6 +49,9 @@ func TestL3Errors(t *testing.T) {
 		{"main type", "pub main : Int -> Int\nmain x = x\n", "p10 runs only a main of type Str -> Str"},
 		{"question in a guard", "f : Option Int -> Option Int\nf x =\n\tmatch x\n\t\t_ if x? > 0 => x\n\t\t_ => x\n", "? cannot be used in a guard"},
 		{"missing field", "type P = { x : Int, y : Int }\nf : P\nf = P { x = 1 }\n", "P needs the field y"},
+		{"or defined", "or : Int\nor = 1\n", "line 1, column 1: or is an operator, and cannot be defined"},
+		{"Eq through a type", "type F = F (Int -> Int)\nf : F -> Bool\nf x = x == x\n", "line 3, column 9: Int -> Int cannot be compared"},
+		{"constraint of nothing", "f : Ord b. Int -> Int\nf x = x\n", "line 1, column 5: b is not in the signature"},
 		{"built-in type", "type Option = A\n", "Option is a built-in type"},
 	}
 

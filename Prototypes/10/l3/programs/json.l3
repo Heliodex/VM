@@ -1,0 +1,39 @@
+; A JSON pretty-printer. The input is a JSON text; the output is Ok of it written indented, or Err of the line and column of the first mistake, and what it is. A column counts code points.
+use json/parse as reader
+use json/print as printer
+use list
+use str
+
+; The line and column of the character that many in.
+place : [Int] -> Int -> Int -> Int -> (Int, Int)
+place l n line col =
+	match l
+		c :: rest if n != 0 =>
+			if c == '\n' then
+				place rest (n - 1) (line + 1) 1
+			else
+				place rest (n - 1) line (col + 1)
+		_ => (line, col)
+
+report : [Int] -> [Int] -> Str -> Str
+report source left why =
+	match place source (list.length source - list.length left) 1 1
+		(line, column) => str.join "" ["line ", str.show_int line, ", column ", str.show_int column, ": ", why]
+
+pub main : Str -> Result Str Str
+main source =
+	let chars = str.chars source
+	match reader.parse chars
+		Ok value => Ok (printer.print value)
+		Err (left, why) => Err (report chars left why)
+
+test main "{\"a\": [1, 2.5, \"x\\u00e9\"], \"b\": {}}" == Ok "{\n  \"a\": [\n    1,\n    2.5,\n    \"xé\"\n  ],\n  \"b\": {}\n}\n" fuel 200000
+test main "\"\\ud83d\\ude00\"" == Ok "\"😀\"\n" fuel 100000
+test main "  -12e3  " == Ok "-12e3\n" fuel 100000
+test main "" == Err "line 1, column 1: a value is missing" fuel 100000
+test main "[1,\n 2,\n x]" == Err "line 3, column 2: a value is missing" fuel 100000
+test main "{\"é\": tru}" == Err "line 1, column 7: a value is missing" fuel 100000
+test main "\"abc" == Err "line 1, column 5: the string is never closed" fuel 100000
+test main "[1]]" == Err "line 1, column 4: more text after the value" fuel 100000
+test main "[true, false, null, 1e9]" == Ok "[\n  true,\n  false,\n  null,\n  1e9\n]\n" fuel 100000
+test main "\"\\b\\f\\r\\u0000\\u001f\\ud800\"" == Ok "\"\\b\\f\\r\\u0000\\u001f\\ud800\"\n" fuel 100000

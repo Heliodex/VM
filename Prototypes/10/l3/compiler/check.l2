@@ -1555,7 +1555,9 @@ letrec signatures = fn (ctx ds n isLast seen)
 				DDef def ->
 					let name = (dname def)
 					let pos = (dat def)
-					if (member name seen)
+					if (if (= name "or") (if (= (cmod ctx) "option") 0 1) 0)
+						(errAt ctx pos "or is an operator, and cannot be defined")
+					elseif (member name seen)
 						(errAt ctx pos (cat name " is defined twice"))
 					elseif (found (gvalAt ctx (key (cmod ctx) name)))
 						(errAt ctx pos (cat name " is a built-in of this file"))
@@ -1573,8 +1575,8 @@ letrec signatures = fn (ctx ds n isLast seen)
 								env2
 						let ctx2 = with ctx
 							cenv = env3
-						if (if isLast (if (= name "main") (if (dpub def) (if (= t (tArrow tStr tStr)) 0 1) 0) 0) 0)
-							(errAt ctx pos "p10 runs only a main of type Str -> Str")
+						if (if isLast (if (= name "main") (if (dpub def) (if (= t (tArrow tStr tStr)) 0 (if (= t (tArrow tStr (tResult tStr tStr))) 0 1)) 0) 0) 0)
+							(errAt ctx pos "p10 runs only a main of type Str -> Str or Str -> Result Str Str")
 						else
 							(signatures ctx2 more (+ n 1) isLast (cons name seen))
 				_ -> (signatures ctx more n isLast seen)
