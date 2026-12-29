@@ -29,7 +29,7 @@ The first guess, that `match` arms test the same value again, was a small part o
 
 L3 now takes fewer steps than L2 on both, and about the same time or less. The times are close enough to L2's that only the step counts should be read as a lead.
 
-The earlier figures (15% and 35% slower) came from whole processes, taking one run's time for compiling from another's. Measured inside one process the old gap was 7 to 27% on the word counter, by round, and 6 to 26% on the JSON printer.
+The earlier figures (15% and 35% slower) came from whole processes, taking one run's time for compiling from another's. Measured inside one process, the old gap changed a great deal from run to run: from nothing to 27% on the word counter, and from 6 to 26% on the JSON printer.
 
 ## Not done
 
