@@ -70,3 +70,4 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 ## Building the compiler
 
 38. **A stage's entry.** *Resolved:* the user decided that the stages stay separate programs, and that the tool may name any `pub` function as an entry, for building the compiler only: the language and `main` are unchanged, and `p10` gives users no way to run another function. *Chosen:* the function must be written with one parameter.
+39. **Cycles between files.** *Resolved:* the user decided that they stay an error. The one place this has been awkward is the checker: `infer` and each of `matching`, `operators` and `records` need each other, so `infer` passes itself to them (`compiler/inferred.l3`). The three never need each other, so one argument of one type covers it. *Or:* allow cycles, which needs files that need each other to be compiled and cached together.
