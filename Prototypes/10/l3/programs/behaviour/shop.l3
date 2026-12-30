@@ -1,0 +1,73 @@
+; A program of three files: records, an opaque type, an alias and a file used under another name.
+use list
+use map
+use option
+use str
+use shop/money
+use shop/stock as st
+
+pub(all) type Line = { name : Str, count : Int, price : money.Money }
+
+; name count cents
+read : Str -> Option Line
+read line =
+	match str.split ' ' line
+		[name, count, price] =>
+			match (str.parse_int count, str.parse_int price)
+				(Ok n, Ok p) => Some (Line { name, count = n, price = money.cents p })
+				_ => None
+		_ => None
+
+total : [Line] -> money.Money
+total lines = list.fold (\sum (Line { count, price }) -> money.add sum (money.times count price)) money.zero lines
+
+stocked : [Line] -> st.Stock
+stocked lines = list.fold (\s (Line { name, count }) -> st.add name count s) st.empty lines
+
+report : [Line] -> Str
+report lines =
+	let stock = stocked lines
+	let counts = list.map (\(name, n) -> name .. "=" .. str.show_int n) (st.all stock)
+	str.join "" [str.join "," counts, "\nitems ", str.show_int (st.size stock), "\ntotal ", money.show (total lines), "\n"]
+
+apple : Line
+apple = Line { name = "apple", count = 3, price = money.cents 25 }
+
+test read "apple 3 25" == Some apple
+test read "apple three 25" == None and read "apple" == None
+test { apple with count = 4 }.count == 4 and apple.count == 3
+test { apple with count = 1, name = "pear" } == Line { price = money.cents 25, name = "pear", count = 1 }
+test (let_punned "kiwi" 2).name == "kiwi" and (let_punned "kiwi" 2).count == 2
+test money.show (total [apple, apple]) == "1.50"
+test money.show money.zero == "0.00" and money.show (money.cents 5) == "0.05"
+test st.count "apple" (stocked [apple, apple]) == 6 and st.count "fig" st.empty == 0
+test st.origin == st.Place { x = 0, y = 0 }
+test (st.shift 2 st.origin).x == 2 and { st.origin with y = 7 } == st.Place { x = 0, y = 7 }
+test px (st.Place { x = 4, y = 5 }) == 9
+test st.Full 3 != st.Out and label (st.Full 3) == "3" and label st.Out == "-"
+
+let_punned : Str -> Int -> Line
+let_punned name count =
+	let price = money.zero
+	Line { name, count, price }
+
+px : st.Place -> Int
+px (st.Place { x, y }) = x + y
+
+label : st.Level -> Str
+label level =
+	match level
+		st.Full n => str.show_int n
+		st.Out => "-"
+
+pub main : Str -> Str
+main text =
+	let lines = list.filter (\o -> o is Some _) (list.map read (str.lines text))
+	report (somes lines)
+
+somes : [Option a] -> [a]
+somes found =
+	match found
+		[] => []
+		Some x :: rest => x :: somes rest
+		None :: rest => somes rest

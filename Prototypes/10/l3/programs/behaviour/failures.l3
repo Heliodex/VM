@@ -1,0 +1,88 @@
+; ? on Result and Option, and a main that writes its Err to the standard error. Each line of the input is "a op b".
+use list
+use option
+use result
+use str
+
+type Error =
+	| Bad Str
+	| Zero Int
+	| Unknown Str
+
+number : Str -> Result Int Error
+number s = result.map_err (\_ -> Bad s) (str.parse_int s)
+
+apply : Int -> Str -> Int -> Int -> Result Int Error
+apply line op a b =
+	match op
+		"+" => Ok (a + b)
+		"-" => Ok (a - b)
+		"*" => Ok (a * b)
+		"/" => result.map_err (\_ -> Zero line) (a / b)
+		"%" => result.map_err (\_ -> Zero line) (a % b)
+		_ => Err (Unknown op)
+
+eval : Int -> Str -> Result Int Error
+eval line text =
+	match str.split ' ' text
+		[a, op, b] =>
+			; The first ? to fail is the one that is returned.
+			let x = number a ?
+			let y = number b ?
+			apply line op x y
+		_ => Err (Bad text)
+
+evalAll : Int -> [Str] -> Result [Int] Error
+evalAll line lines =
+	match lines
+		[] => Ok []
+		one :: more =>
+			let x = eval line one ?
+			let xs = evalAll (line + 1) more ?
+			Ok (x :: xs)
+
+message : Error -> Str
+message e =
+	match e
+		Bad s => "bad " .. s
+		Zero line => "zero on line " .. str.show_int line
+		Unknown op => "unknown " .. op
+
+; ? on an Option, in a definition and in a lambda, which it leaves alone.
+second : [a] -> Option a
+second xs =
+	let (_, rest) = front xs ?
+	let (x, _) = front rest ?
+	Some x
+
+front : [a] -> Option (a, [a])
+front xs =
+	match xs
+		x :: rest => Some (x, rest)
+		[] => None
+
+seconds : [[Int]] -> [Option Int]
+seconds rows = list.map (\row -> Some (second row ? * 10)) rows
+
+sumSeconds : [[Int]] -> Option Int
+sumSeconds rows =
+	match rows
+		[] => Some 0
+		row :: more => Some (second row ? + sumSeconds more ?)
+
+test eval 1 "2 + 3" == Ok 5
+test eval 1 "x + y" == Err (Bad "x")
+test eval 1 "2 + y" == Err (Bad "y")
+test eval 4 "1 / 0" == Err (Zero 4)
+test eval 1 "1 ^ 0" == Err (Unknown "^")
+test eval 1 "1 +" == Err (Bad "1 +")
+test second [1, 2, 3] == Some 2 and second [1] == None
+test seconds [[1, 2], [], [3, 4]] == [Some 20, None, Some 40]
+test sumSeconds [[1, 2], [3, 4]] == Some 6 and sumSeconds [[1, 2], [3]] == None
+test option.ok_or (Bad "") (second [5, 6]) == Ok 6
+
+pub main : Str -> Result Str Str
+main text =
+	match evalAll 1 (str.lines text)
+		Ok xs => Ok (str.join " " (list.map str.show_int xs))
+		Err e => Err (message e)

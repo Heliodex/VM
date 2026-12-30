@@ -1,0 +1,47 @@
+; Arithmetic on integers of any size. main reads a number n and gives n factorial and the n'th Fibonacci number.
+use int
+use list
+use str
+
+test 2 + 3 * 4 - 5 == 9 and (2 + 3) * 4 == 20 and 2 * 3 + 4 * 5 == 26
+test 100 - 10 - 1 == 89
+test -(3 + 4) == -7 and 3 - -4 == 7 and -3 * -3 == 9
+; Division rounds down, and the remainder has the sign of the divisor.
+test 7 / 2 == Ok 3 and 7 % 2 == Ok 1
+test -7 / 2 == Ok -4 and -7 % 2 == Ok 1
+test 7 / -2 == Ok -4 and 7 % -2 == Ok -1
+test -7 / -2 == Ok 3 and -7 % -2 == Ok -1
+test 6 / -2 == Ok -3 and 6 % -2 == Ok 0 and 0 / 5 == Ok 0
+test 0 / 0 == Err "division by zero" and 0 % 0 == Err "remainder by zero"
+test 9223372036854775807 + 1 == 9223372036854775808
+test -9223372036854775808 - 1 == -9223372036854775809
+test 4294967296 * 4294967296 == 18446744073709551616
+test 100000000000000000000 / 7 == Ok 14285714285714285714 and 100000000000000000000 % 7 == Ok 2
+test -100000000000000000000 / 7 == Ok -14285714285714285715 and -100000000000000000000 % 7 == Ok 5
+test 100000000000000000000 - 99999999999999999999 == 1
+test 9223372036854775808 > 9223372036854775807 and -9223372036854775809 < -9223372036854775808
+test str.show_int -9223372036854775809 == "-9223372036854775809"
+test str.parse_int "123456789012345678901234567890" == Ok 123456789012345678901234567890
+test int.min -5 5 == -5 and int.max -5 5 == 5 and int.abs -100000000000000000000 == 100000000000000000000
+
+a : Int
+a = -7
+
+test -a == 7 and int.abs a == 7 and a - a == 0
+
+factorial : Int -> Int -> Int
+factorial n total = if n <= 1 then total else factorial (n - 1) (total * n)
+
+fibonacci : Int -> Int -> Int -> Int
+fibonacci n x y = if n == 0 then x else fibonacci (n - 1) y (x + y)
+
+test factorial 20 1 == 2432902008176640000
+test fibonacci 90 0 1 == 2880067194370816120
+
+pub main : Str -> Result Str Str
+main text =
+	let n = str.parse_int text ?
+	if n < 0 then
+		Err "negative"
+	else
+		Ok (str.join " " [str.show_int (factorial n 1), str.show_int (fibonacci n 0 1)])

@@ -1,0 +1,125 @@
+; Functions as values: closures, partial application, constructors, values, and mutual and tail recursion.
+use list
+use option
+use str
+
+type Box = Box Int Int
+
+type Op = { name : Str, run : Int -> Int }
+
+adder : Int -> Int -> Int
+adder n = \x -> x + n
+
+compose : (b -> c) -> (a -> b) -> a -> c
+compose f g x = f (g x)
+
+flip : (a -> b -> c) -> b -> a -> c
+flip f b a = f a b
+
+minus : Int -> Int -> Int
+minus a b = a - b
+
+three : Int -> Int -> Int -> Int
+three a b c = a * 100 + b * 10 + c
+
+test list.map (adder 10) [1, 2] == [11, 12]
+test list.map (minus 10) [1, 2] == [9, 8] and list.map (flip minus 10) [1, 2] == [-9, -8]
+test list.map (three 1 2) [3, 4] == [123, 124]
+test (three 1) 2 3 == 123
+test compose (adder 1) (minus 100) 1 == 100
+test list.map (Box 1) [2, 3] == [Box 1 2, Box 1 3]
+test list.map not [True, False] == [False, True]
+test list.map (\f -> f 5) (list.map adder [1, 2, 3]) == [6, 7, 8]
+test list.fold (flip (\x xs -> x :: xs)) [] [1, 2, 3] == [3, 2, 1]
+
+ops : [Op]
+ops = [Op { name = "inc", run = adder 1 }, Op { name = "neg", run = \x -> -x }, Op { name = "sq", run = \x -> x * x }]
+
+test list.map (\(Op { run }) -> run 3) ops == [4, -3, 9]
+
+; A lambda sees the names around it, as they were when it was made.
+captures : Int -> [Int]
+captures x =
+	let f = \y -> x + y
+	let x = x * 1000
+	let g = \y -> x + y
+	[f 1, g 1, x]
+
+test captures 2 == [3, 2001, 2000]
+
+; A local function of a local function.
+curried : Int -> Int
+curried base =
+	let make = \a -> \b -> \c -> base + a * b + c
+	let f = make 2
+	let g = f 3
+	g 4 + g 5 + f 10 1
+
+test curried 100 == 342
+
+; A value may use a function that uses a later value.
+total : Int
+total = scaled 3 + offset
+
+scaled : Int -> Int
+scaled n = n * offset
+
+offset : Int
+offset = 7
+
+test total == 28
+
+isEven : Int -> Bool
+isEven n = if n == 0 then True else isOdd (n - 1)
+
+isOdd : Int -> Bool
+isOdd n = if n == 0 then False else isEven (n - 1)
+
+test isEven 100000 and not (isEven 100001) fuel 100000000
+
+; Tail calls through match, let, and, or and ?, many times over.
+down : Int -> Int -> Int
+down n seen =
+	match n
+		0 => seen
+		_ =>
+			let next = n - 1
+			down next (seen + 1)
+
+all : Int -> Bool
+all n = n == 0 or n > 0 and all (n - 1)
+
+tries : Int -> Int -> Option Int
+tries n seen =
+	if n == 0 then
+		Some seen
+	else
+		let step = Some 1 ?
+		tries (n - 1) (seen + step)
+
+test down 200000 0 == 200000
+test all 200000
+test tries 200000 0 == Some 200000
+
+; Not a tail call: the run nests as deep as the number.
+deep : Int -> Int
+deep n = if n == 0 then 0 else 1 + deep (n - 1)
+
+test deep 10000 == 10000
+
+; and and or stop early: the other side would not end.
+forever : Int -> Bool
+forever n = forever n
+
+test not (False and forever 0) and (True or forever 0)
+
+pub main : Str -> Str
+main text =
+	let n = option.or_else 0 (number text)
+	str.join " " (list.map (\(Op { name, run }) -> name .. "=" .. str.show_int (run n)) ops)
+
+number : Str -> Option Int
+number s =
+	match str.parse_int s
+		Ok n => Some n
+		Err _ => None

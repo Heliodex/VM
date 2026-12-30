@@ -66,7 +66,7 @@ Go keeps the results and runs a package again only when what it read has changed
 
 There was a second L3 compiler, written in L2 (`../l3/compiler/`, up to commit 264f3f2), and the tests compared the two on every input. In its place:
 
-- **Recorded outcomes** (`testdata/l3expect/`, `l3expect_test.go`): 794 sources, each with the refusal and its position, or, for the 120 accepted, the result of each test, what `main` gives, and the values of a generated function `obs`. They were recorded from the compiler in L2, so they keep what it said. They say nothing of bytes, so a change to how code is made leaves them alone. A change that means to alter them: `P10_L3EXPECT_WRITE=1 go test -count=1 -run L3Expected`, and read the difference. To add a case, add a line with a `src` and no `out`, and run the same.
+- **Recorded outcomes** (`testdata/l3expect/`, `l3expect_test.go`): each source with the refusal and its position, or, when accepted, the result of each test, what `main` gives, and the values of a generated function `obs`. All but `behaviour.jsonl` were recorded from the compiler in L2, so they keep what it said (794 sources, 120 accepted). `behaviour.jsonl` runs the programs of `../l3/programs/behaviour/`, which go through the language's constructs and the library; its outcomes were written by hand from the specification, not recorded, and recording again must not be how one of them comes to change. They say nothing of bytes, so a change to how code is made leaves them alone. A change that means to alter them: `P10_L3EXPECT_WRITE=1 go test -count=1 -run L3Expected`, and read the difference. To add a case, add a line with a `src` and no `out`, and run the same.
 - **What must hold of any input** (`l3crash_test.go`): texts, tokens and changed declarations made at random never stop a stage; a message's line is in the source; and an accepted generated program's tests never stop with an error. `P10_L3CRASH_FULL=1` takes many more, for some minutes, and `-fuzz FuzzL3Compile` more still.
 - **The fixed point** (`TestL3Seed`): the seed compiles the compiler to itself.
 - **Lift** (`l3lift_test.go`) against L2's, which remains.
@@ -76,7 +76,7 @@ What was lost with the compiler in L2:
 - **A second opinion on new inputs.** Of a source that is not recorded, the tests say only that the compiler does not crash, not that its answer is right.
 - **The stages one by one.** Tokens, syntax trees, checked programs and lowered code are no longer compared, only the messages and behaviour they lead to.
 - **The mistakes only changed tokens and declarations reach,** whose messages were compared and are not recorded.
-- **Recorded behaviour is thin:** most cases are refusals, and long and deep programs are only recorded up to 1,000 parts.
+- **Recorded behaviour is thinner than recorded refusals:** most cases are refusals, and long and deep programs are only recorded up to 1,000 parts.
 - **A way back.** If the committed seed cannot run (a change to the machine's program format) or compiles the compiler wrongly, only an earlier commit's seed, or changing things in two steps, gets a working one again.
 
 See `../l3/FRICTION.md`, and `../DESIGN.md` for what it costs.

@@ -1,0 +1,98 @@
+; Every kind of pattern. main classifies each line of its input.
+use list
+use str
+
+type Token =
+	| Word Str
+	| Number Int
+	| Mark Int
+	| Blank
+
+type Span = { from : Int, to : Int }
+
+token : Str -> Token
+token s =
+	match str.chars s
+		[] => Blank
+		[c] if c < 'a' and not (c >= '0' and c <= '9') => Mark c
+		_ =>
+			match str.parse_int s
+				Ok n => Number n
+				Err _ => Word s
+
+; Literal, or, as and guard patterns, in the order they are tried.
+describe : Token -> Str
+describe t =
+	match t
+		Blank => "blank"
+		Number 0 => "zero"
+		(Number (1 | 2 | 3)) as small => "small " .. show small
+		Number -1 => "minus one"
+		Number n if n < 0 => "negative"
+		Number n if n % 2 == Ok 0 => "even"
+		Number _ => "odd"
+		Mark ('!' | '?') => "loud"
+		Mark '.' => "stop"
+		Mark _ => "mark"
+		Word ("yes" | "y") => "agreed"
+		Word w => "word of " .. str.show_int (str.length w)
+
+show : Token -> Str
+show t =
+	match t
+		Number n => str.show_int n
+		Word w => w
+		Mark c => str.of [c]
+		Blank => ""
+
+; Lists by their fronts and by their length.
+shape : [Int] -> Str
+shape xs =
+	match xs
+		[] => "none"
+		[x] if x == 0 => "just zero"
+		[_] => "one"
+		[a, b] if a == b => "twin"
+		[_, _] => "two"
+		a :: b :: _ if a > b => "falls"
+		(_ :: rest) as whole => str.join "/" [str.show_int (list.length rest), str.show_int (list.length whole)]
+
+; A record pattern may leave fields out; a field may have a pattern of its own.
+width : Span -> Int
+width span =
+	match span
+		Span { from = 0, to } => to
+		Span { to = 0 } => -1
+		Span { from, to } if from > to => from - to
+		Span { from = f, to = t } => t - f
+
+nested : (Token, [(Int, Str)]) -> Str
+nested pair =
+	match pair
+		(Word w, (n, v) :: _) if w == v => "match " .. str.show_int n
+		(Number n, _ :: (m, _) :: _) | (Number n, (m, _) :: []) => str.show_int (n * 100 + m)
+		(_, []) => "empty"
+		_ => "other"
+
+test describe (token "") == "blank"
+test describe (token "0") == "zero"
+test describe (token "2") == "small 2"
+test describe (token "-1") == "minus one"
+test describe (token "-8") == "negative"
+test describe (token "10") == "even"
+test describe (token "7") == "odd"
+test describe (token "?") == "loud"
+test describe (token ".") == "stop"
+test describe (token ",") == "mark"
+test describe (token "y") == "agreed"
+test describe (token "yess") == "word of 4"
+test list.map shape [[], [0], [5], [2, 2], [2, 3], [3, 2, 1], [1, 2, 3]] == ["none", "just zero", "one", "twin", "two", "falls", "2/3"]
+test width (Span { from = 0, to = 4 }) == 4 and width (Span { from = 3, to = 0 }) == -1
+test width (Span { from = 9, to = 4 }) == 5 and width (Span { from = 4, to = 9 }) == 5
+test nested (Word "a", [(1, "a")]) == "match 1" and nested (Word "a", [(1, "b")]) == "other"
+test nested (Number 2, [(1, "a"), (3, "b")]) == "203" and nested (Number 2, [(5, "a")]) == "205"
+test nested (Number 2, []) == "empty" and nested (Blank, []) == "empty"
+test 5 is 1 | 5 and not (token "q" is Number _ | Blank) and token "4" is Number 4
+
+pub main : Str -> Str
+main text = str.join "" (list.map (\line -> describe (token line) .. "\n") (str.lines text))

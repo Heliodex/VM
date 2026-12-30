@@ -1,0 +1,52 @@
+; Maps: entries come in key order, whatever order they were put in. main counts the words of its input.
+use list
+use map
+use option
+use str
+
+type Colour = Red | Green | Blue
+
+type Id = { group : Int, name : Str }
+
+from : Key k. [k] -> Map k ~
+from keys = list.fold (\m k -> map.put m k ~) map.empty keys
+
+keys : Key k. [k] -> [k]
+keys xs = list.map (\(k, _) -> k) (map.entries (from xs))
+
+test keys [3, -1, 2, -10, 3, 0] == [-10, -1, 0, 2, 3]
+test keys [100000000000000000000, -100000000000000000000, 1] == [-100000000000000000000, 1, 100000000000000000000]
+test keys ["b", "", "ab", "a", "B", "é", "z"] == ["", "B", "a", "ab", "b", "z", "é"]
+test keys [True, False, True] == [False, True]
+test keys [(2, "a"), (1, "b"), (1, "a")] == [(1, "a"), (1, "b"), (2, "a")]
+test keys [[2], [1, 2], [], [1]] == [[], [1], [1, 2], [2]]
+test keys [Blue, Red, Green, Red] == [Red, Green, Blue]
+test keys [~, ~] == [~]
+test keys [Id { group = 2, name = "a" }, Id { group = 1, name = "z" }] == [Id { group = 1, name = "z" }, Id { group = 2, name = "a" }]
+test map.entries (map.put (map.put map.empty 1 "a") 1 "b") == [(1, "b")]
+test map.get (map.put map.empty "k" 1) "k" == Some 1 and map.get (map.put map.empty "k" 1) "K" == None
+
+; put gives a new map: the old one is as it was.
+persists : Int -> (Option Int, Option Int)
+persists n =
+	let one = map.put map.empty n 1
+	let two = map.put one n 2
+	(map.get one n, map.get two n)
+
+test persists 7 == (Some 1, Some 2)
+test from [1, 2, 3] == from [3, 2, 1] and from [1] != from [2]
+
+squares : Int -> Map Int Int -> Map Int Int
+squares n m = if n == 0 then m else squares (n - 1) (map.put m n (n * n))
+
+test map.get (squares 2000 map.empty) 1999 == Some 3996001
+test list.take 3 (map.entries (squares 2000 map.empty)) == [(1, 1), (2, 4), (3, 9)]
+
+count : Map Str Int -> Str -> Map Str Int
+count m word = map.put m word (option.or_else 0 (map.get m word) + 1)
+
+pub main : Str -> Str
+main text =
+	let words = list.filter (\w -> w != "") (list.fold (\all line -> all ++ str.split ' ' line) [] (str.lines text))
+	let found = map.entries (list.fold count map.empty words)
+	str.join "" (list.map (\(w, n) -> str.join "" [w, ":", str.show_int n, ";"]) found)
