@@ -267,6 +267,19 @@ func (b *l3Build) file(path, name string) error {
 	return nil
 }
 
+// value is the file as the checker takes it: ast.l2's Unit.
+func (u l3Unit) value() (Value, error) {
+	p, err := pipeSource(u.path)
+	if err != nil {
+		return nil, err
+	}
+
+	return &Con{
+		Tag: 0,
+		Payload: tuple(p, boolValue(u.std), u.decls),
+	}, nil
+}
+
 func boolValue(b bool) Value {
 	if b {
 		return Small(1)
@@ -362,16 +375,13 @@ func (b *l3Build) compile(l2 func() (Stages, error), path string) (*L3Compiled, 
 	units := make([]Value, len(b.units))
 
 	for i, u := range b.units {
-		p, err := pipeSource(u.path)
+		v, err := u.value()
 		if err != nil {
 			return nil, err
 		}
 
 		c.files = append(c.files, u.path+".l3")
-		units[i] = &Con{
-			Tag: 0,
-			Payload: tuple(p, boolValue(u.std), u.decls),
-		}
+		units[i] = v
 
 		for d := u.decls; d != NIL; d = d.(*Cell).Tail {
 			con := d.(*Cell).Head.(*Con)

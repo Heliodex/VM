@@ -1,0 +1,123 @@
+; The binary operators and ?.
+use ast
+use core
+use env
+use inferred
+use map
+use option
+use state
+use str
+use ty
+use unify
+
+arithmetic : Str -> Option Int
+arithmetic op =
+	match op
+		"+" => Some 0
+		"-" => Some 1
+		"*" => Some 2
+		"/" => Some 21
+		"%" => Some 22
+		_ => None
+
+prelude : env.Ctx -> Str -> core.Core
+prelude ctx name =
+	match env.valueAt ctx (ty.key "prelude" name)
+		Some value => core.KGlobal value.number
+		None => core.KGlobal -1
+
+pub binary : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
+binary infer ctx st op a b pos want =
+	if op is "and" | "or" then
+		let st2 = unify.expect ctx st pos ty.tBool want ?
+		let (ca, st3) = infer ctx st2 a ty.tBool ?
+		let (cb, st4) = infer ctx st3 b ty.tBool ?
+		if op == "and" then
+			Ok (core.KIf ca cb (core.KInt 0), st4)
+		else
+			Ok (core.KIf ca (core.KInt 1) cb, st4)
+	else
+		match arithmetic op
+			Some code =>
+				let result = if code < 20 then ty.tInt else ty.resultOf ty.tInt ty.tStr
+				let st2 = unify.expect ctx st pos result want ?
+				let (ca, st3) = infer ctx st2 a ty.tInt ?
+				let (cb, st4) = infer ctx st3 b ty.tInt ?
+				Ok (core.KPrim code [ca, cb], st4)
+			None => other infer ctx st op a b pos want
+
+other : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
+other infer ctx st op a b pos want =
+	match op
+		"::" =>
+			let (u, st2) = state.fresh st
+			let st3 = unify.expect ctx st2 pos (ty.listOf u) want ?
+			let (ca, st4) = infer ctx st3 a u ?
+			let (cb, st5) = infer ctx st4 b (ty.listOf u) ?
+			Ok (core.KCell ca cb, st5)
+		"++" =>
+			let (u, st2) = state.fresh st
+			let st3 = unify.expect ctx st2 pos (ty.listOf u) want ?
+			let (ca, st4) = infer ctx st3 a (ty.listOf u) ?
+			let (cb, st5) = infer ctx st4 b (ty.listOf u) ?
+			Ok (core.KApp (prelude ctx "append") [ca, cb], st5)
+		".." =>
+			let st2 = unify.expect ctx st pos ty.tStr want ?
+			let (ca, st3) = infer ctx st2 a ty.tStr ?
+			let (cb, st4) = infer ctx st3 b ty.tStr ?
+			Ok (core.KApp (prelude ctx "concat") [ca, cb], st4)
+		_ => comparison infer ctx st op a b pos want
+
+comparison : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
+comparison infer ctx st op a b pos want =
+	let st2 = unify.expect ctx st pos ty.tBool want ?
+	let (u, st3) = state.fresh st2
+	let (ca, st4) = infer ctx st3 a u ?
+	let (cb, st5) = infer ctx st4 b u ?
+	let st6 = unify.require ctx st5 pos u (if op is "==" | "!=" then "Eq" else "Ord") ?
+	Ok (compared op ca cb, st6)
+
+compared : Str -> core.Core -> core.Core -> core.Core
+compared op a b =
+	match op
+		"==" => core.KPrim 6 [a, b]
+		"!=" => negated (core.KPrim 6 [a, b])
+		"<" => core.KPrim 5 [a, b]
+		">" => core.KPrim 5 [b, a]
+		">=" => negated (core.KPrim 5 [a, b])
+		_ => negated (core.KPrim 5 [b, a])
+
+negated : core.Core -> core.Core
+negated c = core.KIf c (core.KInt 0) (core.KInt 1)
+
+; The name of the type that ? is applied to, or returned from, or "".
+nameOf : state.St -> core.T -> Str
+nameOf st t =
+	match state.prune st t
+		core.TC name _ => name
+		core.TV _ => ""
+
+pub try_ : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> Int -> core.T -> inferred.Inferred
+try_ infer ctx st inner pos want =
+	let (u, st2) = state.fresh st
+	let (c, st3) = infer ctx st2 inner u ?
+	let kind =
+		match state.prune st3 u
+			core.TC name _ => name
+			core.TV _ => nameOf st3 ctx.ret
+	match kind
+		"prelude:Result" =>
+			let (er, st4) = state.fresh st3
+			let st5 = unify.expect ctx st4 pos u (ty.resultOf want er) ?
+			let (ok, st6) = state.fresh st5
+			match unify.unify ctx st6 ctx.ret (ty.resultOf ok er)
+				Ok st7 => Ok (core.KTry c, st7)
+				Err _ => env.errAt ctx pos (str.join "" ["? returns an Err of ", state.render st6 er False, " from here, but this returns ", state.render st6 ctx.ret False])
+		"prelude:Option" =>
+			let st4 = unify.expect ctx st3 pos u (ty.optionOf want) ?
+			let (some, st5) = state.fresh st4
+			match unify.unify ctx st5 ctx.ret (ty.optionOf some)
+				Ok st6 => Ok (core.KTry c, st6)
+				Err _ => env.errAt ctx pos ("? returns None from here, but this returns " .. state.render st5 ctx.ret False)
+		"" => env.errAt ctx pos "the type before ? is not known here"
+		_ => env.errAt ctx pos ("? takes a Result or an Option, not " .. state.render st3 u False)

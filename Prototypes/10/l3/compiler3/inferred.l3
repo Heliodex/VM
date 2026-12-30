@@ -1,0 +1,26 @@
+; What checking an expression is, so that the parts of the checker of expressions that are in files of their own can call back into it.
+use ast
+use core
+use env
+use list
+use state
+
+; The core of an expression and the state.
+pub alias Inferred = Result (core.Core, state.St) Str
+
+; The checker of expressions: each is checked against the type it must have.
+pub alias Infer = env.Ctx -> state.St -> ast.Expr -> core.T -> Inferred
+
+pub alias Several = Result ([core.Core], state.St) Str
+
+eachFrom : Infer -> env.Ctx -> state.St -> [ast.Expr] -> [core.T] -> [core.Core] -> Several
+eachFrom infer ctx st es ts found =
+	match (es, ts)
+		(e :: more, t :: others) =>
+			let (c, after) = infer ctx st e t ?
+			eachFrom infer ctx after more others (c :: found)
+		_ => Ok (list.reverse found, st)
+
+; Expressions against types, one each.
+pub each : Infer -> env.Ctx -> state.St -> [ast.Expr] -> [core.T] -> Several
+each infer ctx st es ts = eachFrom infer ctx st es ts []
