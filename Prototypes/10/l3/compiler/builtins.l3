@@ -31,22 +31,22 @@ mapFile environment =
 	let v = ty.rigid "v"
 	let classes = [("'k", "Key")]
 	let m = ty.mapOf k v
-	let e1 = global environment "map:empty" [] m 1 (core.KPrim 13 [])
+	global @environment "map:empty" [] m 1 (core.KPrim 13 [])
 	let get = core.KPrim 14 [core.KLocal 0, core.KLocal 1, core.KCtor 1 []]
-	let e2 = global e1 "map:get" classes (ty.arrows [m, k] (ty.optionOf v)) 1 (lambda [0, 1] get)
+	global @environment "map:get" classes (ty.arrows [m, k] (ty.optionOf v)) 1 (lambda [0, 1] get)
 	let put = core.KPrim 15 [core.KLocal 0, core.KLocal 1, core.KCtor 0 [core.KLocal 2]]
-	let e3 = global e2 "map:put" classes (ty.arrows [m, k, v] m) 1 (lambda [0, 1, 2] put)
-	global e3 "map:raw_entries" [] (ty.arrow m (ty.listOf (ty.tupleOf [k, ty.optionOf v]))) 0 (unary 16)
+	global @environment "map:put" classes (ty.arrows [m, k, v] m) 1 (lambda [0, 1, 2] put)
+	global environment "map:raw_entries" [] (ty.arrow m (ty.listOf (ty.tupleOf [k, ty.optionOf v]))) 0 (unary 16)
 
 pub add : env.Env -> Str -> env.Env
 add environment path =
 	match path
 		"prelude" =>
-			let e1 = global environment "prelude:chars" [] chars 0 (unary 11)
-			let e2 = global e1 "prelude:of" [] of 0 (unary 20)
-			global e2 "prelude:not" [] (ty.arrow ty.tBool ty.tBool) 1 (lambda [0] (core.KIf (core.KLocal 0) (core.KInt 0) (core.KInt 1)))
+			global @environment "prelude:chars" [] chars 0 (unary 11)
+			global @environment "prelude:of" [] of 0 (unary 20)
+			global environment "prelude:not" [] (ty.arrow ty.tBool ty.tBool) 1 (lambda [0] (core.KIf (core.KLocal 0) (core.KInt 0) (core.KInt 1)))
 		"str" =>
-			let e1 = global environment "str:chars" [] chars 1 (unary 11)
-			global e1 "str:of" [] of 1 (unary 20)
+			global @environment "str:chars" [] chars 1 (unary 11)
+			global environment "str:of" [] of 1 (unary 20)
 		"map" => mapFile environment
 		_ => environment

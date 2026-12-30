@@ -15,13 +15,14 @@ use unify
 ; The value is checked first, so that the pattern's names have known types.
 pub letting : inferred.Infer -> env.Ctx -> state.St -> ast.Pat -> ast.Expr -> ast.Expr -> core.T -> inferred.Inferred
 letting infer ctx st pat value body want =
-	let (vt, st2) = state.fresh st
-	let (v, st3) = infer ctx st2 value vt ?
-	let (p, st4, names) = binding.check ctx st3 pat vt binding.noNames ?
+	let vt = state.fresh @st
+	let v = infer ctx @st value vt ?
+	let names = binding.noNames
+	let p = binding.check ctx @st pat vt @names ?
 	if cover.irrefutable p then
-		let (id, st5) = binding.holder p st4
-		let (b, st6) = infer (binding.withNames ctx names) st5 body want ?
-		Ok (core.KLet id v (binding.unpack [p] [id] b), st6)
+		let id = binding.holder p @st
+		let b = infer (binding.withNames ctx names) @st body want ?
+		Ok (core.KLet id v (binding.unpack [p] [id] b), st)
 	else
 		env.errAt ctx (binding.position pat) "a let takes a pattern that every value matches: use match for one that may not"
 
@@ -49,11 +50,11 @@ guarded infer ctx st guard pos =
 	match guard
 		[] => Ok ([], st)
 		one :: _ =>
-			let (c, after) = infer ctx st one ty.tBool ?
+			let c = infer ctx @st one ty.tBool ?
 			if hasTry c then
 				env.errAt ctx pos "? cannot be used in a guard"
 			else
-				Ok ([c], after)
+				Ok ([c], st)
 
 ; The rows that the arms without a guard cover, and while every one is a number or a string, which they are.
 type Seen = { rows : [[core.CPat]], literals : Option (Map cover.Literal Bool) }
@@ -79,22 +80,23 @@ arms infer ctx st left scrutinee want seen found =
 	match left
 		[] => Ok (list.reverse found, seen.rows, st)
 		ast.Arm { pattern = pat, guard, body, at } :: more =>
-			let (p, st2, names) = binding.check ctx st pat scrutinee binding.noNames ?
+			let names = binding.noNames
+			let p = binding.check ctx @st pat scrutinee @names ?
 			let inside = binding.withNames ctx names
-			let (g, st3) = guarded infer inside st2 guard at ?
+			let g = guarded infer inside @st guard at ?
 			if reached seen p then
-				let (b, st4) = infer inside st3 body want ?
-				arms infer ctx st4 more scrutinee want (if g is [] then covering seen p else seen) (core.CArm { pattern = p, guard = g, body = b } :: found)
+				let b = infer inside @st body want ?
+				arms infer ctx st more scrutinee want (if g is [] then covering seen p else seen) (core.CArm { pattern = p, guard = g, body = b } :: found)
 			else
 				env.errAt ctx at "this arm is never reached"
 
 pub matching : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> [ast.Arm] -> Int -> core.T -> inferred.Inferred
 matching infer ctx st value written pos want =
-	let (s, st2) = state.fresh st
-	let (cs, st3) = infer ctx st2 value s ?
-	let (found, seen, st4) = arms infer ctx st3 written s want (Seen { rows = [], literals = Some map.empty }) [] ?
+	let s = state.fresh @st
+	let cs = infer ctx @st value s ?
+	let (found, seen) = arms infer ctx @st written s want (Seen { rows = [], literals = Some map.empty }) [] ?
 	match cover.missing seen 1
-		None => Ok (core.KMatch cs found, st4)
+		None => Ok (core.KMatch cs found, st)
 		Some (one :: _) => env.errAt ctx pos ("match does not cover " .. one)
 		Some [] => env.errAt ctx pos "match covers nothing"
 
@@ -104,8 +106,9 @@ testing infer ctx st value pat pos want =
 	match binding.binders pat
 		(name, at) :: _ => env.errAt ctx at (str.join "" ["the pattern after is binds no names: write _ in place of ", name, ", or compare with =="])
 		[] =>
-			let st2 = unify.expect ctx st pos ty.tBool want ?
-			let (vt, st3) = state.fresh st2
-			let (v, st4) = infer ctx st3 value vt ?
-			let (p, st5, _) = binding.check ctx st4 pat vt binding.noNames ?
-			Ok (core.KMatch v [core.CArm { pattern = p, guard = [], body = core.KInt 1 }, core.CArm { pattern = core.CAny, guard = [], body = core.KInt 0 }], st5)
+			unify.expect ctx @st pos ty.tBool want ?
+			let vt = state.fresh @st
+			let v = infer ctx @st value vt ?
+			let names = binding.noNames
+			let p = binding.check ctx @st pat vt @names ?
+			Ok (core.KMatch v [core.CArm { pattern = p, guard = [], body = core.KInt 1 }, core.CArm { pattern = core.CAny, guard = [], body = core.KInt 0 }], st)

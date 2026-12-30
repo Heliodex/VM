@@ -187,27 +187,27 @@ expression c scope st =
 		code.CApp f x => application f x scope st
 		code.CCell a b => prim2 12 a b scope st
 		code.CIndex n of =>
-			let (ofForm, after) = expression of scope st
-			(path n ofForm, after)
+			let ofForm = expression of scope @st
+			(path n ofForm, st)
 		code.CIf a b d =>
-			let (aForm, st1) = expression a scope st
-			let (bForm, st2) = expression b scope st1
-			let (dForm, st3) = expression d scope st2
-			(FIf aForm bForm dForm, st3)
+			let aForm = expression a scope @st
+			let bForm = expression b scope @st
+			let dForm = expression d scope @st
+			(FIf aForm bForm dForm, st)
 		code.CPrimN op args =>
-			let (forms, after) = expressions args scope st
-			(FPrim op forms, after)
+			let forms = expressions args scope @st
+			(FPrim op forms, st)
 		code.CMark at marked => expression marked ({ scope with line = at }) st
 		code.CMutual members body =>
 			let caps = groupCaptures members scope.env
 			let (d, _) = st
-			let made = group members scope.env caps scope.line st
+			group members scope.env caps scope.line @st
 			let forms = capturedForms scope.env caps
 			let env = bindGroup 0 (list.length members) d (\i -> BClosure i forms) scope.env
-			expression body ({ scope with env }) made
+			expression body ({ scope with env }) st
 		code.CConstruct tag of =>
-			let (ofForm, after) = expression of scope st
-			(FCon tag ofForm, after)
+			let ofForm = expression of scope @st
+			(FCon tag ofForm, st)
 		code.CTagof a => prim1 10 a scope st
 		code.CPayload a => prim1 11 a scope st
 		code.CPrim1 op a => prim1 (op - 11) a scope st
@@ -218,20 +218,20 @@ expressions codes scope st =
 	match codes
 		[] => ([], st)
 		c :: more =>
-			let (form, after) = expression c scope st
-			let (forms, left) = expressions more scope after
-			(form :: forms, left)
+			let form = expression c scope @st
+			let forms = expressions more scope @st
+			(form :: forms, st)
 
 prim1 : Int -> code.Code -> Scope -> St -> (Form, St)
 prim1 op a scope st =
-	let (form, after) = expression a scope st
-	(FPrim op [form], after)
+	let form = expression a scope @st
+	(FPrim op [form], st)
 
 prim2 : Int -> code.Code -> code.Code -> Scope -> St -> (Form, St)
 prim2 op a b scope st =
-	let (aForm, st1) = expression a scope st
-	let (bForm, st2) = expression b scope st1
-	(FPrim op [aForm, bForm], st2)
+	let aForm = expression a scope @st
+	let bForm = expression b scope @st
+	(FPrim op [aForm, bForm], st)
 
 groupCaptures : [code.Code] -> Env -> [Int]
 groupCaptures members env = captured env (freeVars (code.CMutual members code.QNil) 0)
@@ -253,8 +253,8 @@ groupMembers codes below c d line st =
 			let n = lambdas one
 			let (body, at) = unmarked (underLambdas one) line
 			let scope = Scope { env = parameters below c (c + n), next = c + n, line = at }
-			let (form, after) = expression body scope st
-			groupMembers more below c (d + 1) line (define after d (c + n) at form)
+			let form = expression body scope @st
+			groupMembers more below c (d + 1) line (define st d (c + n) at form)
 
 function : code.Code -> Scope -> St -> (Form, St)
 function lambda scope st =
@@ -265,8 +265,9 @@ function lambda scope st =
 	let (d, _) = st
 	let below = passed scope.env caps 0
 	let inside = Scope { env = parameters below c (c + n), next = c + n, line = at }
-	let (form, after) = expression body inside (reserve st)
-	(closure d (capturedForms scope.env caps), define after d (c + n) at form)
+	reserve @st
+	let form = expression body inside @st
+	(closure d (capturedForms scope.env caps), define st d (c + n) at form)
 
 ; A lambda applied where it is written is a let, and is put in place. A function the source wrote is kept as one, so that a run that stops in it can say where it was.
 application : code.Code -> code.Code -> Scope -> St -> (Form, St)
@@ -278,31 +279,31 @@ application f x scope st =
 
 letIn : code.Code -> code.Code -> Scope -> St -> (Form, St)
 letIn body x scope st =
-	let (value, after) = expression x scope st
+	let value = expression x scope @st
 	match globalOf value
 		Some g =>
 			let env = bind scope.env (BGlobal g)
-			expression body ({ scope with env }) after
+			expression body ({ scope with env }) st
 		None =>
 			let inside = Scope { env = bind scope.env (BSlot scope.next), next = scope.next + 1, line = scope.line }
-			let (form, left) = expression body inside after
-			(FLet value form, left)
+			let form = expression body inside @st
+			(FLet value form, st)
 
 applyIt : code.Code -> code.Code -> Scope -> St -> (Form, St)
 applyIt f x scope st =
-	let (fForm, st1) = expression f scope st
-	let (xForm, st2) = expression x scope st1
-	(applied fForm xForm, st2)
+	let fForm = expression f scope @st
+	let xForm = expression x scope @st
+	(applied fForm xForm, st)
 
 ; The expression of a definition's value: a definition of its own unless it is one already.
 asGlobal : code.Code -> Env -> St -> (Int, St)
 asGlobal c env st =
-	let (form, after) = expression c (Scope { env, next = 0, line = 0 }) st
+	let form = expression c (Scope { env, next = 0, line = 0 }) @st
 	match globalOf form
-		Some g => (g, after)
+		Some g => (g, st)
 		None =>
-			let (d, _) = after
-			(d, define (reserve after) d 0 0 form)
+			let (d, _) = st
+			(d, define (reserve st) d 0 0 form)
 
 ; The outermost groups and lets, whose names are definitions and are captured by nothing.
 spine : code.Code -> Env -> St -> (Int, St)
@@ -311,13 +312,13 @@ spine c env st =
 		code.CMutual members body =>
 			if groupCaptures members env is [] then
 				let (d, _) = st
-				let made = group members env [] 0 st
-				spine body (bindGroup 0 (list.length members) d (\i -> BGlobal i) env) made
+				group members env [] 0 @st
+				spine body (bindGroup 0 (list.length members) d (\i -> BGlobal i) env) st
 			else
 				asGlobal c env st
 		code.CApp (code.CLam body) x =>
-			let (g, after) = asGlobal x env st
-			spine body (bind env (BGlobal g)) after
+			let g = asGlobal x env @st
+			spine body (bind env (BGlobal g)) st
 		_ => asGlobal c env st
 
 ; The module: the number of the definition that is the program, the number of definitions, and the definitions.

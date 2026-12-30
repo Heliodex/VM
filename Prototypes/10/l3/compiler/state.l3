@@ -32,16 +32,16 @@ newId st = (st.next, { st with next = st.next + 1 })
 
 pub fresh : St -> (core.T, St)
 fresh st =
-	let (n, after) = newId st
-	(core.TV n, after)
+	let n = newId @st
+	(core.TV n, st)
 
 freshFrom : St -> Int -> [core.T] -> ([core.T], St)
 freshFrom st n found =
 	if n < 1 then
 		(list.reverse found, st)
 	else
-		let (t, after) = fresh st
-		freshFrom after (n - 1) (t :: found)
+		let t = fresh @st
+		freshFrom st (n - 1) (t :: found)
 
 pub freshN : St -> Int -> ([core.T], St)
 freshN st n = freshFrom st n []

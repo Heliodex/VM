@@ -74,24 +74,24 @@ needAll ctx st ts class seen =
 	match ts
 		[] => Ok st
 		t :: more =>
-			let after = need ctx st t class seen ?
-			needAll ctx after more class seen
+			need ctx @st t class seen ?
+			needAll ctx st more class seen
 
 pub needVar : env.Ctx -> state.St -> Int -> [Str] -> Result state.St Str
 needVar ctx st v classes =
 	match classes
 		[] => Ok st
 		class :: more =>
-			let after = need ctx st (core.TV v) class [] ?
-			needVar ctx after v more
+			need ctx @st (core.TV v) class [] ?
+			needVar ctx st v more
 
 needClasses : env.Ctx -> state.St -> core.T -> [Str] -> Result state.St Str
 needClasses ctx st t classes =
 	match classes
 		[] => Ok st
 		class :: more =>
-			let after = need ctx st t class [] ?
-			needClasses ctx after t more
+			need ctx @st t class [] ?
+			needClasses ctx st t more
 
 bindTo : env.Ctx -> state.St -> Int -> core.T -> Result state.St Str
 bindTo ctx st v t =
@@ -115,8 +115,8 @@ unifyAll : env.Ctx -> state.St -> [core.T] -> [core.T] -> Result state.St Str
 unifyAll ctx st xs ys =
 	match (xs, ys)
 		(x :: more, y :: rest) =>
-			let after = unify ctx st x y ?
-			unifyAll ctx after more rest
+			unify ctx @st x y ?
+			unifyAll ctx st more rest
 		([], []) => Ok st
 		_ => Err ""
 
@@ -153,12 +153,13 @@ freshVars ctx st constraints vars found =
 	match vars
 		[] => Ok (found, st)
 		v :: more =>
-			let (n, after) = state.newId st
-			let bound = needVar ctx (state.bind after n (state.BOpen [])) n (classesFor constraints v) ?
-			freshVars ctx bound constraints more (map.put found v (core.TV n))
+			let n = state.newId @st
+			state.bind @st n (state.BOpen [])
+			needVar ctx @st n (classesFor constraints v) ?
+			freshVars ctx st constraints more (map.put found v (core.TV n))
 
 ; The type of a use of a top-level value: each of its variables a new unknown.
 pub instantiate : env.Ctx -> state.St -> env.GVal -> Result (core.T, state.St) Str
 instantiate ctx st value =
-	let (names, after) = freshVars ctx st value.classes (ty.varsIn value.type_ []) map.empty ?
-	Ok (ty.subst names value.type_, after)
+	let names = freshVars ctx @st value.classes (ty.varsIn value.type_ []) map.empty ?
+	Ok (ty.subst names value.type_, st)

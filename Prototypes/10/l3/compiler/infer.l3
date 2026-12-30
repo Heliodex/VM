@@ -20,9 +20,9 @@ use unify
 ; A use of a top-level value.
 global : env.Ctx -> state.St -> env.GVal -> Int -> core.T -> inferred.Inferred
 global ctx st value pos want =
-	let (t, st2) = unify.instantiate ctx st value ?
-	let st3 = unify.expect ctx st2 pos t want ?
-	Ok (core.KGlobal value.number, st3)
+	let t = unify.instantiate ctx @st value ?
+	unify.expect ctx @st pos t want ?
+	Ok (core.KGlobal value.number, st)
 
 unknownName : env.Ctx -> Str -> Int -> Result a Str
 unknownName ctx name pos =
@@ -35,8 +35,8 @@ nameRef : env.Ctx -> state.St -> Str -> Int -> core.T -> inferred.Inferred
 nameRef ctx st name pos want =
 	match map.get ctx.locals name
 		Some (id, t) =>
-			let after = unify.expect ctx st pos t want ?
-			Ok (core.KLocal id, after)
+			unify.expect ctx @st pos t want ?
+			Ok (core.KLocal id, st)
 		None =>
 			match env.valueAt ctx (ty.key ctx.mod name)
 				Some own => global ctx st own pos want
@@ -53,9 +53,9 @@ qualified ctx st prefix name pos want =
 	if value and path != "" then
 		env.errAt ctx pos (str.join "" [prefix, " is both a value and a file here: rename the value, or use the file as another name"])
 	else if value then
-		let (rt, st2) = state.fresh st
-		let (rc, st3) = nameRef ctx st2 prefix pos rt ?
-		records.fieldOf ctx rc st3 rt name pos want
+		let rt = state.fresh @st
+		let rc = nameRef ctx @st prefix pos rt ?
+		records.fieldOf ctx rc st rt name pos want
 	else if path == "" then
 		env.errAt ctx pos (prefix .. " is not defined")
 	else
@@ -70,20 +70,20 @@ peel ctx st t args (written, count, pos) found =
 	match args
 		[] => Ok (list.reverse found, t, st)
 		_ :: more =>
-			let (a, st2) = state.fresh st
-			let (r, st3) = state.fresh st2
-			match unify.unify ctx st3 t (ty.arrow a r)
-				Ok st4 => peel ctx st4 r more (written, count, pos) (a :: found)
-				Err _ => env.errAt ctx pos (str.join "" ["this is ", state.render st3 written False, ", which does not take ", str.show_int count, " arguments"])
+			let a = state.fresh @st
+			let r = state.fresh @st
+			match unify.unify ctx st t (ty.arrow a r)
+				Ok after => peel ctx after r more (written, count, pos) (a :: found)
+				Err _ => env.errAt ctx pos (str.join "" ["this is ", state.render st written False, ", which does not take ", str.show_int count, " arguments"])
 
 apply : env.Ctx -> state.St -> ast.Expr -> [ast.Expr] -> Int -> core.T -> inferred.Inferred
 apply ctx st f args pos want =
-	let (ft, st2) = state.fresh st
-	let (fc, st3) = infer ctx st2 f ft ?
-	let (ts, ret, st4) = peel ctx st3 ft args (ft, list.length args, pos) [] ?
-	let st5 = unify.expect ctx st4 pos ret want ?
-	let (cs, st6) = inferred.each infer ctx st5 args ts ?
-	Ok (core.KApp fc cs, st6)
+	let ft = state.fresh @st
+	let fc = infer ctx @st f ft ?
+	let (ts, ret) = peel ctx @st ft args (ft, list.length args, pos) [] ?
+	unify.expect ctx @st pos ret want ?
+	let cs = inferred.each infer ctx @st args ts ?
+	Ok (core.KApp fc cs, st)
 
 range : Int -> Int -> [Int]
 range i n = if i < n then i :: range (i + 1) n else []
@@ -102,68 +102,69 @@ ctorValue tag n =
 ctorApp : env.Ctx -> state.St -> Str -> Str -> [ast.Expr] -> Int -> core.T -> inferred.Inferred
 ctorApp ctx st prefix name args pos want =
 	let c = env.ctorFind ctx prefix name pos ?
-	let (t, params, st2) = binding.builtType ctx st c.owner
+	let (t, params) = binding.builtType ctx @st c.owner
 	let ts = ty.substAll params c.fields
 	let given = list.length args
 	let taken = list.length c.fields
 	if given == taken then
-		let st3 = unify.expect ctx st2 pos t want ?
-		let (cs, st4) = inferred.each infer ctx st3 args ts ?
-		Ok (core.KCtor c.tag cs, st4)
+		unify.expect ctx @st pos t want ?
+		let cs = inferred.each infer ctx @st args ts ?
+		Ok (core.KCtor c.tag cs, st)
 	else if taken < given then
 		env.errAt ctx pos (str.join "" [name, " takes ", str.show_int taken, " values"])
 	else
-		let st3 = unify.expect ctx st2 pos (ty.arrows (list.drop given ts) t) want ?
-		let (cs, st4) = inferred.each infer ctx st3 args (list.take given ts) ?
+		unify.expect ctx @st pos (ty.arrows (list.drop given ts) t) want ?
+		let cs = inferred.each infer ctx @st args (list.take given ts) ?
 		let value = ctorValue c.tag taken
-		Ok ((if args is [] then value else core.KApp value cs), st4)
+		Ok ((if args is [] then value else core.KApp value cs), st)
 
 elements : env.Ctx -> state.St -> [ast.Expr] -> core.T -> inferred.Inferred
 elements ctx st items u =
 	match items
 		[] => Ok (core.KNil, st)
 		one :: more =>
-			let (c, st2) = infer ctx st one u ?
-			let (rest, st3) = elements ctx st2 more u ?
-			Ok (core.KCell c rest, st3)
+			let c = infer ctx @st one u ?
+			let rest = elements ctx @st more u ?
+			Ok (core.KCell c rest, st)
 
 lambda : env.Ctx -> state.St -> [ast.Pat] -> ast.Expr -> Int -> core.T -> inferred.Inferred
 lambda ctx st pats body pos want =
-	let (ts, st2) = state.freshN st (list.length pats)
-	let (ret, st3) = state.fresh st2
-	let st4 = unify.expect ctx st3 pos (ty.arrows ts ret) want ?
-	let (cs, ids, st5, names) = binding.params ctx st4 pats ts binding.noNames ?
+	let ts = state.freshN @st (list.length pats)
+	let ret = state.fresh @st
+	unify.expect ctx @st pos (ty.arrows ts ret) want ?
+	let names = binding.noNames
+	let (cs, ids) = binding.params ctx @st pats ts @names ?
 	let inside = binding.withNames ctx names
-	let (b, st6) = infer { inside with ret = ret, outer = ctx.locals } st5 body ret ?
-	Ok (core.KLam ids (binding.unpack cs ids b) (env.lineCode ctx pos), st6)
+	let b = infer { inside with ret = ret, outer = ctx.locals } @st body ret ?
+	Ok (core.KLam ids (binding.unpack cs ids b) (env.lineCode ctx pos), st)
 
 pub infer : env.Ctx -> state.St -> ast.Expr -> core.T -> inferred.Inferred
 infer ctx st e want =
 	match e
 		ast.XInt n pos =>
-			let after = unify.expect ctx st pos ty.tInt want ?
-			Ok (core.KInt n, after)
+			unify.expect ctx @st pos ty.tInt want ?
+			Ok (core.KInt n, st)
 		ast.XStr s pos =>
-			let after = unify.expect ctx st pos ty.tStr want ?
-			Ok (core.KText s, after)
+			unify.expect ctx @st pos ty.tStr want ?
+			Ok (core.KText s, st)
 		ast.XName name pos => nameRef ctx st name pos want
 		ast.XQual prefix name pos => qualified ctx st prefix name pos want
 		ast.XCtor prefix name pos =>
 			if binding.isBuiltin prefix name then
 				let unit = name == "~"
-				let after = unify.expect ctx st pos (if unit then ty.tUnit else ty.tBool) want ?
-				Ok ((if unit then core.KNil else core.KInt (if name == "True" then 1 else 0)), after)
+				unify.expect ctx @st pos (if unit then ty.tUnit else ty.tBool) want ?
+				Ok ((if unit then core.KNil else core.KInt (if name == "True" then 1 else 0)), st)
 			else
 				ctorApp ctx st prefix name [] pos want
 		ast.XTuple items pos =>
-			let (us, st2) = state.freshN st (list.length items)
-			let st3 = unify.expect ctx st2 pos (ty.tupleOf us) want ?
-			let (cs, st4) = inferred.each infer ctx st3 items us ?
-			Ok (core.KTup cs, st4)
+			let us = state.freshN @st (list.length items)
+			unify.expect ctx @st pos (ty.tupleOf us) want ?
+			let cs = inferred.each infer ctx @st items us ?
+			Ok (core.KTup cs, st)
 		ast.XList items pos =>
-			let (u, st2) = state.fresh st
-			let st3 = unify.expect ctx st2 pos (ty.listOf u) want ?
-			elements ctx st3 items u
+			let u = state.fresh @st
+			unify.expect ctx @st pos (ty.listOf u) want ?
+			elements ctx st items u
 		ast.XApp (ast.XCtor prefix name at) args _ =>
 			if binding.isBuiltin prefix name then
 				env.errAt ctx at (name .. " takes no values")
@@ -173,9 +174,9 @@ infer ctx st e want =
 		ast.XBin op a b pos => operators.binary infer ctx st op a b pos want
 		ast.XTry inner pos => operators.try_ infer ctx st inner pos want
 		ast.XField inner name pos =>
-			let (rt, st2) = state.fresh st
-			let (rc, st3) = infer ctx st2 inner rt ?
-			records.fieldOf ctx rc st3 rt name pos want
+			let rt = state.fresh @st
+			let rc = infer ctx @st inner rt ?
+			records.fieldOf ctx rc st rt name pos want
 		ast.XRecord prefix name inits pos => records.record infer ctx st prefix name inits pos want
 		ast.XWith base inits pos => records.update infer ctx st base inits pos want
 		ast.XLam pats body pos => lambda ctx st pats body pos want
@@ -192,9 +193,9 @@ infer ctx st e want =
 		; The parser lets no mark be anywhere else.
 		ast.XAt name pos => env.errAt ctx pos (marks.misplaced name)
 		ast.XIf c yes no _ =>
-			let (cc, st2) = infer ctx st c ty.tBool ?
-			let (cy, st3) = infer ctx st2 yes want ?
-			let (cn, st4) = infer ctx st3 no want ?
-			Ok (core.KIf cc cy cn, st4)
+			let cc = infer ctx @st c ty.tBool ?
+			let cy = infer ctx @st yes want ?
+			let cn = infer ctx @st no want ?
+			Ok (core.KIf cc cy cn, st)
 		ast.XMatch value written pos => matching.matching infer ctx st value written pos want
 		ast.XIs value pat pos => matching.testing infer ctx st value pat pos want

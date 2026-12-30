@@ -28,8 +28,8 @@ fieldOf ctx rec st rt name pos want =
 								None => env.errAt ctx pos (str.join "" [ty.short k, " has no field ", name])
 								Some _ if not (ownType ctx k) and info.vis < 2 => env.errAt ctx pos (ty.short k .. " is not pub(all): its fields are its file's own")
 								Some (i, ft) =>
-									let after = unify.expect ctx st pos (ty.subst (ty.zip info.params args map.empty) ft) want ?
-									Ok (core.KField rec i (list.length declared), after)
+									unify.expect ctx @st pos (ty.subst (ty.zip info.params args map.empty) ft) want ?
+									Ok (core.KField rec i (list.length declared), st)
 						_ => noField ctx st rt name pos
 				None => noField ctx st rt name pos
 		core.TV _ => env.errAt ctx pos ("the record whose field this reads must have a known type here: " .. name)
@@ -44,10 +44,10 @@ pub record : inferred.Infer -> env.Ctx -> state.St -> Str -> Str -> [(Str, ast.E
 record infer ctx st prefix name inits pos want =
 	let (k, params, declared) = env.recordFind ctx prefix name pos ?
 	let _ = env.checkNames ctx inits declared [] name ?
-	let (us, st2) = state.freshN st (list.length params)
-	let st3 = unify.expect ctx st2 pos (core.TC k us) want ?
-	let (cs, st4) = fields infer ctx st3 declared (ty.zip params us map.empty) name inits pos ?
-	Ok (core.KTup cs, st4)
+	let us = state.freshN @st (list.length params)
+	unify.expect ctx @st pos (core.TC k us) want ?
+	let cs = fields infer ctx @st declared (ty.zip params us map.empty) name inits pos ?
+	Ok (core.KTup cs, st)
 
 fields : inferred.Infer -> env.Ctx -> state.St -> [(Str, core.T)] -> Map Str core.T -> Str -> [(Str, ast.Expr, Int)] -> Int -> inferred.Several
 fields infer ctx st declared params name inits pos =
@@ -57,14 +57,14 @@ fields infer ctx st declared params name inits pos =
 			match given inits field
 				None => env.errAt ctx pos (str.join "" [name, " needs the field ", field])
 				Some value =>
-					let (c, st2) = infer ctx st value (ty.subst params t) ?
-					let (cs, st3) = fields infer ctx st2 more params name inits pos ?
-					Ok (c :: cs, st3)
+					let c = infer ctx @st value (ty.subst params t) ?
+					let cs = fields infer ctx @st more params name inits pos ?
+					Ok (c :: cs, st)
 
 pub update : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> [(Str, ast.Expr, Int)] -> Int -> core.T -> inferred.Inferred
 update infer ctx st base inits pos want =
-	let (c, st2) = infer ctx st base want ?
-	match state.prune st2 want
+	let c = infer ctx @st base want ?
+	match state.prune st want
 		core.TV _ => env.errAt ctx pos "the record that with copies must have a known type here"
 		core.TC k args =>
 			match env.typeAt ctx k
@@ -76,11 +76,11 @@ update infer ctx st base inits pos want =
 							else
 								let _ = env.checkNames ctx inits declared [] (ty.short k) ?
 								let params = ty.zip info.params args map.empty
-								let (old, st3) = state.newId st2
-								let (cs, st4) = copied infer ctx st3 declared params inits (old, list.length declared) 0 ?
-								Ok (core.KLet old c (core.KTup cs), st4)
-						_ => notRecord ctx st2 want pos
-				None => notRecord ctx st2 want pos
+								let old = state.newId @st
+								let cs = copied infer ctx @st declared params inits (old, list.length declared) 0 ?
+								Ok (core.KLet old c (core.KTup cs), st)
+						_ => notRecord ctx st want pos
+				None => notRecord ctx st want pos
 
 notRecord : env.Ctx -> state.St -> core.T -> Int -> Result a Str
 notRecord ctx st want pos = env.errAt ctx pos ("with copies a record, not " .. state.render st want False)
@@ -93,9 +93,9 @@ copied infer ctx st declared params inits (old, count) i =
 		(field, t) :: more =>
 			match given inits field
 				None =>
-					let (cs, st2) = copied infer ctx st more params inits (old, count) (i + 1) ?
-					Ok (core.KField (core.KLocal old) i count :: cs, st2)
+					let cs = copied infer ctx @st more params inits (old, count) (i + 1) ?
+					Ok (core.KField (core.KLocal old) i count :: cs, st)
 				Some value =>
-					let (v, st2) = infer ctx st value (ty.subst params t) ?
-					let (cs, st3) = copied infer ctx st2 more params inits (old, count) (i + 1) ?
-					Ok (v :: cs, st3)
+					let v = infer ctx @st value (ty.subst params t) ?
+					let cs = copied infer ctx @st more params inits (old, count) (i + 1) ?
+					Ok (v :: cs, st)

@@ -39,13 +39,23 @@ Matching on the tokens themselves (`tok.Tok (tok.KdSym "->") at _ :: more`) repl
 The signatures, `?`, `is`, `as` and the coverage check carried over well: every file compiled on its first try, and the differential tests found no difference from `check.l2`. What was awkward, the worst first:
 
 1. **No cycles between files.** Checking an expression is one recursive function, and records, operators, `match` and `let` all call back into it. To put them in files of their own, each takes the checker of expressions as a parameter (`inferred.Infer`).
-2. **State is threaded by hand.** Almost every step is `let (c, st3) = infer ctx st2 e t ?`, and a wrong number would only show in the numbers of locals, or a message.
+2. ~~State is threaded by hand.~~ Every step was `let (c, st3) = infer ctx st2 e t ?`. Added: `@st`, so it is `let c = infer ctx @st e t ?` (From using `@`, below).
 3. ~~No unit.~~ Added: `~`, so a check that gives nothing gives `Result ~ Str`. It is still called as `let _ = … ?`, or `let ~ = … ?`.
 4. **Updating a field of a field** (lex, 8) again: `let environment = ctx.env`, then `{ ctx with env = { environment with … } }`.
 5. **No local recursion.** The L2 version's inner `letrec`s are top-level functions that are passed what they used to see, up to eight parameters.
 6. **Few list functions.** `any` and `find` were each written out, several times; `list.any` and `list.find` have since been added. A map over two lists still is. `map` has no `member`: `not (map.get m k is None)`.
 7. **Keywords as field names.** A field or function for a type, `try` or `not` is `type_`, `try_`, `not_`.
 8. **Other files' constructors are qualified** (lex, 5): `core.` and `ast.` are on most lines of `infer.l3`.
+
+## From using `@`
+
+About 200 marks replaced the numbered names of the checker, lift and the built-ins. The sources they compile to are byte for byte the same, except where noted here, so no old state was used by mistake and none is now. What the rules did not allow, or made longer:
+
+1. **A match on a call that gives a state** (rule 8: a matched value): `match unify.unify ctx st t u` with `Ok after => … after`, in `peel`, twice in `try_`, and in `same` and `shaped`. In `peel` and `try_` the `Err` arm writes the type with the old state, so the two names are wanted there.
+2. **The old state is wanted afterwards.** An or-pattern's first alternative is checked with `names`, and `others` needs the `names` from before it too: `let (c, st2, first) = check ctx st one want names ?` is the one numbered name left.
+3. **A state that is not a local** (rule 2). `binding.noNames` starts the names of a pattern, so `let names = binding.noNames` now comes first at 5 sites. In `is`, whose pattern binds nothing, `names` is then bound and never read, where `_` was (a few bytes of code). `others` gives `check` a record built in the call, and stays `let (c, after, got) = …`.
+4. **A state made in a nested call** (rule 4): `needVar ctx (state.bind after n …)` and `expression body inside (reserve st)` are two lines each.
+5. **State under other names is as it was:** the checker's `ctx` with a declaration added (`let after = add ctx …`), and the tokens of the parser.
 
 ## From the lowering
 
@@ -64,6 +74,6 @@ No new syntax node, core form or lowering was needed: the parser gives `~` as a 
 The stages were first held to the bytes of the ones in L2, which shaped the code. None of this has been changed yet.
 
 1. ~~Constructors where records belong.~~ The tokens, declarations, arms, units and checked program are records (the parser, 4 and 5). Expressions, patterns and core forms stay constructors with values by position: they are choices, and a constructor has no named fields. The Go code still reads some records by the places of their fields.
-2. **One counter for two things.** The checker numbers locals and unknowns from one counter, as `check.l2` did, and passes it through almost every step (the checker, 2).
+2. **One counter for two things.** The checker numbers locals and unknowns from one counter, as `check.l2` did, and passes it through almost every step (the checker, 2), now with `@st`.
 3. **Fixed temporaries.** The lowering holds a matched value in variable 999999, and starts its temporaries at 1000000.
 4. **A constructor nothing makes.** `lift.Form` has `FImport`, so that the others keep the places the machine reads them by. This one stays while the module format does.

@@ -17,8 +17,8 @@ eachFrom : Infer -> env.Ctx -> state.St -> [ast.Expr] -> [core.T] -> [core.Core]
 eachFrom infer ctx st es ts found =
 	match (es, ts)
 		(e :: more, t :: others) =>
-			let (c, after) = infer ctx st e t ?
-			eachFrom infer ctx after more others (c :: found)
+			let c = infer ctx @st e t ?
+			eachFrom infer ctx st more others (c :: found)
 		_ => Ok (list.reverse found, st)
 
 ; Expressions against types, one each.

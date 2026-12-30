@@ -78,9 +78,9 @@ rebound : state.St -> [(Str, Int)] -> [core.T] -> ([(Str, (Int, core.T))], [core
 rebound st names types =
 	match (names, types)
 		((name, _) :: more, t :: ts) =>
-			let (id, after) = state.newId st
-			let (found, pats, left) = rebound after more ts
-			((name, (id, t)) :: found, core.CBind id :: pats, left)
+			let id = state.newId @st
+			let (found, pats) = rebound @st more ts
+			((name, (id, t)) :: found, core.CBind id :: pats, st)
 		_ => ([], [], st)
 
 single : [a] -> a -> a
@@ -105,28 +105,29 @@ stating infer ctx st left found body want =
 		match found.names
 			(_, at) :: _ => at
 			[] => 0
-	let (vt, st2) = state.fresh st
-	let (v, st3) = infer ctx st2 found.call vt ?
-	let _ = complete ctx st3 vt found.tried pos ?
-	let (values, st4) = state.freshN st3 (list.length patterns)
-	let (given, st5) = state.freshN st4 (list.length found.names)
+	let vt = state.fresh @st
+	let v = infer ctx @st found.call vt ?
+	let _ = complete ctx st vt found.tried pos ?
+	let values = state.freshN @st (list.length patterns)
+	let given = state.freshN @st (list.length found.names)
 	let all = values ++ given
 	let whole = single all (ty.tupleOf all)
-	let st6 = shaped ctx st5 vt whole pos ?
+	shaped ctx @st vt whole pos ?
 	let had = old ctx found.names
-	let st7 = same ctx st6 found.names given had ?
+	same ctx @st found.names given had ?
 	; A type that was not yet known is now.
-	let _ = complete ctx st7 vt found.tried pos ?
-	let (cps, st8, names) = binding.checkEach ctx st7 patterns values binding.noNames [] ?
-	let (states, binds, st9) = rebound st8 found.names had
+	let _ = complete ctx st vt found.tried pos ?
+	let names = binding.noNames
+	let cps = binding.checkEach ctx @st patterns values @names [] ?
+	let (states, binds) = rebound @st found.names had
 	let parts = cps ++ binds
 	let p = single parts (core.CProd parts)
 	if cover.irrefutable p then
-		let (id, st10) = binding.holder p st9
+		let id = binding.holder p @st
 		let inside = binding.withNames ctx names
 		let locals = list.fold (\scope (name, local) -> map.put scope name local) inside.locals states
-		let (b, st11) = infer ({ inside with locals }) st10 body want ?
-		Ok (core.KLet id v (binding.unpack [p] [id] b), st11)
+		let b = infer ({ inside with locals }) @st body want ?
+		Ok (core.KLet id v (binding.unpack [p] [id] b), st)
 	else
 		match left
 			Some pat => env.errAt ctx (binding.position pat) "a let takes a pattern that every value matches: use match for one that may not"
