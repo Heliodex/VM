@@ -39,27 +39,15 @@ build c vs =
 				[] => tree.INil
 		_ => tree.INil
 
-anyTry : [core.Core] -> Bool
-anyTry es =
-	match es
-		[] => False
-		e :: more => hasTry e or anyTry more
-
-armsTry : [core.CArm] -> Bool
-armsTry arms =
-	match arms
-		[] => False
-		core.CArm _ _ body :: more => hasTry body or armsTry more
-
 hasTry : core.Core -> Bool
 hasTry e =
 	match e
 		core.KTry _ => True
 		core.KLet _ a b => hasTry a or hasTry b
 		core.KIf a b c => hasTry a or hasTry b or hasTry c
-		core.KMatch value arms => hasTry value or armsTry arms
+		core.KMatch value arms => hasTry value or list.any (\(core.CArm _ _ body) -> hasTry body) arms
 		core.KLam _ _ _ => False
-		_ => anyTry (children e)
+		_ => list.any hasTry (children e)
 
 ; The arms of a match on the value at at. body lowers an arm's body or a guard.
 arms : [core.CArm] -> tree.I -> (core.Core -> tree.I) -> tree.I

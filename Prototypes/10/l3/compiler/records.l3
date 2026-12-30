@@ -5,6 +5,7 @@ use env
 use inferred
 use list
 use map
+use option
 use state
 use str
 use ty
@@ -37,10 +38,7 @@ noField : env.Ctx -> state.St -> core.T -> Str -> Int -> Result a Str
 noField ctx st rt name pos = env.errAt ctx pos (str.join "" [state.render st rt False, " is not a record, and has no field ", name])
 
 given : [(Str, ast.Expr, Int)] -> Str -> Option ast.Expr
-given inits name =
-	match inits
-		[] => None
-		(field, value, _) :: more => if field == name then Some value else given more name
+given inits name = option.map (\(_, value, _) -> value) (list.find (\(field, _, _) -> field == name) inits)
 
 pub record : inferred.Infer -> env.Ctx -> state.St -> Str -> Str -> [(Str, ast.Expr, Int)] -> Int -> core.T -> inferred.Inferred
 record infer ctx st prefix name inits pos want =

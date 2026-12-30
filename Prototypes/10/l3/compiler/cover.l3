@@ -120,23 +120,14 @@ useful rows q =
 		[] => rows is []
 		p :: rest =>
 			match coverOf p
-				Alts alts => usefulAlt rows alts rest
+				Alts alts => list.any (\alt -> useful rows (alt :: rest)) alts
 				Headed head args _ => useful (special rows head (list.length args) []) (args ++ rest)
 				Wild =>
 					let (heads, all) = column rows [] []
-					if allHeads all heads then usefulHead rows all rest else useful (defaults rows []) rest
+					if allHeads all heads then list.any (\head -> usefulHead rows head rest) all else useful (defaults rows []) rest
 
-usefulAlt : [[core.CPat]] -> [core.CPat] -> [core.CPat] -> Bool
-usefulAlt rows alts rest =
-	match alts
-		[] => False
-		alt :: more => useful rows (alt :: rest) or usefulAlt rows more rest
-
-usefulHead : [[core.CPat]] -> [(Int, Int, Str)] -> [core.CPat] -> Bool
-usefulHead rows all rest =
-	match all
-		[] => False
-		(id, arity, _) :: more => useful (special rows (HCon id) arity []) (wilds arity rest) or usefulHead rows more rest
+usefulHead : [[core.CPat]] -> (Int, Int, Str) -> [core.CPat] -> Bool
+usefulHead rows (id, arity, _) rest = useful (special rows (HCon id) arity []) (wilds arity rest)
 
 pub type Literal =
 	| LInt Int

@@ -46,6 +46,20 @@ fold f start xs =
 pub sum : [Int] -> Int
 sum xs = fold (\total x -> total + x) 0 xs
 
+; Stops at the first that is wanted.
+pub any : (a -> Bool) -> [a] -> Bool
+any wanted xs =
+	match xs
+		[] => False
+		x :: rest => wanted x or any wanted rest
+
+; The first that is wanted.
+pub find : (a -> Bool) -> [a] -> Option a
+find wanted xs =
+	match xs
+		[] => None
+		x :: rest => if wanted x then Some x else find wanted rest
+
 pub contains : Eq a. a -> [a] -> Bool
 contains wanted xs =
 	match xs

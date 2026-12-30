@@ -43,7 +43,7 @@ The signatures, `?`, `is`, `as` and the coverage check carried over well: every 
 3. ~~No unit.~~ Added: `~`, so a check that gives nothing gives `Result ~ Str`. It is still called as `let _ = … ?`, or `let ~ = … ?`.
 4. **Updating a field of a field** (lex, 8) again: `let environment = ctx.env`, then `{ ctx with env = { environment with … } }`.
 5. **No local recursion.** The L2 version's inner `letrec`s are top-level functions that are passed what they used to see, up to eight parameters.
-6. **Few list functions.** `any`, `find` and a map over two lists were each written out, several times. `map` has no `member`: `not (map.get m k is None)`.
+6. **Few list functions.** `any` and `find` were each written out, several times; `list.any` and `list.find` have since been added. A map over two lists still is. `map` has no `member`: `not (map.get m k is None)`.
 7. **Keywords as field names.** A field or function for a type, `try` or `not` is `type_`, `try_`, `not_`.
 8. **Other files' constructors are qualified** (lex, 5): `core.` and `ast.` are on most lines of `infer.l3`.
 

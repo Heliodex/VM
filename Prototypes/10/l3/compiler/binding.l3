@@ -149,9 +149,9 @@ record ctx st prefix name fields pos want names =
 ; The pattern written for a field, or one that matches anything.
 written : [(Str, ast.Pat, Int)] -> Str -> Int -> ast.Pat
 written fields name pos =
-	match fields
-		[] => ast.PAny pos
-		(field, p, _) :: more => if field == name then p else written more name pos
+	match list.find (\(field, _, _) -> field == name) fields
+		Some (_, p, _) => p
+		None => ast.PAny pos
 
 checkFields : env.Ctx -> state.St -> [(Str, core.T)] -> Map Str core.T -> [(Str, ast.Pat, Int)] -> Int -> Names -> Result ([core.CPat], state.St, Names) Str
 checkFields ctx st declared params fields pos names =

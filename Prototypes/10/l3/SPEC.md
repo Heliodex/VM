@@ -377,6 +377,10 @@ filter   : (a -> Bool) -> [a] -> [a]
 fold     : (b -> a -> b) -> b -> [a] -> b
 sum      : [Int] -> Int
 contains : Eq a. a -> [a] -> Bool
+; whether the function is True of any; stops at the first
+any      : (a -> Bool) -> [a] -> Bool
+; the first the function is True of
+find     : (a -> Bool) -> [a] -> Option a
 take     : Int -> [a] -> [a]
 drop     : Int -> [a] -> [a]
 nth      : Int -> [a] -> Option a

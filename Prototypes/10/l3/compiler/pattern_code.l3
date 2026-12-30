@@ -63,9 +63,9 @@ matches p at =
 
 lookup : [(Int, tree.I)] -> Int -> tree.I
 lookup found id =
-	match found
-		[] => tree.INil
-		(name, way) :: more => if name == id then way else lookup more id
+	match list.find (\(name, _) -> name == id) found
+		Some (_, way) => way
+		None => tree.INil
 
 fieldBinds : [core.CPat] -> tree.I -> Int -> Int -> [(Int, tree.I)]
 fieldBinds ps base i count =

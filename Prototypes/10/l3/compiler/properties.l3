@@ -32,12 +32,6 @@ bare t =
 			else
 				bareAll args
 
-defined : Str -> [core.PDef] -> Bool
-defined k defs =
-	match defs
-		[] => False
-		core.PDef found _ _ _ :: more => found == k or defined k more
-
 sumCtors : [(Str, [core.T])] -> [(Str, [core.T], [Str])]
 sumCtors ctors =
 	match ctors
@@ -88,7 +82,7 @@ reach ctx st t seen defs =
 						else if list.contains name seen then
 							reachAll ctx st args seen defs
 						else
-							let with_ = if defined name defs then defs else definitionOf name info :: defs
+							let with_ = if list.any (\(core.PDef found _ _ _) -> found == name) defs then defs else definitionOf name info :: defs
 							reachAll ctx st (unify.fieldTypes (Some info) args) (name :: seen) with_
 					None => Ok defs
 
