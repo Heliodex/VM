@@ -303,7 +303,8 @@ func TestL3ExpectedMessages(t *testing.T) {
 	for _, cases := range l3Corpus(t) {
 		for _, c := range cases {
 			if strings.HasPrefix(c.Out, "refused: ") {
-				said.WriteString(c.Out + "\n")
+				said.WriteString(c.Out)
+				said.WriteString("\n")
 			}
 		}
 	}

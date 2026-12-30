@@ -220,14 +220,24 @@ func (g l3Generator) block(depth, indent int) string {
 	var b strings.Builder
 
 	for range g.r.IntN(3) {
-		b.WriteString("\n" + tabs + "let " + g.pattern(2) + " =" + g.block(depth+1, indent+1))
+		b.WriteString("\n")
+		b.WriteString(tabs)
+		b.WriteString("let ")
+		b.WriteString(g.pattern(2))
+		b.WriteString(" =")
+		b.WriteString(g.block(depth+1, indent+1))
 
 		if g.r.IntN(6) == 0 {
-			b.WriteString("\n" + tabs + g.pick("", "let v = ") + g.pick("f @x", "f @x @y ?", "(x |> f @y)?"))
+			b.WriteString("\n")
+			b.WriteString(tabs)
+			b.WriteString(g.pick("", "let v = "))
+			b.WriteString(g.pick("f @x", "f @x @y ?", "(x |> f @y)?"))
 		}
 	}
 
-	b.WriteString("\n" + tabs + g.expr(depth+1, indent+1))
+	b.WriteString("\n")
+	b.WriteString(tabs)
+	b.WriteString(g.expr(depth+1, indent+1))
 
 	return b.String()
 }
@@ -268,16 +278,25 @@ func (g l3Generator) expr(depth, indent int) string {
 	case 9:
 		var b strings.Builder
 
-		b.WriteString("match " + next())
+		b.WriteString("match ")
+		b.WriteString(next())
 
 		for range 1 + g.r.IntN(3) {
-			b.WriteString("\n" + tabs + "\t" + g.pattern(1))
+			b.WriteString("\n")
+			b.WriteString(tabs)
+			b.WriteString("\t")
+			b.WriteString(g.pattern(1))
 
 			if g.r.IntN(5) == 0 {
-				b.WriteString("\n" + tabs + "\t| " + g.pattern(2))
+				b.WriteString("\n")
+				b.WriteString(tabs)
+				b.WriteString("\t| ")
+				b.WriteString(g.pattern(2))
 			}
 
-			b.WriteString(g.pick("", "", " if x", " if "+next()) + " =>" + g.block(depth, indent+1))
+			b.WriteString(g.pick("", "", " if x", " if "+next()))
+			b.WriteString(" =>")
+			b.WriteString(g.block(depth, indent+1))
 		}
 
 		return b.String()
@@ -325,7 +344,9 @@ func (g l3Generator) program() string {
 	var b strings.Builder
 
 	for range 1 + g.r.IntN(5) {
-		b.WriteString(g.declaration() + "\n" + g.pick("", "\n", "; c\n"))
+		b.WriteString(g.declaration())
+		b.WriteString("\n")
+		b.WriteString(g.pick("", "\n", "; c\n"))
 	}
 
 	return b.String()
@@ -930,7 +951,9 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 		return b.String()
 	}
 
-	b.WriteString(tabs + g.expr(t, 0) + "\n")
+	b.WriteString(tabs)
+	b.WriteString(g.expr(t, 0))
+	b.WriteString("\n")
 
 	return b.String()
 }
