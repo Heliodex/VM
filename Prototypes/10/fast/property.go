@@ -12,7 +12,7 @@ import (
 // Properties (../l3/SPEC.md section 7). The checker gives, with each property, the types of its variables and the definitions of the types they reach. Values are made up, shrunk and written here, as values of the machine, by those types.
 
 type (
-	// genType is a type to make values of: "Int", "Str", "Bool", "list", "tup", "Map", or the key of a definition, applied to types. A name that starts with ' is a parameter of a definition.
+	// genType is a type to make values of: "Int", "Str", "Bool", "~", "list", "tup", "Map", or the key of a definition, applied to types. A name that starts with ' is a parameter of a definition.
 	genType struct {
 		name string
 		args []*genType
@@ -212,7 +212,7 @@ func (p *property) ctors(t *genType) []genCtor {
 // can is whether the type has a value no deeper than depth. A constructor is one level; an empty list or map is none.
 func (p *property) can(t *genType, depth int) bool {
 	switch t.name {
-	case "Int", "Str", "Bool", "list", "Map":
+	case "Int", "Str", "Bool", "~", "list", "Map":
 		return true
 	}
 
@@ -456,6 +456,8 @@ func (g *generator) fresh(t *genType, depth int) (Value, int) {
 	switch t.name {
 	case "Int":
 		return g.int(), 1
+	case "~":
+		return NIL, 1
 	case "Bool":
 		return Small(g.rng.IntN(2)), 1
 	case "Str":
@@ -561,7 +563,7 @@ func (p *property) simplest(t *genType) Value {
 		return Small(0)
 	case "Str":
 		return strOf(NIL)
-	case "list":
+	case "~", "list":
 		return NIL
 	case "Map":
 		return mapValue(nil, nil)
@@ -630,7 +632,7 @@ func weight(v Value) (n int) {
 // within are the values of type want inside v, which is of type t.
 func (p *property) within(v Value, t *genType, want string, out []Value) []Value {
 	switch t.name {
-	case "Int", "Bool", "Str", "Map":
+	case "Int", "Bool", "~", "Str", "Map":
 		return out
 	}
 
@@ -707,6 +709,8 @@ func replaced(items []Value, i int, v Value) []Value {
 // shrink gives values simpler than v, the simplest first.
 func (p *property) shrink(v Value, t *genType) (out []Value) {
 	switch t.name {
+	case "~":
+		return nil
 	case "Int":
 		return smallerInts(v)
 	case "Bool":
@@ -857,6 +861,8 @@ func (p *property) write(v Value, t *genType, atom bool) string {
 		}
 
 		return toBig(v).String()
+	case "~":
+		return "~"
 	case "Bool":
 		if v == Small(1) {
 			return "True"

@@ -106,6 +106,10 @@ constructed ctx st prefix name args pos want names =
 				let after = unify.expect ctx st pos ty.tBool want ?
 				Ok (core.CBool (if name == "True" then 1 else 0), after, names)
 			_ => env.errAt ctx pos (name .. " takes no values")
+	else if prefix == "" and name == "~" then
+		; The parser gives ~ no values.
+		let after = unify.expect ctx st pos ty.tUnit want ?
+		Ok (core.CAny, after, names)
 	else
 		let c = env.ctorFind ctx prefix name pos ?
 		if list.length c.fields != list.length args then
@@ -118,6 +122,10 @@ constructed ctx st prefix name args pos want names =
 
 pub isBool : Str -> Str -> Bool
 isBool prefix name = prefix == "" and (name is "True" | "False")
+
+; A value that is part of the language, not a constructor of a type.
+pub isBuiltin : Str -> Str -> Bool
+isBuiltin prefix name = prefix == "" and (name is "True" | "False" | "~")
 
 ; The type a constructor or record builds, and the map from its parameters to unknowns.
 pub builtType : env.Ctx -> state.St -> Str -> (core.T, Map Str core.T, state.St)

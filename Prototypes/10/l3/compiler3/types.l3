@@ -25,7 +25,7 @@ applied ts =
 		_ => atom ts
 
 pub startsAtom : [tok.Tok] -> Bool
-startsAtom ts = stream.kind ts is tok.KdName _ | tok.KdUpper _ | tok.KdSym ("(" | "[")
+startsAtom ts = stream.kind ts is tok.KdName _ | tok.KdUpper _ | tok.KdSym ("(" | "[" | "~")
 
 ; The types that a named type is given.
 pub arguments : [tok.Tok] -> [ast.Syn] -> stream.Parsed [ast.Syn]
@@ -43,6 +43,7 @@ atom ts =
 		tok.Tok (tok.KdName p) at _ :: tok.Tok (tok.KdSym ".") _ False :: tok.Tok (tok.KdUpper n) _ False :: more => Ok (ast.YCon p n [] at, more)
 		tok.Tok (tok.KdName p) at _ :: more => Ok (ast.YVar p at, more)
 		tok.Tok (tok.KdUpper n) at _ :: more => Ok (ast.YCon "" n [] at, more)
+		tok.Tok (tok.KdSym "~") at _ :: more => Ok (ast.YCon "" "~" [] at, more)
 		tok.Tok (tok.KdSym "[") at _ :: more =>
 			let (a, rest) = type_ more ?
 			let left = stream.expect rest "]" ?

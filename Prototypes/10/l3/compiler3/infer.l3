@@ -147,9 +147,10 @@ infer ctx st e want =
 		ast.XName name pos => nameRef ctx st name pos want
 		ast.XQual prefix name pos => qualified ctx st prefix name pos want
 		ast.XCtor prefix name pos =>
-			if binding.isBool prefix name then
-				let after = unify.expect ctx st pos ty.tBool want ?
-				Ok (core.KInt (if name == "True" then 1 else 0), after)
+			if binding.isBuiltin prefix name then
+				let unit = name == "~"
+				let after = unify.expect ctx st pos (if unit then ty.tUnit else ty.tBool) want ?
+				Ok ((if unit then core.KNil else core.KInt (if name == "True" then 1 else 0)), after)
 			else
 				ctorApp ctx st prefix name [] pos want
 		ast.XTuple items pos =>
@@ -162,7 +163,7 @@ infer ctx st e want =
 			let st3 = unify.expect ctx st2 pos (ty.listOf u) want ?
 			elements ctx st3 items u
 		ast.XApp (ast.XCtor prefix name at) args _ =>
-			if binding.isBool prefix name then
+			if binding.isBuiltin prefix name then
 				env.errAt ctx at (name .. " takes no values")
 			else
 				ctorApp ctx st prefix name args at want

@@ -96,6 +96,7 @@ let errAt = fn (ctx pos msg)
 let tInt = (TC ⟨"Int" ~⟩)
 let tStr = (TC ⟨"Str" ~⟩)
 let tBool = (TC ⟨"Bool" ~⟩)
+let tUnit = (TC ⟨"~" ~⟩)
 let tArrow = fn (a b)
 	(TC ⟨"->" [a b]⟩)
 let tList = fn a
@@ -257,7 +258,7 @@ letrec need = fn (ctx st t class seen)
 				bad
 			elseif (= name "->")
 				bad
-			elseif (= name "Bool")
+			elseif (if (= name "Bool") 1 (= name "~"))
 				(Ok st)
 			elseif (= name "Map")
 				(if (= class "Key") bad (all st args seen))
@@ -306,13 +307,21 @@ letrec unify = fn (ctx st a0 b0)
 			match b
 				TV y -> (bindTo y a)
 				TC q -> (if (= (fst p) (fst q)) (all st (snd p) (snd q)) (Err ""))
+; A hint for ~ where a list is wanted, or the other way round: it is not the empty list.
+let emptyList = fn (st a b)
+	match ⟨(prune st a) (prune st b)⟩
+		⟨(TC p) (TC q)⟩ ->
+			let is = fn (x y)
+				(if (= (fst p) x) (= (fst q) y) 0)
+			(if (if (is "~" "list") 1 (is "list" "~")) "; the empty list is []" "")
+		_ -> ""
 ; The type found must be the type wanted.
 let expect = fn (ctx st pos found want)
 	match (unify ctx st found want)
 		Ok st2 -> (Ok st2)
 		Err m ->
 			if (= m "")
-				(errAt ctx pos (cats ["expected " (render st want 0) ", but this is " (render st found 0)]))
+				(errAt ctx pos (cats ["expected " (render st want 0) ", but this is " (render st found 0) (emptyList st found want)]))
 			else
 				(errAt ctx pos m)
 let require = fn (ctx st pos t class)
@@ -351,6 +360,7 @@ let typeKey = fn (ctx mod name pos)
 							"Int" -> (Ok "Int")
 							"Str" -> (Ok "Str")
 							"Bool" -> (Ok "Bool")
+							"~" -> (Ok "~")
 							"Map" -> (Ok "Map")
 							"Option" -> (Ok "prelude:Option")
 							"Result" -> (Ok "prelude:Result")
@@ -373,7 +383,7 @@ let arityOf = fn (ctx k)
 		0
 	elseif (= k "Str")
 		0
-	elseif (= k "Bool")
+	elseif (if (= k "Bool") 1 (= k "~"))
 		0
 	elseif (= k "Map")
 		2
@@ -859,6 +869,10 @@ letrec patsOr = fn (ctx st p want ps)
 						let st2 = (expect ctx st pos tBool want)?
 						(Ok ⟨(CBool (if (= name "True") 1 0)) st2 ps⟩)
 					_ -> (errAt ctx pos (cat name " takes no values"))
+			elseif (if (= mod "") (= name "~") 0)
+				; The parser gives ~ no values.
+				let st2 = (expect ctx st pos tUnit want)?
+				(Ok ⟨CAny st2 ps⟩)
 			else
 				let c = (ctorFind ctx mod name pos)?
 				match c
@@ -1138,8 +1152,13 @@ letrec infer = fn (ctx st e want)
 					let ⟨cs st4⟩ = (inferAll st3 args front)?
 					let value = (ctorValue tag (len fields))
 					(Ok ⟨(if (= args ~) value (KApp ⟨value cs⟩)) st4⟩)
-	let bool = fn (mod name)
-		(if (= mod "") (if (= name "True") 1 (= name "False")) 0)
+	; A value that is part of the language, not a constructor of a type.
+	let builtin = fn (mod name)
+		(if (= mod "") (member name ["True" "False" "~"]) 0)
+	let literal = fn (name pos)
+		let unit = (= name "~")
+		let st2 = (expect ctx st pos (if unit tUnit tBool) want)?
+		(Ok ⟨(if unit KNil (KInt (if (= name "True") 1 0))) st2⟩)
 	let binary = fn (op a b pos)
 		if (if (= op "and") 1 (= op "or"))
 			let st2 = (expect ctx st pos tBool want)?
@@ -1377,9 +1396,8 @@ letrec infer = fn (ctx st e want)
 					(errAt ctx pos (cats [path " has no value " name]))
 		XCtor q ->
 			let ⟨mod name pos⟩ = q
-			if (bool mod name)
-				let st2 = (expect ctx st pos tBool want)?
-				(Ok ⟨(KInt (if (= name "True") 1 0)) st2⟩)
+			if (builtin mod name)
+				(literal name pos)
 			else
 				(ctorApp mod name ~ pos)
 		XTuple q ->
@@ -1405,7 +1423,7 @@ letrec infer = fn (ctx st e want)
 			match f
 				XCtor c ->
 					let ⟨mod name cpos⟩ = c
-					if (bool mod name)
+					if (builtin mod name)
 						(errAt ctx cpos (cat name " takes no values"))
 					else
 						(ctorApp mod name args cpos)
@@ -1747,7 +1765,7 @@ letrec reach = fn (ctx st t seen defs)
 		TV _ -> (Err "a property's types cannot hold a type variable")
 		TC p ->
 			let ⟨name args⟩ = p
-			if (member name ["Int" "Str" "Bool"])
+			if (member name ["Int" "Str" "Bool" "~"])
 				(Ok defs)
 			elseif (= name "->")
 				(Err "a property's types cannot hold a function")

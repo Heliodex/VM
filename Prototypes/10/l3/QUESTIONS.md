@@ -62,3 +62,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 36. **`is`.** *Resolved:* the user decided to add `value is pattern`, whose pattern binds nothing. *Chosen:* it is a comparison, so it does not chain with `==`, `<` or `is`; its pattern takes `|` alternatives without brackets; `not x is P` is `(not x) is P`, as `not x == y` is; it has space on both sides like `and`; and `is` is a keyword, so it can no longer name a value or a field. A pattern that every value matches, `x is _`, and an alternative that is never reached are not reported.
 
+
+## Nothing
+
+37. **`~`.** *Resolved:* the user decided to add a type with one value, both written `~`. It is usable as a pattern, has `==` and is a map key but has no order, and property tests make it up and write it as `~`. `main` is as before. *Chosen* where that leaves room: at run time it is nil, the product of no values (`../SPEC.md` section 7); `~` is a symbol, so it is no name and takes no prefix; `~` in place of a list, or a list in place of `~`, adds that the empty list is `[]` to the message; `-~` is a type error, like negating anything but an `Int`. No library signature changed: none gave a value that only stood for nothing.

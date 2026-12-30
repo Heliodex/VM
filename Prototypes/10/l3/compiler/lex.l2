@@ -59,7 +59,7 @@ letrec member = fn (x l)
 		cons y t -> (if (= x y) 1 (member x t))
 let continuing = ["*" "/" "%" "+" "-" "::" "++" ".." "==" "!=" "<" "<=" ">" ">=" "|>" "and" "or" "is"]
 let twoChar = ["::" "++" ".." "==" "!=" "<=" ">=" "|>" "->" "=>"]
-let oneChar = ["*" "/" "%" "+" "-" "<" ">" "=" "(" ")" "[" "]" "{" "}" "," "." ":" "?" "\\" "|"]
+let oneChar = ["*" "/" "%" "+" "-" "<" ">" "=" "(" ")" "[" "]" "{" "}" "," "." ":" "?" "\\" "|" "~"]
 let opens = ["(" "[" "{"]
 let closes = [")" "]" "}"]
 ; The name at the start of the text, the last character first, and what follows it.

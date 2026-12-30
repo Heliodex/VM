@@ -206,7 +206,7 @@ application ts =
 startsOperand : [tok.Tok] -> Bool
 startsOperand ts =
 	(stream.kind ts is tok.KdInt _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _
-		| tok.KdSym ("(" | "[" | "{" | "neg"))
+		| tok.KdSym ("(" | "[" | "{" | "neg" | "~"))
 
 arguments : [tok.Tok] -> [ast.Expr] -> stream.Parsed [ast.Expr]
 arguments ts found =
@@ -260,6 +260,7 @@ atom ts =
 			let (items, left) = stream.commas expr "]" more ?
 			Ok (ast.XList items at, left)
 		tok.Tok (tok.KdSym "{") at _ :: more => update more at
+		tok.Tok (tok.KdSym "~") at _ :: more => Ok (ast.XCtor "" "~" at, more)
 		tok.Tok (tok.KdSym "-") at _ :: _ => stream.errorAt at "expected a value, but found -; to negate, write it with no space after it: -x"
 		_ => stream.unexpected ts "a value"
 

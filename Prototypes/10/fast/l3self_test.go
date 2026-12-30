@@ -267,6 +267,10 @@ func TestL3InL3Programs(t *testing.T) {
 		source(fmt.Sprintf("written %d", i), text)
 	}
 
+	for _, text := range sortedKeys(l3UnitErrors) {
+		source(text, text)
+	}
+
 	typed := &l3Typed{
 		r: rand.New(rand.NewPCG(15, 16)),
 	}

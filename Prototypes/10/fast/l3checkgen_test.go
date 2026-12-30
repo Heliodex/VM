@@ -33,7 +33,7 @@ pick c a b = if c then a else b
 
 `
 
-var l3GenTypes = []string{"Int", "Str", "Bool", "[Int]", "Shape", "P Int", "(Int, Str)", "Option Int", "Result Int Str", "Int -> Int", "Items", "[[Str]]", "Map Str Int"}
+var l3GenTypes = []string{"Int", "Str", "Bool", "[Int]", "Shape", "P Int", "(Int, Str)", "Option Int", "Result Int Str", "Int -> Int", "Items", "[[Str]]", "Map Str Int", "~", "Result ~ Str"}
 
 type l3Typed struct {
 	r *rand.Rand
@@ -92,6 +92,10 @@ func (g *l3Typed) leaf(t string) string {
 	}
 
 	switch g.canon(t) {
+	case "~":
+		return "~"
+	case "Result ~ Str":
+		return g.pick("(Ok ~)", `(Err "no")`)
 	case "Int":
 		return g.pick("0", "1", "-2", "'c'", "7")
 	case "Str":
@@ -186,7 +190,7 @@ func (g *l3Typed) expr(t string, depth int) string {
 			return "(" + next("Str") + " .. " + next("Str") + ")"
 		}
 	case "Bool":
-		of := g.pick("Int", "Str", "Int", "Shape", "[Int]", "(Int, Str)")
+		of := g.pick("Int", "Str", "Int", "Shape", "[Int]", "(Int, Str)", "~")
 
 		switch g.r.IntN(6) {
 		case 0:
@@ -275,7 +279,7 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 	}
 
 	if depth < 2 && g.r.IntN(3) == 0 {
-		of := g.pick("Shape", "Option Int", "[Int]", "(Int, Str)", "Bool", "Int")
+		of := g.pick("Shape", "Option Int", "[Int]", "(Int, Str)", "Bool", "Int", "~", "Result ~ Str")
 		fmt.Fprintf(&b, "%smatch %s\n", tabs, g.expr(of, 1))
 
 		type arm struct {
@@ -298,6 +302,10 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 			arms = []arm{{"(0, _)", nil}, {`(_, "a")`, nil}, {"(" + n + ", _)", []string{n, "Int"}}}
 		case "Bool":
 			arms = []arm{{"True", nil}, {"False", nil}}
+		case "~":
+			arms = []arm{{"~", nil}}
+		case "Result ~ Str":
+			arms = []arm{{"Ok ~", nil}, {"Err " + n, []string{n, "Str"}}}
 		default:
 			arms = []arm{{"0 | 1", nil}, {"-1", nil}, {n, []string{n, "Int"}}}
 		}
@@ -399,7 +407,7 @@ func (g *l3Typed) program() string {
 	fmt.Fprintf(&b, "test %s\n", g.expr("Bool", 1))
 
 	if g.r.IntN(3) == 0 {
-		of := g.pick("Int", "[Int]", "Shape", "P Int", "(Int, Str)", "Option (P Str)", "Map Str Shape")
+		of := g.pick("Int", "[Int]", "Shape", "P Int", "(Int, Str)", "Option (P Str)", "Map Str Shape", "[~]", "Map ~ (Result ~ Str)")
 		n := g.name()
 		g.bind(n, of)
 		fmt.Fprintf(&b, "test for %s : %s\n\t%s\n", n, of, g.expr("Bool", 1))

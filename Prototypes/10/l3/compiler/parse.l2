@@ -162,7 +162,7 @@ let startsTyAtom = fn ts
 	match (kindOf ts)
 		KdName _ -> 1
 		KdUpper _ -> 1
-		KdSym s -> (if (= s "(") 1 (= s "["))
+		KdSym s -> (if (member s ["(" "[" "~"]) 1 0)
 		_ -> 0
 let startsAtom = fn ts
 	match (kindOf ts)
@@ -170,7 +170,7 @@ let startsAtom = fn ts
 		KdStr _ -> 1
 		KdName _ -> 1
 		KdUpper _ -> 1
-		KdSym s -> (if (member s ["(" "[" "{" "neg"]) 1 0)
+		KdSym s -> (if (member s ["(" "[" "{" "neg" "~"]) 1 0)
 		_ -> 0
 let startsPat = fn ts
 	match (kindOf ts)
@@ -178,7 +178,7 @@ let startsPat = fn ts
 		KdStr _ -> 1
 		KdName _ -> 1
 		KdUpper _ -> 1
-		KdSym s -> (if (= s "(") 1 (= s "["))
+		KdSym s -> (if (member s ["(" "[" "~"]) 1 0)
 		_ -> 0
 letrec
 	ty = fn ts
@@ -217,7 +217,9 @@ letrec
 					(Ok ⟨(YVar ⟨p (posOf ts)⟩) (tl ts)⟩)
 			KdUpper n -> (Ok ⟨(YCon ⟨"" n ~ (posOf ts)⟩) (tl ts)⟩)
 			KdSym s ->
-				if (= s "[")
+				if (= s "~")
+					(Ok ⟨(YCon ⟨"" s ~ (posOf ts)⟩) (tl ts)⟩)
+				elseif (= s "[")
 					let ⟨a rest⟩ = (ty (tl ts))?
 					let left = (expect rest "]")?
 					(Ok ⟨(YList ⟨a (posOf ts)⟩) left⟩)
@@ -341,6 +343,8 @@ letrec
 						cons one ~ -> (Ok ⟨one left⟩)
 						cons _ _ -> (Ok ⟨(PTuple ⟨items pos⟩) left⟩)
 						~ -> (unexpected ts "a pattern")
+				elseif (= s "~")
+					(Ok ⟨(PCtor ⟨"" s ~ pos⟩) (tl ts)⟩)
 				elseif (= s "[")
 					let ⟨items left⟩ = (commas (tl ts) "]" pattern ~)?
 					(Ok ⟨(PList ⟨items pos⟩) left⟩)
@@ -571,6 +575,8 @@ letrec
 					(Ok ⟨(XList ⟨items pos⟩) left⟩)
 				elseif (= s "{")
 					(update (tl ts) pos)
+				elseif (= s "~")
+					(Ok ⟨(XCtor ⟨"" s pos⟩) (tl ts)⟩)
 				elseif (= s "-")
 					(errAt pos "expected a value, but found -; to negate, write it with no space after it: -x")
 				else

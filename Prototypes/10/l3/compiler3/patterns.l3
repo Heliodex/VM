@@ -105,7 +105,7 @@ field ts =
 
 pub starts : [tok.Tok] -> Bool
 starts ts =
-	stream.kind ts is tok.KdInt _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _ | tok.KdSym ("(" | "[")
+	stream.kind ts is tok.KdInt _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _ | tok.KdSym ("(" | "[" | "~")
 
 pub arguments : [tok.Tok] -> [ast.Pat] -> stream.Parsed [ast.Pat]
 arguments ts found =
@@ -134,6 +134,7 @@ atom ts =
 				[one] => Ok (one, left)
 				_ :: _ => Ok (ast.PTuple items at, left)
 				[] => stream.unexpected ts "a pattern"
+		tok.Tok (tok.KdSym "~") at _ :: more => Ok (ast.PCtor "" "~" [] at, more)
 		tok.Tok (tok.KdSym "[") at _ :: more =>
 			let (items, left) = stream.commas pattern "]" more ?
 			Ok (ast.PList items at, left)

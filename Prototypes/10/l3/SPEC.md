@@ -1,4 +1,4 @@
-# L3 (draft 12)
+# L3 (draft 13)
 
 A proposal for discussion. Nothing here is implemented, and the examples have not been run.
 
@@ -66,7 +66,7 @@ main text = text
 - Local bindings and lambdas take no signature: their types are inferred. A local binding is not generic, so anything generic goes at the top level.
 - There are three constraints, all built in:
   - `Ord a`: `<` and friends. `Int` and `Str`.
-  - `Eq a`: `==` and `!=`. Any type with no function anywhere in it. Comparing functions is a compile error.
+  - `Eq a`: `==` and `!=`. Any type with no function anywhere in it, `~` among them. Comparing functions is a compile error.
   - `Key a`: a map key. Any type with no function and no map in it. Every `Key` type is an `Eq` type.
 - Constraints come before the type, separated by commas and ended by a dot: `Ord a, Ord b. a -> a -> b -> b -> Bool`.
 
@@ -176,7 +176,7 @@ if token is Name _ | Number _ then ... else ...
 
 - It is one of the comparisons: looser than `|>` and the arithmetic, tighter than `and` and `or`, and it does not chain with another comparison or another `is`.
 - The pattern is a whole pattern, alternatives and all: `x is 1 | 2 and y` is `(x is 1 | 2) and y`. A constructor's values go with it, so `x is Some _` needs no brackets.
-- The pattern **binds no names**: only `_`, numbers, strings, constructors, lists, tuples, records with such parts, and alternatives of these. A name, or `as`, is an error. To compare with a value, use `==`.
+- The pattern **binds no names**: only `_`, `~`, numbers, strings, constructors, lists, tuples, records with such parts, and alternatives of these. A name, or `as`, is an error. To compare with a value, use `==`.
 - As with any comparison, application binds tighter: `not x is None` is `(not x) is None`. Write `not (x is None)`.
 - `is` is a keyword, so nothing can be named `is`.
 
@@ -238,6 +238,7 @@ let p = Point { x = 1, y = 2 }
 - In building a record, a field's name alone stands for `name = name`, where the name is a local or a value of this file: `Point { x, y = 0 }`, and from another file `tree.Point { x }`. It is the same after `with`: `{ p with x }` is `{ p with x = x }`.
 - `p.x` reads a field, and `{ p with x = 3 }` copies with a change.
 - Different records may share field names. A `.` or `with` needs the record's type to be known at that point, or it is an error.
+- `~` is the type with one value, which is also written `~`. It stands for "nothing to give", as in `Result ~ Str`, `Ok ~` or the set `Map Str ~`. As a pattern it matches every value of its type, so `let ~ = check x ?` is a `let`. It can be compared with `==` and `!=` and be a map key; it cannot be ordered. It is not the empty list, which is `[]`.
 - `Str` is as in L2. `str.chars` and `str.of` convert.
 - `Map k v` is used through `map.empty`, `map.get m k`, which gives `Option v`, `map.put m k v` and `map.entries`.
 - `Option a` (`Some a`, `None`) and `Result a e` (`Ok a`, `Err e`) are built in.
@@ -264,7 +265,7 @@ match (word, rest)
 	(_, _) => done
 ```
 
-- `match` patterns: `_`, a name, a number, a string, a tuple, a list `[]`, `[a, b]` or `h :: t`, a constructor, a record `Point { x, y = 0 }` (fields may be left out), and `p | q | …`, which matches if any alternative does. Every name bound by one alternative must be bound by all of them, with the same type: `Square s | Circle s` is allowed, `Rect w h | Circle w` is not, since `h` is missing from the second.
+- `match` patterns: `_`, `~`, a name, a number, a string, a tuple, a list `[]`, `[a, b]` or `h :: t`, a constructor, a record `Point { x, y = 0 }` (fields may be left out), and `p | q | …`, which matches if any alternative does. Every name bound by one alternative must be bound by all of them, with the same type: `Square s | Circle s` is allowed, `Rect w h | Circle w` is not, since `h` is missing from the second.
 - The alternatives of an arm's pattern may be split over lines, each new line starting with `|`:
 
 ```
@@ -276,7 +277,7 @@ match c
 ```
 
   Such a line is indented exactly as the arm's first line is, and follows it with only blank lines and comments between. The guard and the `=>` come after the last alternative, on its line, and the body follows the `=>` as in any arm. A `|` that ends a line does not continue it, and a line starting with `|` anywhere else is an error (except in a `type` declaration). Inside brackets, such as `Some (1 | 2)`, line breaks already mean nothing.
-- `pattern as name` binds what the pattern matched, whole, as well as what the pattern binds. It goes wherever a pattern does: in arms, `let`s, parameters and the parts of another pattern. To keep it plain what the name is for, `as` may only follow a pattern that needs no brackets as a constructor's value (a name, `_`, a number, a string, a constructor without values, a record, a list in `[…]`, or anything in brackets), and no `::` or `|` may follow its name:
+- `pattern as name` binds what the pattern matched, whole, as well as what the pattern binds. It goes wherever a pattern does: in arms, `let`s, parameters and the parts of another pattern. To keep it plain what the name is for, `as` may only follow a pattern that needs no brackets as a constructor's value (a name, `_`, `~`, a number, a string, a constructor without values, a record, a list in `[…]`, or anything in brackets), and no `::` or `|` may follow its name:
 
 ```
 match xs

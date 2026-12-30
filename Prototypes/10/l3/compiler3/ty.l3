@@ -14,6 +14,9 @@ tStr = core.TC "Str" []
 pub tBool : core.T
 tBool = core.TC "Bool" []
 
+pub tUnit : core.T
+tUnit = core.TC "~" []
+
 pub arrow : core.T -> core.T -> core.T
 arrow a b = core.TC "->" [a, b]
 

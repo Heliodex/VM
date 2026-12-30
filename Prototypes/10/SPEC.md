@@ -81,6 +81,7 @@ A **product** of values is nil for none, the value itself for one, and for more 
 | --- | --- | --- |
 | `Int`, `'a'` | `Int` (no character literals) | an integer; a character is its code point |
 | `True`, `False` | the 1 and 0 that comparisons give | the integers 1 and 0 |
+| `~` | no such type; `~` is the value of the empty list and the empty product | nil: the product of no values |
 | `[]`, `h :: t`, `[a, b]` | `~`, `(cons h t)`, `[a b]` | nil, and cells (head . tail) |
 | a tuple `(a, b, c)` | `⟨a b c⟩` | the product |
 | `Str` | `Str` | a con with the tag 2^30, whose payload is the list of code points |

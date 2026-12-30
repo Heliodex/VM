@@ -575,6 +575,10 @@ func TestL3CheckInL3Changed(t *testing.T) {
 
 // A source for each of the checker's mistakes, and for what else reaches far into it.
 var l3CheckMistakes = []string{
+	"f : [Int]\nf = ~\n",
+	"f : ~\nf = []\n",
+	"f : Int\nf = ~ 1\n",
+	"f : Bool\nf = ~ < ~\n",
 	"f : Int\nf = g\n",
 	"use list\nf : Int\nf = list\n",
 	"f : Int\nf = \"a\"\n",
@@ -676,6 +680,7 @@ var l3CheckMistakes = []string{
 
 // Sources the checker accepts, which reach far into it.
 var l3CheckAccepted = []string{
+	l3UnitProgram,
 	"use deep/shapes\nuse list\nuse map\ntype R a = { x : a, y : [R a] }\ntype T = L | N T Int (Option T) (R Str)\ntest for t : T, m : Map (Int, Str) [Bool], b : shapes.Tree Int, p : shapes.Pair shapes.Point, r : R (Option (Result Int Str))\n\tTrue\nf : shapes.Tree a -> Int\nf t =\n\tmatch t\n\t\tshapes.Leaf => 0\n\t\tshapes.Node l _ r => f l + f r\ng : shapes.Point -> shapes.Point\ng p = { p with x = p.y }\nh : Int -> shapes.Point\nh x =\n\tlet y = x\n\tshapes.Point { x, y }\npub main : Str -> Result Str Str\nmain s = Ok s\ntest (list.map (shapes.Pair 1) [1] |> list.length) == 1\ntest map.entries (map.put map.empty 1 2) == [(1, 2)] fuel 100\n",
 }
 

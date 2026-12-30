@@ -158,7 +158,7 @@ func (g l3Generator) list(n int, f func() string) string {
 
 func (g l3Generator) typ(depth int) string {
 	if depth > 3 {
-		return g.pick("Int", "Str", "a", "m.T")
+		return g.pick("Int", "Str", "a", "m.T", "~")
 	}
 
 	next := func() string { return g.typ(depth + 1) }
@@ -173,13 +173,13 @@ func (g l3Generator) typ(depth int) string {
 	case 3:
 		return g.pick("Option", "Map", "Result", "T", "m.T") + " " + next() + g.pick("", " b")
 	default:
-		return g.pick("Int", "Str", "Bool", "a", "b", "T", "m.T")
+		return g.pick("Int", "Str", "Bool", "a", "b", "T", "m.T", "~")
 	}
 }
 
 func (g l3Generator) pattern(depth int) string {
 	if depth > 3 {
-		return g.pick("x", "_", "1", "-1", "\"s\"", "'c'", "None", "m.C", "[]")
+		return g.pick("~", "x", "_", "1", "-1", "\"s\"", "'c'", "None", "m.C", "[]")
 	}
 
 	next := func() string { return g.pattern(depth + 1) }

@@ -207,7 +207,7 @@ func repoSources(t testing.TB) (sources map[string]string) {
 var lexPieces = []string{
 	" ", " ", " ", "\t", "\t", "\n", "\n", "\n", "\r", ";", "\"", "'", "\\", "(", ")", "[", "]", "{", "}",
 	"\\x ->", "->", "=>", "-", "--", "+", "++", "*", "/", "%", "::", ":", "..", ".", "==", "=", "!=", "!", "<", "<=", ">", ">=", "|>", "|", ",", "?", "#", "@", "_",
-	"a", "x", "B", "n", "t", "r", "0", "1", "99999999999999999999", "use", "as", "is", " is ", "and", "or", "if", "match", "é", "😀", "\x00",
+	"a", "x", "B", "n", "t", "r", "0", "1", "99999999999999999999", "use", "as", "is", " is ", "~", "and", "or", "if", "match", "é", "😀", "\x00",
 }
 
 func randomText(r *rand.Rand, n int) string {
@@ -380,7 +380,7 @@ func TestL3LexInL3Messages(t *testing.T) {
 	for _, text := range []string{
 		"  a", "f =\n\t\ta\n\tb", "(", ")", "  \n f", "\"a", "'a\n", "\"\\q\"", "\"ab\\", "''", "'ab'", "1a", "-1a", "#", "a!", "a-b", "a+b", "a- b",
 		"f (\\x ->\n\tx)", "f =\n\tg (\\x ->\n\t\tx\n\t1)", "f =\n  1", "a\r\n\t\"\\n\\t\\r\\0\\'\\\"\\\\\" '\\'' -x (-1) [-y] a -b", "use a/b\nx = a / b", "a ; c", "",
-		"(a,b)", "[1,\r\n2,\t3]", "a ;", "a;", "; c\n  ; d\na", "[\n  ; c\n\t; d\n]", "[1 ;\n]", "f (\\x -> ; c\n\tx)", "\";\" ';'", "a +; c", "a -;c", "a ,; c", "a ,b", ",", "a is(b)", "a is b", "a\n\tis b", "is", "a .is", "a,", "a,;", "\",\" ',' ; ,x",
+		"(a,b)", "[1,\r\n2,\t3]", "a ;", "a;", "; c\n  ; d\na", "[\n  ; c\n\t; d\n]", "[1 ;\n]", "f (\\x -> ; c\n\tx)", "\";\" ';'", "a +; c", "a -;c", "a ,; c", "a ,b", ",", "~", "a~b", "-~", "a -~", "~~", "a ~ b", "a is(b)", "a is b", "a\n\tis b", "is", "a .is", "a,", "a,;", "\",\" ',' ; ,x",
 	} {
 		sameTokens(t, old, new, "message", text)
 	}

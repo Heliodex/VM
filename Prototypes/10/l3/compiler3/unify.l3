@@ -60,7 +60,7 @@ need ctx st t class seen =
 						[] => Err bad
 			else if class == "Ord" or name == "->" then
 				Err bad
-			else if name == "Bool" then
+			else if name is "Bool" | "~" then
 				Ok st
 			else if name == "Map" then
 				if class == "Key" then Err bad else needAll ctx st args class seen
@@ -120,12 +120,19 @@ unifyAll ctx st xs ys =
 		([], []) => Ok st
 		_ => Err ""
 
+; A hint for ~ where a list is wanted, or the other way round: it is not the empty list.
+emptyList : state.St -> core.T -> core.T -> Str
+emptyList st a b =
+	match (state.prune st a, state.prune st b)
+		(core.TC "~" _, core.TC "list" _) | (core.TC "list" _, core.TC "~" _) => "; the empty list is []"
+		_ => ""
+
 ; The type found must be the type wanted.
 pub expect : env.Ctx -> state.St -> Int -> core.T -> core.T -> Result state.St Str
 expect ctx st pos found want =
 	match unify ctx st found want
 		Ok after => Ok after
-		Err "" => env.errAt ctx pos (str.join "" ["expected ", state.render st want False, ", but this is ", state.render st found False])
+		Err "" => env.errAt ctx pos (str.join "" ["expected ", state.render st want False, ", but this is ", state.render st found False, emptyList st found want])
 		Err message => env.errAt ctx pos message
 
 pub require : env.Ctx -> state.St -> Int -> core.T -> Str -> Result state.St Str
