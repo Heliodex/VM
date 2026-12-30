@@ -1,0 +1,59 @@
+; The types of signatures, declarations and properties.
+use ast
+use list
+use stream
+use token as tok
+
+pub type_ : [tok.Tok] -> stream.Parsed ast.Syn
+type_ ts =
+	let (a, rest) = applied ts ?
+	match rest
+		tok.Tok (tok.KdSym "->") at _ :: more =>
+			let (b, left) = type_ more ?
+			Ok (ast.YFun a b at, left)
+		_ => Ok (a, rest)
+
+applied : [tok.Tok] -> stream.Parsed ast.Syn
+applied ts =
+	match ts
+		tok.Tok (tok.KdUpper n) at _ :: more =>
+			let (args, left) = arguments more [] ?
+			Ok (ast.YCon "" n args at, left)
+		tok.Tok (tok.KdName p) at _ :: tok.Tok (tok.KdSym ".") _ False :: tok.Tok (tok.KdUpper n) _ False :: more =>
+			let (args, left) = arguments more [] ?
+			Ok (ast.YCon p n args at, left)
+		_ => atom ts
+
+pub startsAtom : [tok.Tok] -> Bool
+startsAtom ts =
+	match stream.kind ts
+		tok.KdName _ | tok.KdUpper _ | tok.KdSym "(" | tok.KdSym "[" => True
+		_ => False
+
+; The types that a named type is given.
+pub arguments : [tok.Tok] -> [ast.Syn] -> stream.Parsed [ast.Syn]
+arguments ts found =
+	if startsAtom ts then
+		let (a, rest) = atom ts ?
+		arguments rest (a :: found)
+	else
+		Ok (list.reverse found, ts)
+
+; A type that takes no arguments, or is in brackets.
+pub atom : [tok.Tok] -> stream.Parsed ast.Syn
+atom ts =
+	match ts
+		tok.Tok (tok.KdName p) at _ :: tok.Tok (tok.KdSym ".") _ False :: tok.Tok (tok.KdUpper n) _ False :: more => Ok (ast.YCon p n [] at, more)
+		tok.Tok (tok.KdName p) at _ :: more => Ok (ast.YVar p at, more)
+		tok.Tok (tok.KdUpper n) at _ :: more => Ok (ast.YCon "" n [] at, more)
+		tok.Tok (tok.KdSym "[") at _ :: more =>
+			let (a, rest) = type_ more ?
+			let left = stream.expect rest "]" ?
+			Ok (ast.YList a at, left)
+		tok.Tok (tok.KdSym "(") at _ :: more =>
+			let (items, left) = stream.commas type_ ")" more ?
+			match items
+				[one] => Ok (one, left)
+				_ :: _ => Ok (ast.YTup items at, left)
+				[] => stream.unexpected ts "a type"
+		_ => stream.unexpected ts "a type"

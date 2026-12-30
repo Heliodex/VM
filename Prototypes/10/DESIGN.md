@@ -91,3 +91,18 @@ The tokenizer and layout written in L3 (`../l3/compiler3/`) against the one writ
 
 L3 takes a quarter fewer steps and about the same time: the runs overlap. It allocates more, much of it because the L3 version keeps where it is in records, and `with` makes a whole new record at every character. The L2 version passes eight arguments instead. The two compile times are of different compilers, and L3's includes the library it uses.
 
+## The parser in L3
+
+`compiler3/parse.l3` and the files it uses against `parse.l2`, on the tokens of the same 93 KB (`-bench L3Parse`):
+
+| | in L2 | in L3 |
+| --- | ---: | ---: |
+| steps (millions) | 13.5 | 8.3 |
+| ms to run | 265–277 | 169–182 |
+| allocations (millions) | 0.75 | 0.48 |
+| ms to compile, from source, no cache | 955–1020 | 695–765 |
+
+L3 takes 38% fewer steps and about a third less time and memory. The L2 version builds a tuple for what it gives back and reads each token through functions that match it again (`kindOf`, `posOf`, `isSym`); the L3 version matches the token once. The compile times are of different compilers.
+
+Both limit how deeply their source may nest in the same way (the machine's limit on nested evaluations), at about the same depth: about 12,000 brackets, or 8,000 to 10,000 nested applications.
+

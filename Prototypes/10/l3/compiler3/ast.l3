@@ -1,0 +1,56 @@
+; The syntax the parser gives. Each type is laid out as the one of the same name in ../compiler/ast.l2, so that the L2 checker reads these values as they are: the constructors are in the same order, each with the same values. A position is line * 100000 + column.
+
+pub(all) type Syn =
+	| YVar Str Int
+	| YCon Str Str [Syn] Int
+	| YList Syn Int
+	| YTup [Syn] Int
+	| YFun Syn Syn Int
+
+pub(all) type Pat =
+	| PAny Int
+	| PVar Str Int
+	| PNum Int Int
+	| PText Str Int
+	| PTuple [Pat] Int
+	| PList [Pat] Int
+	| PConsP Pat Pat Int
+	| PCtor Str Str [Pat] Int
+	| PRecord Str Str [(Str, Pat, Int)] Int
+	| PAlt [Pat] Int
+
+pub(all) type Expr =
+	| XInt Int Int
+	| XStr Str Int
+	| XName Str Int
+	| XQual Str Str Int
+	| XCtor Str Str Int
+	| XTuple [Expr] Int
+	| XList [Expr] Int
+	| XApp Expr [Expr] Int
+	| XBin Str Expr Expr Int
+	| XTry Expr Int
+	| XField Expr Str Int
+	| XRecord Str Str [(Str, Expr, Int)] Int
+	| XWith Expr [(Str, Expr, Int)] Int
+	| XLam [Pat] Expr Int
+	| XLet Pat Expr Expr Int
+	| XIf Expr Expr Expr Int
+	| XMatch Expr [Arm] Int
+
+; An arm: pattern, guard (none or one), body, position.
+pub(all) type Arm = Arm Pat [Expr] Expr Int
+
+pub(all) type TBody =
+	| BSum [(Str, [Syn], Int)]
+	| BRec [(Str, Syn, Int)]
+
+; Visibility (0 private, 1 pub, 2 pub(all)), name, constraints, signature, parameters, body, position.
+pub(all) type Def = Def Int Str [(Str, Str, Int)] Syn [Pat] Expr Int
+
+pub(all) type Decl =
+	| DUse Str Str Int
+	| DType Int Str [Str] TBody Int
+	| DAlias Int Str [Str] Syn Int
+	| DDef Def
+	| DTest [(Str, Syn, Int)] Expr Int Int

@@ -1,0 +1,117 @@
+; Patterns, of arms, parameters and lets.
+use ast
+use list
+use stream
+use token as tok
+
+pub pattern : [tok.Tok] -> stream.Parsed ast.Pat
+pattern ts =
+	let (p, rest) = cons ts ?
+	if stream.isSymbol rest "|" then
+		alternatives rest [p] (stream.position ts)
+	else
+		Ok (p, rest)
+
+alternatives : [tok.Tok] -> [ast.Pat] -> Int -> stream.Parsed ast.Pat
+alternatives ts found at =
+	match ts
+		tok.Tok (tok.KdSym "|") _ _ :: more =>
+			let (p, rest) = cons more ?
+			alternatives rest (p :: found) at
+		_ => Ok (ast.PAlt (list.reverse found) at, ts)
+
+; The pattern of an arm, whose alternatives may also each start a line: one indented as the arm's first line is, so that only a new line comes before the |.
+pub armPattern : [tok.Tok] -> stream.Parsed ast.Pat
+armPattern ts =
+	let (p, rest) = cons ts ?
+	armAlternatives rest [p] (stream.position ts)
+
+armAlternatives : [tok.Tok] -> [ast.Pat] -> Int -> stream.Parsed ast.Pat
+armAlternatives ts found at =
+	match ts
+		tok.Tok tok.KdNL _ _ :: tok.Tok (tok.KdSym "|") _ _ :: more
+		| tok.Tok (tok.KdSym "|") _ _ :: more =>
+			let (p, rest) = cons more ?
+			armAlternatives rest (p :: found) at
+		_ =>
+			match found
+				[one] => Ok (one, ts)
+				_ => Ok (ast.PAlt (list.reverse found) at, ts)
+
+cons : [tok.Tok] -> stream.Parsed ast.Pat
+cons ts =
+	let (p, rest) = applied ts ?
+	match rest
+		tok.Tok (tok.KdSym "::") at _ :: more =>
+			let (q, left) = cons more ?
+			Ok (ast.PConsP p q at, left)
+		_ => Ok (p, rest)
+
+; A constructor with its values, or else one that needs no brackets.
+applied : [tok.Tok] -> stream.Parsed ast.Pat
+applied ts =
+	match ts
+		tok.Tok (tok.KdUpper n) at _ :: more => constructed "" n more at
+		tok.Tok (tok.KdName m) at _ :: tok.Tok (tok.KdSym ".") _ False :: tok.Tok (tok.KdUpper n) _ False :: more => constructed m n more at
+		_ => atom ts
+
+constructed : Str -> Str -> [tok.Tok] -> Int -> stream.Parsed ast.Pat
+constructed m n ts at =
+	match ts
+		tok.Tok (tok.KdSym "{") _ _ :: more => record m n more at
+		_ =>
+			let (args, left) = arguments ts [] ?
+			Ok (ast.PCtor m n args at, left)
+
+record : Str -> Str -> [tok.Tok] -> Int -> stream.Parsed ast.Pat
+record m n ts at =
+	let (fields, left) = stream.commas field "}" ts ?
+	Ok (ast.PRecord m n fields at, left)
+
+field : [tok.Tok] -> stream.Parsed (Str, ast.Pat, Int)
+field ts =
+	let at = stream.position ts
+	let (name, rest) = stream.lowerName ts ?
+	match rest
+		tok.Tok (tok.KdSym "=") _ _ :: more =>
+			let (p, left) = pattern more ?
+			Ok ((name, p, at), left)
+		_ => Ok ((name, ast.PVar name at, at), rest)
+
+pub starts : [tok.Tok] -> Bool
+starts ts =
+	match stream.kind ts
+		tok.KdInt _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _ | tok.KdSym "(" | tok.KdSym "[" => True
+		_ => False
+
+pub arguments : [tok.Tok] -> [ast.Pat] -> stream.Parsed [ast.Pat]
+arguments ts found =
+	if starts ts then
+		let (p, rest) = atom ts ?
+		arguments rest (p :: found)
+	else
+		Ok (list.reverse found, ts)
+
+pub atom : [tok.Tok] -> stream.Parsed ast.Pat
+atom ts =
+	match ts
+		tok.Tok (tok.KdInt n) at _ :: more => Ok (ast.PNum n at, more)
+		tok.Tok (tok.KdStr s) at _ :: more => Ok (ast.PText s at, more)
+		tok.Tok (tok.KdName w) at _ :: tok.Tok (tok.KdSym ".") _ False :: tok.Tok (tok.KdUpper n) _ False :: more =>
+			match more
+				tok.Tok (tok.KdSym "{") _ _ :: fields => record w n fields at
+				_ => Ok (ast.PCtor w n [] at, more)
+		tok.Tok (tok.KdName "_") at _ :: more => Ok (ast.PAny at, more)
+		tok.Tok (tok.KdName w) at _ :: more => Ok (ast.PVar w at, more)
+		tok.Tok (tok.KdUpper n) at _ :: tok.Tok (tok.KdSym "{") _ _ :: more => record "" n more at
+		tok.Tok (tok.KdUpper n) at _ :: more => Ok (ast.PCtor "" n [] at, more)
+		tok.Tok (tok.KdSym "(") at _ :: more =>
+			let (items, left) = stream.commas pattern ")" more ?
+			match items
+				[one] => Ok (one, left)
+				_ :: _ => Ok (ast.PTuple items at, left)
+				[] => stream.unexpected ts "a pattern"
+		tok.Tok (tok.KdSym "[") at _ :: more =>
+			let (items, left) = stream.commas pattern "]" more ?
+			Ok (ast.PList items at, left)
+		_ => stream.unexpected ts "a pattern"

@@ -51,7 +51,8 @@ func l3Function(t testing.TB, c *L3Compiled, load Loader, file, name string) *Pr
 	}
 }
 
-func l3Lexers(t testing.TB) (old, new *Program) {
+// l3Stage is a stage as the L2 compiler's sources give it and as ../l3/compiler3 does: the function of that name, in the file of that name.
+func l3Stage(t testing.TB, name string) (old, new *Program) {
 	t.Helper()
 
 	stages, err := L3Stages()
@@ -66,25 +67,20 @@ func l3Lexers(t testing.TB) (old, new *Program) {
 
 	load := FileLoader(l3Compiler3)
 
-	c, err := CompileL3(stages, l2, load, "lex.l3")
+	c, err := CompileL3(stages, l2, load, name+".l3")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return stages["lex"], l3Function(t, c, load, "lex.l3", "lex")
+	return stages[name], l3Function(t, c, load, name+".l3", name)
 }
 
-// sameTokens runs both stages on a text, and reports whether they gave tokens or an error message.
-func sameTokens(t testing.TB, old, new *Program, name, text string) bool {
+// sameResult runs two versions of a stage on one input, and reports whether they gave Ok or an error message. They must give the same bytes.
+func sameResult(t testing.TB, old, new *Program, name, text string, input Value) (Value, bool) {
 	t.Helper()
 
-	source, err := pipeSource(text)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	run := func(p *Program) (Outcome, []byte) {
-		o := RunBody(p, source, Unlimited)
+		o := RunBody(p, input, Unlimited)
 		if o.Status != "value" {
 			return o, nil
 		}
@@ -101,14 +97,43 @@ func sameTokens(t testing.TB, old, new *Program, name, text string) bool {
 	b, bb := run(new)
 
 	if a.Status != b.Status || a.Message != b.Message || !bytes.Equal(ab, bb) {
-		t.Fatalf("%s: %q\nin L2: %s %s %s\nin L3: %s %s %s", name, text, a.Status, a.Message, FormatValue(a.Value), b.Status, b.Message, FormatValue(b.Value))
+		t.Fatalf("%s: %q\nin L2: %s %s %s\nin L3: %s %s %s", name, text, a.Status, a.Message, l3Shown(a.Value), b.Status, b.Message, l3Shown(b.Value))
 	}
 
 	if a.Status != "value" {
 		t.Fatalf("%s: %q: both %s %s", name, text, a.Status, a.Message)
 	}
 
-	return a.Value.(*Con).Tag == 0
+	con := a.Value.(*Con)
+
+	return con.Payload, con.Tag == 0
+}
+
+// l3Shown is a stage's result for a failure's message: an error's text, or else the value.
+func l3Shown(v Value) string {
+	if con, ok := v.(*Con); ok && con.Tag == 1 {
+		return pipeText(con.Payload)
+	}
+
+	if v == nil {
+		return ""
+	}
+
+	return FormatValue(v)
+}
+
+// sameTokens runs both lexers on a text, and reports whether they gave tokens or an error message.
+func sameTokens(t testing.TB, old, new *Program, name, text string) bool {
+	t.Helper()
+
+	source, err := pipeSource(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, ok := sameResult(t, old, new, name, text, source)
+
+	return ok
 }
 
 // repoSources are the sources of every L3 file of the repository, and every string of the Go tests here, which hold the sources of the error cases.
@@ -236,7 +261,7 @@ func mutate(r *rand.Rand, text string) string {
 
 // P10_L3LEX_FULL=1 runs the whole sweep.
 func TestL3LexInL3(t *testing.T) {
-	old, new := l3Lexers(t)
+	old, new := l3Stage(t, "lex")
 	sources := repoSources(t)
 
 	var tokens, errs int
@@ -322,7 +347,7 @@ func TestL3LexInL3(t *testing.T) {
 
 // Every message the tokenizer has is given by at least one text, and both stages give it.
 func TestL3LexInL3Messages(t *testing.T) {
-	old, new := l3Lexers(t)
+	old, new := l3Stage(t, "lex")
 
 	for _, text := range []string{
 		"  a", "f =\n\t\ta\n\tb", "(", ")", "  \n f", "\"a", "'a\n", "\"\\q\"", "\"ab\\", "''", "'ab'", "1a", "-1a", "#", "a!", "a-b", "a+b", "a- b",
@@ -340,7 +365,7 @@ func FuzzL3Lex(f *testing.F) {
 		}
 	}
 
-	old, new := l3Lexers(f)
+	old, new := l3Stage(f, "lex")
 
 	f.Fuzz(func(t *testing.T, text string) {
 		if utf8.ValidString(text) && len(text) < 4000 {

@@ -1,0 +1,109 @@
+; What every part of the parser uses: the tokens that are left, the errors, and lists between commas. The end of the tokens stands for itself.
+use list
+use token as tok
+
+; What parsing a thing gives: the thing and the tokens after it, or a message.
+pub alias Parsed a = Result (a, [tok.Tok]) Str
+
+pub kind : [tok.Tok] -> tok.Kind
+kind ts =
+	match ts
+		tok.Tok k _ _ :: _ => k
+		[] => tok.KdEof
+
+pub position : [tok.Tok] -> Int
+position ts =
+	match ts
+		tok.Tok _ at _ :: _ => at
+		[] => 0
+
+pub spaced : [tok.Tok] -> Bool
+spaced ts =
+	match ts
+		tok.Tok _ _ s :: _ => s
+		[] => True
+
+; The symbol or keyword the tokens start with, or "".
+pub symbol : [tok.Tok] -> Str
+symbol ts =
+	match kind ts
+		tok.KdSym s => s
+		_ => ""
+
+pub isSymbol : [tok.Tok] -> Str -> Bool
+isSymbol ts s = symbol ts == s
+
+pub rest : [tok.Tok] -> [tok.Tok]
+rest ts = list.drop 1 ts
+
+pub errorAt : Int -> Str -> Result a Str
+errorAt at message =
+	match (at / 100000, at % 100000)
+		(Ok line, Ok col) => tok.error (tok.Place { line, col }) message
+		(Err e, _) | (_, Err e) => Err e
+
+describe : [tok.Tok] -> Str
+describe ts =
+	match kind ts
+		tok.KdInt _ => "a number"
+		tok.KdStr _ => "a string"
+		tok.KdName w | tok.KdUpper w => w
+		tok.KdSym "neg" => "-"
+		tok.KdSym s => s
+		tok.KdNL => "a new line"
+		tok.KdIn => "an indented line"
+		tok.KdDe => "the end of the block"
+		tok.KdEof => "the end of the declaration"
+
+; The tokens from the first that is not layout.
+pastLayout : [tok.Tok] -> [tok.Tok]
+pastLayout ts =
+	match ts
+		tok.Tok tok.KdNL _ _ :: more => pastLayout more
+		tok.Tok tok.KdIn _ _ :: more => pastLayout more
+		tok.Tok tok.KdDe _ _ :: more => pastLayout more
+		_ => ts
+
+; A | that no pattern takes, here or at the start of the next line, has its own message.
+pub unexpected : [tok.Tok] -> Str -> Result a Str
+unexpected ts want =
+	let later = pastLayout ts
+	if isSymbol later "|" then
+		errorAt (position later) "this | continues no pattern: a line starting with | goes directly below a match arm's alternatives, indented as the arm's first line, before the =>"
+	else
+		errorAt (position ts) ("expected " .. want .. ", but found " .. describe ts)
+
+pub expect : [tok.Tok] -> Str -> Result [tok.Tok] Str
+expect ts s =
+	match ts
+		tok.Tok (tok.KdSym found) _ _ :: more if found == s => Ok more
+		_ => unexpected ts s
+
+pub lowerName : [tok.Tok] -> Parsed Str
+lowerName ts =
+	match ts
+		tok.Tok (tok.KdName w) _ _ :: more => Ok (w, more)
+		_ => unexpected ts "a name"
+
+pub upperName : [tok.Tok] -> Parsed Str
+upperName ts =
+	match ts
+		tok.Tok (tok.KdUpper w) _ _ :: more => Ok (w, more)
+		_ => unexpected ts "a capitalized name"
+
+; A list of items separated by commas, up to a closing symbol.
+pub commas : ([tok.Tok] -> Parsed a) -> Str -> [tok.Tok] -> Parsed [a]
+commas item close ts = commasFrom item close ts []
+
+commasFrom : ([tok.Tok] -> Parsed a) -> Str -> [tok.Tok] -> [a] -> Parsed [a]
+commasFrom item close ts found =
+	if isSymbol ts close then
+		Ok (list.reverse found, rest ts)
+	else
+		let (one, after) = item ts ?
+		if isSymbol after "," then
+			commasFrom item close (rest after) (one :: found)
+		else if isSymbol after close then
+			Ok (list.reverse (one :: found), rest after)
+		else
+			unexpected after (", or " .. close)

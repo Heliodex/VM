@@ -1,0 +1,330 @@
+; The parser of L3, the second stage of the compiler: the tokens to Ok of the declarations, in the order of the file, or Err of a message. It is ../compiler/parse.l2 written in L3, and gives the same result for the same tokens. The tokens are first cut into one piece for each declaration.
+use ast
+use exprs
+use list
+use patterns
+use stream
+use token as tok
+use types
+
+; The value, when nothing is left of the declaration.
+done : [tok.Tok] -> a -> Result a Str
+done ts value =
+	match stream.kind ts
+		tok.KdEof => Ok value
+		_ => stream.unexpected ts "the end of the declaration"
+
+isLayout : tok.Tok -> Bool
+isLayout t =
+	match t
+		tok.Tok tok.KdIn _ _ | tok.Tok tok.KdDe _ _ | tok.Tok tok.KdNL _ _ => True
+		_ => False
+
+flat : [tok.Tok] -> [tok.Tok]
+flat ts = list.filter (\t -> not (isLayout t)) ts
+
+; The tokens cut at each new line in the first column. piece is the one being read, the last token first.
+pieces : [tok.Tok] -> Int -> [tok.Tok] -> [[tok.Tok]] -> [[tok.Tok]]
+pieces ts depth piece found =
+	match ts
+		[] => list.reverse found
+		t :: rest =>
+			match t
+				tok.Tok tok.KdEof _ _ =>
+					match piece
+						[] => list.reverse found
+						_ => list.reverse (list.reverse (t :: piece) :: found)
+				tok.Tok tok.KdNL at _ if depth == 0 => pieces rest 0 [] (list.reverse (tok.Tok tok.KdEof at True :: piece) :: found)
+				tok.Tok tok.KdIn _ _ => pieces rest (depth + 1) (t :: piece) found
+				tok.Tok tok.KdDe _ _ => pieces rest (depth - 1) (t :: piece) found
+				_ => pieces rest depth (t :: piece) found
+
+pathParts : [tok.Tok] -> Str -> Str -> Result (Str, Str, [tok.Tok]) Str
+pathParts ts path last =
+	match ts
+		tok.Tok (tok.KdSym "/") _ _ :: more =>
+			let (name, rest) = stream.lowerName more ?
+			pathParts rest (path .. "/" .. name) name
+		_ => Ok (path, last, ts)
+
+useDecl : [tok.Tok] -> Int -> Result ast.Decl Str
+useDecl ts at =
+	let (name, rest) = stream.lowerName ts ?
+	let (path, last, left) = pathParts rest name name ?
+	match left
+		tok.Tok (tok.KdSym "as") _ _ :: more =>
+			let (prefix, end) = stream.lowerName more ?
+			done end (ast.DUse path prefix at)
+		_ => done left (ast.DUse path last at)
+
+params : [tok.Tok] -> [Str] -> ([Str], [tok.Tok])
+params ts found =
+	match ts
+		tok.Tok (tok.KdName w) _ _ :: more => params more (w :: found)
+		_ => (list.reverse found, ts)
+
+constructors : [tok.Tok] -> [(Str, [ast.Syn], Int)] -> Result ast.TBody Str
+constructors ts found =
+	let at = stream.position ts
+	let (name, rest) = stream.upperName ts ?
+	let (args, left) = types.arguments rest [] ?
+	let all = (name, args, at) :: found
+	match left
+		tok.Tok (tok.KdSym "|") _ _ :: more => constructors more all
+		_ => done left (ast.BSum (list.reverse all))
+
+recordField : [tok.Tok] -> stream.Parsed (Str, ast.Syn, Int)
+recordField ts =
+	let at = stream.position ts
+	let (name, rest) = stream.lowerName ts ?
+	let afterColon = stream.expect rest ":" ?
+	let (t, left) = types.type_ afterColon ?
+	Ok ((name, t, at), left)
+
+typeBody : [tok.Tok] -> Result ast.TBody Str
+typeBody ts =
+	match ts
+		tok.Tok (tok.KdSym "{") _ _ :: more =>
+			let (fields, left) = stream.commas recordField "}" more ?
+			done left (ast.BRec fields)
+		tok.Tok (tok.KdSym "|") _ _ :: more => constructors more []
+		_ => constructors ts []
+
+typeDecl : Int -> [tok.Tok] -> Int -> Result ast.Decl Str
+typeDecl visibility ts at =
+	let (name, rest) = stream.upperName ts ?
+	let (vars, afterVars) = params rest []
+	let afterEquals = stream.expect afterVars "=" ?
+	let b = typeBody afterEquals ?
+	Ok (ast.DType visibility name vars b at)
+
+aliasDecl : Int -> [tok.Tok] -> Int -> Result ast.Decl Str
+aliasDecl visibility ts at =
+	let (name, rest) = stream.upperName ts ?
+	let (vars, afterVars) = params rest []
+	let afterEquals = stream.expect afterVars "=" ?
+	let (t, left) = types.type_ afterEquals ?
+	done left (ast.DAlias visibility name vars t at)
+
+isClass : [tok.Tok] -> Bool
+isClass ts =
+	match stream.kind ts
+		tok.KdUpper "Ord" | tok.KdUpper "Eq" | tok.KdUpper "Key" => True
+		_ => False
+
+startsConstraints : [tok.Tok] -> Bool
+startsConstraints ts =
+	match ts
+		_ :: tok.Tok (tok.KdName _) _ _ :: tok.Tok (tok.KdSym s) _ _ :: _ => isClass ts and (s == "." or s == ",")
+		_ => False
+
+constraints : [tok.Tok] -> [(Str, Str, Int)] -> stream.Parsed [(Str, Str, Int)]
+constraints ts found =
+	if isClass ts then
+		let at = stream.position ts
+		let (class, afterClass) = stream.upperName ts ?
+		let (var, rest) = stream.lowerName afterClass ?
+		let all = (class, var, at) :: found
+		match rest
+			tok.Tok (tok.KdSym ",") _ _ :: more => constraints more all
+			_ =>
+				let left = stream.expect rest "." ?
+				Ok (list.reverse all, left)
+	else
+		stream.unexpected ts "Ord, Eq or Key"
+
+signature : [tok.Tok] -> Result ([(Str, Str, Int)], ast.Syn) Str
+signature ts =
+	let (found, rest) = (if startsConstraints ts then constraints ts [] else Ok ([], ts))?
+	let (t, left) = types.type_ rest ?
+	done left (found, t)
+
+defParams : [tok.Tok] -> [ast.Pat] -> stream.Parsed [ast.Pat]
+defParams ts found =
+	match ts
+		tok.Tok (tok.KdSym "=") _ _ :: more => Ok (list.reverse found, more)
+		_ if patterns.starts ts =>
+			let (p, rest) = patterns.atom ts ?
+			defParams rest (p :: found)
+		_ => stream.unexpected ts "a parameter or ="
+
+; The parameters and body of a definition, whose name is first.
+definition : [tok.Tok] -> Result ([ast.Pat], ast.Expr) Str
+definition ts =
+	let (found, afterEquals) = defParams (stream.rest ts) [] ?
+	let (e, left) = exprs.body afterEquals ?
+	done left (found, e)
+
+testBody : [(Str, ast.Syn, Int)] -> [tok.Tok] -> Int -> Int -> Result ast.Decl Str
+testBody vars ts fuel at =
+	let (e, left) = exprs.body ts ?
+	done left (ast.DTest vars e fuel at)
+
+; A property's body goes below its variables. So that a body written after a built-in type is reported where it starts, the name takes only as many types as it has parameters.
+builtinArity : Str -> Option Int
+builtinArity name =
+	match name
+		"Int" | "Str" | "Bool" => Some 0
+		"Option" => Some 1
+		"Map" | "Result" => Some 2
+		_ => None
+
+typesUpTo : [tok.Tok] -> Int -> [ast.Syn] -> stream.Parsed [ast.Syn]
+typesUpTo ts n found =
+	if n > 0 and types.startsAtom ts then
+		let (a, rest) = types.atom ts ?
+		typesUpTo rest (n - 1) (a :: found)
+	else
+		Ok (list.reverse found, ts)
+
+varType : [tok.Tok] -> stream.Parsed ast.Syn
+varType ts =
+	match ts
+		tok.Tok (tok.KdUpper name) at _ :: more =>
+			match builtinArity name
+				Some n =>
+					let (args, rest) = typesUpTo more n [] ?
+					let named = ast.YCon "" name args at
+					match rest
+						tok.Tok (tok.KdSym "->") arrow _ :: result =>
+							let (b, left) = types.type_ result ?
+							Ok (ast.YFun named b arrow, left)
+						_ => Ok (named, rest)
+				None => types.type_ ts
+		_ => types.type_ ts
+
+; The position of the first type variable given to a named type. It is what a body on the same line looks like after a type such as Color, and no property may have one.
+argumentVar : ast.Syn -> Bool -> Option Int
+argumentVar t given =
+	match t
+		ast.YVar _ at if given => Some at
+		ast.YVar _ _ => None
+		ast.YCon _ _ args _ => firstVar args True
+		ast.YList a _ => argumentVar a False
+		ast.YTup items _ => firstVar items False
+		ast.YFun a b _ => firstVar [a, b] False
+
+firstVar : [ast.Syn] -> Bool -> Option Int
+firstVar ts given =
+	match ts
+		[] => None
+		one :: more =>
+			match argumentVar one given
+				None => firstVar more given
+				found => found
+
+; The variables of a property, name : Type, between commas, and what follows them.
+forVars : [tok.Tok] -> [(Str, ast.Syn, Int)] -> stream.Parsed [(Str, ast.Syn, Int)]
+forVars ts found =
+	let at = stream.position ts
+	let (name, rest) = stream.lowerName ts ?
+	let afterColon = stream.expect rest ":" ?
+	let (t, left) = varType afterColon ?
+	let all = (name, t, at) :: found
+	match argumentVar t False
+		Some var => stream.errorAt var "a property's types cannot hold a type variable; if the body starts here, put it on the line below, indented"
+		None =>
+			match left
+				tok.Tok (tok.KdSym ",") _ _ :: more => forVars more all
+				_ => Ok (list.reverse all, left)
+
+; The ends of blocks and lines at the front of a reversed declaration, in their own order, and what is left.
+closers : [tok.Tok] -> [tok.Tok] -> ([tok.Tok], [tok.Tok])
+closers back ends =
+	match back
+		t :: more if isCloser t => closers more (t :: ends)
+		_ => (ends, back)
+
+isCloser : tok.Tok -> Bool
+isCloser t =
+	match t
+		tok.Tok tok.KdDe _ _ | tok.Tok tok.KdNL _ _ | tok.Tok tok.KdEof _ _ => True
+		_ => False
+
+testDecl : [tok.Tok] -> Int -> Result ast.Decl Str
+testDecl ts at =
+	; fuel n, at the end, is not part of the expression. A body in blocks has their ends after it.
+	let (ends, back) = closers (list.reverse ts) []
+	let (main, fuel) =
+		match back
+			tok.Tok (tok.KdInt n) _ _ :: tok.Tok (tok.KdName "fuel") _ _ :: more => (list.reverse more ++ ends, n)
+			_ => (ts, 0)
+	match main
+		tok.Tok (tok.KdName "for") _ _ :: more =>
+			let (vars, left) = forVars more [] ?
+			match left
+				tok.Tok tok.KdIn _ _ :: _ => testBody vars left fuel at
+				_ => stream.errorAt (stream.position left) "the body of a property goes on the line below its variables, indented"
+		_ => testBody [] main fuel at
+
+isSignature : [tok.Tok] -> Bool
+isSignature ts =
+	match ts
+		tok.Tok (tok.KdName _) _ _ :: tok.Tok (tok.KdSym ":") _ _ :: _ => True
+		_ => False
+
+; The signature's definition is the piece after it.
+definitionOf : Int -> Str -> Int -> ([(Str, Str, Int)], ast.Syn) -> [[tok.Tok]] -> Result ast.Decl Str
+definitionOf vis name at (found, t) next =
+	match next
+		ts :: _ if not (isSignature ts) and definesName name ts =>
+			let (ps, e) = definition ts ?
+			Ok (ast.DDef (ast.Def vis name found t ps e at))
+		_ => stream.errorAt at (name .. " has a signature but no definition directly below it")
+
+definesName : Str -> [tok.Tok] -> Bool
+definesName name ts =
+	match ts
+		tok.Tok (tok.KdName w) _ _ :: _ => w == name
+		_ => False
+
+visibility : [tok.Tok] -> stream.Parsed Int
+visibility ts =
+	match ts
+		tok.Tok (tok.KdSym "pub") _ _ :: rest =>
+			match rest
+				tok.Tok (tok.KdSym "(") _ _ :: more =>
+					let (word, after) = stream.lowerName more ?
+					let left = stream.expect after ")" ?
+					if word == "all" then
+						Ok (2, left)
+					else
+						stream.unexpected more "all"
+				_ => Ok (1, rest)
+		_ => Ok (0, ts)
+
+declarations : [[tok.Tok]] -> [ast.Decl] -> Result [ast.Decl] Str
+declarations rest found =
+	match rest
+		[] => Ok (list.reverse found)
+		piece :: more =>
+			let at = stream.position piece
+			let (vis, ts) = visibility piece ?
+			match ts
+				tok.Tok (tok.KdSym "type") _ _ :: body =>
+					let d = typeDecl vis (flat body) at ?
+					declarations more (d :: found)
+				tok.Tok (tok.KdSym "alias") _ _ :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
+				tok.Tok (tok.KdSym "alias") _ _ :: body =>
+					let d = aliasDecl vis (flat body) at ?
+					declarations more (d :: found)
+				tok.Tok (tok.KdName name) _ _ :: tok.Tok (tok.KdSym ":") _ _ :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
+				tok.Tok (tok.KdName name) _ _ :: tok.Tok (tok.KdSym ":") _ _ :: body =>
+					let typed = signature (flat body) ?
+					let d = definitionOf vis name at typed more ?
+					declarations (list.drop 1 more) (d :: found)
+				_ if vis != 0 => stream.errorAt at "pub goes on a signature, a type or an alias"
+				tok.Tok (tok.KdSym "use") _ _ :: body =>
+					let d = useDecl body at ?
+					declarations more (d :: found)
+				tok.Tok (tok.KdSym "test") _ _ :: body =>
+					let d = testDecl body at ?
+					declarations more (d :: found)
+				tok.Tok (tok.KdName name) _ _ :: _ => stream.errorAt at (name .. " has no signature directly above it")
+				_ => stream.unexpected ts "a declaration"
+
+pub parse : [tok.Tok] -> Result [ast.Decl] Str
+parse ts = declarations (pieces ts 0 [] []) []
+
+test parse [tok.Tok tok.KdEof 100001 True] == Ok []
+test parse [tok.Tok (tok.KdName "f") 100001 True, tok.Tok tok.KdEof 100002 True] == Err "line 1, column 1: f has no signature directly above it"

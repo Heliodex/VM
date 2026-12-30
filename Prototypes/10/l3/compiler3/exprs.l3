@@ -1,0 +1,288 @@
+; Expressions and blocks.
+use ast
+use list
+use patterns
+use stream
+use token as tok
+
+pub expr : [tok.Tok] -> stream.Parsed ast.Expr
+expr ts =
+	match ts
+		tok.Tok (tok.KdSym "if") at _ :: more => conditional more at
+		tok.Tok (tok.KdSym "match") at _ :: more => matching more at
+		tok.Tok (tok.KdSym "\\") at _ :: more => lambda more at
+		_ => orExpr ts
+
+; What follows =, =>, then, else and a lambda's ->: an expression, or a block on the lines below.
+pub body : [tok.Tok] -> stream.Parsed ast.Expr
+body ts =
+	match ts
+		tok.Tok tok.KdIn _ _ :: more => block more
+		_ => expr ts
+
+block : [tok.Tok] -> stream.Parsed ast.Expr
+block ts =
+	match ts
+		tok.Tok (tok.KdSym "let") at _ :: more =>
+			let (p, afterPattern) = patterns.pattern more ?
+			let afterEquals = stream.expect afterPattern "=" ?
+			let (value, rest) = body afterEquals ?
+			match rest
+				tok.Tok tok.KdNL _ _ :: lines =>
+					let (following, left) = block lines ?
+					Ok (ast.XLet p value following at, left)
+				tok.Tok tok.KdDe _ _ :: _ => stream.errorAt at "a block ends in an expression, not a let"
+				_ => stream.unexpected rest "a new line after the let"
+		_ =>
+			let (e, rest) = expr ts ?
+			match rest
+				tok.Tok tok.KdDe _ _ :: left => Ok (e, left)
+				tok.Tok tok.KdNL _ _ :: next if not (stream.isSymbol next "|") => stream.errorAt (stream.position next) "a block is any number of lets and then one expression"
+				_ => stream.unexpected rest "the end of the line"
+
+conditional : [tok.Tok] -> Int -> stream.Parsed ast.Expr
+conditional ts at =
+	let (condition, afterCondition) = orExpr ts ?
+	let afterThen = stream.expect afterCondition "then" ?
+	let (yes, afterYes) = body afterThen ?
+	let atElse =
+		match afterYes
+			tok.Tok tok.KdNL _ _ :: (tok.Tok (tok.KdSym "else") _ _ :: _) => stream.rest afterYes
+			_ => afterYes
+	let afterElse = stream.expect atElse "else" ?
+	let (no, left) = body afterElse ?
+	Ok (ast.XIf condition yes no at, left)
+
+matching : [tok.Tok] -> Int -> stream.Parsed ast.Expr
+matching ts at =
+	let (value, rest) = orExpr ts ?
+	match rest
+		tok.Tok tok.KdIn _ _ :: more =>
+			let (found, left) = arms more [] ?
+			Ok (ast.XMatch value found at, left)
+		_ => stream.unexpected rest "arms on the lines below, indented"
+
+arms : [tok.Tok] -> [ast.Arm] -> stream.Parsed [ast.Arm]
+arms ts found =
+	let at = stream.position ts
+	let (p, afterPattern) = patterns.armPattern ts ?
+	let (condition, afterGuard) = guard afterPattern ?
+	match afterGuard
+		tok.Tok (tok.KdSym "->") arrow _ :: _ => stream.errorAt arrow "an arm uses =>; -> is for function types and lambdas"
+		_ =>
+			let afterArrow = stream.expect afterGuard "=>" ?
+			let (e, rest) = body afterArrow ?
+			let all = ast.Arm p condition e at :: found
+			match rest
+				tok.Tok tok.KdNL _ _ :: next if not (stream.isSymbol next "|") => arms next all
+				tok.Tok tok.KdDe _ _ :: left => Ok (list.reverse all, left)
+				_ => stream.unexpected rest "the end of the arm"
+
+guard : [tok.Tok] -> stream.Parsed [ast.Expr]
+guard ts =
+	match ts
+		tok.Tok (tok.KdSym "if") _ _ :: more =>
+			let (condition, rest) = orExpr more ?
+			Ok ([condition], rest)
+		_ => Ok ([], ts)
+
+lambda : [tok.Tok] -> Int -> stream.Parsed ast.Expr
+lambda ts at =
+	let (params, rest) = patterns.arguments ts [] ?
+	match params
+		[] => stream.unexpected ts "a parameter"
+		_ =>
+			let afterArrow = stream.expect rest "->" ?
+			let (e, left) = body afterArrow ?
+			Ok (ast.XLam params e at, left)
+
+orExpr : [tok.Tok] -> stream.Parsed ast.Expr
+orExpr ts =
+	let (a, rest) = andExpr ts ?
+	match rest
+		tok.Tok (tok.KdSym "or") at _ :: more =>
+			let (b, left) = orExpr more ?
+			Ok (ast.XBin "or" a b at, left)
+		_ => Ok (a, rest)
+
+andExpr : [tok.Tok] -> stream.Parsed ast.Expr
+andExpr ts =
+	let (a, rest) = comparison ts ?
+	match rest
+		tok.Tok (tok.KdSym "and") at _ :: more =>
+			let (b, left) = andExpr more ?
+			Ok (ast.XBin "and" a b at, left)
+		_ => Ok (a, rest)
+
+isComparison : Str -> Bool
+isComparison s =
+	match s
+		"==" | "!=" | "<" | "<=" | ">" | ">=" => True
+		_ => False
+
+comparison : [tok.Tok] -> stream.Parsed ast.Expr
+comparison ts =
+	let (a, rest) = pipe ts ?
+	match rest
+		tok.Tok (tok.KdSym op) at _ :: more if isComparison op =>
+			let (b, left) = pipe more ?
+			if isComparison (stream.symbol left) then
+				stream.errorAt (stream.position left) "comparisons do not chain: use and, or brackets"
+			else
+				Ok (ast.XBin op a b at, left)
+		_ => Ok (a, rest)
+
+; |> is looser than the joins and tighter than the comparisons.
+pipe : [tok.Tok] -> stream.Parsed ast.Expr
+pipe ts =
+	let (a, rest) = join ts ?
+	piped a rest
+
+piped : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
+piped a ts =
+	match ts
+		tok.Tok (tok.KdSym "|>") at _ :: more =>
+			let (f, rest) = join more ?
+			piped (ast.XApp f [a] at) rest
+		_ => Ok (a, ts)
+
+join : [tok.Tok] -> stream.Parsed ast.Expr
+join ts =
+	let (a, rest) = sum ts ?
+	match rest
+		tok.Tok (tok.KdSym op) at _ :: more if op == "::" or op == "++" or op == ".." =>
+			let (b, left) = join more ?
+			Ok (ast.XBin op a b at, left)
+		_ => Ok (a, rest)
+
+sum : [tok.Tok] -> stream.Parsed ast.Expr
+sum ts =
+	let (a, rest) = product ts ?
+	summed a rest
+
+summed : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
+summed a ts =
+	match ts
+		tok.Tok (tok.KdSym op) at _ :: more if op == "+" or op == "-" =>
+			let (b, rest) = product more ?
+			summed (ast.XBin op a b at) rest
+		_ => Ok (a, ts)
+
+product : [tok.Tok] -> stream.Parsed ast.Expr
+product ts =
+	let (a, rest) = application ts ?
+	multiplied a rest
+
+multiplied : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
+multiplied a ts =
+	match ts
+		tok.Tok (tok.KdSym op) at _ :: more if op == "*" or op == "/" or op == "%" =>
+			let (b, rest) = application more ?
+			multiplied (ast.XBin op a b at) rest
+		_ => Ok (a, ts)
+
+application : [tok.Tok] -> stream.Parsed ast.Expr
+application ts =
+	let (f, rest) = operand ts ?
+	let (args, left) = arguments rest [] ?
+	let e =
+		match args
+			[] => f
+			_ => ast.XApp f args (stream.position ts)
+	; A negation is an Int, so it is never called, and ? after it is a mistake.
+	let negated = stream.isSymbol ts "neg"
+	match left
+		_ if negated and args != [] => stream.errorAt (stream.position ts) "- negates only what is right after it: to negate a call, put it in brackets, -(f x)"
+		tok.Tok (tok.KdSym "?") at _ :: _ if negated => stream.errorAt at "- binds before ?: write -(x?)"
+		tok.Tok (tok.KdSym "?") at _ :: more => Ok (ast.XTry e at, more)
+		tok.Tok (tok.KdSym "\\") at _ :: _ => stream.errorAt at "put brackets round a lambda that is an argument"
+		_ => Ok (e, left)
+
+startsOperand : [tok.Tok] -> Bool
+startsOperand ts =
+	match stream.kind ts
+		tok.KdInt _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _ => True
+		tok.KdSym "(" | tok.KdSym "[" | tok.KdSym "{" | tok.KdSym "neg" => True
+		_ => False
+
+arguments : [tok.Tok] -> [ast.Expr] -> stream.Parsed [ast.Expr]
+arguments ts found =
+	if startsOperand ts then
+		let (a, rest) = operand ts ?
+		arguments rest (a :: found)
+	else
+		Ok (list.reverse found, ts)
+
+; A negation takes the operand right after it, with its fields, and is 0 less that.
+operand : [tok.Tok] -> stream.Parsed ast.Expr
+operand ts =
+	match ts
+		tok.Tok (tok.KdSym "neg") at _ :: more =>
+			let (a, rest) = operand more ?
+			Ok (ast.XBin "-" (ast.XInt 0 at) a at, rest)
+		_ =>
+			let (a, rest) = atom ts ?
+			fields a rest
+
+fields : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
+fields a ts =
+	match ts
+		tok.Tok (tok.KdSym ".") at dotSpaced :: more =>
+			if dotSpaced or stream.spaced more then
+				stream.errorAt at "a . reads a field, and is written with no spaces"
+			else
+				let (name, rest) = stream.lowerName more ?
+				fields (ast.XField a name at) rest
+		_ => Ok (a, ts)
+
+atom : [tok.Tok] -> stream.Parsed ast.Expr
+atom ts =
+	match ts
+		tok.Tok (tok.KdInt n) at _ :: more => Ok (ast.XInt n at, more)
+		tok.Tok (tok.KdStr s) at _ :: more => Ok (ast.XStr s at, more)
+		tok.Tok (tok.KdName w) at _ :: tok.Tok (tok.KdSym ".") _ False :: after if not (stream.spaced after) =>
+			match after
+				tok.Tok (tok.KdUpper n) _ _ :: more => constructor w n more at
+				tok.Tok (tok.KdName n) _ _ :: more => Ok (ast.XQual w n at, more)
+				_ => stream.unexpected after "a name"
+		tok.Tok (tok.KdName w) at _ :: more => Ok (ast.XName w at, more)
+		tok.Tok (tok.KdUpper n) at _ :: more => constructor "" n more at
+		tok.Tok (tok.KdSym "(") at _ :: more =>
+			let (items, left) = stream.commas expr ")" more ?
+			match items
+				[one] => Ok (one, left)
+				_ :: _ => Ok (ast.XTuple items at, left)
+				[] => stream.unexpected more "a value"
+		tok.Tok (tok.KdSym "[") at _ :: more =>
+			let (items, left) = stream.commas expr "]" more ?
+			Ok (ast.XList items at, left)
+		tok.Tok (tok.KdSym "{") at _ :: more => update more at
+		tok.Tok (tok.KdSym "-") at _ :: _ => stream.errorAt at "expected a value, but found -; to negate, write it with no space after it: -x"
+		_ => stream.unexpected ts "a value"
+
+constructor : Str -> Str -> [tok.Tok] -> Int -> stream.Parsed ast.Expr
+constructor m n ts at =
+	match ts
+		tok.Tok (tok.KdSym "{") _ _ :: more =>
+			let (inits, left) = stream.commas fieldInit "}" more ?
+			Ok (ast.XRecord m n inits at, left)
+		_ => Ok (ast.XCtor m n at, ts)
+
+; A field's name alone stands for name = name.
+fieldInit : [tok.Tok] -> stream.Parsed (Str, ast.Expr, Int)
+fieldInit ts =
+	let at = stream.position ts
+	let (name, rest) = stream.lowerName ts ?
+	match rest
+		tok.Tok (tok.KdSym ",") _ _ :: _ | tok.Tok (tok.KdSym "}") _ _ :: _ => Ok ((name, ast.XName name at, at), rest)
+		_ =>
+			let afterEquals = stream.expect rest "=" ?
+			let (value, left) = expr afterEquals ?
+			Ok ((name, value, at), left)
+
+update : [tok.Tok] -> Int -> stream.Parsed ast.Expr
+update ts at =
+	let (base, rest) = orExpr ts ?
+	let afterWith = stream.expect rest "with" ?
+	let (inits, left) = stream.commas fieldInit "}" afterWith ?
+	Ok (ast.XWith base inits at, left)
