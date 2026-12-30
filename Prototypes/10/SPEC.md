@@ -70,3 +70,31 @@ Values: tags 0 to 4 are the old spec's (nil, cell, the two integers, constructor
 A program is the number of definitions, then each definition's arity and body, then the number of the entry.
 
 Forms: `16 lit`, `17 arg`, `18 call`, `19 global`, `20 con`, `22 if`, `23 let`, `26 prim`, each followed by its parts as in the old spec. `prim` is followed by the primitive's tag, which must be 0 to 16, and then as many forms as its arity: tag 16 takes one. `global` is followed by the definition's number, which must be less than the number of definitions.
+
+## 7. How L2 and L3 lay out their data
+
+The machine has only the values of section 1. This section says how the two compilers use them for their languages' types. It is written down because parts of the L3 compiler written in L3 (`l3/compiler3/`) exchange values with parts still written in L2, with nothing in between. It is relied on only while both languages exist: once L2 is gone, L3's layout is its own to change.
+
+A **product** of values is nil for none, the value itself for one, and for more the cell (first . product of the rest). So three are (a . (b . c)), with nothing to mark the end.
+
+| Written in L3 | Written in L2 | Value |
+| --- | --- | --- |
+| `Int`, `'a'` | `Int` (no character literals) | an integer; a character is its code point |
+| `True`, `False` | the 1 and 0 that comparisons give | the integers 1 and 0 |
+| `[]`, `h :: t`, `[a, b]` | `~`, `(cons h t)`, `[a b]` | nil, and cells (head . tail) |
+| a tuple `(a, b, c)` | `⟨a b c⟩` | the product |
+| `Str` | `Str` | a con with the tag 2^30, whose payload is the list of code points |
+| a constructor with n values, `C a b c` | `C ⟨a b c⟩`, one value that is a product | a con: the tag is the constructor's place in its `type`, from 0, and the payload is the product of the values |
+| a record `{ x, y, z }` | none | the product of the fields, in the order the type declares them. No con |
+| none | a record constructor, `C` with fields | a con with the constructor's tag, whose payload is the product of the fields in the order declared |
+| `Some a`, `None` | no built-in; a `type` declaring `Some a`, then `None` | cons with the tags 0 and 1 |
+| `Ok a`, `Err e` | `Ok a`, `Err e` | cons with the tags 0 and 1 |
+| `Map k v` | `Map k v` | a map. **L3 holds each value inside `Some`; L2 holds the value itself** |
+
+So, between the two:
+
+- A type that both use is declared in L3 with constructors, in the same order, each with as many values as the L2 constructor's product has parts (or one value that is a tuple). An L2 record constructor is an L3 constructor with a value for each field, **not** an L3 record, which has no con.
+- A map cannot be passed from one to the other as it is.
+- A type with one constructor still has its con, with the tag 0.
+- A constructor with no value has the payload nil.
+
