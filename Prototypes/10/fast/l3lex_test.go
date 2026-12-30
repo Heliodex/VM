@@ -94,7 +94,7 @@ func l3InL3Stage(stages, l2 Stages, name string) (*Program, error) {
 	return l3Function(c, load, name+".l3", name)
 }
 
-// sameResult runs two versions of a stage on one input, and reports whether they gave Ok or an error message. They must give the same bytes.
+// sameResult runs two versions of a stage on one input, and reports whether they gave Ok or an error message. They must give the same bytes; when they do not, the test fails and the value is nil. It may be called from any goroutine.
 func sameResult(t testing.TB, old, new *Program, name, text string, input Value) (Value, bool) {
 	t.Helper()
 
@@ -106,7 +106,7 @@ func sameResult(t testing.TB, old, new *Program, name, text string, input Value)
 
 		b, err := EncodeValue(o.Value)
 		if err != nil {
-			t.Fatal(err)
+			t.Error(err)
 		}
 
 		return o, b
@@ -116,11 +116,15 @@ func sameResult(t testing.TB, old, new *Program, name, text string, input Value)
 	b, bb := run(new)
 
 	if a.Status != b.Status || a.Message != b.Message || !bytes.Equal(ab, bb) {
-		t.Fatalf("%s: %q\nin L2: %s %s %s\nin L3: %s %s %s", name, text, a.Status, a.Message, l3Shown(a.Value), b.Status, b.Message, l3Shown(b.Value))
+		t.Errorf("%s: %q\nin L2: %s %s %s\nin L3: %s %s %s", name, text, a.Status, a.Message, l3Shown(a.Value), b.Status, b.Message, l3Shown(b.Value))
+
+		return nil, false
 	}
 
 	if a.Status != "value" {
-		t.Fatalf("%s: %q: both %s %s", name, text, a.Status, a.Message)
+		t.Errorf("%s: %q: both %s %s", name, text, a.Status, a.Message)
+
+		return nil, false
 	}
 
 	con := a.Value.(*Con)
@@ -147,7 +151,9 @@ func sameTokens(t testing.TB, old, new *Program, name, text string) bool {
 
 	source, err := pipeSource(text)
 	if err != nil {
-		t.Fatal(err)
+		t.Error(err)
+
+		return false
 	}
 
 	_, ok := sameResult(t, old, new, name, text, source)
@@ -280,6 +286,8 @@ func mutate(r *rand.Rand, text string) string {
 
 // P10_L3LEX_FULL=1 runs the whole sweep.
 func TestL3LexInL3(t *testing.T) {
+	t.Parallel()
+
 	old, new := l3Stage(t, "lex")
 	sources := repoSources(t)
 
@@ -291,14 +299,22 @@ func TestL3LexInL3(t *testing.T) {
 		whole, every, cuts, mutations, random = 1, 1, 60, 10, 20000
 	}
 
-	check := func(name, text string) {
-		t.Helper()
+	w := newWorkers()
+	defer w.wait()
 
-		if sameTokens(t, old, new, name, text) {
-			tokens++
-		} else {
-			errs++
-		}
+	check := func(name, text string) {
+		w.do(func() {
+			ok := sameTokens(t, old, new, name, text)
+
+			w.mu.Lock()
+			defer w.mu.Unlock()
+
+			if ok {
+				tokens++
+			} else {
+				errs++
+			}
+		})
 	}
 
 	r := rand.New(rand.NewPCG(1, 2))
@@ -370,11 +386,14 @@ func TestL3LexInL3(t *testing.T) {
 		check("lines", randomLines(r))
 	}
 
+	w.wait()
 	t.Logf("%d sources as they are; %d texts in all, %d with tokens and %d with an error", checked, tokens+errs, tokens, errs)
 }
 
 // Every message the tokenizer has is given by at least one text, and both stages give it.
 func TestL3LexInL3Messages(t *testing.T) {
+	t.Parallel()
+
 	old, new := l3Stage(t, "lex")
 
 	for _, text := range []string{

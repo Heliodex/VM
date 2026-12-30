@@ -9,6 +9,8 @@ const l3Main = "pub main : Str -> Str\nmain t = t\n\n"
 
 // Each case is refused with a message that names the file, the line, the column and the mistake.
 func TestL3Errors(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name, source, want string
 	}{
@@ -109,6 +111,8 @@ func TestL3Errors(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := compileL3(t, files(map[string]string{"a.l3": c.source}), "a.l3")
 			if err == nil || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), "a.l3: line ") {
 				t.Fatalf("got %v, want %q", err, c.want)
@@ -119,6 +123,8 @@ func TestL3Errors(t *testing.T) {
 
 // Names from other files are written with their file's prefix, and each level of a type shows what it says.
 func TestL3Files(t *testing.T) {
+	t.Parallel()
+
 	shapes := `pub(all) type Pair a = Pair a a
 
 pub(all) type Point = { x : Int, y : Int }
@@ -221,6 +227,8 @@ main text = text
 
 	for _, c := range bad {
 		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := compileL3(t, load(c.source), "a.l3")
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("got %v, want %q", err, c.want)

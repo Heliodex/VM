@@ -10,6 +10,8 @@ const patternTypes = "type Option a = None | Some a\ntype Tree = Leaf | Node ⟨
 
 // Patterns inside patterns, and pair patterns: what they bind, and which arm is reached when an inner part does not match.
 func TestNestedPatterns(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		program, want string
 	}{
@@ -31,6 +33,8 @@ func TestNestedPatterns(t *testing.T) {
 		"matched in an arm": {"fn x\n\tmatch ⟨x ⟨2 3⟩⟩\n\t\t⟨a p⟩ ->\n\t\t\tmatch p\n\t\t\t\t⟨b c⟩ -> [a b c]", "[1 2 3]"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			compiled, err := NewCompiler(testStages(t), func(string) (string, bool) {
 				return source("", patternTypes+c.program), true
 			}).Compile("main.l2")
@@ -51,6 +55,8 @@ func TestNestedPatterns(t *testing.T) {
 }
 
 func TestNestedPatternErrors(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		program, want string
 	}{
@@ -78,6 +84,8 @@ func TestNestedPatternErrors(t *testing.T) {
 		"a payload, no brackets": {"fn x\n\tmatch [(Some x)]\n\t\tcons Some a t -> a\n\t\t_ -> 0", "expected -> here"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := build(t, map[string]string{"main.l2": source("", patternTypes+c.program)})
 			if err == nil {
 				t.Fatal("compiled")

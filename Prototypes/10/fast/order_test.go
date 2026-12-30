@@ -30,6 +30,8 @@ func runText(t *testing.T, files map[string]string, input string) string {
 
 // < on Strs orders by code points, as map keys are ordered, so mapEntries gives keys in the order < says. The strings include a prefix, the empty one, and code points that UTF-16 would order differently.
 func TestStrOrderAgreesWithKeys(t *testing.T) {
+	t.Parallel()
+
 	words := []string{"", "a", "aa", "ab", "b", "B", "Z", "é", "e\u0301", "ω", "\uffff", "😀", "a b", "a\x00", "日本"}
 	sorted := slices.Sorted(slices.Values(words))
 
@@ -88,6 +90,8 @@ func TestStrOrderAgreesWithKeys(t *testing.T) {
 }
 
 func TestOrderAccepted(t *testing.T) {
+	t.Parallel()
+
 	const less = "fn (a b)\n\t(< a b)"
 
 	for name, c := range map[string]struct {
@@ -146,6 +150,8 @@ func TestOrderAccepted(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			if got := runText(t, c.files, c.input); got != c.want {
 				t.Errorf("%s, want %s", got, c.want)
 			}
@@ -154,6 +160,8 @@ func TestOrderAccepted(t *testing.T) {
 }
 
 func TestOrderErrors(t *testing.T) {
+	t.Parallel()
+
 	const less = "fn (a b)\n\t(< a b)"
 
 	for name, c := range map[string]struct {
@@ -193,6 +201,8 @@ func TestOrderErrors(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := compileFiles(t, c.files)
 			if c.want == "" {
 				if err != nil {
@@ -211,6 +221,8 @@ func TestOrderErrors(t *testing.T) {
 
 // A program that only compares its input takes Ints: the input check says so for anything else, rather than letting two types meet in <.
 func TestOrderedInputDefaultsToInt(t *testing.T) {
+	t.Parallel()
+
 	c, err := compileFiles(t, map[string]string{"main.l2": source("", "fn p\n\t(< (fst p) (snd p))")})
 	if err != nil {
 		t.Fatal(err)

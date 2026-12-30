@@ -6,6 +6,8 @@ import (
 )
 
 func TestFunctionKey(t *testing.T) {
+	t.Parallel()
+
 	c, err := NewCompiler(testStages(t), func(string) (string, bool) {
 		return source("", "fn x\n\t(mapPut mapEmpty (fn y\n\t\ty) x)"), true
 	}).Compile("main.l2")
@@ -20,6 +22,8 @@ func TestFunctionKey(t *testing.T) {
 
 // A map with keys of every kind survives the binary format.
 func TestKeyEncoding(t *testing.T) {
+	t.Parallel()
+
 	keys := []Value{
 		Small(-3),
 		Small(7),
@@ -57,6 +61,8 @@ func TestKeyEncoding(t *testing.T) {
 
 // Keys that are data: strings, pairs and constructors, kept apart and found again, in one order.
 func TestKeys(t *testing.T) {
+	t.Parallel()
+
 	v, err := build(t, {
 		"main.l2": source("", "fn x\n\tlet m = (mapPut (mapPut (mapPut mapEmpty \"ab\" 1) \"a\" 2) \"ab\" 30)\n\tlet p = (mapPut mapEmpty ⟨x (Ok \"k\")⟩ 10)\n\t(+ (mapGet m \"ab\" 0) (+ (mapGet m \"a\" 0) (+ (mapGet m \"b\" 0) (mapGet p ⟨1 (Ok \"k\")⟩ 0))))"),
 	})

@@ -7,6 +7,8 @@ import (
 
 // A run that does not give a value says the lines of the functions it was in, the innermost first.
 func TestAt(t *testing.T) {
+	t.Parallel()
+
 	// The program starts on line 5 of the file.
 	for name, c := range map[string]struct {
 		program, status string
@@ -25,6 +27,8 @@ func TestAt(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			compiled, err := NewCompiler(testStages(t), func(string) (string, bool) {
 				return source("", c.program), true
 			}).Compile("main.l2")

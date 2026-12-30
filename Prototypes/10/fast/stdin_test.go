@@ -4,6 +4,8 @@ import "testing"
 
 // What a program run on a Str gives as text.
 func TestStringResults(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		program, want string
 		isText, failed bool
@@ -17,6 +19,8 @@ func TestStringResults(t *testing.T) {
 		"the input itself": {"fn s\n\ts", "hé\n", true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			compiled, err := NewCompiler(testStages(t), func(string) (string, bool) {
 				return source("", c.program), true
 			}).Compile("main.l2")
@@ -44,6 +48,8 @@ func TestStringResults(t *testing.T) {
 
 // A program that takes a Str is run on the standard input without the input check, which walks all of it, and gives the same.
 func TestUncheckedStr(t *testing.T) {
+	t.Parallel()
+
 	compiled, err := NewCompiler(testStages(t), func(string) (string, bool) {
 		return source("", "fn s\n\t(= s \"\")"), true
 	}).Compile("main.l2")

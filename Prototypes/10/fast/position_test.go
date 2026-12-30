@@ -7,6 +7,8 @@ import (
 
 // An error names the line and column of the file, whatever the layout stage rewrites around it.
 func TestErrorPositions(t *testing.T) {
+	t.Parallel()
+
 	// The program starts on line 5 of the file.
 	for name, c := range map[string]struct {
 		program, want string
@@ -21,6 +23,8 @@ func TestErrorPositions(t *testing.T) {
 		"in a line": {"fn x\n\tlet a = 1\n\t(+ a zz)", "line 7, column 7: zz"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			if _, err := build(t, map[string]string{"main.l2": source("", c.program)}); err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("%v, want %q", err, c.want)
 			}

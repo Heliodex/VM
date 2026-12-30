@@ -9,6 +9,8 @@ const literalTypes = "type Option a = None | Some a\n"
 
 // Literal patterns: integers and strings, wherever a pattern goes.
 func TestLiteralPatterns(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		program, want string
 	}{
@@ -26,6 +28,8 @@ func TestLiteralPatterns(t *testing.T) {
 		"an outer test too":  {"fn x\n\tmatch None\n\t\tSome \"a\" -> 0\n\t\t_ -> x", "1"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			compiled, err := NewCompiler(testStages(t), func(string) (string, bool) {
 				return source("", literalTypes+c.program), true
 			}).Compile("main.l2")
@@ -46,6 +50,8 @@ func TestLiteralPatterns(t *testing.T) {
 }
 
 func TestLiteralPatternErrors(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		program, want string
 	}{
@@ -67,6 +73,8 @@ func TestLiteralPatternErrors(t *testing.T) {
 		"a record field":      {"fn x\n\tmatch x\n\t\tR\n\t\t\ta = 1\n\t\t-> 1", "expected"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := build(t, map[string]string{"main.l2": source("", literalTypes+c.program)})
 			if err == nil {
 				t.Fatal("compiled")

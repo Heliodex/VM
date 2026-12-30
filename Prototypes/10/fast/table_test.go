@@ -11,6 +11,8 @@ import (
 
 // Puts and gets against Go's map, with keys on both sides of int64, and the tree stays balanced.
 func TestMapAgainstGo(t *testing.T) {
+	t.Parallel()
+
 	var (
 		m *Map
 		olds []*Map
@@ -70,6 +72,8 @@ func TestMapAgainstGo(t *testing.T) {
 }
 
 func TestMapBytes(t *testing.T) {
+	t.Parallel()
+
 	var m *Map
 
 	for _, k := range []int{3, -1, 2} {
@@ -96,6 +100,8 @@ func TestMapBytes(t *testing.T) {
 }
 
 func TestReaderRefuses(t *testing.T) {
+	t.Parallel()
+
 	for name, b := range map[string][]byte{
 		"a function value": {1, 5},
 		"a key that is a map": {1, vMap, 1, vMap, 0, vNil},
@@ -191,6 +197,8 @@ func want(t *testing.T, out Outcome, v Value) {
 }
 
 func TestMapPrimitives(t *testing.T) {
+	t.Parallel()
+
 	type result struct {
 		body *Node
 		want Value
@@ -217,6 +225,8 @@ func TestMapPrimitives(t *testing.T) {
 		"entries in key order": {op(primEntries, ba), pipeList([]Value{tuple(Small(1), Small(10)), tuple(Small(2), Small(20))})},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			d[0].Body = c.body
 
 			want(t, runTable(t, d, NIL), c.want)
@@ -230,6 +240,8 @@ func TestMapPrimitives(t *testing.T) {
 		"a function inside": op(primEq, op(primPut, empty, lit(Small(1)), ref(d[0])), op(primPut, empty, lit(Small(1)), lit(NIL))),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			d[0].Body = body
 
 			if out := runTable(t, d, NIL); out.Status != "error" {
@@ -241,6 +253,8 @@ func TestMapPrimitives(t *testing.T) {
 
 // Two functions that call each other: whether the input is even.
 func TestMutualRecursion(t *testing.T) {
+	t.Parallel()
+
 	d := table(1, 1)
 	even, odd := d[0], d[1]
 	step := func(other *Def, atZero Value) *Node {
@@ -257,6 +271,8 @@ func TestMutualRecursion(t *testing.T) {
 }
 
 func TestTopLevelValue(t *testing.T) {
+	t.Parallel()
+
 	d := table(1, 0)
 	d[1].Body = op(0, lit(Small(40)), lit(Small(2)))
 	d[0].Body = op(0, ref(d[1]), ref(d[1]))
@@ -271,6 +287,8 @@ func TestTopLevelValue(t *testing.T) {
 }
 
 func TestTopLevelValueThatDependsOnItself(t *testing.T) {
+	t.Parallel()
+
 	d := table(1, 0)
 	d[1].Body = op(0, ref(d[1]), lit(Small(1)))
 	d[0].Body = ref(d[1])

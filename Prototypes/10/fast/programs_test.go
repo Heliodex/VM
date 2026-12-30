@@ -6,6 +6,8 @@ import "strings"
 
 // TestPrograms runs every test of the program files: each input and output is evaluated with the file's declarations, the program is run on the input, and it must give the output.
 func TestPrograms(t *testing.T) {
+	t.Parallel()
+
 	stages := testStages(t)
 	load := FileLoader(programsRoot)
 

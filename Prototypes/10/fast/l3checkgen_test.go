@@ -436,6 +436,8 @@ func TestL3CheckInL3Generated(t *testing.T) {
 		c.source(fmt.Sprintf("generated %d", i), g.program())
 	}
 
+	c.workers.wait()
+
 	// The programs are of the grammar, and most of them are to be checked through.
 	if c.unparsed > n/20 || c.checked < n/5 || c.refused < n/10 {
 		t.Errorf("%d checked, %d refused, %d not parsed: %v", c.checked, c.refused, c.unparsed, c.why)

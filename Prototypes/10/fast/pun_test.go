@@ -7,6 +7,8 @@ import (
 
 // A field's name alone, in building a record or after with, is name = name.
 func TestFieldShorthand(t *testing.T) {
+	t.Parallel()
+
 	const other = "pub(all) type Point = { x : Int, y : Int }\n"
 	const header = "use other\ntype P = { x : Int, y : Int }\nx : Int\nx = 1\ny : Int\ny = 2\np : P\np = P { x, y }\n"
 

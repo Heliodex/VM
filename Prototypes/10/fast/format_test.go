@@ -3,6 +3,8 @@ package fast
 import "testing"
 
 func TestFormat(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		program, want string
 	}{
@@ -26,6 +28,8 @@ func TestFormat(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			compiled, err := NewCompiler(testStages(t), func(string) (string, bool) {
 				return source("", c.program), true
 			}).Compile("main.l2")

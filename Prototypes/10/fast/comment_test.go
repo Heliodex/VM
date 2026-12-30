@@ -4,6 +4,8 @@ import "testing"
 
 // A comment at the end of a line ends there, wherever layout joins the line to others, and a ; in a string is not one.
 func TestTrailingComments(t *testing.T) {
+	t.Parallel()
+
 	v, err := build(t, {
 		"main.l2": source("", `type A = ; a
 	| One ; b

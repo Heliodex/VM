@@ -4,6 +4,8 @@ import "testing"
 
 // A call in tail position uses no stack in a function that has a ? too: each of these recurses further than a run may nest.
 func TestL3TailCallsBesideTry(t *testing.T) {
+	t.Parallel()
+
 	cases := map[string]string{
 		"if": "f n o =\n\tif n == 0 then\n\t\to\n\telse\n\t\tlet x = o?\n\t\tf (n - 1) (Some x)\n",
 		"match": "f n o =\n\tmatch n\n\t\t0 => o\n\t\t_ =>\n\t\t\tlet x = o?\n\t\t\tf (n - 1) (Some x)\n",
@@ -16,6 +18,8 @@ func TestL3TailCallsBesideTry(t *testing.T) {
 
 	for name, source := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			c, err := compileL3(t, files(map[string]string{
 				"a.l3": "f : Int -> Option Int -> Option Int\n" + source + "\ntest f 1000000 (Some 1) == Some 1 fuel 1000000000\n",
 			}), "a.l3")

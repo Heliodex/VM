@@ -7,6 +7,8 @@ import (
 
 // The list patterns of match, ~ and cons h t: what they bind, and how they work with other arms and with early return.
 func TestListPatterns(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		program, want string
 	}{
@@ -24,6 +26,8 @@ func TestListPatterns(t *testing.T) {
 		"cons is a binder": {"fn x\n\tlet f = cons\n\t(f x ~)", "[1]"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			compiled, err := NewCompiler(testStages(t), func(string) (string, bool) {
 				return source("", c.program), true
 			}).Compile("main.l2")
@@ -44,6 +48,8 @@ func TestListPatterns(t *testing.T) {
 }
 
 func TestListPatternErrors(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		program, want string
 	}{
@@ -61,6 +67,8 @@ func TestListPatternErrors(t *testing.T) {
 		"a primitive as a part":   {"fn x\n\tmatch [x]\n\t\tcons head _ -> 0\n\t\t_ -> 0", "head is a primitive, and cannot be bound"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := build(t, map[string]string{"main.l2": source("", c.program)})
 			if err == nil {
 				t.Fatal("compiled")

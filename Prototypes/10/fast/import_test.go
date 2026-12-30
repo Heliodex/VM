@@ -34,6 +34,8 @@ func source(imports, program string) string {
 }
 
 func TestImportErrors(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		files map[string]string
 		want string
@@ -68,6 +70,8 @@ func TestImportErrors(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			if _, err := build(t, c.files); err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("%v, want %q", err, c.want)
 			}
@@ -76,6 +80,8 @@ func TestImportErrors(t *testing.T) {
 }
 
 func TestImports(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		files map[string]string
 		want int
@@ -118,6 +124,8 @@ func TestImports(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			v, err := build(t, c.files)
 			if err != nil {
 				t.Fatal(err)
@@ -132,6 +140,8 @@ func TestImports(t *testing.T) {
 
 // The map primitives, applied in full and one argument at a time, and a map as a field's type.
 func TestMapsInL2(t *testing.T) {
+	t.Parallel()
+
 	const program string = `type Seen = Seen
 	map: Map Int Int
 fn x

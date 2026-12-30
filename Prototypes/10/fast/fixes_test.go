@@ -30,6 +30,8 @@ func runMain(t *testing.T, program string) (*Compiled, Outcome) {
 
 // not_data is the outcome of a run whose value holds a function.
 func TestNotData(t *testing.T) {
+	t.Parallel()
+
 	for program, want := range map[string]string{
 		"fn n\n\tfn m\n\t\tm":         "not_data",
 		"fn n\n\tlet f = fn m\n\t\tm\n\t[f]": "not_data",
@@ -43,6 +45,8 @@ func TestNotData(t *testing.T) {
 
 // A let, a block binding and a record field take the names a parameter takes.
 func TestNamesOfBindings(t *testing.T) {
+	t.Parallel()
+
 	const program = "type P = P\n\tf-g: Int\nfn x!\n\tlet a-b = x!\n\tlet\n\t\tc' = a-b\n\tlet p = P\n\t\tf-g = c'\n\t(f-g p)"
 
 	if _, o := runMain(t, program); o.Status != "value" || o.Value != Small(1) {
@@ -51,6 +55,8 @@ func TestNamesOfBindings(t *testing.T) {
 }
 
 func TestBlockFormAsArgument(t *testing.T) {
+	t.Parallel()
+
 	for _, form := range []string{"match n\n\t\t\t_ -> 1", "cond\n\t\t\t_ -> 1", "with n\n\t\t\tx = 1"} {
 		_, err := compileMain(t, "", "let f = fn a\n\ta\nfn n\n\tf\n\t\t"+form)
 
@@ -61,6 +67,8 @@ func TestBlockFormAsArgument(t *testing.T) {
 }
 
 func TestImportOfUnbindableName(t *testing.T) {
+	t.Parallel()
+
 	for name, want := range map[string]string{
 		"head": "head is a primitive, and cannot be bound",
 		"with": "with cannot be bound",
@@ -75,6 +83,8 @@ func TestImportOfUnbindableName(t *testing.T) {
 
 // A printed Str is a literal that reads back as it.
 func TestPrintedStrReadsBack(t *testing.T) {
+	t.Parallel()
+
 	c, o := runMain(t, "fn n\n\t(str [97 13 0 53 34 92 10 9 1 27])")
 	printed := c.Format(o.Value)
 

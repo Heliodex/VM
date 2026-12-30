@@ -26,6 +26,8 @@ type l3Checking struct {
 	why error
 	// messages counts the checker's errors by their text without positions.
 	messages map[string]int
+	// workers runs the two checkers. Wait on it before reading checked, refused or messages.
+	workers *workers
 }
 
 func newL3Checking(t testing.TB) *l3Checking {
@@ -33,8 +35,12 @@ func newL3Checking(t testing.TB) *l3Checking {
 
 	old, new := l3Stage(t, "check")
 
+	w := newWorkers()
+	t.Cleanup(w.wait)
+
 	return &l3Checking{
 		t: t,
+		workers: w,
 		old: old,
 		new: new,
 		// The library is in every program, so what is parsed is kept.
@@ -83,13 +89,22 @@ var l3Positions = regexp.MustCompile(`line \d+, column \d+: `)
 func (c *l3Checking) run(name, text string, units []Value) {
 	c.t.Helper()
 
-	v, ok := sameResult(c.t, c.old, c.new, name, text, pipeList(units))
-	if ok {
-		c.checked++
-	} else {
-		c.refused++
-		c.messages[l3Positions.ReplaceAllString(pipeText(v), "")]++
-	}
+	input := pipeList(units)
+
+	c.workers.do(func() {
+		v, ok := sameResult(c.t, c.old, c.new, name, text, input)
+
+		c.workers.mu.Lock()
+		defer c.workers.mu.Unlock()
+
+		switch {
+		case ok:
+			c.checked++
+		case v != nil:
+			c.refused++
+			c.messages[l3Positions.ReplaceAllString(pipeText(v), "")]++
+		}
+	})
 }
 
 func (c *l3Checking) program(name, text string, load Loader, path string) {
@@ -267,6 +282,7 @@ func TestL3CheckInL3(t *testing.T) {
 		c.run(name, "", units)
 	}
 
+	c.workers.wait()
 	files := c.checked + c.refused
 	sources := repoSources(t)
 
@@ -277,6 +293,7 @@ func TestL3CheckInL3(t *testing.T) {
 		}
 	}
 
+	c.workers.wait()
 	t.Logf("%d files; %d programs checked, %d refused with %d messages, %d not parsed", files, c.checked, c.refused, len(c.messages), c.unparsed)
 }
 
@@ -570,6 +587,7 @@ func TestL3CheckInL3Changed(t *testing.T) {
 		}
 	}
 
+	c.workers.wait()
 	t.Logf("%d changed programs checked, %d refused with %d messages", c.checked, c.refused, len(c.messages))
 }
 
@@ -698,11 +716,14 @@ func TestL3CheckInL3Messages(t *testing.T) {
 		}
 	}
 
+	c.workers.wait()
 	refused := c.refused
 
 	for _, text := range l3CheckAccepted {
 		c.source("accepted", text)
 	}
+
+	c.workers.wait()
 
 	if c.refused > refused || c.checked < len(l3CheckAccepted) {
 		t.Errorf("not every source is accepted: %v %s", c.why, strings.Join(sortedKeys(c.messages), "\n"))
@@ -723,6 +744,8 @@ func TestL3CheckInL3Messages(t *testing.T) {
 		}
 		c.run("built-in of this file", "", units)
 	}
+
+	c.workers.wait()
 
 	var said strings.Builder
 

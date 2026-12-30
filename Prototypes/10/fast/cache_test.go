@@ -8,6 +8,8 @@ import (
 
 // Which files are compiled again after each kind of edit: main imports mid, which imports shapes.
 func TestCache(t *testing.T) {
+	t.Parallel()
+
 	cache := &Cache{
 		Dir: t.TempDir(),
 	}

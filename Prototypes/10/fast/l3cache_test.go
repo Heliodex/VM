@@ -10,6 +10,8 @@ import (
 
 // What is compiled again after each kind of change: main uses mid, which uses leaf, and both use the library.
 func TestL3Cache(t *testing.T) {
+	t.Parallel()
+
 	cache := &Cache{
 		Dir: t.TempDir(),
 	}

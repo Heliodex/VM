@@ -32,6 +32,11 @@ func testStages(tb testing.TB) Stages {
 
 // The seed compiles the compiler's sources to itself. After a change to them, P10_SEED_WRITE=1 compiles them until the output stops changing and writes the new seed.
 func TestSeedFixedPoint(t *testing.T) {
+	// One that writes its seed runs alone, as others read the file.
+	if os.Getenv("P10_SEED_WRITE") == "" {
+		t.Parallel()
+	}
+
 	stages := testStages(t)
 
 	last, err := EncodeStages(stages)

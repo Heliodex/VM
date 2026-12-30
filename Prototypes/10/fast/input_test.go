@@ -18,6 +18,8 @@ func compileFiles(t testing.TB, files map[string]string) (*Compiled, error) {
 
 // Maps in the input are checked key by key and value by value.
 func TestMapInputCheck(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		program string
 		good []string
@@ -50,6 +52,8 @@ func TestMapInputCheck(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			compiled, err := compileFiles(t, map[string]string{"main.l2": source("", c.program)})
 			if err != nil {
 				t.Fatal(err)
@@ -84,6 +88,8 @@ func TestMapInputCheck(t *testing.T) {
 
 // A large map is walked in tail calls, so it does not nest the run.
 func TestLargeMapInput(t *testing.T) {
+	t.Parallel()
+
 	compiled, err := compileFiles(t, map[string]string{"main.l2": source("", "fn m\n\t(+ (mapGet m 0 0) 1)")})
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +108,8 @@ func TestLargeMapInput(t *testing.T) {
 
 // A program whose input cannot be checked is refused when it is compiled.
 func TestInputTypeRefused(t *testing.T) {
+	t.Parallel()
+
 	const function, growing = "holds a function", "holds ever larger types made with T"
 
 	for name, c := range map[string]struct {
@@ -120,6 +128,8 @@ func TestInputTypeRefused(t *testing.T) {
 		"two ways to grow": {"type T a =\n\t| L\n\t| N ⟨(T [a]) (T ⟨a a⟩)⟩\nfn x\n\tmatch x\n\t\tL -> 0\n\t\tN _ -> 1", growing},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := compileFiles(t, map[string]string{"main.l2": source("", c.program)})
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("%v, want %q", err, c.want)
@@ -130,6 +140,8 @@ func TestInputTypeRefused(t *testing.T) {
 
 // What is not in the input's type is not refused: an imported file's value, a type's unused parameter, and types nested as written.
 func TestInputTypeAccepted(t *testing.T) {
+	t.Parallel()
+
 	for name, files := range map[string]map[string]string{
 		"an imported function": {
 			"f.l2": source("", "fn (g x)\n\t(g x)"),
@@ -143,6 +155,8 @@ func TestInputTypeAccepted(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			if _, err := compileFiles(t, files); err != nil {
 				t.Fatal(err)
 			}

@@ -17,6 +17,7 @@ type l3Lowering struct {
 	t testing.TB
 	checking *l3Checking
 	old, new *Program
+	// lowered is written by the workers of checking.
 	lowered int
 }
 
@@ -35,9 +36,17 @@ func newL3Lowering(t testing.TB) *l3Lowering {
 
 // run checks the files of a program and, when they are accepted, runs both lowerings on the result.
 func (l *l3Lowering) run(name string, units []Value) {
+	input := pipeList(units)
+
+	l.checking.workers.do(func() {
+		l.compare(name, input)
+	})
+}
+
+func (l *l3Lowering) compare(name string, input Value) {
 	l.t.Helper()
 
-	checked := RunBody(l.checking.old, pipeList(units), Unlimited)
+	checked := RunBody(l.checking.old, input, Unlimited)
 	if checked.Status != "value" || checked.Value.(*Con).Tag != 0 {
 		return
 	}
@@ -45,12 +54,14 @@ func (l *l3Lowering) run(name string, units []Value) {
 	run := func(p *Program) (Outcome, []byte) {
 		o := RunBody(p, checked.Value.(*Con).Payload, Unlimited)
 		if o.Status != "value" {
-			l.t.Fatalf("%s: %s %s", name, o.Status, o.Message)
+			l.t.Errorf("%s: %s %s", name, o.Status, o.Message)
+
+			return o, nil
 		}
 
 		b, err := EncodeValue(o.Value)
 		if err != nil {
-			l.t.Fatal(err)
+			l.t.Error(err)
 		}
 
 		return o, b
@@ -60,8 +71,13 @@ func (l *l3Lowering) run(name string, units []Value) {
 	b, bb := run(l.new)
 
 	if !bytes.Equal(ab, bb) {
-		l.t.Fatalf("%s\nin L2: %s\nin L3: %s", name, FormatValue(a.Value), FormatValue(b.Value))
+		l.t.Errorf("%s\nin L2: %s\nin L3: %s", name, FormatValue(a.Value), FormatValue(b.Value))
+
+		return
 	}
+
+	l.checking.workers.mu.Lock()
+	defer l.checking.workers.mu.Unlock()
 
 	l.lowered++
 }
@@ -102,6 +118,7 @@ func TestL3LowerInL3(t *testing.T) {
 	for i, text := range slices.Concat(l3LowerSources, l3CheckAccepted) {
 		before := l.lowered
 		l.source(fmt.Sprintf("written %d", i), text)
+		l.checking.workers.wait()
 
 		if l.lowered == before {
 			_, ok := l.checking.units(files(map[string]string{"a.l3": text}), "a.l3")
@@ -146,6 +163,7 @@ func TestL3LowerInL3(t *testing.T) {
 		l.run(name, units)
 	}
 
+	l.checking.workers.wait()
 	repo := l.lowered
 	sources := repoSources(t)
 
@@ -164,11 +182,14 @@ func TestL3LowerInL3(t *testing.T) {
 	g := &l3Typed{
 		r: rand.New(rand.NewPCG(13, 14)),
 	}
+	l.checking.workers.wait()
 	before := l.lowered
 
 	for i := range generated {
 		l.source(fmt.Sprintf("generated %d", i), g.program())
 	}
+
+	l.checking.workers.wait()
 
 	if l.lowered-before < generated/2 {
 		t.Errorf("only %d of %d generated programs are lowered", l.lowered-before, generated)
@@ -184,6 +205,7 @@ func TestL3LowerInL3(t *testing.T) {
 		} {
 			count := l.lowered
 			l.source(name, text)
+			l.checking.workers.wait()
 
 			if l.lowered == count {
 				t.Error(name, "is not lowered")
@@ -191,5 +213,6 @@ func TestL3LowerInL3(t *testing.T) {
 		}
 	}
 
+	l.checking.workers.wait()
 	t.Logf("%d programs lowered, %d of them files of the prototype", l.lowered, repo)
 }

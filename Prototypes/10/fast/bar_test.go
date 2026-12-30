@@ -6,6 +6,8 @@ import (
 )
 
 func TestOrPatternLines(t *testing.T) {
+	t.Parallel()
+
 	const header = "type T = A | B | C | D\nf : T -> Bool -> Int\n"
 
 	got := failures(t, header+`f t strict =

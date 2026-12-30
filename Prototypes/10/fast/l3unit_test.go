@@ -72,6 +72,8 @@ main text =
 `
 
 func TestL3Unit(t *testing.T) {
+	t.Parallel()
+
 	c, err := compileL3(t, files(map[string]string{"a.l3": l3UnitProgram}), "a.l3")
 	if err != nil {
 		t.Fatal(err)
@@ -91,6 +93,8 @@ func TestL3Unit(t *testing.T) {
 
 // A property that fails writes ~ as it is written, and shrinks what is beside it.
 func TestL3UnitProperty(t *testing.T) {
+	t.Parallel()
+
 	for source, want := range map[string]string{
 		"test for u : ~\n\tFalse\n": "u = ~",
 		"test for xs : [~], n : Int\n\tn > 0 and xs == []\n": "xs = [], n = 0",
@@ -127,6 +131,8 @@ var l3UnitErrors = map[string]string{
 }
 
 func TestL3UnitErrors(t *testing.T) {
+	t.Parallel()
+
 	for source, want := range l3UnitErrors {
 		_, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
 		if err == nil || !strings.Contains(err.Error(), want) {

@@ -30,6 +30,8 @@ func files(texts map[string]string) Loader {
 
 // Every test of every L3 program passes. The programs are the files at the top of the folder, which is their root.
 func TestL3Programs(t *testing.T) {
+	t.Parallel()
+
 	var paths []string
 
 	for _, pattern := range []string{"*.l3"} {
@@ -47,6 +49,8 @@ func TestL3Programs(t *testing.T) {
 
 	for _, path := range paths {
 		t.Run(strings.TrimPrefix(path, l3Programs), func(t *testing.T) {
+			t.Parallel()
+
 			dir, name := filepath.Split(path)
 
 			c, err := compileL3(t, FileLoader(dir), name)

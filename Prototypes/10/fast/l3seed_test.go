@@ -8,6 +8,11 @@ import (
 
 // The seed of the L3 compiler is what its sources compile to. After a change to them, P10_SEED_WRITE=1 go test -run L3Seed rebuilds it.
 func TestL3Seed(t *testing.T) {
+	// One that writes its seed runs alone, as others read the file.
+	if os.Getenv("P10_SEED_WRITE") == "" {
+		t.Parallel()
+	}
+
 	l2 := testStages(t)
 
 	b, err := CompileL3Stages(l2, "../l3/")

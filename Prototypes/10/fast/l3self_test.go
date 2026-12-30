@@ -107,7 +107,9 @@ func l3CompiledBytes(t testing.TB, stages Stages, load Loader, path string) stri
 
 	l2, err := SeedStages()
 	if err != nil {
-		t.Fatal(err)
+		t.Error(err)
+
+		return ""
 	}
 
 	b := &l3Build{
@@ -126,7 +128,7 @@ func l3CompiledBytes(t testing.TB, stages Stages, load Loader, path string) stri
 
 	for i, u := range b.units {
 		if units[i], err = u.value(); err != nil {
-			t.Fatal(err)
+			t.Error(err)
 		}
 	}
 
@@ -139,7 +141,7 @@ func l3CompiledBytes(t testing.TB, stages Stages, load Loader, path string) stri
 
 	out, err := EncodeValue(v)
 	if err != nil {
-		t.Fatal(err)
+		t.Error(err)
 	}
 
 	return string(out)
@@ -147,6 +149,8 @@ func l3CompiledBytes(t testing.TB, stages Stages, load Loader, path string) stri
 
 // Every program makes the same module, or the same message, whether it is compiled by the compiler written in L2 or by the one in L3 that has compiled itself. It takes minutes, so it is asked for: P10_L3SELF=1.
 func TestL3InL3Programs(t *testing.T) {
+	t.Parallel()
+
 	if os.Getenv("P10_L3SELF") == "" {
 		t.Skip("set P10_L3SELF=1 to compare the two compilers on every program")
 	}
@@ -183,28 +187,32 @@ func TestL3InL3Programs(t *testing.T) {
 
 	var compiled, refused, tooDeep int
 
-	compare := func(name string, load Loader, path string) bool {
-		t.Helper()
+	w := newWorkers()
+	defer w.wait()
 
-		a := l3CompiledBytes(t, inL2, load, path)
+	compare := func(name string, load Loader, path string) {
+		w.do(func() {
+			a := l3CompiledBytes(t, inL2, load, path)
+			b := l3CompiledBytes(t, stages, load, path)
 
-		// The two need not use the same depth for one level of the source, so a program that is too deep for both may be found so by different stages.
-		switch b := l3CompiledBytes(t, stages, load, path); {
-		case a == b:
-		case strings.Contains(a, "host_limit") && strings.Contains(b, "host_limit"):
-			tooDeep++
-		default:
-			t.Errorf("%s: in L2 %.300q\nin L3 %.300q", name, a, b)
-		}
+			w.mu.Lock()
+			defer w.mu.Unlock()
 
-		ok := !strings.HasPrefix(a, "error: ")
-		if ok {
-			compiled++
-		} else {
-			refused++
-		}
+			// The two need not use the same depth for one level of the source, so a program that is too deep for both may be found so by different stages.
+			switch {
+			case a == b:
+			case strings.Contains(a, "host_limit") && strings.Contains(b, "host_limit"):
+				tooDeep++
+			default:
+				t.Errorf("%s: in L2 %.300q\nin L3 %.300q", name, a, b)
+			}
 
-		return ok
+			if strings.HasPrefix(a, "error: ") {
+				refused++
+			} else {
+				compiled++
+			}
+		})
 	}
 	source := func(name, text string) {
 		t.Helper()
@@ -303,5 +311,6 @@ func TestL3InL3Programs(t *testing.T) {
 		}
 	}
 
+	w.wait()
 	t.Logf("%d programs make the same module, %d are refused by both: %d of those as too deep by different stages, and the rest with the same message", compiled, refused, tooDeep)
 }

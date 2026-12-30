@@ -38,6 +38,8 @@ func failures(t *testing.T, text string) []string {
 }
 
 func TestProperties(t *testing.T) {
+	t.Parallel()
+
 	const header = `use list
 use str
 use other
@@ -100,6 +102,8 @@ loop = loop + 1
 }
 
 func TestPropertyErrors(t *testing.T) {
+	t.Parallel()
+
 	const header = "use other\ntype W = W W\ntype E = L E E | M E\ntype G a = G (G (a, a))\n"
 
 	cases := []struct{ test, want string }{
@@ -137,6 +141,8 @@ func TestPropertyErrors(t *testing.T) {
 
 // A property gives the same result compiled afresh, kept and read back.
 func TestPropertyCached(t *testing.T) {
+	t.Parallel()
+
 	load := files({
 		"a.l3": "type Tree = Leaf | Node Tree Int Tree\ntest for t : (Tree), m : Map Int Str\n\tt == Leaf\ntest for n : Int\n\tn == n\n",
 	})

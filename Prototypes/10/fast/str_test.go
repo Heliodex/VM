@@ -4,6 +4,8 @@ import "testing"
 
 // Str (SPEC.md "Str"): literals, chars and str, = and map keys, the error payloads, and the run-time test of the input.
 func TestStr(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		program, want string
 	}{
@@ -17,6 +19,8 @@ func TestStr(t *testing.T) {
 		"of head and tail": {"fn x\n\t⟨(head ~) (tail ~)⟩", `⟨(Err "head of an empty list") (Err "tail of an empty list")⟩`},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			compiled, err := NewCompiler(testStages(t), func(string) (string, bool) {
 				return source("", c.program), true
 			}).Compile("main.l2")
@@ -38,6 +42,8 @@ func TestStr(t *testing.T) {
 
 // A program whose input is a Str refuses a list, and a type cannot be declared with the name.
 func TestStrInput(t *testing.T) {
+	t.Parallel()
+
 	compiled, err := NewCompiler(testStages(t), func(string) (string, bool) {
 		return source("", "fn s\n\t(chars s)"), true
 	}).Compile("main.l2")
@@ -72,6 +78,8 @@ func TestStrInput(t *testing.T) {
 
 // check, untyped and Dyn are names like any other.
 func TestOrdinaryNames(t *testing.T) {
+	t.Parallel()
+
 	compiled, err := NewCompiler(testStages(t), func(string) (string, bool) {
 		return source("", "type Dyn = Dyn Int\nfn x\n\tlet check = fn n\n\t\t(+ n 1)\n\tlet untyped = (check x)\n\tmatch (Dyn untyped)\n\t\tDyn n -> n"), true
 	}).Compile("main.l2")

@@ -7,6 +7,8 @@ import (
 
 // A let whose left side is a pattern that every value matches.
 func TestLetPatterns(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		program, want string
 	}{
@@ -24,6 +26,8 @@ func TestLetPatterns(t *testing.T) {
 		"in an arm":        {"fn x\n\tmatch x\n\t\t_ ->\n\t\t\tlet ⟨a _⟩ = ⟨x 2⟩\n\t\t\ta", "1"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			src := source("", "type W = Wrap Int\ntype O = None | Some Int\n"+c.program)
 
 			compiled, err := NewCompiler(testStages(t), func(string) (string, bool) { return src, true }).Compile("main.l2")
@@ -52,6 +56,8 @@ func TestLetPatterns(t *testing.T) {
 }
 
 func TestLetPatternErrors(t *testing.T) {
+	t.Parallel()
+
 	for name, c := range map[string]struct {
 		program, want string
 	}{
@@ -67,6 +73,8 @@ func TestLetPatternErrors(t *testing.T) {
 		"an unbound name": {"fn x\n\tlet ⟨a b⟩ = ⟨x x⟩\n\tc", "c is not bound"},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			_, err := build(t, map[string]string{"main.l2": source("", "type O = None | Some Int\n"+c.program)})
 			if err == nil {
 				t.Fatal("compiled")

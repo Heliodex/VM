@@ -19,6 +19,8 @@ type l3Parsing struct {
 	parsed, refused, unlexed int
 	// messages counts the parser's errors by their text without positions and names.
 	messages map[string]int
+	// workers runs the two parsers. Wait on it before reading parsed, refused or messages.
+	workers *workers
 }
 
 func newL3Parsing(t testing.TB) *l3Parsing {
@@ -30,8 +32,12 @@ func newL3Parsing(t testing.TB) *l3Parsing {
 		t.Fatal(err)
 	}
 
+	w := newWorkers()
+	t.Cleanup(w.wait)
+
 	return &l3Parsing{
 		t: t,
+		workers: w,
 		lex: stages["lex"],
 		old: old,
 		new: new,
@@ -43,13 +49,23 @@ func newL3Parsing(t testing.TB) *l3Parsing {
 func (p *l3Parsing) tokens(name, text string, tokens Value) {
 	p.t.Helper()
 
-	v, ok := sameResult(p.t, p.old, p.new, name, text, tokens)
-	if ok {
-		p.parsed++
-	} else {
-		p.refused++
-		p.messages[pipeText(v)]++
-	}
+	// The fuzz test gives p another t for each input.
+	t := p.t
+
+	p.workers.do(func() {
+		v, ok := sameResult(t, p.old, p.new, name, text, tokens)
+
+		p.workers.mu.Lock()
+		defer p.workers.mu.Unlock()
+
+		switch {
+		case ok:
+			p.parsed++
+		case v != nil:
+			p.refused++
+			p.messages[pipeText(v)]++
+		}
+	})
 }
 
 // lexed is the tokens of a text, or false when it has none.
@@ -336,6 +352,8 @@ var l3ParseMistakes = []string{
 }
 
 func (p *l3Parsing) kinds() []string {
+	p.workers.wait()
+
 	position := regexp.MustCompile(`^line \d+, column \d+: `)
 	found := map[string]bool{}
 
@@ -356,6 +374,8 @@ func (p *l3Parsing) kinds() []string {
 
 // Each of the parser's messages is given, by both.
 func TestL3ParseInL3Messages(t *testing.T) {
+	t.Parallel()
+
 	p := newL3Parsing(t)
 
 	for _, text := range l3ParseMistakes {
@@ -378,6 +398,8 @@ func TestL3ParseInL3Messages(t *testing.T) {
 
 // P10_L3PARSE_FULL=1 runs the whole sweep.
 func TestL3ParseInL3(t *testing.T) {
+	t.Parallel()
+
 	p := newL3Parsing(t)
 	sources := repoSources(t)
 
@@ -461,6 +483,7 @@ func TestL3ParseInL3(t *testing.T) {
 		}
 	}
 
+	p.workers.wait()
 	before := p.parsed
 	g := l3Generator{rand.New(rand.NewPCG(5, 6))}
 
@@ -478,6 +501,7 @@ func TestL3ParseInL3(t *testing.T) {
 		p.text("random", randomText(r, r.IntN(40)))
 	}
 
+	p.workers.wait()
 	t.Logf("%d texts and token lists parsed, %d refused with %d kinds of message, %d refused by the lexer; %d parsed before the generated ones", p.parsed, p.refused, len(p.kinds()), p.unlexed, before)
 }
 
@@ -498,12 +522,15 @@ func FuzzL3Parse(f *testing.F) {
 		if utf8.ValidString(text) && len(text) < 4000 {
 			p.t = t
 			p.text("fuzz", text)
+			p.workers.wait()
 		}
 	})
 }
 
 // A program that nests deeply must end the same way in both: the machine limits how deep a run goes, and the two stages need not use the same depth for one level of the source.
 func TestL3ParseInL3Depth(t *testing.T) {
+	t.Parallel()
+
 	p := newL3Parsing(t)
 
 	deep := func(open, close string, n int) string {
