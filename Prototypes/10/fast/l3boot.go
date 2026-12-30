@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-// Building the L3 compiler. p10 compiles L3 with the compiler written in L3 (../l3/compiler3/), from a seed: its five stages, each a program of its own, which that same seed compiles their sources into.
+// Building the L3 compiler. p10 compiles L3 with the compiler written in L3 (../l3/compiler/), from a seed: its five stages, each a program of its own, which that same seed compiles their sources into.
 //
 // A stage is not a program a user could write: its entry is not main but a pub function of its file, of any type. Only the functions here can name one.
 

@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// Lift written in L3 (../l3/compiler3/lift.l3) held against lift in L2 (../l2/programs/boot/lift.l2), which compiles L2: it must give the same bytes for the same code.
+// Lift written in L3 (../l3/compiler/lift.l3) held against lift in L2 (../l2/programs/boot/lift.l2), which compiles L2: it must give the same bytes for the same code.
 
 type l3Lifting struct {
 	t testing.TB

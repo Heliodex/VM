@@ -80,11 +80,11 @@ The `-nocache` rows differ by noise and by when the collector runs: over 30 runs
 
 ## The stages in L3, against L2
 
-The comparisons in this part and the next four were measured while there was an L3 compiler written in L2 too (`l3/compiler/`, up to commit 264f3f2), and their benchmarks went with it. `go test -run '^$' -bench L3Compile` now times the compiler on the word counter and on itself.
+The comparisons in this part and the next four were measured while there was an L3 compiler written in L2 too (up to commit 264f3f2, then in `l3/compiler/`, with the compiler in L3 in `l3/compiler3/`), and their benchmarks went with it. Paths below to the `.l2` files of the compiler are as of that commit; `l3/compiler/` is now the compiler in L3. `go test -run '^$' -bench L3Compile` now times the compiler on the word counter and on itself.
 
 ## The first stage in L3
 
-The tokenizer and layout written in L3 (`../l3/compiler3/`) against the one written in L2 (`../l3/compiler/lex.l2`), which give the same values. `go test -run '^$' -bench L3Lex -benchmem`, on 93 KB of L3 source, on a 4-core machine:
+The tokenizer and layout written in L3 (`../l3/compiler/`) against the one written in L2 (`lex.l2`, since removed), which give the same values. `go test -run '^$' -bench L3Lex -benchmem`, on 93 KB of L3 source, on a 4-core machine:
 
 | | in L2 | in L3 |
 | --- | ---: | ---: |
@@ -97,7 +97,7 @@ L3 takes a quarter fewer steps and about the same time: the runs overlap. It all
 
 ## The parser in L3
 
-`compiler3/parse.l3` and the files it uses against `parse.l2`, on the tokens of the same 93 KB (`-bench L3Parse`):
+`compiler/parse.l3` and the files it uses against `parse.l2`, on the tokens of the same 93 KB (`-bench L3Parse`):
 
 | | in L2 | in L3 |
 | --- | ---: | ---: |
@@ -113,7 +113,7 @@ Both limit how deeply their source may nest in the same way (the machine's limit
 
 ## The checker in L3
 
-`compiler3/check.l3` and the files it uses against `check.l2`, on the largest program there is, the L3 checker itself with the library it uses (`-bench L3Check`, three runs):
+`compiler/check.l3` and the files it uses against `check.l2`, on the largest program there is, the L3 checker itself with the library it uses (`-bench L3Check`, three runs):
 
 | | in L2 | in L3 |
 | --- | ---: | ---: |
@@ -133,7 +133,7 @@ It gives the same bytes as `check.l2`, numbers of locals included: unknowns and 
 
 ## The lowering in L3, and the whole compiler
 
-`compiler3/lower.l3` and the files it uses against `lower.l2`, on the checked program of the L3 checker (`-bench 'L3Lower$'`, three runs, a 4-core machine):
+`compiler/lower.l3` and the files it uses against `lower.l2`, on the checked program of the L3 checker (`-bench 'L3Lower$'`, three runs, a 4-core machine):
 
 | | in L2 | in L3 |
 | --- | ---: | ---: |
@@ -164,14 +164,14 @@ The two nest their evaluations differently, so the largest program each can take
 
 ## `p10` with the compiler in L3
 
-Whole `p10` processes with `-nocache`, running the file's tests (compiler3's files have none), before and after `p10` went from the compiler written in L2 to the one in L3. Medians of 9 runs on a 4-core machine; the ranges of the two overlap for all but the largest.
+Whole `p10` processes with `-nocache`, running the file's tests (the compiler's files have none), before and after `p10` went from the compiler written in L2 to the one in L3. Medians of 9 runs on a 4-core machine; the ranges of the two overlap for all but the largest.
 
 | | ms before | ms after | peak MB before | peak MB after |
 | --- | ---: | ---: | ---: | ---: |
 | `words.l3` | 232 | 213 | 23 | 23 |
 | `json.l3` | 369 | 300 | 25 | 24 |
-| `compiler3/lex.l3` | 411 | 314 | 28 | 27 |
-| `compiler3/check.l3` | 1496 | 1239 | 37 | 34 |
+| `compiler/lex.l3` | 411 | 314 | 28 | 27 |
+| `compiler/check.l3` | 1496 | 1239 | 37 | 34 |
 
 A run that reads its module from the cache decodes no stage, so the change does not reach it.
 
@@ -183,6 +183,6 @@ Whole `p10` processes with `-nocache`, medians of 9 runs, before and after lift 
 | --- | ---: | ---: | ---: | ---: |
 | `words.l3` | 231 | 234 | 23 | 16 |
 | `json.l3` | 318 | 332 | 24 | 16 |
-| `compiler3/check.l3` | 1447 | 1407 | 34 | 24 |
+| `compiler/check.l3` | 1447 | 1407 | 34 | 24 |
 
 The times are within how much the runs vary. The memory was mostly L2's stages, all six of which were decoded for its lift.

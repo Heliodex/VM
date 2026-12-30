@@ -12,7 +12,7 @@ A `.l2` file runs as with `p9`.
 
 ## The L3 compiler
 
-`../l3/compiler3/` is written in L3, and is five programs, run one after another:
+`../l3/compiler/` is written in L3, and is five programs, run one after another:
 
 | File | From | To |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ Compiling L3 runs no L2. `lift.l3` gives the same bytes as L2's lift, which stil
 
 ## Building the L3 compiler
 
-After a change to `../l3/compiler3/` or to a file of `std/` that it uses, from this folder:
+After a change to `../l3/compiler/` or to a file of `std/` that it uses, from this folder:
 
     P10_SEED_WRITE=1 go test -count=1 -run L3Seed
 
@@ -64,7 +64,7 @@ Go keeps the results and runs a package again only when what it read has changed
 
 ## What the L3 compiler is tested against
 
-There was a second L3 compiler, written in L2 (`../l3/compiler/`, up to commit 264f3f2), and the tests compared the two on every input. In its place:
+There was a second L3 compiler, written in L2 (up to commit 264f3f2, in what was then `../l3/compiler/`), and the tests compared the two on every input. In its place:
 
 - **Recorded outcomes** (`testdata/l3expect/`, `l3expect_test.go`): each source with the refusal and its position, or, when accepted, the result of each test, what `main` gives, and the values of a generated function `obs`. All but `behaviour.jsonl` were recorded from the compiler in L2, so they keep what it said (794 sources, 120 accepted). `behaviour.jsonl` runs the programs of `../l3/programs/behaviour/`, which go through the language's constructs and the library; its outcomes were written by hand from the specification, not recorded, and recording again must not be how one of them comes to change. They say nothing of bytes, so a change to how code is made leaves them alone. A change that means to alter them: `P10_L3EXPECT_WRITE=1 go test -count=1 -run L3Expected`, and read the difference. To add a case, add a line with a `src` and no `out`, and run the same.
 - **What must hold of any input** (`l3crash_test.go`): texts, tokens and changed declarations made at random never stop a stage; a message's line is in the source; and an accepted generated program's tests never stop with an error. `P10_L3CRASH_FULL=1` takes many more, for some minutes, and `-fuzz FuzzL3Compile` more still.

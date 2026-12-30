@@ -9,7 +9,7 @@ import (
 	"sync"
 )
 
-// The L3 compiler (../l3/SPEC.md). It is five programs written in L3 (../l3/compiler3/): the tokenizer and layout, the parser, the checker and the lowering. and lift. They are run from a seed (l3boot.go). The lowering gives the desugarer's code, which lift makes into a module. All the files of a program are checked together and make one module.
+// The L3 compiler (../l3/SPEC.md). It is five programs written in L3 (../l3/compiler/): the tokenizer and layout, the parser, the checker and the lowering. and lift. They are run from a seed (l3boot.go). The lowering gives the desugarer's code, which lift makes into a module. All the files of a program are checked together and make one module.
 //
 // With a cache, two things are kept (../DESIGN.md): the declarations of each file, under its text, and the module of each program, under the path and text of every file it is made of. Both keys have the compiler (CompilerID) in them.
 

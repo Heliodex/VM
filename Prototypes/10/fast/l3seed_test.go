@@ -9,7 +9,7 @@ import (
 
 // The compiler and its seed, testdata/l3seed.p10, which p10 compiles with.
 
-const l3Compiler = "../l3/compiler3/"
+const l3Compiler = "../l3/compiler/"
 
 // The seed is a fixed point: it compiles the compiler's sources to itself. After a change to them, P10_SEED_WRITE=1 go test -run L3Seed rebuilds it from the seed there is, without the compiler written in L2.
 func TestL3Seed(t *testing.T) {
@@ -39,7 +39,7 @@ func TestL3Seed(t *testing.T) {
 		}
 
 		if !write {
-			t.Fatal("testdata/l3seed.p10 is not what it compiles ../l3/compiler3 to: run P10_SEED_WRITE=1 go test -run L3Seed")
+			t.Fatal("testdata/l3seed.p10 is not what it compiles ../l3/compiler to: run P10_SEED_WRITE=1 go test -run L3Seed")
 		}
 
 		if generation == 3 {
