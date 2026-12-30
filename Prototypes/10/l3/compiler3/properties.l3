@@ -11,16 +11,16 @@ use str
 use ty
 use unify
 
-bareAll : [core.T] -> Result Bool Str
+bareAll : [core.T] -> Result ~ Str
 bareAll ts =
 	match ts
-		[] => Ok True
+		[] => Ok ~
 		one :: more =>
 			let _ = bare one ?
 			bareAll more
 
 ; Refuses a written type that mentions a function or a type variable.
-bare : core.T -> Result Bool Str
+bare : core.T -> Result ~ Str
 bare t =
 	match t
 		core.TV _ => Err "a property's types cannot hold a type variable"

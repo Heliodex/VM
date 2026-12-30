@@ -80,10 +80,10 @@ firstHidden ctx ts =
 				found => found
 
 ; That what is pub, named name, mentions no private type.
-pub noLeak : env.Ctx -> [core.T] -> Str -> Int -> Result Bool Str
+pub noLeak : env.Ctx -> [core.T] -> Str -> Int -> Result ~ Str
 noLeak ctx ts name pos =
 	match ts
-		[] => Ok True
+		[] => Ok ~
 		t :: more =>
 			match hidden ctx t
 				None => noLeak ctx more name pos

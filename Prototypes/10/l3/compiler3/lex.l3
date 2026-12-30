@@ -82,18 +82,18 @@ startsBlank : [Int] -> Bool
 startsBlank text = text is (' ' | '\t' | '\r' | '\n') :: _
 
 ; A binary operator has space on both sides. The first token of all, when it is one, is left to the parser, which has a better thing to say.
-spacing : reader.Read -> Cursor -> Result Bool Str
+spacing : reader.Read -> Cursor -> Result ~ Str
 spacing read cursor =
 	match read.kind
 		tok.KdSym "," if not (startsBlank read.rest) => tok.error cursor.at "put a space or a new line after ,"
 		tok.KdSym s if layout.isBinary s =>
 			match cursor.state.done
-				[] => Ok True
-				_ if cursor.spaced and startsGap read.rest => Ok True
-				done if s == "/" and inUse done => Ok True
+				[] => Ok ~
+				_ if cursor.spaced and startsGap read.rest => Ok ~
+				done if s == "/" and inUse done => Ok ~
 				_ if s == "-" => tok.error cursor.at "put a space on both sides of - to subtract: a - b. To negate, write it with a space or an opening bracket before it and none after it: -x"
 				_ => tok.error cursor.at ("put a space on both sides of " .. s)
-		_ => Ok True
+		_ => Ok ~
 
 ; The end of the text counts as space.
 startsGap : [Int] -> Bool

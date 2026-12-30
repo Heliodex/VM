@@ -40,7 +40,7 @@ The signatures, `?`, `is`, `as` and the coverage check carried over well: every 
 
 1. **No cycles between files.** Checking an expression is one recursive function, and records, operators, `match` and `let` all call back into it. To put them in files of their own, each takes the checker of expressions as a parameter (`inferred.Infer`).
 2. **State is threaded by hand.** Almost every step is `let (c, st3) = infer ctx st2 e t ?`, and a wrong number would only show in the numbers of locals, or a message.
-3. **No unit.** A check that gives nothing gives `Result Bool Str`, and is called as `let _ = … ?`.
+3. ~~No unit.~~ Added: `~`, so a check that gives nothing gives `Result ~ Str`. It is still called as `let _ = … ?`, or `let ~ = … ?`.
 4. **Updating a field of a field** (lex, 8) again: `let environment = ctx.env`, then `{ ctx with env = { environment with … } }`.
 5. **No local recursion.** The L2 version's inner `letrec`s are top-level functions that are passed what they used to see, up to eight parameters.
 6. **Few list functions.** `any`, `find` and a map over two lists were each written out, several times. `map` has no `member`: `not (map.get m k is None)`.
@@ -54,3 +54,7 @@ It is mostly functions over trees and continuations, which L3 does well: lambdas
 1. **`test` is a keyword,** and is what the L2 version calls a pattern's test: the functions are `matches`, and a local is `zero`. The message, "expected a name, but found test", points at the place.
 2. **No local recursion** again (checker, 5): `fields`, `any` and `choose`, inner `letrec`s in L2, are top-level functions that are passed what they used to see.
 3. **The names of a file cannot be used short** (lex, 5): `tree.` is on most lines of `lower.l3`.
+
+## From adding `~`
+
+No new syntax node, core form or lowering was needed: the parser gives `~` as a type, constructor or pattern of that name, the checker gives it `KNil` or the pattern that matches anything, and the rest follows. Nothing was awkward.
