@@ -1,4 +1,4 @@
-; The tokens, and the positions they are at. The types are constructors, not records, as they were when a parser written in L2 read them.
+; The tokens, and the positions they are at.
 use str
 
 pub(all) type Kind =
@@ -13,7 +13,7 @@ pub(all) type Kind =
 	| KdEof
 
 ; A token: what it is, its position (line * 100000 + column) and whether space came before it.
-pub(all) type Tok = Tok Kind Int Bool
+pub(all) type Tok = { kind : Kind, at : Int, spaced : Bool }
 
 pub(all) type Place = { line : Int, col : Int }
 
@@ -22,7 +22,7 @@ position at = at.line * 100000 + at.col
 
 ; A token that the layout makes, which is written nowhere in the source.
 pub layout : Kind -> Place -> Tok
-layout kind at = Tok kind (position at) True
+layout kind at = Tok { kind, at = position at, spaced = True }
 
 pub error : Place -> Str -> Result a Str
 error at message =

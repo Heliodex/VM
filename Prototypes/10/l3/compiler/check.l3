@@ -28,7 +28,7 @@ appendCores codes environment =
 		(code, line) :: more => appendCores more (builtins.addCore environment code line)
 
 unit : env.Env -> ast.Unit -> Int -> Bool -> Result env.Env Str
-unit environment (ast.Unit path _ ds) file last =
+unit environment (ast.Unit { path, decls = ds }) file last =
 	let start = env.Ctx { env = environment, mod = path, file, uses = map.empty, locals = map.empty, rigid = map.empty, ret = ty.tInt }
 	let prefixes = uses start ds map.empty ?
 	let declared = typedecls.declare { start with uses = prefixes } ds ?
@@ -58,4 +58,4 @@ pub check : [ast.Unit] -> Result core.Checked Str
 check files =
 	let environment = units env.emptyEnv files 0 ?
 	let (codes, props) = split environment.tests [] []
-	Ok (core.Checked (list.reverse environment.cores) environment.main codes props)
+	Ok (core.Checked { cores = list.reverse environment.cores, main = environment.main, tests = codes, props })

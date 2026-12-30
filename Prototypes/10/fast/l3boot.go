@@ -13,7 +13,7 @@ import (
 const (
 	// The constructor of ast.l3's Decl for a definition, by tag.
 	declDef = 3
-	// The values of ast.l3's Def that are read here, by their number among its defFields.
+	// The fields of ast.l3's Def that are read here, by their number among its defFields.
 	defPub = 0
 	defName = 1
 	defParams = 4
@@ -77,7 +77,7 @@ func l3Entry(stages Stages, load Loader, path, name string) (*Program, error) {
 	// The definitions are numbered in the checker's order, each with the line it is on.
 	number, found := 0, -1
 
-	for _, d := range listItems(checked.(*Con).Payload.(*Cell).Head) {
+	for _, d := range listItems(checked.(*Cell).Head) {
 		if d.(*Cell).Tail == Small(line) {
 			if found >= 0 {
 				return nil, fmt.Errorf("%s: more than one definition is on the line of %s", path, name)
@@ -128,8 +128,8 @@ func definitionLine(decls Value, file int, name string) (int, error) {
 
 		var fields [defFields]Value
 
-		// Def has one constructor.
-		rest := con.Payload.(*Con).Payload
+		// Def is a record: the product of its fields.
+		rest := con.Payload
 
 		for i := range defFields - 1 {
 			cell := rest.(*Cell)

@@ -26,8 +26,8 @@ Matching on the tokens themselves (`tok.Tok (tok.KdSym "->") at _ :: more`) repl
 1. ~~No `as` pattern: 6 sites.~~ Added, and used at 5: the three operator arms, `closers`, and `conditional`.
 2. ~~No test of a value against a pattern: 15 sites.~~ Added, and used in about 20 places. Several functions are now one line, and `isBlock` and `isCloser` are gone.
 3. **A long pattern is written again wherever it is needed.** `prefix.Name` with nothing between is `tok.Tok (tok.KdName p) at _ :: tok.Tok (tok.KdSym ".") _ False :: tok.Tok (tok.KdUpper n) _ False :: more`, in the types, the patterns and the expressions. There is no way to name a pattern.
-4. **Every token pattern carries the constructor's prefix and its two other values:** `tok.Tok (…) _ _` about 200 times. A record with a field left out would read better, but L3 records are not laid out as L2's (`../SPEC.md`), so shared types must be constructors.
-5. **The same for the syntax tree:** `ast.Def` has seven values by position.
+4. ~~Every token pattern carries the constructor's two other values:~~ `tok.Tok (…) _ _` about 200 times. Now a record, `tok.Tok { kind = … }`, which leaves them out. The prefix remains.
+5. ~~The same for the syntax tree:~~ `ast.Def` had seven values by position. It is a record, as are the other types that had only one constructor, and what a declaration's constructor holds.
 
 ## From using `is` and `as`
 
@@ -63,7 +63,7 @@ No new syntax node, core form or lowering was needed: the parser gives `~` as a 
 
 The stages were first held to the bytes of the ones in L2, which shaped the code. None of this has been changed yet.
 
-1. **Constructors where records belong.** The types of tokens, syntax and the checked program are constructors with values by position, as L2 lays out a record and L3 does not (the parser, 4 and 5). The Go code now reads some of them by position.
+1. ~~Constructors where records belong.~~ The tokens, declarations, arms, units and checked program are records (the parser, 4 and 5). Expressions, patterns and core forms stay constructors with values by position: they are choices, and a constructor has no named fields. The Go code still reads some records by the places of their fields.
 2. **One counter for two things.** The checker numbers locals and unknowns from one counter, as `check.l2` did, and passes it through almost every step (the checker, 2).
 3. **Fixed temporaries.** The lowering holds a matched value in variable 999999, and starts its temporaries at 1000000.
 4. **A constructor nothing makes.** `lift.Form` has `FImport`, so that the others keep the places the machine reads them by. This one stays while the module format does.

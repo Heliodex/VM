@@ -17,7 +17,7 @@ pattern ts =
 alternatives : [tok.Tok] -> [ast.Pat] -> Int -> stream.Parsed ast.Pat
 alternatives ts found at =
 	match ts
-		tok.Tok (tok.KdSym "|") _ _ :: more =>
+		tok.Tok { kind = tok.KdSym "|" } :: more =>
 			let (p, _, rest) = cons more ?
 			alternatives rest (p :: found) at
 		_ => Ok (ast.PAlt (list.reverse found) at, ts)
@@ -49,8 +49,8 @@ armPattern ts =
 armAlternatives : [tok.Tok] -> [ast.Pat] -> Int -> stream.Parsed ast.Pat
 armAlternatives ts found at =
 	match ts
-		tok.Tok tok.KdNL _ _ :: tok.Tok (tok.KdSym "|") _ _ :: more
-		| tok.Tok (tok.KdSym "|") _ _ :: more =>
+		tok.Tok { kind = tok.KdNL } :: tok.Tok { kind = tok.KdSym "|" } :: more
+		| tok.Tok { kind = tok.KdSym "|" } :: more =>
 			let (p, _, rest) = cons more ?
 			armAlternatives rest (p :: found) at
 		_ =>
@@ -63,7 +63,7 @@ cons : [tok.Tok] -> Result (ast.Pat, Bool, [tok.Tok]) Str
 cons ts =
 	let (p, bare, rest) = applied ts ?
 	match rest
-		tok.Tok (tok.KdSym "::") at _ :: more =>
+		tok.Tok { kind = tok.KdSym "::", at } :: more =>
 			let (q, _, left) = cons more ?
 			Ok (ast.PConsP p q at, False, left)
 		_ => Ok (p, bare, rest)
@@ -72,8 +72,8 @@ cons ts =
 applied : [tok.Tok] -> Result (ast.Pat, Bool, [tok.Tok]) Str
 applied ts =
 	match ts
-		tok.Tok (tok.KdUpper n) at _ :: more => constructed "" n more at
-		tok.Tok (tok.KdName m) at _ :: tok.Tok (tok.KdSym ".") _ False :: tok.Tok (tok.KdUpper n) _ False :: more => constructed m n more at
+		tok.Tok { kind = tok.KdUpper n, at } :: more => constructed "" n more at
+		tok.Tok { kind = tok.KdName m, at } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: tok.Tok { kind = tok.KdUpper n, spaced = False } :: more => constructed m n more at
 		_ =>
 			let (p, rest) = atom ts ?
 			Ok (p, True, rest)
@@ -81,7 +81,7 @@ applied ts =
 constructed : Str -> Str -> [tok.Tok] -> Int -> Result (ast.Pat, Bool, [tok.Tok]) Str
 constructed m n ts at =
 	match ts
-		tok.Tok (tok.KdSym "{") _ _ :: more =>
+		tok.Tok { kind = tok.KdSym "{" } :: more =>
 			let (p, left) = record m n more at ?
 			Ok (p, True, left)
 		_ =>
@@ -98,7 +98,7 @@ field ts =
 	let at = stream.position ts
 	let (name, rest) = stream.lowerName ts ?
 	match rest
-		tok.Tok (tok.KdSym "=") _ _ :: more =>
+		tok.Tok { kind = tok.KdSym "=" } :: more =>
 			let (p, left) = pattern more ?
 			Ok ((name, p, at), left)
 		_ => Ok ((name, ast.PVar name at, at), rest)
@@ -118,24 +118,24 @@ arguments ts found =
 pub atom : [tok.Tok] -> stream.Parsed ast.Pat
 atom ts =
 	match ts
-		tok.Tok (tok.KdInt n) at _ :: more => Ok (ast.PNum n at, more)
-		tok.Tok (tok.KdStr s) at _ :: more => Ok (ast.PText s at, more)
-		tok.Tok (tok.KdName w) at _ :: tok.Tok (tok.KdSym ".") _ False :: tok.Tok (tok.KdUpper n) _ False :: more =>
+		tok.Tok { kind = tok.KdInt n, at } :: more => Ok (ast.PNum n at, more)
+		tok.Tok { kind = tok.KdStr s, at } :: more => Ok (ast.PText s at, more)
+		tok.Tok { kind = tok.KdName w, at } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: tok.Tok { kind = tok.KdUpper n, spaced = False } :: more =>
 			match more
-				tok.Tok (tok.KdSym "{") _ _ :: fields => record w n fields at
+				tok.Tok { kind = tok.KdSym "{" } :: fields => record w n fields at
 				_ => Ok (ast.PCtor w n [] at, more)
-		tok.Tok (tok.KdName "_") at _ :: more => Ok (ast.PAny at, more)
-		tok.Tok (tok.KdName w) at _ :: more => Ok (ast.PVar w at, more)
-		tok.Tok (tok.KdUpper n) at _ :: tok.Tok (tok.KdSym "{") _ _ :: more => record "" n more at
-		tok.Tok (tok.KdUpper n) at _ :: more => Ok (ast.PCtor "" n [] at, more)
-		tok.Tok (tok.KdSym "(") at _ :: more =>
+		tok.Tok { kind = tok.KdName "_", at } :: more => Ok (ast.PAny at, more)
+		tok.Tok { kind = tok.KdName w, at } :: more => Ok (ast.PVar w at, more)
+		tok.Tok { kind = tok.KdUpper n, at } :: tok.Tok { kind = tok.KdSym "{" } :: more => record "" n more at
+		tok.Tok { kind = tok.KdUpper n, at } :: more => Ok (ast.PCtor "" n [] at, more)
+		tok.Tok { kind = tok.KdSym "(", at } :: more =>
 			let (items, left) = stream.commas pattern ")" more ?
 			match items
 				[one] => Ok (one, left)
 				_ :: _ => Ok (ast.PTuple items at, left)
 				[] => stream.unexpected ts "a pattern"
-		tok.Tok (tok.KdSym "~") at _ :: more => Ok (ast.PCtor "" "~" [] at, more)
-		tok.Tok (tok.KdSym "[") at _ :: more =>
+		tok.Tok { kind = tok.KdSym "~", at } :: more => Ok (ast.PCtor "" "~" [] at, more)
+		tok.Tok { kind = tok.KdSym "[", at } :: more =>
 			let (items, left) = stream.commas pattern "]" more ?
 			Ok (ast.PList items at, left)
 		_ => stream.unexpected ts "a pattern"

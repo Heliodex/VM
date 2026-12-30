@@ -221,7 +221,7 @@ unpack pats ids body =
 		(p :: ps, id :: more) =>
 			match p
 				core.CBind _ | core.CAny => unpack ps more body
-				_ => core.KMatch (core.KLocal id) [core.CArm p [] (unpack ps more body)]
+				_ => core.KMatch (core.KLocal id) [core.CArm { pattern = p, guard = [], body = unpack ps more body }]
 		_ => body
 
 ; Parameters of a lambda or a definition, with their types: each a pattern that every value matches. Gives the patterns and the variables that receive them.

@@ -8,7 +8,7 @@ pub type_ : [tok.Tok] -> stream.Parsed ast.Syn
 type_ ts =
 	let (a, rest) = applied ts ?
 	match rest
-		tok.Tok (tok.KdSym "->") at _ :: more =>
+		tok.Tok { kind = tok.KdSym "->", at } :: more =>
 			let (b, left) = type_ more ?
 			Ok (ast.YFun a b at, left)
 		_ => Ok (a, rest)
@@ -16,10 +16,10 @@ type_ ts =
 applied : [tok.Tok] -> stream.Parsed ast.Syn
 applied ts =
 	match ts
-		tok.Tok (tok.KdUpper n) at _ :: more =>
+		tok.Tok { kind = tok.KdUpper n, at } :: more =>
 			let (args, left) = arguments more [] ?
 			Ok (ast.YCon "" n args at, left)
-		tok.Tok (tok.KdName p) at _ :: tok.Tok (tok.KdSym ".") _ False :: tok.Tok (tok.KdUpper n) _ False :: more =>
+		tok.Tok { kind = tok.KdName p, at } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: tok.Tok { kind = tok.KdUpper n, spaced = False } :: more =>
 			let (args, left) = arguments more [] ?
 			Ok (ast.YCon p n args at, left)
 		_ => atom ts
@@ -40,15 +40,15 @@ arguments ts found =
 pub atom : [tok.Tok] -> stream.Parsed ast.Syn
 atom ts =
 	match ts
-		tok.Tok (tok.KdName p) at _ :: tok.Tok (tok.KdSym ".") _ False :: tok.Tok (tok.KdUpper n) _ False :: more => Ok (ast.YCon p n [] at, more)
-		tok.Tok (tok.KdName p) at _ :: more => Ok (ast.YVar p at, more)
-		tok.Tok (tok.KdUpper n) at _ :: more => Ok (ast.YCon "" n [] at, more)
-		tok.Tok (tok.KdSym "~") at _ :: more => Ok (ast.YCon "" "~" [] at, more)
-		tok.Tok (tok.KdSym "[") at _ :: more =>
+		tok.Tok { kind = tok.KdName p, at } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: tok.Tok { kind = tok.KdUpper n, spaced = False } :: more => Ok (ast.YCon p n [] at, more)
+		tok.Tok { kind = tok.KdName p, at } :: more => Ok (ast.YVar p at, more)
+		tok.Tok { kind = tok.KdUpper n, at } :: more => Ok (ast.YCon "" n [] at, more)
+		tok.Tok { kind = tok.KdSym "~", at } :: more => Ok (ast.YCon "" "~" [] at, more)
+		tok.Tok { kind = tok.KdSym "[", at } :: more =>
 			let (a, rest) = type_ more ?
 			let left = stream.expect rest "]" ?
 			Ok (ast.YList a at, left)
-		tok.Tok (tok.KdSym "(") at _ :: more =>
+		tok.Tok { kind = tok.KdSym "(", at } :: more =>
 			let (items, left) = stream.commas type_ ")" more ?
 			match items
 				[one] => Ok (one, left)

@@ -40,7 +40,7 @@ After a change to `../l3/compiler/` or to a file of `std/` that it uses, from th
 
     P10_SEED_WRITE=1 go test -count=1 -run L3Seed
 
-It compiles the new sources with the seed there is, then with what that made, until the seed compiles the sources to itself, and writes it. `go test` fails while the committed seed is not such a fixed point. The compiler written in L2 is not used. So a change that the compiler's own sources are to use takes two steps: first teach it to the compiler and rebuild, then use it.
+It compiles the new sources with the seed there is, then with what that made, until the seed compiles the sources to itself, and writes it. `go test` fails while the committed seed is not such a fixed point. The compiler written in L2 is not used. So a change that the compiler's own sources are to use takes two steps: first teach it to the compiler and rebuild, then use it. So does a change to the layout of a type that the Go code reads (`ast.l3`'s declarations, `core.l3`'s checked program): make one generation of the seed with the Go code as it was, then change the Go code and rebuild to the fixed point.
 
 A stage is not a program that L3's rules allow: its entry is a `pub` function of any type, not `main`. `l3boot.go` can name one, to build the compiler, and nothing else can: `p10` has no way to run a function other than `main`. It finds the name among the file's parsed definitions, and points the body of the lowered code at that definition, so neither compiler nor the language knows of it.
 

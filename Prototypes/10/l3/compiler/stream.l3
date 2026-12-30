@@ -8,19 +8,19 @@ pub alias Parsed a = Result (a, [tok.Tok]) Str
 pub kind : [tok.Tok] -> tok.Kind
 kind ts =
 	match ts
-		tok.Tok k _ _ :: _ => k
+		tok.Tok { kind = k } :: _ => k
 		[] => tok.KdEof
 
 pub position : [tok.Tok] -> Int
 position ts =
 	match ts
-		tok.Tok _ at _ :: _ => at
+		tok.Tok { at } :: _ => at
 		[] => 0
 
 pub spaced : [tok.Tok] -> Bool
 spaced ts =
 	match ts
-		tok.Tok _ _ s :: _ => s
+		tok.Tok { spaced = s } :: _ => s
 		[] => True
 
 ; The symbol or keyword the tokens start with, or "".
@@ -59,9 +59,9 @@ describe ts =
 pub pastLayout : [tok.Tok] -> [tok.Tok]
 pastLayout ts =
 	match ts
-		tok.Tok tok.KdNL _ _ :: more => pastLayout more
-		tok.Tok tok.KdIn _ _ :: more => pastLayout more
-		tok.Tok tok.KdDe _ _ :: more => pastLayout more
+		tok.Tok { kind = tok.KdNL } :: more => pastLayout more
+		tok.Tok { kind = tok.KdIn } :: more => pastLayout more
+		tok.Tok { kind = tok.KdDe } :: more => pastLayout more
 		_ => ts
 
 ; A | that no pattern takes, here or at the start of the next line, has its own message.
@@ -82,19 +82,19 @@ unexpected ts want =
 pub expect : [tok.Tok] -> Str -> Result [tok.Tok] Str
 expect ts s =
 	match ts
-		tok.Tok (tok.KdSym found) _ _ :: more if found == s => Ok more
+		tok.Tok { kind = tok.KdSym found } :: more if found == s => Ok more
 		_ => unexpected ts s
 
 pub lowerName : [tok.Tok] -> Parsed Str
 lowerName ts =
 	match ts
-		tok.Tok (tok.KdName w) _ _ :: more => Ok (w, more)
+		tok.Tok { kind = tok.KdName w } :: more => Ok (w, more)
 		_ => unexpected ts "a name"
 
 pub upperName : [tok.Tok] -> Parsed Str
 upperName ts =
 	match ts
-		tok.Tok (tok.KdUpper w) _ _ :: more => Ok (w, more)
+		tok.Tok { kind = tok.KdUpper w } :: more => Ok (w, more)
 		_ => unexpected ts "a capitalized name"
 
 ; A list of items separated by commas, up to a closing symbol.

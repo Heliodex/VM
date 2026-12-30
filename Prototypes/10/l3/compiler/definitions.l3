@@ -34,14 +34,14 @@ pub signatures : env.Ctx -> [ast.Decl] -> Int -> Bool -> Map Str Bool -> Result 
 signatures ctx ds n last seen =
 	match ds
 		[] => Ok ctx
-		ast.DDef (ast.Def vis name constraints syn _ _ pos) :: more =>
+		ast.DDef (ast.Def { vis, name, constraints, signature, at = pos }) :: more =>
 			let k = ty.key ctx.mod name
 			if not (map.get seen name is None) then
 				env.errAt ctx pos (name .. " is defined twice")
 			else if not (env.valueAt ctx k is None) then
 				env.errAt ctx pos (name .. " is a built-in of this file")
 			else
-				let t = resolve.resolve ctx syn [] True [] ?
+				let t = resolve.resolve ctx signature [] True [] ?
 				let cs = classes ctx constraints (ty.varsIn t []) ?
 				let _ = resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
 				let environment = ctx.env
@@ -72,7 +72,7 @@ rigids constraints found =
 
 ; A definition's core and line.
 definition : env.Ctx -> ast.Def -> Result (core.Core, Int) Str
-definition ctx (ast.Def _ name _ _ pats body pos) =
+definition ctx (ast.Def { name, params = pats, body, at = pos }) =
 	let (constraints, t) =
 		match env.valueAt ctx (ty.key ctx.mod name)
 			Some value => (value.classes, value.type_)

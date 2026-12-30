@@ -111,7 +111,7 @@ func readGenType(v Value) *genType {
 
 // readProperty reads the checker's Prop, (variables . definitions). It gives nil for a plain test.
 func readProperty(v Value) *property {
-	top := v.(*Con).Payload.(*Cell)
+	top := v.(*Cell)
 	if top.Head == NIL {
 		return nil
 	}
@@ -130,7 +130,7 @@ func readProperty(v Value) *property {
 
 	for _, item := range listItems(top.Tail) {
 		// (key . (parameters . (record . constructors)))
-		d := item.(*Con).Payload.(*Cell)
+		d := item.(*Cell)
 		rest := d.Tail.(*Cell)
 		last := rest.Tail.(*Cell)
 		def := &genDef{

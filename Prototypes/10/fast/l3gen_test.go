@@ -335,7 +335,7 @@ func sortedKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-// A part of the syntax as a tree that can be changed: a constructor of a type of ast.l3, a tuple, a list, or an Int or Str.
+// A part of the syntax as a tree that can be changed: a constructor or record of a type of ast.l3, a tuple, a list, or an Int or Str.
 type l3Node struct {
 	kind string
 	tag int
@@ -343,14 +343,18 @@ type l3Node struct {
 	atom Value
 }
 
+// The records of ast.l3 that are not the one value of a constructor, whose fields are read in the same way. Those of the declarations are: a constructor of a record is laid out as one of its fields.
+var l3Records = map[string]string{
+	"Arm": "(Pat [Expr] Expr i)",
+	"Def": "(i s [(s s i)] Syn [Pat] Expr i)",
+}
+
 // The values of each constructor of the types of ast.l3, in order: i is an Int, s a Str, a name of a type, [x] a list and (x y) a tuple.
 var l3Syntax = map[string][]string{
 	"Syn": {"s i", "s s [Syn] i", "Syn i", "[Syn] i", "Syn Syn i"},
 	"Pat": {"i", "s i", "i i", "s i", "[Pat] i", "[Pat] i", "Pat Pat i", "s s [Pat] i", "s s [(s Pat i)] i", "[Pat] i", "Pat s i"},
 	"Expr": {"i i", "s i", "s i", "s s i", "s s i", "[Expr] i", "[Expr] i", "Expr [Expr] i", "s Expr Expr i", "Expr i", "Expr s i", "s s [(s Expr i)] i", "Expr [(s Expr i)] i", "[Pat] Expr i", "Pat Expr Expr i", "Expr Expr Expr i", "Expr [Arm] i", "Expr Pat i"},
-	"Arm": {"Pat [Expr] Expr i"},
 	"TBody": {"[(s [Syn] i)]", "[(s Syn i)]"},
-	"Def": {"i s [(s s i)] Syn [Pat] Expr i"},
 	"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i i"},
 }
 
@@ -407,6 +411,11 @@ func l3Read(kind string, v Value) *l3Node {
 		for i, x := range l3Product(v, len(types)) {
 			n.kids = append(n.kids, l3Read(types[i], x))
 		}
+	case l3Records[kind] != "":
+		types := l3Fields(l3Records[kind][1 : len(l3Records[kind])-1])
+		for i, x := range l3Product(v, len(types)) {
+			n.kids = append(n.kids, l3Read(types[i], x))
+		}
 	default:
 		con := v.(*Con)
 		n.tag = con.Tag
@@ -433,7 +442,7 @@ func (n *l3Node) value() Value {
 	switch {
 	case n.kind[0] == '[':
 		return pipeList(kids)
-	case n.kind[0] == '(':
+	case n.kind[0] == '(' || l3Records[n.kind] != "":
 		return tuple(kids...)
 	case len(kids) == 0:
 		return &Con{

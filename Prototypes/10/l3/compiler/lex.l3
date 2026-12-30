@@ -60,7 +60,7 @@ blank text rest cursor =
 
 ; Whether a - here may negate as far as what comes before it goes: nothing, or an opening bracket.
 atStart : [tok.Tok] -> Bool
-atStart done = done is [] | tok.Tok (tok.KdSym ("(" | "[" | "{")) _ _ :: _
+atStart done = done is [] | tok.Tok { kind = tok.KdSym ("(" | "[" | "{") } :: _
 
 opens : Str -> Bool
 opens s = s is "(" | "[" | "{"
@@ -72,9 +72,9 @@ closes s = s is ")" | "]" | "}"
 inUse : [tok.Tok] -> Bool
 inUse done =
 	match done
-		tok.Tok (tok.KdName _) _ _ :: more => inUse more
-		tok.Tok (tok.KdSym "/") _ _ :: more => inUse more
-		tok.Tok (tok.KdSym "use") _ _ :: _ => True
+		tok.Tok { kind = tok.KdName _ } :: more => inUse more
+		tok.Tok { kind = tok.KdSym "/" } :: more => inUse more
+		tok.Tok { kind = tok.KdSym "use" } :: _ => True
 		_ => False
 
 ; A comma has space or a line break after it.
@@ -125,7 +125,7 @@ token text cursor =
 	let read = reader.read text mayNegate cursor.at ?
 	let _ = spacing read cursor ?
 	let state = before read.kind cursor ?
-	let done = tok.Tok read.kind (tok.position cursor.at) cursor.spaced :: state.done
+	let done = tok.Tok { kind = read.kind, at = tok.position cursor.at, spaced = cursor.spaced } :: state.done
 	let frames = after read.kind state.frames read.rest cursor.indent
 	let next = { forward cursor read.width with state = layout.State { frames, done }, fresh = False, spaced = False }
 	scan read.rest next
@@ -141,7 +141,7 @@ lex source =
 	}
 	scan (str.chars source) start
 
-test lex "" == Ok [tok.Tok tok.KdEof 100001 True]
+test lex "" == Ok [tok.Tok { kind = tok.KdEof, at = 100001, spaced = True }]
 test lex "a ;" == Err "line 1, column 3: a comment goes on a line of its own: only indentation may be before it"
 test lex "(a,b)" == Err "line 1, column 3: put a space or a new line after ,"
 test lex "a-1" == Err "line 1, column 2: put a space on both sides of - to subtract: a - b. To negate, write it with a space or an opening bracket before it and none after it: -x"

@@ -291,7 +291,7 @@ func TestL3ChangedDeclarations(t *testing.T) {
 
 	for i, units := range programs {
 		// The last file is the program's own: (path . (standard . declarations)).
-		parts := l3Product(units[len(units)-1].(*Con).Payload, 3)
+		parts := l3Product(units[len(units)-1], 3)
 		decls[i] = l3Read("[Decl]", parts[2])
 		pool.add(decls[i])
 	}
@@ -306,12 +306,9 @@ func TestL3ChangedDeclarations(t *testing.T) {
 			pool.change(r, changed)
 
 			last := len(units) - 1
-			parts := l3Product(units[last].(*Con).Payload, 3)
+			parts := l3Product(units[last], 3)
 			input := slices.Clone(units)
-			input[last] = &Con{
-				Tag: 0,
-				Payload: tuple(parts[0], parts[1], changed.value()),
-			}
+			input[last] = tuple(parts[0], parts[1], changed.value())
 			of := "changed " + pipeText(parts[0])
 
 			w.do(func() {

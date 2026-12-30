@@ -32,10 +32,10 @@ pub declare : env.Ctx -> [ast.Decl] -> Result env.Ctx Str
 declare ctx ds =
 	match ds
 		[] => Ok ctx
-		ast.DType vis name vars body pos :: more =>
+		ast.DType (ast.TypeDecl { vis, name, vars, body, at = pos }) :: more =>
 			let after = add ctx vis name vars (emptyDef body) pos ?
 			declare after more
-		ast.DAlias vis name vars syn pos :: more =>
+		ast.DAlias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
 			let after = add ctx vis name vars (env.TDSyn syn pos) pos ?
 			declare after more
 		_ :: more => declare ctx more
@@ -45,7 +45,7 @@ pub aliases : env.Ctx -> [ast.Decl] -> Result env.Ctx Str
 aliases ctx ds =
 	match ds
 		[] => Ok ctx
-		ast.DAlias vis name vars syn pos :: more =>
+		ast.DAlias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
 			let k = ty.key ctx.mod name
 			let t = resolve.resolve ctx syn vars False [k] ?
 			let _ = resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
@@ -106,7 +106,7 @@ pub types : env.Ctx -> [ast.Decl] -> Result env.Ctx Str
 types ctx ds =
 	match ds
 		[] => Ok ctx
-		ast.DType vis name vars body pos :: more =>
+		ast.DType (ast.TypeDecl { vis, name, vars, body, at = pos }) :: more =>
 			let k = ty.key ctx.mod name
 			match body
 				ast.BSum ctors =>

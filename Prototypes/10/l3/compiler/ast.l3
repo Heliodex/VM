@@ -1,4 +1,4 @@
-; The syntax the parser gives. The Go code reads some of these by the places of the constructors and of their values (../../fast/l3.go, l3boot.go). A position is line * 100000 + column.
+; The syntax the parser gives. The Go code reads some of these by the places of the constructors, of their values and of the fields of records (../../fast/l3.go, l3boot.go). A position is line * 100000 + column.
 
 pub(all) type Syn =
 	| YVar Str Int
@@ -40,22 +40,36 @@ pub(all) type Expr =
 	| XMatch Expr [Arm] Int
 	| XIs Expr Pat Int
 
-; An arm: pattern, guard (none or one), body, position.
-pub(all) type Arm = Arm Pat [Expr] Expr Int
+; An arm of a match; guard holds none or one.
+pub(all) type Arm = { pattern : Pat, guard : [Expr], body : Expr, at : Int }
 
 pub(all) type TBody =
 	| BSum [(Str, [Syn], Int)]
 	| BRec [(Str, Syn, Int)]
 
-; Visibility (0 private, 1 pub, 2 pub(all)), name, constraints, signature, parameters, body, position.
-pub(all) type Def = Def Int Str [(Str, Str, Int)] Syn [Pat] Expr Int
+; A definition and its signature. vis is 0 for private, 1 for pub, 2 for pub(all); a constraint is (class, variable, position).
+pub(all) type Def = {
+	vis : Int,
+	name : Str,
+	constraints : [(Str, Str, Int)],
+	signature : Syn,
+	params : [Pat],
+	body : Expr,
+	at : Int }
+
+pub(all) type TypeDecl = { vis : Int, name : Str, vars : [Str], body : TBody, at : Int }
+
+pub(all) type AliasDecl = { vis : Int, name : Str, vars : [Str], type_ : Syn, at : Int }
+
+; fuel is 0 when the test states none.
+pub(all) type TestDecl = { vars : [(Str, Syn, Int)], expr : Expr, fuel : Int, at : Int }
 
 pub(all) type Decl =
 	| DUse Str Str Int
-	| DType Int Str [Str] TBody Int
-	| DAlias Int Str [Str] Syn Int
+	| DType TypeDecl
+	| DAlias AliasDecl
 	| DDef Def
-	| DTest [(Str, Syn, Int)] Expr Int Int
+	| DTest TestDecl
 
-; A file to check: its path, whether it is part of the standard library, and its declarations.
-pub(all) type Unit = Unit Str Bool [Decl]
+; A file to check; std is whether it is part of the standard library.
+pub(all) type Unit = { path : Str, std : Bool, decls : [Decl] }

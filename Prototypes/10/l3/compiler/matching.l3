@@ -42,7 +42,7 @@ hasTry e =
 		_ => False
 
 armHasTry : core.CArm -> Bool
-armHasTry (core.CArm _ guard body) = list.any hasTry guard or hasTry body
+armHasTry (core.CArm { guard, body }) = list.any hasTry guard or hasTry body
 
 guarded : inferred.Infer -> env.Ctx -> state.St -> [ast.Expr] -> Int -> inferred.Several
 guarded infer ctx st guard pos =
@@ -78,13 +78,13 @@ arms : inferred.Infer -> env.Ctx -> state.St -> [ast.Arm] -> core.T -> core.T ->
 arms infer ctx st left scrutinee want seen found =
 	match left
 		[] => Ok (list.reverse found, seen.rows, st)
-		ast.Arm pat guard body at :: more =>
+		ast.Arm { pattern = pat, guard, body, at } :: more =>
 			let (p, st2, names) = binding.check ctx st pat scrutinee binding.noNames ?
 			let inside = binding.withNames ctx names
 			let (g, st3) = guarded infer inside st2 guard at ?
 			if reached seen p then
 				let (b, st4) = infer inside st3 body want ?
-				arms infer ctx st4 more scrutinee want (if g is [] then covering seen p else seen) (core.CArm p g b :: found)
+				arms infer ctx st4 more scrutinee want (if g is [] then covering seen p else seen) (core.CArm { pattern = p, guard = g, body = b } :: found)
 			else
 				env.errAt ctx at "this arm is never reached"
 
@@ -108,4 +108,4 @@ testing infer ctx st value pat pos want =
 			let (vt, st3) = state.fresh st2
 			let (v, st4) = infer ctx st3 value vt ?
 			let (p, st5, _) = binding.check ctx st4 pat vt binding.noNames ?
-			Ok (core.KMatch v [core.CArm p [] (core.KInt 1), core.CArm core.CAny [] (core.KInt 0)], st5)
+			Ok (core.KMatch v [core.CArm { pattern = p, guard = [], body = core.KInt 1 }, core.CArm { pattern = core.CAny, guard = [], body = core.KInt 0 }], st5)

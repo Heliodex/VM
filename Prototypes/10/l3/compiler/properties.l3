@@ -44,9 +44,9 @@ definitionOf k info =
 		env.TDRec fields =>
 			let ts = list.map (\(_, t) -> t) fields
 			let names = list.map (\(name, _) -> name) fields
-			core.PDef k info.params True [(ty.short k, ts, names)]
-		env.TDSum ctors => core.PDef k info.params False (sumCtors ctors)
-		_ => core.PDef k info.params False []
+			core.PDef { key = k, params = info.params, record = True, ctors = [(ty.short k, ts, names)] }
+		env.TDSum ctors => core.PDef { key = k, params = info.params, record = False, ctors = sumCtors ctors }
+		_ => core.PDef { key = k, params = info.params, record = False, ctors = [] }
 
 reachAll : env.Ctx -> state.St -> [core.T] -> [Str] -> [core.PDef] -> Result [core.PDef] Str
 reachAll ctx st ts seen defs =
@@ -82,7 +82,7 @@ reach ctx st t seen defs =
 						else if list.contains name seen then
 							reachAll ctx st args seen defs
 						else
-							let with_ = if list.any (\(core.PDef found _ _ _) -> found == name) defs then defs else definitionOf name info :: defs
+							let with_ = if list.any (\(core.PDef { key }) -> key == name) defs then defs else definitionOf name info :: defs
 							reachAll ctx st (unify.fieldTypes (Some info) args) (name :: seen) with_
 					None => Ok defs
 
@@ -127,10 +127,10 @@ pub tests : env.Ctx -> [ast.Decl] -> [(core.Core, core.Prop)] -> Result [(core.C
 tests ctx ds found =
 	match ds
 		[] => Ok found
-		ast.DTest written e _ pos :: more =>
+		ast.DTest (ast.TestDecl { vars = written, expr = e, at = pos }) :: more =>
 			let vars = variables ctx written noVars ?
 			let inside = { ctx with ret = ty.tBool, locals = vars.locals }
 			let (c, _) = infer.infer inside vars.st e ty.tBool ?
 			let code = if written is [] then c else core.KLam (list.reverse vars.ids) c (env.lineCode ctx pos)
-			tests ctx more ((code, core.Prop (list.reverse vars.types) vars.defs) :: found)
+			tests ctx more ((code, core.Prop { vars = list.reverse vars.types, defs = vars.defs }) :: found)
 		_ :: more => tests ctx more found

@@ -45,7 +45,7 @@ hasTry e =
 		core.KTry _ => True
 		core.KLet _ a b => hasTry a or hasTry b
 		core.KIf a b c => hasTry a or hasTry b or hasTry c
-		core.KMatch value arms => hasTry value or list.any (\(core.CArm _ _ body) -> hasTry body) arms
+		core.KMatch value arms => hasTry value or list.any (\(core.CArm { body }) -> hasTry body) arms
 		core.KLam _ _ _ => False
 		_ => list.any hasTry (children e)
 
@@ -54,7 +54,7 @@ arms : [core.CArm] -> tree.I -> (core.Core -> tree.I) -> tree.I
 arms left at body =
 	match left
 		[] => tree.II 0
-		core.CArm p guard b :: more =>
+		core.CArm { pattern = p, guard, body = b } :: more =>
 			let t = pc.matches p at
 			let names = pc.binds p at
 			let inside = tree.lets names (body b)
@@ -130,7 +130,7 @@ cpsTry c n k =
 cpsArm : [core.CArm] -> tree.I -> Int -> K -> tree.I
 cpsArm written sv m k =
 	match written
-		core.CArm pat _ b :: _ =>
+		core.CArm { pattern = pat, body = b } :: _ =>
 			match sv
 				tree.IVar _ => tree.lets (pc.binds pat sv) (cps b m k)
 				_ => tree.letI 999999 sv (tree.lets (pc.binds pat (tree.IVar 999999)) (cps b m k))
@@ -172,7 +172,7 @@ definition d total =
 
 pub lower : core.Checked -> code.Code
 lower checked =
-	let core.Checked defs main tests _ = checked
+	let core.Checked { cores = defs, main, tests } = checked
 	let ndefs = list.length defs
 	let ntests = list.length tests
 	let total = ndefs + ntests + 1

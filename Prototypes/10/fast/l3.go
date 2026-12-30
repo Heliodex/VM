@@ -249,10 +249,7 @@ func (u l3Unit) value() (Value, error) {
 		return nil, err
 	}
 
-	return &Con{
-		Tag: 0,
-		Payload: tuple(p, boolValue(u.std), u.decls),
-	}, nil
+	return tuple(p, boolValue(u.std), u.decls), nil
 }
 
 func boolValue(b bool) Value {
@@ -301,8 +298,8 @@ func (b *l3Build) module(units []Value) (Value, error) {
 		return nil, err
 	}
 
-	// Checked is one constructor: ⟨definitions main tests properties⟩.
-	parts := checked.(*Con).Payload.(*Cell)
+	// core.l3's Checked is a record: ⟨definitions main tests properties⟩.
+	parts := checked.(*Cell)
 	rest := parts.Tail.(*Cell)
 	hasMain := boolValue(rest.Head.(Small) >= 0)
 	props := rest.Tail.(*Cell).Tail
@@ -370,7 +367,7 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 				continue
 			}
 
-			// ⟨variables expression fuel position⟩
+			// ast.l3's TestDecl: ⟨variables expression fuel position⟩
 			rest := con.Payload.(*Cell).Tail.(*Cell).Tail.(*Cell)
 			// Fuel past what a Small holds is more than any run can use.
 			fuel := Unlimited
