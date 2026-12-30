@@ -32,15 +32,17 @@ test swap (Pair 1 2) == Pair 2 1
 - A `pub` signature or `pub(all) type` may not mention a type that is not `pub`.
 - Definitions may refer to each other in any order. There is no `let rec`, `letrec`, `mutual` or `fix`.
 - A definition with no parameters is a value, computed when first used, once. It may not need itself.
-- There are no sections and no `---`. Comments start with `;`.
+- There are no sections and no `---`. A comment starts with `;`, goes to the end of its line, and has that line to itself: only indentation may be before it, inside brackets too. A `;` in a string or a character literal starts no comment.
 
 **Why:** a file had one value, so the library was one file per function, and the compiler kept its own copies of helpers.
 
 ### Using a file
 
 ```
-use list                 ; list.reverse, list.sort
-use json/parse as jp     ; jp.value
+; list.reverse, list.sort
+use list
+; jp.value
+use json/parse as jp
 ```
 
 A name from another file is **always** written with its file's prefix, so where it comes from is visible where it is used. This goes for types and constructors too: `char.Kind`, `char.Letter`. The prefix is the last part of the path, or the name after `as`. Built-in names, such as `Some`, `Ok` and `Map`, have none.
@@ -125,7 +127,7 @@ let describe = \x ->
 
 Indentation is tabs. Inside `(…)`, `[…]` or `{…}`, line breaks and indentation mean nothing, so a long expression is wrapped in brackets. A line that starts with an operator continues the line above.
 
-There is one exception, for a lambda's body. **When a lambda's `->` is the last thing on its line, inside brackets** (a comment may follow it), layout counts again, for the body below:
+There is one exception, for a lambda's body. **When a lambda's `->` is the last thing on its line, inside brackets**, layout counts again, for the body below:
 
 ```
 list.map (\x ->
@@ -166,9 +168,9 @@ From tightest to loosest:
 
 ### Spaces
 
-The **binary operators** are `*` `/` `%` `+` `-` `::` `++` `..` `|>` `==` `!=` `<` `<=` `>` `>=` `and` `or`. Each must have space on both sides. A line break or a comment counts, so a line may start `+ x`. `(a)+(b)`, `a-b`, `1..2` and `s..t` are errors. The `/` in the path of a `use` is not an operator. Nothing here applies to `.`, `?`, `,`, `->`, `=>`, `=`, `:`, `|` or `\`.
+The **binary operators** are `*` `/` `%` `+` `-` `::` `++` `..` `|>` `==` `!=` `<` `<=` `>` `>=` `and` `or`. Each must have space on both sides. A line break counts, so a line may start `+ x`. `(a)+(b)`, `a-b`, `1..2` and `s..t` are errors. The `/` in the path of a `use` is not an operator. Nothing here applies to `.`, `?`, `,`, `->`, `=>`, `=`, `:`, `|` or `\`.
 
-A `,` must have a space or a line break after it, wherever it is written: in a list, a tuple, a record, the constraints of a signature, the variables of a property. A comment does not count. A `,` in a string, a character literal or a comment is not a `,` of the language.
+A `,` must have a space or a line break after it, wherever it is written: in a list, a tuple, a record, the constraints of a signature, the variables of a property. A `,` in a string, a character literal or a comment is not a `,` of the language.
 
 A `-` with space, an opening bracket or the start of the file before it, and no space after it, is **negation**. So `a - b` subtracts, `a -b` applies `a` to the negation of `b`, and `a-b` and `a- b` are errors. A line that starts `-x` is a new expression, not a continuation.
 
@@ -199,9 +201,12 @@ average xs =
 ## 5. Data
 
 ```
-(1, "a")              ; a tuple: (Int, Str)
-[1, 2, 3]             ; a list: [Int]
-[]                    ; the empty list
+; a tuple: (Int, Str)
+(1, "a")
+; a list: [Int]
+[1, 2, 3]
+; the empty list
+[]
 0 :: rest
 
 type Shape =
@@ -351,7 +356,8 @@ take     : Int -> [a] -> [a]
 drop     : Int -> [a] -> [a]
 nth      : Int -> [a] -> Option a
 sort     : Ord a. [a] -> [a]
-sort_by  : (a -> a -> Bool) -> [a] -> [a]     ; stable; "goes before"
+; stable; "goes before"
+sort_by  : (a -> a -> Bool) -> [a] -> [a]
 
 ; str
 chars     : Str -> [Int]
@@ -361,16 +367,19 @@ join      : Str -> [Str] -> Str
 split     : Int -> Str -> [Str]
 lines     : Str -> [Str]
 show_int  : Int -> Str
-parse_int : Str -> Result Int Str               ; Err "not a number"
+; Err "not a number"
+parse_int : Str -> Result Int Str
 
 ; map
 empty   : Map k v
 get     : Key k. Map k v -> k -> Option v
 put     : Key k. Map k v -> k -> v -> Map k v
-entries : Map k v -> [(k, v)]                   ; in key order
+; in key order
+entries : Map k v -> [(k, v)]
 
 ; option
-or_else : a -> Option a -> a                    ; the value, or the first argument
+; the value, or the first argument
+or_else : a -> Option a -> a
 map   : (a -> b) -> Option a -> Option b
 ok_or : e -> Option a -> Result a e
 

@@ -16,7 +16,8 @@ test zeros [0, 2, 0] == [1, 2, 1]
 ; The bracket may close on a line of its own, and more may follow it.
 ownLine : [Int] -> Int
 ownLine xs =
-	list.sum (list.map (\x -> ; a comment may follow the arrow
+	list.sum (list.map (\x ->
+	; A comment inside brackets has a line of its own too.
 		let y = x * 2
 
 		let (a, b) = (y, 1)

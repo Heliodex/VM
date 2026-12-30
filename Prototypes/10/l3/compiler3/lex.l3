@@ -27,6 +27,8 @@ scan text cursor =
 			else
 				Ok (layout.finish cursor.state cursor.at)
 		'\n' :: rest => scan rest (nextLine cursor)
+		; A comment has a line of its own: no token is before it.
+		';' :: _ if not cursor.fresh => tok.error cursor.at "a comment goes on a line of its own: only indentation may be before it"
 		; A comment takes no columns: only a line break or the end follows it.
 		';' :: _ => scan (chars.toLineEnd text) ({ cursor with spaced = True })
 		'\t' :: _ if cursor.fresh => indentation text cursor 0
@@ -153,5 +155,6 @@ lex source =
 	scan (str.chars source) start
 
 test lex "" == Ok [tok.Tok tok.KdEof 100001 True]
+test lex "a ;" == Err "line 1, column 3: a comment goes on a line of its own: only indentation may be before it"
 test lex "(a,b)" == Err "line 1, column 3: put a space or a new line after ,"
 test lex "a-1" == Err "line 1, column 2: put a space on both sides of - to subtract: a - b. To negate, write it with a space or an opening bracket before it and none after it: -x"

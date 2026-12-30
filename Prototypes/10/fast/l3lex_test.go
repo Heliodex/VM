@@ -352,7 +352,7 @@ func TestL3LexInL3Messages(t *testing.T) {
 	for _, text := range []string{
 		"  a", "f =\n\t\ta\n\tb", "(", ")", "  \n f", "\"a", "'a\n", "\"\\q\"", "\"ab\\", "''", "'ab'", "1a", "-1a", "#", "a!", "a-b", "a+b", "a- b",
 		"f (\\x ->\n\tx)", "f =\n\tg (\\x ->\n\t\tx\n\t1)", "f =\n  1", "a\r\n\t\"\\n\\t\\r\\0\\'\\\"\\\\\" '\\'' -x (-1) [-y] a -b", "use a/b\nx = a / b", "a ; c", "",
-		"(a,b)", "[1,\r\n2,\t3]", "a ,b", ",", "a,", "a,;", "\",\" ',' ; ,x",
+		"(a,b)", "[1,\r\n2,\t3]", "a ;", "a;", "; c\n  ; d\na", "[\n  ; c\n\t; d\n]", "[1 ;\n]", "f (\\x -> ; c\n\tx)", "\";\" ';'", "a +; c", "a -;c", "a ,; c", "a ,b", ",", "a,", "a,;", "\",\" ',' ; ,x",
 	} {
 		sameTokens(t, old, new, "message", text)
 	}

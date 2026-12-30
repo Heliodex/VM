@@ -293,13 +293,13 @@ let closeBracket = fn (frames pos acc ln col)
 			(errAt ln col "a bracket closes that none opened")
 	else
 		(Ok ⟨(tl frames) acc⟩)
-; Whether nothing but a comment is left on the line.
+; Whether nothing is left on the line.
 letrec restBlank = fn r
 	let c = (first r)
 	if (if (= c 32) 1 (if (= c 9) 1 (= c 13)))
 		(restBlank (after r))
 	else
-		(if (< c 0) 1 (if (= c 10) 1 (= c 59)))
+		(if (< c 0) 1 (= c 10))
 ; The frames after a token. A lambda's -> that ends its line inside a bracket opens a block, whose lines are indented more than that line.
 let step = fn (kind frames rest ind)
 	match kind
@@ -352,7 +352,11 @@ letrec scan = fn (r ln col frames acc fresh ind spaced)
 	elseif (= c 10)
 		(scan (after r) (+ ln 1) 1 frames acc 1 0 1)
 	elseif (= c 59)
-		(scan (toLineEnd r) ln col frames acc fresh ind 1)
+		; A comment has a line of its own: no token is before it.
+		if fresh
+			(scan (toLineEnd r) ln col frames acc fresh ind 1)
+		else
+			(errAt ln col "a comment goes on a line of its own: only indentation may be before it")
 	elseif (if fresh (= c 9) 0)
 		let ⟨left n⟩ = (tabs r 0)
 		(scan left ln (+ col n) frames acc 1 n 1)

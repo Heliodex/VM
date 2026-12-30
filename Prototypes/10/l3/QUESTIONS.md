@@ -48,4 +48,9 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 ## Commas
 
-33. **Space after a comma.** *Resolved:* the user decided that every `,` has space or a line break after it, everywhere outside strings, character literals and comments (SPEC.md section 4). *Chosen* where that leaves room: a comment or the end of the file right after the `,` does not count; a tab and a carriage return do. The tokenizer finds it, so it is reported before any mistake of the parser, at the `,`. Space before a `,` is still allowed.
+33. **Space after a comma.** *Resolved:* the user decided that every `,` has space or a line break after it, everywhere outside strings, character literals and comments (SPEC.md section 4). *Chosen* where that leaves room: a comment (which can no longer follow on the line, question 34) or the end of the file right after the `,` does not count; a tab and a carriage return do. The tokenizer finds it, so it is reported before any mistake of the parser, at the `,`. Space before a `,` is still allowed.
+
+## Comments
+
+34. **Where a comment goes.** *Resolved:* the user decided that a `;` comment has a line of its own, inside brackets too: only indentation may be before it (SPEC.md section 1). *Chosen* where that leaves room: any blank space counts as indentation before a comment, spaces too, as before; a line of code is still indented with tabs. The error is at the `;`, unless the tokenizer finds another mistake before it on the line.
+
