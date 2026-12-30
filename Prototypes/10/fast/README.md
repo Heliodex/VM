@@ -12,7 +12,7 @@ A `.l2` file runs as with `p9`.
 
 ## The L3 compiler
 
-`../l3/compiler3/` is written in L3, and is four programs, run one after another:
+`../l3/compiler3/` is written in L3, and is five programs, run one after another:
 
 | File | From | To |
 | --- | --- | --- |
@@ -20,8 +20,11 @@ A `.l2` file runs as with `p9`.
 | `parse.l3` | tokens | declarations |
 | `check.l3` | the files of the program, each after those it uses | names resolved, types checked and then gone |
 | `lower.l3` | that | the desugarer's code |
+| `lift.l3` | that | the module |
 
-L2's `lift` stage then makes the module. `l3.go` finds the files a program uses, and runs the stages from their seed, `testdata/l3seed.p10`. The last step, lift, is L2's (`../l2/programs/boot/lift.l2`, from `testdata/seed.p10`).
+`l3.go` finds the files a program uses, and runs the stages from their seed, `testdata/l3seed.p10`.
+
+Compiling L3 runs no L2. `lift.l3` gives the same bytes as L2's lift, which still compiles L2; `l3lift_test.go` holds the two together (`P10_L3LIFT_FULL=1` for the whole sweep). On very long matches, L2's reaches the machine's limit on nesting first.
 
 - All the files of a program are compiled together into one module.
 - Compiled files are cached in the user's cache folder, under `p10`: each file's declarations, and each program's module (`../DESIGN.md`, Caching). A run with nothing changed takes about 10 ms, and one after an edit 130 to 200 ms. `-nocache` turns it off. Nothing is ever removed from the folder; it is safe to delete.

@@ -6,7 +6,7 @@ import (
 	"fmt"
 )
 
-// Building the L3 compiler. p10 compiles L3 with the compiler written in L3 (../l3/compiler3/), from a seed: its four stages, each a program of its own, which that same seed compiles their sources into.
+// Building the L3 compiler. p10 compiles L3 with the compiler written in L3 (../l3/compiler3/), from a seed: its five stages, each a program of its own, which that same seed compiles their sources into.
 //
 // A stage is not a program a user could write: its entry is not main but a pub function of its file, of any type. Only the functions here can name one.
 
@@ -21,12 +21,12 @@ const (
 	defFields = 7
 )
 
-// l3SelfSeed compiles the compiler written in L3, under root, with these stages, and gives it as a seed. l2 is the L2 compiler's stages, for lift.
-func l3SelfSeed(stages, l2 Stages, root string) ([]byte, error) {
+// l3SelfSeed compiles the compiler written in L3, under root, with these stages, and gives it as a seed.
+func l3SelfSeed(stages Stages, root string) ([]byte, error) {
 	var out []byte
 
 	for _, name := range l3StageNames {
-		p, err := l3Entry(stages, l2, FileLoader(root), name+".l3", name)
+		p, err := l3Entry(stages, FileLoader(root), name+".l3", name)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
@@ -44,7 +44,7 @@ func l3SelfSeed(stages, l2 Stages, root string) ([]byte, error) {
 }
 
 // l3Entry compiles the file at path, and those it uses, into a program that is its pub function of this name, which takes one argument. It is run as a stage is.
-func l3Entry(stages, l2 Stages, load Loader, path, name string) (*Program, error) {
+func l3Entry(stages Stages, load Loader, path, name string) (*Program, error) {
 	b := &l3Build{
 		stages: func() (Stages, error) {
 			return stages, nil
@@ -105,7 +105,7 @@ func l3Entry(stages, l2 Stages, load Loader, path, name string) (*Program, error
 		}),
 	}
 
-	lifted, err := stageRun(l2, "lift", tuple(Small(0), named))
+	lifted, err := stageRun(stages, "lift", named)
 	if err != nil {
 		return nil, err
 	}

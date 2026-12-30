@@ -9,7 +9,7 @@ import (
 	"sync"
 )
 
-// The L3 compiler (../l3/SPEC.md). Its front end is four programs written in L3 (../l3/compiler3/): the tokenizer and layout, the parser, the checker and the lowering. They are run from a seed (l3boot.go). The lowering gives the desugarer's code, which L2's lift stage makes into a module. All the files of a program are checked together and make one module.
+// The L3 compiler (../l3/SPEC.md). It is five programs written in L3 (../l3/compiler3/): the tokenizer and layout, the parser, the checker and the lowering. and lift. They are run from a seed (l3boot.go). The lowering gives the desugarer's code, which lift makes into a module. All the files of a program are checked together and make one module.
 //
 // With a cache, two things are kept (../DESIGN.md): the declarations of each file, under its text, and the module of each program, under the path and text of every file it is made of. Both keys have the compiler (CompilerID) in them.
 
@@ -63,7 +63,7 @@ const TestFuel = 10_000_000
 const lineFiles = 1_000_000
 
 var (
-	l3StageNames = []string{"lex", "parse", "check", "lower"}
+	l3StageNames = []string{"lex", "parse", "check", "lower", "lift"}
 
 	//go:embed testdata/l3seed.p10
 	l3seed []byte
@@ -263,8 +263,8 @@ func boolValue(b bool) Value {
 	return Small(0)
 }
 
-// CompileL3 compiles the program whose file is at path (ending .l3), reading with load the files it uses. l2 is the L2 compiler's stages, for lift.
-func CompileL3(stages, l2 Stages, load Loader, path string) (*L3Compiled, error) {
+// CompileL3 compiles the program whose file is at path (ending .l3), reading with load the files it uses.
+func CompileL3(stages Stages, load Loader, path string) (*L3Compiled, error) {
 	b := &l3Build{
 		stages: func() (Stages, error) {
 			return stages, nil
@@ -273,33 +273,24 @@ func CompileL3(stages, l2 Stages, load Loader, path string) (*L3Compiled, error)
 		done: map[string]bool{},
 	}
 
-	return b.compile(func() (Stages, error) {
-		return l2, nil
-	}, path)
+	return b.compile(path)
 }
 
 // CompileL3Cached is CompileL3 with the built-in stages, keeping what it compiles in cache; a nil cache keeps nothing. compiler names the program that compiles (CompilerID): nothing kept by another is read. The stages are only decoded when something has to be compiled.
 func CompileL3Cached(cache *Cache, compiler []byte, load Loader, path string) (*L3Compiled, error) {
 	b := &l3Build{
-		// L2's stages, which only lift needs, are decoded with L3's and not after parsing: what they hold keeps the collector from running as often while the front end allocates (15% of a compile).
-		stages: func() (Stages, error) {
-			if _, err := SeedStages(); err != nil {
-				return nil, err
-			}
-
-			return L3Stages()
-		},
+		stages: L3Stages,
 		cache: cache,
 		compiler: compiler,
 		load: load,
 		done: map[string]bool{},
 	}
 
-	return b.compile(SeedStages, path)
+	return b.compile(path)
 }
 
 // module checks and lowers the files, and lifts them into the entry that is kept: (1 when there is a main, else 0 . (what each test's values are made from . the lift stage's output)).
-func (b *l3Build) module(l2 func() (Stages, error), units []Value) (Value, error) {
+func (b *l3Build) module(units []Value) (Value, error) {
 	stages, err := b.stages()
 	if err != nil {
 		return nil, err
@@ -321,12 +312,7 @@ func (b *l3Build) module(l2 func() (Stages, error), units []Value) (Value, error
 		return nil, err
 	}
 
-	lift, err := l2()
-	if err != nil {
-		return nil, err
-	}
-
-	lifted, err := stageRun(lift, "lift", tuple(Small(0), code))
+	lifted, err := stageRun(stages, "lift", code)
 	if err != nil {
 		return nil, err
 	}
@@ -359,7 +345,7 @@ func (b *l3Build) fileUnits(path string) ([]Value, error) {
 	return units, nil
 }
 
-func (b *l3Build) compile(l2 func() (Stages, error), path string) (*L3Compiled, error) {
+func (b *l3Build) compile(path string) (*L3Compiled, error) {
 	units, err := b.fileUnits(path)
 	if err != nil {
 		return nil, err
@@ -411,7 +397,7 @@ func (b *l3Build) compile(l2 func() (Stages, error), path string) (*L3Compiled, 
 	}
 
 	if !c.Cached {
-		if entry, err = b.module(l2, units); err != nil {
+		if entry, err = b.module(units); err != nil {
 			return nil, err
 		}
 

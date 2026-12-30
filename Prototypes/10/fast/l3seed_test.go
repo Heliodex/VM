@@ -26,7 +26,24 @@ var L3InL2Stages = sync.OnceValues(func() (Stages, error) {
 		return nil, err
 	}
 
-	return decodeL3Stages(b)
+	// The L2 compiler's lowering gives what lift takes, so the lift in L3 ends it too.
+	seeded, err := decodeL3Stages(l3seed)
+	if err != nil {
+		return nil, err
+	}
+
+	stages := Stages{"lift": seeded["lift"]}
+
+	for _, name := range l3StageNames[:len(l3StageNames)-1] {
+		n, size := binary.Uvarint(b)
+		if stages[name], err = DecodeProgram(b[size : size+int(n)]); err != nil {
+			return nil, err
+		}
+
+		b = b[size+int(n):]
+	}
+
+	return stages, nil
 })
 
 // With P10_L3_IN_L2=1 every test here that compiles L3 uses the compiler written in L2.
@@ -42,7 +59,7 @@ func compileL3Stages(l2 Stages, root string) ([]byte, error) {
 
 	var out []byte
 
-	for _, name := range l3StageNames {
+	for _, name := range l3StageNames[:len(l3StageNames)-1] {
 		compiled, err := c.Compile("compiler/" + name + ".l2")
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
@@ -70,7 +87,6 @@ func TestL3Seed(t *testing.T) {
 		t.Parallel()
 	}
 
-	l2 := testStages(t)
 	seed := l3seed
 
 	// What the old seed compiles the new sources to may compile them to something else, and that to itself.
@@ -80,7 +96,7 @@ func TestL3Seed(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		next, err := l3SelfSeed(stages, l2, l3Compiler3)
+		next, err := l3SelfSeed(stages, l3Compiler3)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -120,7 +136,7 @@ func TestL3Entry(t *testing.T) {
 		"b.l3": "pub add : Int -> Int -> Int\nadd a b = a + b\n",
 	})
 
-	p, err := l3Entry(stages, testStages(t), load, "a.l3", "twice")
+	p, err := l3Entry(stages, load, "a.l3", "twice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +150,7 @@ func TestL3Entry(t *testing.T) {
 		"both": "both is not written with one parameter",
 		"add": "there is no definition of add",
 	} {
-		if _, err := l3Entry(stages, testStages(t), load, "a.l3", name); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := l3Entry(stages, load, "a.l3", name); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, not %q", name, err, want)
 		}
 	}

@@ -16,7 +16,7 @@ func compileL3(t *testing.T, load Loader, path string) (*L3Compiled, error) {
 		t.Fatal(err)
 	}
 
-	return CompileL3(stages, testStages(t), load, path)
+	return CompileL3(stages, load, path)
 }
 
 // files is a loader of the texts of a map.

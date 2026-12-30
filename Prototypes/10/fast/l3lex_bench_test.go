@@ -69,7 +69,7 @@ func BenchmarkL3LexCompile(b *testing.B) {
 
 	b.Run("inL3", func(b *testing.B) {
 		for b.Loop() {
-			if _, err := CompileL3(stages, l2, FileLoader(l3Compiler3), "lex.l3"); err != nil {
+			if _, err := CompileL3(stages, FileLoader(l3Compiler3), "lex.l3"); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -141,7 +141,7 @@ func BenchmarkL3ParseCompile(b *testing.B) {
 
 	b.Run("inL3", func(b *testing.B) {
 		for b.Loop() {
-			if _, err := CompileL3(stages, l2, FileLoader(l3Compiler3), "parse.l3"); err != nil {
+			if _, err := CompileL3(stages, FileLoader(l3Compiler3), "parse.l3"); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -203,7 +203,7 @@ func BenchmarkL3CheckCompile(b *testing.B) {
 
 	b.Run("inL3", func(b *testing.B) {
 		for b.Loop() {
-			if _, err := CompileL3(stages, l2, FileLoader(l3Compiler3), "check.l3"); err != nil {
+			if _, err := CompileL3(stages, FileLoader(l3Compiler3), "check.l3"); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -382,7 +382,7 @@ func BenchmarkL3LowerCompile(b *testing.B) {
 
 	b.Run("inL3", func(b *testing.B) {
 		for b.Loop() {
-			if _, err := CompileL3(stages, l2, FileLoader(l3Compiler3), "lower.l3"); err != nil {
+			if _, err := CompileL3(stages, FileLoader(l3Compiler3), "lower.l3"); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -392,11 +392,6 @@ func BenchmarkL3LowerCompile(b *testing.B) {
 // A whole compile, lift and link included, with no cache, by each compiler: of the word counter, and of the compiler written in L3.
 func BenchmarkL3Program(b *testing.B) {
 	inL2, err := L3InL2Stages()
-	if err != nil {
-		b.Fatal(err)
-	}
-
-	l2, err := SeedStages()
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -414,7 +409,7 @@ func BenchmarkL3Program(b *testing.B) {
 			b.ReportAllocs()
 
 			for b.Loop() {
-				if _, err := CompileL3(compiler.stages, l2, FileLoader(l3Programs), "words.l3"); err != nil {
+				if _, err := CompileL3(compiler.stages, FileLoader(l3Programs), "words.l3"); err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -423,7 +418,7 @@ func BenchmarkL3Program(b *testing.B) {
 			b.ReportAllocs()
 
 			for b.Loop() {
-				if _, err := l3SelfSeed(compiler.stages, l2, l3Compiler3); err != nil {
+				if _, err := l3SelfSeed(compiler.stages, l3Compiler3); err != nil {
 					b.Fatal(err)
 				}
 			}

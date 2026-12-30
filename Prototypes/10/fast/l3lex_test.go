@@ -40,12 +40,7 @@ func l3Stage(t testing.TB, name string) (old, new *Program) {
 			return [2]*Program{}, err
 		}
 
-		l2, err := SeedStages()
-		if err != nil {
-			return [2]*Program{}, err
-		}
-
-		new, err := l3Entry(stages, l2, FileLoader(l3Compiler3), name+".l3", name)
+		new, err := l3Entry(stages, FileLoader(l3Compiler3), name+".l3", name)
 
 		return [2]*Program{inL2[name], new}, err
 	}))

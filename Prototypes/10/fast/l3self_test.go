@@ -27,7 +27,7 @@ func TestL3SelfCompile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b, err := l3SelfSeed(inL2, testStages(t), l3Compiler3)
+	b, err := l3SelfSeed(inL2, l3Compiler3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,13 +42,6 @@ func TestL3SelfCompile(t *testing.T) {
 func l3CompiledBytes(t testing.TB, stages Stages, load Loader, path string) string {
 	t.Helper()
 
-	l2, err := SeedStages()
-	if err != nil {
-		t.Error(err)
-
-		return ""
-	}
-
 	b := &l3Build{
 		stages: func() (Stages, error) {
 			return stages, nil
@@ -61,6 +54,8 @@ func l3CompiledBytes(t testing.TB, stages Stages, load Loader, path string) stri
 		return "error: " + err.Error()
 	}
 
+	var err error
+
 	units := make([]Value, len(b.units))
 
 	for i, u := range b.units {
@@ -69,9 +64,7 @@ func l3CompiledBytes(t testing.TB, stages Stages, load Loader, path string) stri
 		}
 	}
 
-	v, err := b.module(func() (Stages, error) {
-		return l2, nil
-	}, units)
+	v, err := b.module(units)
 	if err != nil {
 		return "error: " + err.Error()
 	}
