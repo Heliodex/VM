@@ -86,3 +86,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
     - Where marks may be depends only on the syntax, so the parser reports it, before any mistake of types.
 
 41. **A value made before a mark.** *Resolved:* the user decided to accept it as built. A lambda or a partial call made before a mark keeps the old value, and may be used after: `@` stops the name from giving the old value later, and changes no value (SPEC.md section 3).
+
+## Type parameters
+
+42. **A parameter written twice.** *Resolved:* the user decided that `type T a a` and `alias A a a` are errors (SPEC.md section 2). They are reported at the second.

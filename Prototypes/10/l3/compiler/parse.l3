@@ -55,11 +55,16 @@ useDecl ts at =
 			done end (ast.DUse path prefix at)
 		_ => done left (ast.DUse path last at)
 
-params : [tok.Tok] -> [Str] -> ([Str], [tok.Tok])
+; The parameters of a type or an alias, each with a name of its own.
+params : [tok.Tok] -> [Str] -> stream.Parsed [Str]
 params ts found =
 	match ts
-		tok.Tok { kind = tok.KdName w } :: more => params more (w :: found)
-		_ => (list.reverse found, ts)
+		tok.Tok { kind = tok.KdName w, at } :: more =>
+			if list.contains w found then
+				stream.errorAt at (w .. " is a parameter already: each parameter of a type needs a name of its own")
+			else
+				params more (w :: found)
+		_ => Ok (list.reverse found, ts)
 
 constructors : [tok.Tok] -> [(Str, [ast.Syn], Int)] -> Result ast.TBody Str
 constructors ts found =
@@ -91,7 +96,7 @@ typeBody ts =
 typeDecl : Int -> [tok.Tok] -> Int -> Result ast.Decl Str
 typeDecl vis ts at =
 	let (name, rest) = stream.upperName ts ?
-	let (vars, afterVars) = params rest []
+	let (vars, afterVars) = params rest [] ?
 	let afterEquals = stream.expect afterVars "=" ?
 	let b = typeBody afterEquals ?
 	Ok (ast.DType (ast.TypeDecl { vis, name, vars, body = b, at }))
@@ -99,7 +104,7 @@ typeDecl vis ts at =
 aliasDecl : Int -> [tok.Tok] -> Int -> Result ast.Decl Str
 aliasDecl vis ts at =
 	let (name, rest) = stream.upperName ts ?
-	let (vars, afterVars) = params rest []
+	let (vars, afterVars) = params rest [] ?
 	let afterEquals = stream.expect afterVars "=" ?
 	let (t, left) = types.type_ afterEquals ?
 	done left (ast.DAlias (ast.AliasDecl { vis, name, vars, type_ = t, at }))

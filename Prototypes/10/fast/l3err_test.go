@@ -107,6 +107,9 @@ func TestL3Errors(t *testing.T) {
 		{"spaces in a lambda's body", "f : Int\nf = (\\x ->\n  x)\n", "line 3, column 1: a line is indented with tabs, not spaces"},
 		{"no layout for other brackets", "f : Int\nf = (match 1\n\t_ => 1)\n", "expected arms on the lines below"},
 		{"built-in type", "type Option = A\n", "Option is a built-in type"},
+		{"a type's parameter twice", "type T a a = A a\n", "line 1, column 10: a is a parameter already: each parameter of a type needs a name of its own"},
+		{"an alias's parameter twice", "pub alias A a b a = (a, b)\n", "line 1, column 17: a is a parameter already: each parameter of a type needs a name of its own"},
+		{"a record's parameter twice", "pub(all) type P a a = { x : a }\n", "line 1, column 19: a is a parameter already: each parameter of a type needs a name of its own"},
 	}
 
 	for _, c := range cases {

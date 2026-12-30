@@ -90,6 +90,8 @@ number : [Int] -> Parsed Int
 
 An alias takes all its parameters wherever it is used, and may not refer to itself. `pub` exports it.
 
+The parameters of a `type` or an `alias` have different names: `type T a a` and `alias A a a` are errors.
+
 ## 3. Definitions, functions and blocks
 
 ```
