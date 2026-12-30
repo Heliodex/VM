@@ -14,6 +14,11 @@ func TestL3Errors(t *testing.T) {
 	cases := []struct {
 		name, source, want string
 	}{
+		{"space before a comma", "f : [Int]\nf = [1 , 2]\n", "line 2, column 8: no space goes before ,"},
+		{"a tab before a comma", "f : (Int, Int)\nf = (1\t, 2)\n", "line 2, column 8: no space goes before ,"},
+		{"space before a comma in constraints", "f : Ord a , Ord b. a -> b -> Int\nf x y = 1\n", "line 1, column 11: no space goes before ,"},
+		{"space before a comma in a record", "type P = { x : Int , y : Int }\n", "line 1, column 20: no space goes before ,"},
+		{"space before a comma after a line's first", "f : [Int]\nf = [1\n\t, 2 , 3]\n", "line 3, column 6: no space goes before ,"},
 		{"comma in a list", "f : [Int]\nf = [1,2]\n", "line 2, column 7: put a space or a new line after ,"},
 		{"comma in a tuple", "f : (Int, Int)\nf = (1,2)\n", "line 2, column 7: put a space or a new line after ,"},
 		{"comma in a tuple's type", "f : (Int,Int)\nf = (1, 2)\n", "line 1, column 9: put a space or a new line after ,"},
@@ -252,5 +257,15 @@ main text = text
 				t.Fatalf("got %v, want %q", err, c.want)
 			}
 		})
+	}
+}
+
+// A line may start with a comma, and strings, characters and comments are not looked at.
+func TestL3CommaStartsLine(t *testing.T) {
+	t.Parallel()
+
+	source := "pub main : Str -> Str\nmain t =\n\tlet a = [1\n\t\t, 2\n  , 3\n\t; a , comment\n\t\t, ' ', ',']\n\t\" ,\"\n"
+	if _, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3"); err != nil {
+		t.Fatal(err)
 	}
 }

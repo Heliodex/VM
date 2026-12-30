@@ -77,7 +77,7 @@ inUse done =
 		tok.Tok { kind = tok.KdSym "use" } :: _ => True
 		_ => False
 
-; A comma has space or a line break after it.
+; A comma has space or a line break after it, and no space before it on its line.
 startsBlank : [Int] -> Bool
 startsBlank text = text is (' ' | '\t' | '\r' | '\n') :: _
 
@@ -87,6 +87,8 @@ spacing read cursor =
 	match read.kind
 		tok.KdSym "@" if not (cursor.spaced or atStart cursor.state.done) => tok.error cursor.at "put a space before @"
 		tok.KdSym "@" if not (chars.startsName read.rest) => tok.error cursor.at "@ is written against the name it marks: @st"
+		; A , that starts a line has only the indentation before it.
+		tok.KdSym "," if cursor.spaced and not cursor.fresh => tok.error cursor.at "no space goes before ,"
 		tok.KdSym "," if not (startsBlank read.rest) => tok.error cursor.at "put a space or a new line after ,"
 		tok.KdSym s if layout.isBinary s =>
 			match cursor.state.done

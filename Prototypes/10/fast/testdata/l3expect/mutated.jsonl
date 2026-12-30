@@ -34,7 +34,7 @@
 {"src":"f : Str -> Int\nf n =\n\tmatch n\n\t\t\"\" if 1 > 0 => 1\n\t\t\"ab\" => 1\n\t\t_ => 1\n\t\t\"a","out":"refused: a.l3: line 7, column 3: a string or character is never closed"}
 {"src":"test)_","out":"refused: a.l3: line 1, column 5: a bracket closes that none opened"}
 {"src":"use f/shapes\nf : Int\nf = shapes.secret\n","out":"refused: a.l3: cannot find f/shapes.l3"}
-{"src":"f : Int\nuse as type alias pub test if then else match let and or \twith x y X 1 \"s\" fuel for Ord Int ( ) [ ] { } , . : ?\\x -> \\t | -> => = + - * / % :: ++ .. == != < <= > >= |> -x\n\ty\n\t\tz\n","out":"refused: a.l3: line 1, column 1: f has a signature but no definition directly below it"}
+{"src":"f : Int\nuse as type alias pub test if then else match let and or \twith x y X 1 \"s\" fuel for Ord Int ( ) [ ] { } , . : ?\\x -> \\t | -> => = + - * / % :: ++ .. == != < <= > >= |> -x\n\ty\n\t\tz\n","out":"refused: a.l3: line 2, column 105: no space goes before ,"}
 {"src":"f : Int\nf =\n\tlet x = 1 ","out":"refused: a.l3: line 3, column 2: a block ends in an expression, not a let"}
 {"src":"f : Int -> Int\nf n =\n\tmatch n\n\t\t2 as mé => 1\n\t\t3 => 1\nB\t\t_ => 1\n\t\t_ => 0\n","out":"refused: a.l3: line 4, column 9: unexpected character é"}
 {"src":"test for other : other.Color c != !=.Red","out":"refused: a.l3: line 1, column 35: put a space on both sides of !="}

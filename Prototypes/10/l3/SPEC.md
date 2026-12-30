@@ -252,7 +252,7 @@ if token is Name _ | Number _ then ... else ...
 
 The **binary operators** are `*` `/` `%` `+` `-` `::` `++` `..` `|>` `==` `!=` `<` `<=` `>` `>=` `and` `or` `is`. Each must have space on both sides. A line break counts, so a line may start `+ x`. `(a)+(b)`, `a-b`, `1..2` and `s..t` are errors. The `/` in the path of a `use` is not an operator. Nothing here applies to `.`, `?`, `,`, `->`, `=>`, `=`, `:`, `|` or `\`.
 
-A `,` must have a space or a line break after it, wherever it is written: in a list, a tuple, a record, the constraints of a signature, the variables of a property. A `,` in a string, a character literal or a comment is not a `,` of the language.
+A `,` must have no space before it, and a space or a line break after it, wherever it is written: in a list, a tuple, a record, the constraints of a signature, the variables of a property. A `,` in a string, a character literal or a comment is not a `,` of the language. A line may start with a `,`, since what is before it is indentation.
 
 A `-` with space, an opening bracket or the start of the file before it, and no space after it, is **negation**. So `a - b` subtracts, `a -b` applies `a` to the negation of `b`, and `a-b` and `a- b` are errors. A line that starts `-x` is a new expression, not a continuation.
 

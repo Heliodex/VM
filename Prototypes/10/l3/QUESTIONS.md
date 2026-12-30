@@ -48,7 +48,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 ## Commas
 
-33. **Space after a comma.** *Resolved:* the user decided that every `,` has space or a line break after it, everywhere outside strings, character literals and comments (SPEC.md section 4). *Chosen* where that leaves room: a comment (which can no longer follow on the line, question 34) or the end of the file right after the `,` does not count; a tab and a carriage return do. The tokenizer finds it, so it is reported before any mistake of the parser, at the `,`. Space before a `,` is still allowed.
+33. **Space around a comma.** *Resolved:* the user decided that every `,` has space or a line break after it, everywhere outside strings, character literals and comments (SPEC.md section 4). *Chosen* where that leaves room: a comment (which can no longer follow on the line, question 34) or the end of the file right after the `,` does not count; a tab and a carriage return do. The tokenizer finds it, so it is reported before any mistake of the parser, at the `,`. Later the user decided that a `,` also has no space before it, unless it starts its line, where what is before it is indentation. *Chosen:* a tab and a carriage return are space here too, and the error is at the `,`.
 
 ## Comments
 

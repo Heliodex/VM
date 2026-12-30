@@ -225,8 +225,8 @@
 {"src":"\";\" ';'","out":"refused: a.l3: line 1, column 1: expected a declaration, but found a string"}
 {"src":"a +; c","out":"refused: a.l3: line 1, column 4: a comment goes on a line of its own: only indentation may be before it"}
 {"src":"a -;c","out":"refused: a.l3: line 1, column 4: a comment goes on a line of its own: only indentation may be before it"}
-{"src":"a ,; c","out":"refused: a.l3: line 1, column 3: put a space or a new line after ,"}
-{"src":"a ,b","out":"refused: a.l3: line 1, column 3: put a space or a new line after ,"}
+{"src":"a ,; c","out":"refused: a.l3: line 1, column 3: no space goes before ,"}
+{"src":"a ,b","out":"refused: a.l3: line 1, column 3: no space goes before ,"}
 {"src":",","out":"refused: a.l3: line 1, column 1: put a space or a new line after ,"}
 {"src":"~","out":"refused: a.l3: line 1, column 1: expected a declaration, but found ~"}
 {"src":"a~b","out":"refused: a.l3: line 1, column 1: a has no signature directly above it"}
