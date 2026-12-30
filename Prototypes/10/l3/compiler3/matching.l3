@@ -6,6 +6,7 @@ use cover
 use env
 use inferred
 use list
+use map
 use state
 use str
 use ty
@@ -63,18 +64,36 @@ guarded infer ctx st guard pos =
 			else
 				Ok ([c], after)
 
-; The arms after those in found, whose values have the type scrutinee. seen holds the rows that the arms without a guard cover.
-arms : inferred.Infer -> env.Ctx -> state.St -> [ast.Arm] -> core.T -> core.T -> [[core.CPat]] -> [core.CArm] -> Result ([core.CArm], [[core.CPat]], state.St) Str
+; The rows that the arms without a guard cover, and while every one is a number or a string, which they are.
+type Seen = { rows : [[core.CPat]], literals : Option (Map cover.Literal Bool) }
+
+; Whether an arm with this pattern is reached. A number or a string after others of the kind is when it is none of them, which needs no look at each row.
+reached : Seen -> core.CPat -> Bool
+reached seen p =
+	match (seen.literals, cover.literal p)
+		(Some literals, Some literal) => map.get literals literal is None
+		_ => cover.useful seen.rows [p]
+
+covering : Seen -> core.CPat -> Seen
+covering seen p =
+	let literals =
+		match (seen.literals, cover.literal p)
+			(Some found, Some literal) => Some (map.put found literal True)
+			_ => None
+	Seen { rows = [p] :: seen.rows, literals }
+
+; The arms after those in found, whose values have the type scrutinee.
+arms : inferred.Infer -> env.Ctx -> state.St -> [ast.Arm] -> core.T -> core.T -> Seen -> [core.CArm] -> Result ([core.CArm], [[core.CPat]], state.St) Str
 arms infer ctx st left scrutinee want seen found =
 	match left
-		[] => Ok (list.reverse found, seen, st)
+		[] => Ok (list.reverse found, seen.rows, st)
 		ast.Arm pat guard body at :: more =>
 			let (p, st2, names) = binding.check ctx st pat scrutinee binding.noNames ?
 			let inside = binding.withNames ctx names
 			let (g, st3) = guarded infer inside st2 guard at ?
-			if cover.useful seen [p] then
+			if reached seen p then
 				let (b, st4) = infer inside st3 body want ?
-				arms infer ctx st4 more scrutinee want (if g is [] then [p] :: seen else seen) (core.CArm p g b :: found)
+				arms infer ctx st4 more scrutinee want (if g is [] then covering seen p else seen) (core.CArm p g b :: found)
 			else
 				env.errAt ctx at "this arm is never reached"
 
@@ -82,7 +101,7 @@ pub matching : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> [ast.Arm] ->
 matching infer ctx st value written pos want =
 	let (s, st2) = state.fresh st
 	let (cs, st3) = infer ctx st2 value s ?
-	let (found, seen, st4) = arms infer ctx st3 written s want [] [] ?
+	let (found, seen, st4) = arms infer ctx st3 written s want (Seen { rows = [], literals = Some map.empty }) [] ?
 	match cover.missing seen 1
 		None => Ok (core.KMatch cs found, st4)
 		Some (one :: _) => env.errAt ctx pos ("match does not cover " .. one)

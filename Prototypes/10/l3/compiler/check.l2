@@ -620,7 +620,8 @@ letrec column = fn (rows heads sibs)
 			Alts alts -> (each alts h s)
 			Headed q ->
 				let ⟨k _ all⟩ = q
-				⟨(if (member k h) h (cons k h)) all⟩
+				; Which heads there are only matters where a type can have them all, and there can be any number of numbers and strings.
+				⟨(if (= all ~) h (if (member k h) h (cons k h))) all⟩
 	match rows
 		~ -> ⟨heads sibs⟩
 		cons row more ->
@@ -722,6 +723,15 @@ let irrefutable = fn p
 	match (missing [[p]] 1)
 		Ok _ -> 0
 		Err _ -> 1
+; A pattern that is a number or a string, as a list of its head, or none.
+letrec literalOf = fn p
+	match (coverOf p)
+		Headed q ->
+			let ⟨k _ _⟩ = q
+			match k
+				HCon _ -> ~
+				_ -> [k]
+		_ -> ~
 ; Patterns. Gives the pattern, the state and the names bound.
 let bindName = fn (ctx st ps name pos t)
 	match ps
@@ -1330,7 +1340,8 @@ letrec infer = fn (ctx st e want)
 	let matching = fn (scrut arms pos)
 		let ⟨s st2⟩ = (fresh st)
 		let ⟨cs st3⟩ = (infer ctx st2 scrut s)?
-		letrec go = fn (st4 l prev acc)
+		; literals holds the rows' numbers and strings while every row is one, which plain says.
+		letrec go = fn (st4 l prev acc literals plain)
 			match l
 				~ -> (Ok ⟨(rev acc ~) prev st4⟩)
 				cons (Arm a) more ->
@@ -1338,12 +1349,27 @@ letrec infer = fn (ctx st e want)
 					let ⟨p st5 ps⟩ = (patsOr ctx st4 pat s noNames)?
 					let inside = (withNames ctx ps)
 					let ⟨g st6⟩ = (guarded inside st5 guard at)?
-					if (useful prev [p])
+					let literal = (literalOf p)
+					; Such a row is reached when no row so far is the same one, which needs no look at each.
+					let reached =
+						if (if plain (if (= literal ~) 0 1) 0)
+							match literal
+								cons k _ -> (if (mapGet literals k 0) 0 1)
+								~ -> 0
+						else
+							(useful prev [p])
+					if reached
 						let ⟨b st7⟩ = (infer inside st6 body want)?
-						(go st7 more (if (= g ~) (cons [p] prev) prev) (cons (CArm ⟨p g b⟩) acc))
+						let arms2 = (cons (CArm ⟨p g b⟩) acc)
+						if (= g ~)
+							match literal
+								cons k _ -> (go st7 more (cons [p] prev) arms2 (mapPut literals k 1) plain)
+								~ -> (go st7 more (cons [p] prev) arms2 literals 0)
+						else
+							(go st7 more prev arms2 literals plain)
 					else
 						(errAt ctx at "this arm is never reached")
-		let ⟨carms prev st4⟩ = (go st3 arms ~ ~)?
+		let ⟨carms prev st4⟩ = (go st3 arms ~ ~ mapEmpty 1)?
 		match (missing prev 1)
 			Err _ -> (Ok ⟨(KMatch ⟨cs carms⟩) st4⟩)
 			Ok w ->
@@ -1639,7 +1665,7 @@ letrec signatures = fn (ctx ds n isLast seen)
 				DDef def ->
 					let name = (dname def)
 					let pos = (dat def)
-					if (member name seen)
+					if (mapGet seen name 0)
 						(errAt ctx pos (cat name " is defined twice"))
 					elseif (found (gvalAt ctx (key (cmod ctx) name)))
 						(errAt ctx pos (cat name " is a built-in of this file"))
@@ -1660,7 +1686,7 @@ letrec signatures = fn (ctx ds n isLast seen)
 						if (if isLast (if (= name "main") (if (dpub def) (if (= t (tArrow tStr tStr)) 0 (if (= t (tArrow tStr (tResult tStr tStr))) 0 1)) 0) 0) 0)
 							(errAt ctx pos "p10 runs only a main of type Str -> Str or Str -> Result Str Str")
 						else
-							(signatures ctx2 more (+ n 1) isLast (cons name seen))
+							(signatures ctx2 more (+ n 1) isLast (mapPut seen name 1))
 				_ -> (signatures ctx more n isLast seen)
 letrec peelArrows = fn (t n acc)
 	if (< n 1)
@@ -1861,7 +1887,7 @@ let checkUnit = fn (env unit file isLast)
 			let env4 = (builtins (cenv ctx4) path)
 			let ctx5 = with ctx4
 				cenv = env4
-			let ctx6 = (signatures ctx5 ds (gcount env4) isLast ~)?
+			let ctx6 = (signatures ctx5 ds (gcount env4) isLast mapEmpty)?
 			let cores = (definitions ctx6 ds ~)?
 			let tests = (testsOf ctx6 ds (gtests env4))?
 			let env6 = (appendCores cores (cenv ctx6))

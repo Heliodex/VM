@@ -91,6 +91,8 @@ columnRow p heads all =
 	match coverOf p
 		Wild => (heads, all)
 		Alts alts => columnAlts alts heads all
+		; Which heads there are only matters where a type can have them all, and there can be any number of numbers and strings.
+		Headed _ _ [] => (heads, [])
 		Headed h _ every => (if list.contains h heads then heads else h :: heads, every)
 
 columnAlts : [core.CPat] -> [Head] -> [(Int, Int, Str)] -> ([Head], [(Int, Int, Str)])
@@ -135,6 +137,19 @@ usefulHead rows all rest =
 	match all
 		[] => False
 		(id, arity, _) :: more => useful (special rows (HCon id) arity []) (wilds arity rest) or usefulHead rows more rest
+
+pub type Literal =
+	| LInt Int
+	| LStr Str
+
+; A pattern that is a number or a string, as that.
+pub literal : core.CPat -> Option Literal
+literal p =
+	match p
+		core.CNum n => Some (LInt n)
+		core.CText s => Some (LStr s)
+		core.CAs inner _ => literal inner
+		_ => None
 
 ; A head with its parts, as written in a message.
 witness : Str -> [Str] -> Str

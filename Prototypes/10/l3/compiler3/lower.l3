@@ -3,6 +3,7 @@
 use code
 use core
 use list
+use map
 use pattern_code as pc
 use tree
 
@@ -179,7 +180,7 @@ definition d total =
 		match c
 			core.KLam _ _ _ => low c
 			_ => tree.IMark line (whole c)
-	tree.index body [] 0 total
+	tree.index body map.empty 0 total
 
 pub lower : core.Checked -> code.Code
 lower checked =
@@ -191,5 +192,5 @@ lower checked =
 	let isMain = tree.eq (tree.headI (tree.IVar 1)) (tree.II -1)
 	let other = dispatch 0 ndefs ntests
 	let entry = tree.ILam 1 (if main < 0 then other else tree.IIf isMain run other)
-	let members = list.map (\d -> definition d total) defs ++ list.map (\t -> tree.index (whole t) [] 0 total) tests ++ [tree.index entry [] 0 total]
+	let members = list.map (\d -> definition d total) defs ++ list.map (\t -> tree.index (whole t) map.empty 0 total) tests ++ [tree.index entry map.empty 0 total]
 	code.CMutual members (code.CVar 0)

@@ -435,11 +435,7 @@ letrec
 								(k (cons (IVar m) vs) o)
 						(letI m v (cpsList more (+ m 1) others))
 				(cps c n after)
-letrec indexOf = fn (l x i)
-	match l
-		~ -> 0
-		cons y t -> (if (= y x) i (indexOf t x (+ i 1)))
-; total is the number of members: global g is total - 1 - g variables beyond the locals.
+; scope is the depth at which each variable in scope was bound, and depth how many there are. total is the number of members: global g is total - 1 - g variables beyond the locals.
 letrec index = fn (e scope depth total)
 	let go =
 		fn x
@@ -447,9 +443,9 @@ letrec index = fn (e scope depth total)
 	match e
 		II n -> (QInt n)
 		INil -> QNil
-		IVar v -> (CVar (indexOf scope v 0))
+		IVar v -> (CVar (- (- depth 1) (mapGet scope v (- depth 1))))
 		IGlobal g -> (CVar (+ depth (- (- total 1) g)))
-		ILam p -> (CLam (index (snd p) (cons (fst p) scope) (+ depth 1) total))
+		ILam p -> (CLam (index (snd p) (mapPut scope (fst p) depth) (+ depth 1) total))
 		IApp p -> (CApp ⟨(go (fst p)) (go (snd p))⟩)
 		IIf p ->
 			let ⟨c a b⟩ = p
@@ -472,7 +468,7 @@ fn checked
 			let total = (+ (+ ndefs ntests) 1)
 			let member =
 				fn i
-					(index i ~ 0 total)
+					(index i mapEmpty 0 total)
 			let defI =
 				fn d
 					let c = (fst d)
