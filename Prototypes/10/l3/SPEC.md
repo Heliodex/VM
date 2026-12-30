@@ -245,7 +245,7 @@ if token is Name _ | Number _ then ... else ...
 - It is one of the comparisons: looser than `|>` and the arithmetic, tighter than `and` and `or`, and it does not chain with another comparison or another `is`.
 - The pattern is a whole pattern, alternatives and all: `x is 1 | 2 and y` is `(x is 1 | 2) and y`. A constructor's values go with it, so `x is Some _` needs no brackets.
 - The pattern **binds no names**: only `_`, `~`, numbers, strings, constructors, lists, tuples, records with such parts, and alternatives of these. A name, or `as`, is an error. To compare with a value, use `==`.
-- As with any comparison, application binds tighter: `not x is None` is `(not x) is None`. Write `not (x is None)`.
+- As with any comparison, application binds tighter, so `not x is None` would be `(not x) is None`, which is rarely meant. It is an **error**: write `not (x is None)` to negate the test, or `(not x) is None` to test what `not` gives.
 - `is` is a keyword, so nothing can be named `is`.
 
 ### Spaces

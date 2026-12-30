@@ -151,9 +151,24 @@ comparison ts =
 			unchained (ast.XBin op a b at) left
 		; is is one of the comparisons, with a pattern, alternatives and all, on its right.
 		tok.Tok { kind = tok.KdSym "is", at } :: more =>
+			let _ = plainNot ts a ?
 			let (p, left) = patterns.pattern more ?
 			unchained (ast.XIs a p at) left
 		_ => Ok (a, rest)
+
+; That not x is P, which could be read two ways, has brackets. ts starts the left side, which is a: a call of not that no bracket holds.
+plainNot : [tok.Tok] -> ast.Expr -> Result ~ Str
+plainNot ts a =
+	match ts
+		tok.Tok { kind = tok.KdName "not", at } :: _ if callsNot a => stream.errorAt at "not takes only what is right after it, so this could be read two ways: write not (x is P) to negate the test, or (not x) is P to test what not gives"
+		_ => Ok ~
+
+callsNot : ast.Expr -> Bool
+callsNot e =
+	match e
+		ast.XApp (ast.XName "not" _) _ _ => True
+		ast.XTry inner _ => callsNot inner
+		_ => False
 
 unchained : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
 unchained e ts =
