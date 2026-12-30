@@ -86,11 +86,7 @@ constructed m n ts at =
 			Ok (p, True, left)
 		_ =>
 			let (args, left) = arguments ts [] ?
-			let bare =
-				match args
-					[] => True
-					_ => False
-			Ok (ast.PCtor m n args at, bare, left)
+			Ok (ast.PCtor m n args at, args is [], left)
 
 record : Str -> Str -> [tok.Tok] -> Int -> stream.Parsed ast.Pat
 record m n ts at =
@@ -109,9 +105,7 @@ field ts =
 
 pub starts : [tok.Tok] -> Bool
 starts ts =
-	match stream.kind ts
-		tok.KdInt _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _ | tok.KdSym "(" | tok.KdSym "[" => True
-		_ => False
+	stream.kind ts is tok.KdInt _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _ | tok.KdSym ("(" | "[")
 
 pub arguments : [tok.Tok] -> [ast.Pat] -> stream.Parsed [ast.Pat]
 arguments ts found =

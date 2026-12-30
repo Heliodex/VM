@@ -25,10 +25,7 @@ applied ts =
 		_ => atom ts
 
 pub startsAtom : [tok.Tok] -> Bool
-startsAtom ts =
-	match stream.kind ts
-		tok.KdName _ | tok.KdUpper _ | tok.KdSym "(" | tok.KdSym "[" => True
-		_ => False
+startsAtom ts = stream.kind ts is tok.KdName _ | tok.KdUpper _ | tok.KdSym ("(" | "[")
 
 ; The types that a named type is given.
 pub arguments : [tok.Tok] -> [ast.Syn] -> stream.Parsed [ast.Syn]

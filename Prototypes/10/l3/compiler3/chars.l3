@@ -14,10 +14,7 @@ isName c = isLower c or isUpper c or isDigit c
 
 ; Whether the character is space between tokens: a line break and a comment count.
 pub isGap : Int -> Bool
-isGap c =
-	match c
-		' ' | '\t' | '\r' | '\n' | ';' => True
-		_ => False
+isGap c = c is ' ' | '\t' | '\r' | '\n' | ';'
 
 ; Whether there is no name character here to run into what came before.
 pub startsName : [Int] -> Bool

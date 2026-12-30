@@ -11,22 +11,13 @@ pub(all) type State = { frames : [Frame], done : [tok.Tok] }
 pub file : [Frame]
 file = [Frame { levels = [0], waiting = False }]
 
-isBlock : [Frame] -> Bool
-isBlock frames =
-	match frames
-		Frame { levels = _ :: _ } :: _ => True
-		_ => False
-
 ; Whether there is anything inside the file's own frame.
 pub isNested : [Frame] -> Bool
-isNested frames =
-	match frames
-		_ :: _ :: _ => True
-		_ => False
+isNested frames = frames is _ :: _ :: _
 
 ; Whether the next token is the first that layout puts in a new line.
 pub readsLayout : [Frame] -> Bool
-readsLayout frames = isBlock frames
+readsLayout frames = frames is Frame { levels = _ :: _ } :: _
 
 top : [Int] -> Int
 top levels =
@@ -49,10 +40,8 @@ continues kind =
 
 pub isBinary : Str -> Bool
 isBinary s =
-	match s
-		"*" | "/" | "%" | "+" | "-" | "::" | "++" | ".." | "==" => True
-		"!=" | "<" | "<=" | ">" | ">=" | "|>" | "and" | "or" | "is" => True
-		_ => False
+	(s is "*" | "/" | "%" | "+" | "-" | "::" | "++" | ".." | "=="
+		| "!=" | "<" | "<=" | ">" | ">=" | "|>" | "and" | "or" | "is")
 
 ; The tokens that a line's start puts before its first token, which is kind, indented by indent tabs.
 lineStart : tok.Kind -> [Int] -> Int -> tok.Place -> [tok.Tok] -> Result ([Int], [tok.Tok]) Str

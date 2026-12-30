@@ -15,10 +15,7 @@ done ts value =
 		_ => stream.unexpected ts "the end of the declaration"
 
 isLayout : tok.Tok -> Bool
-isLayout t =
-	match t
-		tok.Tok tok.KdIn _ _ | tok.Tok tok.KdDe _ _ | tok.Tok tok.KdNL _ _ => True
-		_ => False
+isLayout t = t is tok.Tok (tok.KdIn | tok.KdDe | tok.KdNL) _ _
 
 flat : [tok.Tok] -> [tok.Tok]
 flat ts = list.filter (\t -> not (isLayout t)) ts
@@ -107,16 +104,11 @@ aliasDecl visibility ts at =
 	done left (ast.DAlias visibility name vars t at)
 
 isClass : [tok.Tok] -> Bool
-isClass ts =
-	match stream.kind ts
-		tok.KdUpper "Ord" | tok.KdUpper "Eq" | tok.KdUpper "Key" => True
-		_ => False
+isClass ts = stream.kind ts is tok.KdUpper ("Ord" | "Eq" | "Key")
 
 startsConstraints : [tok.Tok] -> Bool
 startsConstraints ts =
-	match ts
-		_ :: tok.Tok (tok.KdName _) _ _ :: tok.Tok (tok.KdSym s) _ _ :: _ => isClass ts and (s == "." or s == ",")
-		_ => False
+	isClass ts and ts is _ :: tok.Tok (tok.KdName _) _ _ :: tok.Tok (tok.KdSym ("." | ",")) _ _ :: _
 
 constraints : [tok.Tok] -> [(Str, Str, Int)] -> stream.Parsed [(Str, Str, Int)]
 constraints ts found =
@@ -232,14 +224,8 @@ forVars ts found =
 closers : [tok.Tok] -> [tok.Tok] -> ([tok.Tok], [tok.Tok])
 closers back ends =
 	match back
-		t :: more if isCloser t => closers more (t :: ends)
+		((tok.Tok (tok.KdDe | tok.KdNL | tok.KdEof) _ _) as t) :: more => closers more (t :: ends)
 		_ => (ends, back)
-
-isCloser : tok.Tok -> Bool
-isCloser t =
-	match t
-		tok.Tok tok.KdDe _ _ | tok.Tok tok.KdNL _ _ | tok.Tok tok.KdEof _ _ => True
-		_ => False
 
 testDecl : [tok.Tok] -> Int -> Result ast.Decl Str
 testDecl ts at =
@@ -258,10 +244,7 @@ testDecl ts at =
 		_ => testBody [] main fuel at
 
 isSignature : [tok.Tok] -> Bool
-isSignature ts =
-	match ts
-		tok.Tok (tok.KdName _) _ _ :: tok.Tok (tok.KdSym ":") _ _ :: _ => True
-		_ => False
+isSignature ts = ts is tok.Tok (tok.KdName _) _ _ :: tok.Tok (tok.KdSym ":") _ _ :: _
 
 ; The signature's definition is the piece after it.
 definitionOf : Int -> Str -> Int -> ([(Str, Str, Int)], ast.Syn) -> [[tok.Tok]] -> Result ast.Decl Str

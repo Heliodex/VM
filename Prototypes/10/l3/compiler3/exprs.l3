@@ -47,7 +47,7 @@ conditional ts at =
 	let (yes, afterYes) = body afterThen ?
 	let atElse =
 		match afterYes
-			tok.Tok tok.KdNL _ _ :: (tok.Tok (tok.KdSym "else") _ _ :: _) => stream.rest afterYes
+			tok.Tok tok.KdNL _ _ :: ((tok.Tok (tok.KdSym "else") _ _ :: _) as fromElse) => fromElse
 			_ => afterYes
 	let afterElse = stream.expect atElse "else" ?
 	let (no, left) = body afterElse ?
@@ -115,10 +115,7 @@ andExpr ts =
 		_ => Ok (a, rest)
 
 isComparison : Str -> Bool
-isComparison s =
-	match s
-		"==" | "!=" | "<" | "<=" | ">" | ">=" => True
-		_ => False
+isComparison s = s is "==" | "!=" | "<" | "<=" | ">" | ">="
 
 comparison : [tok.Tok] -> stream.Parsed ast.Expr
 comparison ts =
@@ -135,8 +132,7 @@ comparison ts =
 
 unchained : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
 unchained e ts =
-	let next = stream.symbol ts
-	if isComparison next or next == "is" then
+	if stream.symbol ts is "==" | "!=" | "<" | "<=" | ">" | ">=" | "is" then
 		stream.errorAt (stream.position ts) "comparisons do not chain: use and, or brackets"
 	else
 		Ok (e, ts)
@@ -159,7 +155,7 @@ join : [tok.Tok] -> stream.Parsed ast.Expr
 join ts =
 	let (a, rest) = sum ts ?
 	match rest
-		tok.Tok (tok.KdSym op) at _ :: more if op == "::" or op == "++" or op == ".." =>
+		tok.Tok (tok.KdSym (("::" | "++" | "..") as op)) at _ :: more =>
 			let (b, left) = join more ?
 			Ok (ast.XBin op a b at, left)
 		_ => Ok (a, rest)
@@ -172,7 +168,7 @@ sum ts =
 summed : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
 summed a ts =
 	match ts
-		tok.Tok (tok.KdSym op) at _ :: more if op == "+" or op == "-" =>
+		tok.Tok (tok.KdSym (("+" | "-") as op)) at _ :: more =>
 			let (b, rest) = product more ?
 			summed (ast.XBin op a b at) rest
 		_ => Ok (a, ts)
@@ -185,7 +181,7 @@ product ts =
 multiplied : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
 multiplied a ts =
 	match ts
-		tok.Tok (tok.KdSym op) at _ :: more if op == "*" or op == "/" or op == "%" =>
+		tok.Tok (tok.KdSym (("*" | "/" | "%") as op)) at _ :: more =>
 			let (b, rest) = application more ?
 			multiplied (ast.XBin op a b at) rest
 		_ => Ok (a, ts)
@@ -209,10 +205,8 @@ application ts =
 
 startsOperand : [tok.Tok] -> Bool
 startsOperand ts =
-	match stream.kind ts
-		tok.KdInt _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _ => True
-		tok.KdSym "(" | tok.KdSym "[" | tok.KdSym "{" | tok.KdSym "neg" => True
-		_ => False
+	(stream.kind ts is tok.KdInt _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _
+		| tok.KdSym ("(" | "[" | "{" | "neg"))
 
 arguments : [tok.Tok] -> [ast.Expr] -> stream.Parsed [ast.Expr]
 arguments ts found =

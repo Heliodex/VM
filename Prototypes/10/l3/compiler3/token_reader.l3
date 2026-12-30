@@ -32,10 +32,8 @@ word text =
 
 isKeyword : Str -> Bool
 isKeyword w =
-	match w
-		"use" | "as" | "type" | "alias" | "pub" | "test" | "if" => True
-		"then" | "else" | "match" | "let" | "and" | "or" | "with" | "is" => True
-		_ => False
+	(w is "use" | "as" | "type" | "alias" | "pub" | "test" | "if"
+		| "then" | "else" | "match" | "let" | "and" | "or" | "with" | "is")
 
 ; A number. sign is 1, or -1 after a - that negates, which signWidth counts.
 number : [Int] -> Int -> Int -> tok.Place -> Result Read Str
@@ -75,7 +73,9 @@ unknownEscape : Int -> tok.Place -> Result a Str
 unknownEscape width at = tok.error (tok.Place { line = at.line, col = at.col + width }) "unknown escape"
 
 oneCharacter : Int -> Bool
-oneCharacter c = list.contains c ['*', '/', '%', '+', '-', '<', '>', '=', '(', ')', '[', ']', '{', '}', ',', '.', ':', '?', '\\', '|']
+oneCharacter c =
+	(c is '*' | '/' | '%' | '+' | '-' | '<' | '>' | '=' | '(' | ')'
+		| '[' | ']' | '{' | '}' | ',' | '.' | ':' | '?' | '\\' | '|')
 
 ; A symbol of two characters, or else of one.
 symbol : [Int] -> Option (Str, [Int], Int)

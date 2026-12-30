@@ -29,10 +29,7 @@ stable xs =
 		_ => True
 
 endsLine : Str -> Bool
-endsLine s =
-	match list.reverse (str.chars s)
-		'\n' :: _ => True
-		_ => False
+endsLine s = list.reverse (str.chars s) is '\n' :: _
 
 putAll : [(Int, Int)] -> Map Int Int -> Map Int Int
 putAll pairs m = list.fold (\into (k, v) -> map.put into k v) m pairs

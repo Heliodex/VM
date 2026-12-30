@@ -60,23 +60,13 @@ blank text rest cursor =
 
 ; Whether a - here may negate as far as what comes before it goes: nothing, or an opening bracket.
 atStart : [tok.Tok] -> Bool
-atStart done =
-	match done
-		[] => True
-		tok.Tok (tok.KdSym s) _ _ :: _ => opens s
-		_ => False
+atStart done = done is [] | tok.Tok (tok.KdSym ("(" | "[" | "{")) _ _ :: _
 
 opens : Str -> Bool
-opens s =
-	match s
-		"(" | "[" | "{" => True
-		_ => False
+opens s = s is "(" | "[" | "{"
 
 closes : Str -> Bool
-closes s =
-	match s
-		")" | "]" | "}" => True
-		_ => False
+closes s = s is ")" | "]" | "}"
 
 ; Whether the tokens so far are the path of a use, where / has no spaces.
 inUse : [tok.Tok] -> Bool
@@ -89,10 +79,7 @@ inUse done =
 
 ; A comma has space or a line break after it.
 startsBlank : [Int] -> Bool
-startsBlank text =
-	match text
-		' ' :: _ | '\t' :: _ | '\r' :: _ | '\n' :: _ => True
-		_ => False
+startsBlank text = text is (' ' | '\t' | '\r' | '\n') :: _
 
 ; A binary operator has space on both sides. The first token of all, when it is one, is left to the parser, which has a better thing to say.
 spacing : reader.Read -> Cursor -> Result Bool Str
