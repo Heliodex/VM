@@ -1,6 +1,6 @@
 # What writing the compiler in L3 showed
 
-The first three stages, the tokenizer with layout, the parser and the checker, are written in L3 (`compiler3/`). This lists what was awkward, the worst first. Nothing here changed the language.
+The four stages, the tokenizer with layout, the parser, the checker and the lowering, are written in L3 (`compiler3/`), and compile themselves. This lists what was awkward, the worst first. Nothing here changed the language.
 
 1. **A stage cannot be run.** A program's only entry is a `pub main : Str -> Str` (or `Result Str Str`), and a stage gives a list of tokens. The test finds `lex` in the linked module by the line of its signature, since the module keeps no names (`../fast/l3lex_test.go`). Replacing the L2 compiler needs a way to name an entry of any type, or all the stages in one L3 program whose `main` gives text or bytes.
 2. **Sharing values with L2 rests on an unwritten fact.** An L3 constructor, tuple, `Str`, list, `Bool` and `Result` are laid out as L2's are, so the L2 parser reads the L3 tokens with no adapter. Nothing in either specification says so, and only the differential test would notice a change.
@@ -46,3 +46,11 @@ The signatures, `?`, `is`, `as` and the coverage check carried over well: every 
 6. **Few list functions.** `any`, `find` and a map over two lists were each written out, several times. `map` has no `member`: `not (map.get m k is None)`.
 7. **Keywords as field names.** A field or function for a type, `try` or `not` is `type_`, `try_`, `not_`.
 8. **Other files' constructors are qualified** (lex, 5): `core.` and `ast.` are on most lines of `infer.l3`.
+
+## From the lowering
+
+It is mostly functions over trees and continuations, which L3 does well: lambdas that take several values, and layout inside brackets, were enough for the continuation-passing part, and every file but for a name gave the same bytes on its first run.
+
+1. **`test` is a keyword,** and is what the L2 version calls a pattern's test: the functions are `matches`, and a local is `zero`. The message, "expected a name, but found test", points at the place.
+2. **No local recursion** again (checker, 5): `fields`, `any` and `choose`, inner `letrec`s in L2, are top-level functions that are passed what they used to see.
+3. **The names of a file cannot be used short** (lex, 5): `tree.` is on most lines of `lower.l3`.

@@ -126,3 +126,34 @@ The L3 checker is 2115 lines in 18 files against 1876 in one, and about 30% more
 It gives the same bytes as `check.l2`, numbers of locals included: unknowns and locals share one counter, so both allocate in the same order. Where `check.l2` keeps a list of the names seen, the L3 version keeps a map, which gives the same result.
 
 `l3check_test.go` and `l3checkgen_test.go` hold the two together: every L3 file as a program, every string of the Go tests that looks like a source, a source for each of the checker's messages, declarations changed after parsing (so that nearly every change reaches the checker), programs written at random to the types of their parts, and deep and long programs.
+
+## The lowering in L3, and the whole compiler
+
+`compiler3/lower.l3` and the files it uses against `lower.l2`, on the checked program of the L3 checker (`-bench 'L3Lower$'`, three runs, a 4-core machine):
+
+| | in L2 | in L3 |
+| --- | ---: | ---: |
+| steps (millions) | 4.55 | 4.28 |
+| ms to run | 88–91 | 84–89 |
+| allocations (thousands) | 232 | 161 |
+| MB allocated | 7.6 | 5.1 |
+| ms to compile, from source, no cache | 465–515 | 370–390 |
+
+With it all four stages are in L3, and the compiler in L3 compiles itself: the seed it makes of itself is the one the compiler in L2 makes of it, byte for byte, and so is the next (97,831 bytes).
+
+"In L3" below is the compiler after it has compiled itself, and "in L2" is the one `p10` uses. The front end is lex, parse, check and lower on the four programs that are the compiler in L3 (`-bench L3Whole`); the other rows are whole compiles with lift and link, which the two share, and no cache (`-bench L3Program`).
+
+| | in L2 | in L3 |
+| --- | ---: | ---: |
+| front end, steps (millions) | 122.9 | 94.9 |
+| front end, s to run | 2.26–2.28 | 1.84–2.06 |
+| front end, allocations (millions) | 6.53 | 6.78 |
+| front end, MB allocated | 222 | 206 |
+| `words.l3`, ms to compile | 184–189 | 148–160 |
+| the compiler in L3, s to compile | 2.6–3.0 | 2.4–2.6 |
+| the compiler in L3, MB allocated | 247 | 231 |
+| the compiler in L3, peak MB of the process | 51–52 | 48 |
+
+The L3 compiler takes 23% fewer steps. The time it saves is less than that and, on the largest compile, close to how much the runs vary. It makes slightly more allocations, from the lexer's records, and smaller ones.
+
+The two nest their evaluations differently, so the largest program each can take differs where the machine's limit is what stops it: on seven shapes of long and deep program the one in L3 takes as large a one as the one in L2, or larger (`?` after `?`: 7,400 lines against 6,400).

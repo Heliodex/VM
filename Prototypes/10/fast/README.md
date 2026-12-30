@@ -35,9 +35,25 @@ After a change to `../l3/compiler/`, `P10_SEED_WRITE=1 go test -run L3Seed` rebu
 
 ## Not done
 
-- The compiler is not yet written in L3: only its first three stages are (the tokenizer, the parser and the checker), in `../l3/compiler3/`, and `p10` does not use them. `l3lex_test.go`, `l3parse_test.go`, `l3check_test.go` and `l3checkgen_test.go` hold them against `lex.l2`, `parse.l2` and `check.l2` (`P10_L3LEX_FULL=1`, `P10_L3PARSE_FULL=1` and `P10_L3CHECK_FULL=1` for the whole sweeps, the last tens of minutes, with `-timeout 120m`; `-fuzz FuzzL3Lex` or `FuzzL3Parse` for more). See `../l3/FRICTION.md`.
 - A plain test that fails is reported by its line, without the two values.
 - A value that needs itself is reported by the machine by its number, not its name.
+
+## The compiler written in L3
+
+`../l3/compiler3/` is the same four stages written in L3. They give the same values as those in L2, and compile themselves to the same bytes. **`p10` does not use them**: it compiles with the stages in L2, and only the tests build the others.
+
+- `l3lex_test.go`, `l3parse_test.go`, `l3check_test.go`, `l3checkgen_test.go` and `l3lower_test.go` hold each stage against the one in L2 (`P10_L3LEX_FULL=1`, `P10_L3PARSE_FULL=1`, `P10_L3CHECK_FULL=1` and `P10_L3LOWER_FULL=1` for the whole sweeps, some of tens of minutes, with `-timeout 120m`; `-fuzz FuzzL3Lex` or `FuzzL3Parse` for more).
+- `TestL3SelfCompile` (`l3self_test.go`) compiles the compiler in L3 with the one in L2, then with itself, and again: the three seeds are the same bytes.
+- `P10_L3SELF=1 go test -run L3InL3 -timeout 60m` compares the module, or the message, that each compiler makes of every L3 file, every string of the tests and some thousands of generated programs. It takes about 7 minutes.
+- `P10_L3_IN_L3=1` makes every test that compiles L3 use the compiler written in L3.
+
+What it still takes from L2:
+
+- **Lift**, the last step to a module, is L2's (`../l2/programs/boot/lift.l2`, from `testdata/seed.p10`).
+- **The first build** is by the compiler in L2. There is no committed seed of the one in L3.
+- **The way in.** A program's only entry is its `main`, so the tests find each stage's function in its module by the line of its signature (`l3Function`). Building a seed outside the tests needs that, or a proper way to name an entry.
+
+See `../l3/FRICTION.md`, and `../DESIGN.md` for what it costs.
 
 ## The two ports, against L2
 
