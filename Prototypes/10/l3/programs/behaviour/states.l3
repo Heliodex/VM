@@ -147,3 +147,15 @@ again x =
 	(v, x)
 
 test again 1 == (2, 103)
+
+; A mark stops the name from giving the old value. A lambda or a partial call made before it keeps what it had.
+kept : Int -> (Int, Int, Int)
+kept x =
+	let st = St { next = x, log = [] }
+	let later = \n -> st.next + n
+	let adding = added st
+	let _ = fresh @st
+	let (b, _) = adding 100
+	(later 0, b, st.next)
+
+test kept 5 == (5, 105, 6)

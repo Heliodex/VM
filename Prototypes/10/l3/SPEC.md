@@ -175,7 +175,14 @@ both st =
 
 `@` is written against its name, with space or an opening bracket before it.
 
-A mark does not change what a lambda made before it sees: it still has the old value.
+`@` stops the **name** from giving the old value later. It changes no value: what was made from the old one keeps what it had, so a lambda or a partial call made before a mark still has the old value, also when it is used afterwards.
+
+```
+let next = \n -> st.next + n
+let a = fresh @st
+; next still counts from the old st
+(next 0, st.next)
+```
 
 **Why:** a state passed by hand takes a new name at each step, `st2`, `st3`, and a wrong number is easy to write and hard to see.
 

@@ -85,12 +85,4 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
     - A constructor is a call: `Some @x` is checked like any other, and fails on the types.
     - Where marks may be depends only on the syntax, so the parser reports it, before any mistake of types.
 
-41. **A lambda that holds the old value.** Not decided. Rule 8 keeps marks where no later line can use the old value by name, but a lambda made before a mark still has the old value, and may be called after:
-
-    ```
-    let next = \n -> st.next + n
-    let a = fresh @st
-    next 0
-    ```
-
-    This is accepted, and means what it would with numbered names. *Or:* refuse a mark on a name that an earlier lambda of its scope reads, which would refuse harmless ones too, such as a lambda already passed to `list.map`.
+41. **A value made before a mark.** *Resolved:* the user decided to accept it as built. A lambda or a partial call made before a mark keeps the old value, and may be used after: `@` stops the name from giving the old value later, and changes no value (SPEC.md section 3).
