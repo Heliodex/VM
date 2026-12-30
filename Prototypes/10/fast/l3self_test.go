@@ -2,7 +2,6 @@ package fast
 
 import (
 	"bytes"
-	"encoding/binary"
 	"fmt"
 	"io/fs"
 	"math/rand/v2"
@@ -10,62 +9,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 )
 
-// The whole L3 compiler written in L3: its four stages compile L3 to the desugarer's code, and L2's lift, which is not part of it, makes the module. Nothing outside the tests builds it: p10 compiles with the stages in L2.
+// The whole L3 compiler written in L3, against the one written in L2.
 
-// With P10_L3_IN_L3=1 every test here that compiles L3 uses the compiler written in L3, built by the one written in L2.
-func init() {
-	if os.Getenv("P10_L3_IN_L3") == "" {
-		return
-	}
-
-	inL2 := L3Stages
-	L3Stages = sync.OnceValues(func() (Stages, error) {
-		stages, err := inL2()
-		if err != nil {
-			return nil, err
-		}
-
-		l2, err := SeedStages()
-		if err != nil {
-			return nil, err
-		}
-
-		seed, err := l3InL3Seed(stages, l2)
-		if err != nil {
-			return nil, err
-		}
-
-		return decodeL3Stages(seed)
-	})
-}
-
-// l3InL3Seed compiles the L3 compiler written in L3 with these stages, and gives it as a seed, in the form of testdata/l3seed.p10.
-func l3InL3Seed(stages, l2 Stages) ([]byte, error) {
-	var out []byte
-
-	for _, name := range l3StageNames {
-		p, err := l3InL3Stage(stages, l2, name)
-		if err != nil {
-			return nil, err
-		}
-
-		b, err := EncodeProgram(p)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
-		}
-
-		out = binary.AppendUvarint(out, uint64(len(b)))
-		out = append(out, b...)
-	}
-
-	return out, nil
-}
-
-// The compiler written in L3 compiles itself to the same bytes. The first generation is compiled by the compiler written in L2, and each after it by the one before.
+// The compiler written in L2 and the compiler written in L3 make the same seed of the one in L3: the seed that p10 compiles with is what either would build.
 func TestL3SelfCompile(t *testing.T) {
 	t.Parallel()
 
@@ -73,35 +22,19 @@ func TestL3SelfCompile(t *testing.T) {
 		t.Skip("self-compile: not run with -short")
 	}
 
-	l2, err := SeedStages()
+	inL2, err := L3InL2Stages()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	stages, err := decodeL3Stages(l3seed)
+	b, err := l3SelfSeed(inL2, testStages(t), l3Compiler3)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	var seeds [][]byte
-
-	for generation := 1; generation <= 3; generation++ {
-		seed, err := l3InL3Seed(stages, l2)
-		if err != nil {
-			t.Fatalf("generation %d: %v", generation, err)
-		}
-
-		if stages, err = decodeL3Stages(seed); err != nil {
-			t.Fatalf("generation %d: %v", generation, err)
-		}
-
-		seeds = append(seeds, seed)
-		t.Logf("generation %d: %d bytes", generation, len(seed))
-	}
-
-	// The first equals the second only if the compiler in L3 gives what the one in L2 gives for its own sources.
-	if !bytes.Equal(seeds[0], seeds[1]) || !bytes.Equal(seeds[1], seeds[2]) {
-		t.Fatal("no fixed point")
+	// That the seed compiles the sources to itself is TestL3Seed's.
+	if !bytes.Equal(b, l3seed) {
+		t.Fatalf("the compiler in L2 makes %d bytes of ../l3/compiler3, not testdata/l3seed.p10", len(b))
 	}
 }
 
@@ -151,7 +84,7 @@ func l3CompiledBytes(t testing.TB, stages Stages, load Loader, path string) stri
 	return string(out)
 }
 
-// Every program makes the same module, or the same message, whether it is compiled by the compiler written in L2 or by the one in L3 that has compiled itself. It takes minutes, so it is asked for: P10_L3SELF=1.
+// Every program makes the same module, or the same message, whether it is compiled by the compiler written in L2 or by the one in L3, from its seed. It takes minutes, so it is asked for: P10_L3SELF=1.
 func TestL3InL3Programs(t *testing.T) {
 	t.Parallel()
 
@@ -163,33 +96,13 @@ func TestL3InL3Programs(t *testing.T) {
 		t.Skip("self-compile: not run with -short")
 	}
 
-	l2, err := SeedStages()
+	inL2, err := L3InL2Stages()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	inL2, err := decodeL3Stages(l3seed)
+	stages, err := decodeL3Stages(l3seed)
 	if err != nil {
-		t.Fatal(err)
-	}
-
-	// Compiled by the compiler written in L2, and then by itself.
-	first, err := l3InL3Seed(inL2, l2)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	stages, err := decodeL3Stages(first)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	second, err := l3InL3Seed(stages, l2)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if stages, err = decodeL3Stages(second); err != nil {
 		t.Fatal(err)
 	}
 

@@ -2,7 +2,7 @@
 
 The four stages, the tokenizer with layout, the parser, the checker and the lowering, are written in L3 (`compiler3/`), and compile themselves. This lists what was awkward, the worst first. Nothing here changed the language.
 
-1. **A stage cannot be run.** A program's only entry is a `pub main : Str -> Str` (or `Result Str Str`), and a stage gives a list of tokens. The test finds `lex` in the linked module by the line of its signature, since the module keeps no names (`../fast/l3lex_test.go`). Replacing the L2 compiler needs a way to name an entry of any type, or all the stages in one L3 program whose `main` gives text or bytes.
+1. **A stage cannot be run.** A program's only entry is a `pub main : Str -> Str` (or `Result Str Str`), and a stage gives a list of tokens. Only the code that builds the compiler can name another entry (`../fast/l3boot.go`); a program that wants to hand a value of any type to another run still cannot.
 2. **Sharing values with L2 rests on an unwritten fact.** An L3 constructor, tuple, `Str`, list, `Bool` and `Result` are laid out as L2's are, so the L2 parser reads the L3 tokens with no adapter. Nothing in either specification says so, and only the differential test would notice a change.
 3. ~~No test of a value against a pattern.~~ Added: `value is pattern`.
 4. ~~No `as` pattern.~~ Added: `pattern as name`.

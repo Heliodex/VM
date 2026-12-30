@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-// The third stage of the L3 compiler written in L3, the checker, held against ../l3/compiler/check.l2: as for the stages before it (l3lex_test.go, l3parse_test.go), it must give the same bytes for the same files, which the L2 lowering and the property runner read as they are. Only this test runs it.
+// The third stage of the L3 compiler written in L3, the checker, held against ../l3/compiler/check.l2: as for the stages before it (l3lex_test.go, l3parse_test.go), it must give the same bytes for the same files, which the lowering and the property runner read as they are.
 
 type l3Checking struct {
 	t testing.TB

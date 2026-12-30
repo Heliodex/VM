@@ -9,7 +9,7 @@ import (
 	"sync"
 )
 
-// The L3 compiler (../l3/SPEC.md). Its front end is four programs written in L2 (../l3/compiler/): the tokenizer and layout, the parser, the checker and the lowering. The lowering gives the desugarer's code, which L2's lift stage makes into a module. All the files of a program are checked together and make one module.
+// The L3 compiler (../l3/SPEC.md). Its front end is four programs written in L3 (../l3/compiler3/): the tokenizer and layout, the parser, the checker and the lowering. They are run from a seed (l3boot.go). The lowering gives the desugarer's code, which L2's lift stage makes into a module. All the files of a program are checked together and make one module.
 //
 // With a cache, two things are kept (../DESIGN.md): the declarations of each file, under its text, and the module of each program, under the path and text of every file it is made of. Both keys have the compiler (CompilerID) in them.
 
@@ -51,7 +51,7 @@ type (
 	}
 )
 
-// The constructors of ast.l2's Decl, by tag.
+// The constructors of ast.l2's Decl that are read here, by tag.
 const (
 	declUse = 0
 	declTest = 4
@@ -68,7 +68,7 @@ var (
 	//go:embed testdata/l3seed.p10
 	l3seed []byte
 
-	// L3Stages are the stages of the L3 compiler, from the seed built into the program.
+	// L3Stages are the stages of the L3 compiler written in L3, from the seed built into the program.
 	L3Stages = sync.OnceValues(func() (Stages, error) {
 		return decodeL3Stages(l3seed)
 	})
@@ -95,31 +95,6 @@ func decodeL3Stages(b []byte) (Stages, error) {
 	}
 
 	return s, nil
-}
-
-// CompileL3Stages compiles the L3 compiler's sources, under root, with the L2 compiler, and gives them as one file.
-func CompileL3Stages(l2 Stages, root string) ([]byte, error) {
-	c := NewCompiler(l2, FileLoader(root))
-
-	var out []byte
-
-	for _, name := range l3StageNames {
-		compiled, err := c.Compile("compiler/" + name + ".l2")
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
-		}
-
-		// The stages' inputs are made by the stage before, so they are not checked.
-		b, err := EncodeProgram(compiled.Unchecked)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
-		}
-
-		out = binary.AppendUvarint(out, uint64(len(b)))
-		out = append(out, b...)
-	}
-
-	return out, nil
 }
 
 func stageRun(stages Stages, stage string, input Value) (Value, error) {
@@ -359,7 +334,8 @@ func (b *l3Build) module(l2 func() (Stages, error), units []Value) (Value, error
 	return tuple(hasMain, props, lifted), nil
 }
 
-func (b *l3Build) compile(l2 func() (Stages, error), path string) (*L3Compiled, error) {
+// fileUnits loads the file at path (ending .l3) and those it uses, and gives them as the checker takes them.
+func (b *l3Build) fileUnits(path string) ([]Value, error) {
 	name, ok := strings.CutSuffix(path, ".l3")
 	if !ok {
 		return nil, fmt.Errorf("%s does not end in .l3", path)
@@ -369,9 +345,6 @@ func (b *l3Build) compile(l2 func() (Stages, error), path string) (*L3Compiled, 
 		return nil, err
 	}
 
-	c := &L3Compiled{
-		Parsed: b.parsed,
-	}
 	units := make([]Value, len(b.units))
 
 	for i, u := range b.units {
@@ -380,8 +353,24 @@ func (b *l3Build) compile(l2 func() (Stages, error), path string) (*L3Compiled, 
 			return nil, err
 		}
 
-		c.files = append(c.files, u.path+".l3")
 		units[i] = v
+	}
+
+	return units, nil
+}
+
+func (b *l3Build) compile(l2 func() (Stages, error), path string) (*L3Compiled, error) {
+	units, err := b.fileUnits(path)
+	if err != nil {
+		return nil, err
+	}
+
+	c := &L3Compiled{
+		Parsed: b.parsed,
+	}
+
+	for i, u := range b.units {
+		c.files = append(c.files, u.path+".l3")
 
 		for d := u.decls; d != NIL; d = d.(*Cell).Tail {
 			con := d.(*Cell).Head.(*Con)
@@ -407,7 +396,6 @@ func (b *l3Build) compile(l2 func() (Stages, error), path string) (*L3Compiled, 
 	var (
 		key string
 		entry Value
-		err error
 	)
 
 	if b.cache != nil {

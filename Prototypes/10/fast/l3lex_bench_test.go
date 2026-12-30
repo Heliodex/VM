@@ -245,22 +245,12 @@ func BenchmarkL3Lower(b *testing.B) {
 
 // The whole front end of each compiler on the same work: the four programs that are the compiler written in L3, each file of which is lexed and parsed once for each program that has it. Lift, which both share, is not run.
 func BenchmarkL3Whole(b *testing.B) {
-	inL2, err := L3Stages()
+	inL2, err := L3InL2Stages()
 	if err != nil {
 		b.Fatal(err)
 	}
 
-	l2, err := SeedStages()
-	if err != nil {
-		b.Fatal(err)
-	}
-
-	seed, err := l3InL3Seed(inL2, l2)
-	if err != nil {
-		b.Fatal(err)
-	}
-
-	inL3, err := decodeL3Stages(seed)
+	inL3, err := L3Stages()
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -401,7 +391,7 @@ func BenchmarkL3LowerCompile(b *testing.B) {
 
 // A whole compile, lift and link included, with no cache, by each compiler: of the word counter, and of the compiler written in L3.
 func BenchmarkL3Program(b *testing.B) {
-	inL2, err := L3Stages()
+	inL2, err := L3InL2Stages()
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -411,12 +401,7 @@ func BenchmarkL3Program(b *testing.B) {
 		b.Fatal(err)
 	}
 
-	seed, err := l3InL3Seed(inL2, l2)
-	if err != nil {
-		b.Fatal(err)
-	}
-
-	inL3, err := decodeL3Stages(seed)
+	inL3, err := L3Stages()
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -438,7 +423,7 @@ func BenchmarkL3Program(b *testing.B) {
 			b.ReportAllocs()
 
 			for b.Loop() {
-				if _, err := l3InL3Seed(compiler.stages, l2); err != nil {
+				if _, err := l3SelfSeed(compiler.stages, l2, l3Compiler3); err != nil {
 					b.Fatal(err)
 				}
 			}

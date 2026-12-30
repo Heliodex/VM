@@ -11,7 +11,7 @@ import (
 	"unicode/utf8"
 )
 
-// The second stage of the L3 compiler written in L3, the parser, held against ../l3/compiler/parse.l2: as for the tokenizer (l3lex_test.go), it must give the same bytes for the same tokens, which the L2 checker reads as they are. Only this test runs it.
+// The second stage of the L3 compiler written in L3, the parser, held against ../l3/compiler/parse.l2: as for the tokenizer (l3lex_test.go), it must give the same bytes for the same tokens, which the checker reads as they are.
 
 type l3Parsing struct {
 	t testing.TB

@@ -66,3 +66,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 ## Nothing
 
 37. **`~`.** *Resolved:* the user decided to add a type with one value, both written `~`. It is usable as a pattern, has `==` and is a map key but has no order, and property tests make it up and write it as `~`. `main` is as before. *Chosen* where that leaves room: at run time it is nil, the product of no values (`../SPEC.md` section 7); `~` is a symbol, so it is no name and takes no prefix; `~` in place of a list, or a list in place of `~`, adds that the empty list is `[]` to the message; `-~` is a type error, like negating anything but an `Int`. No library signature changed: none gave a value that only stood for nothing.
+
+## Building the compiler
+
+38. **A stage's entry.** *Resolved:* the user decided that the stages stay separate programs, and that the tool may name any `pub` function as an entry, for building the compiler only: the language and `main` are unchanged, and `p10` gives users no way to run another function. *Chosen:* the function must be written with one parameter.

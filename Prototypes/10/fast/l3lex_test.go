@@ -2,7 +2,6 @@ package fast
 
 import (
 	"bytes"
-	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -18,43 +17,10 @@ import (
 	"unicode/utf8"
 )
 
-// The L3 compiler written in L3 (../l3/compiler3/) so far is its first stage, the tokenizer and layout. It is used only here: p10 compiles with the stages in L2. The stage is held against ../l3/compiler/lex.l2, whose values it must give exactly, since the L2 parser reads them. No adapter is needed: an L3 constructor, tuple, list, Str, Bool and Result are laid out as L2's are, and the types of ../l3/compiler3/token.l3 are declared in the order of ../l3/compiler/ast.l2's.
-
-const l3Compiler3 = "../l3/compiler3/"
-
-// l3Function is the function that a file of a compiled program defines at the top level, as a program of its own, which takes its one argument as a stage takes its input. The module keeps no names, so it is found by the line of its signature, which is the line the machine keeps for it.
-func l3Function(c *L3Compiled, load Loader, file, name string) (*Program, error) {
-	text, _ := load(file)
-	line := 0
-
-	for i, s := range strings.Split(text, "\n") {
-		if strings.HasPrefix(strings.TrimPrefix(s, "pub "), name+" :") {
-			line = i + 1
-		}
-	}
-
-	var found []*Def
-
-	for _, d := range c.Program.Defs {
-		if f, l := c.Place(d); f == file && l == line && d.Arity == 1 {
-			found = append(found, d)
-		}
-	}
-
-	if len(found) != 1 {
-		return nil, fmt.Errorf("%s: %d functions on line %d of %s", name, len(found), line, file)
-	}
-
-	return &Program{
-		Defs: c.Program.Defs,
-		Entry: found[0].Index,
-	}, nil
-}
-
 // l3Built holds each stage that l3Stage has built, so that the tests that run a stage compile it once between them.
 var l3Built sync.Map
 
-// l3Stage is a stage as the L2 compiler's sources give it and as ../l3/compiler3 does: the function of that name, in the file of that name.
+// l3Stage is a stage as the L2 compiler's sources give it and as ../l3/compiler3 does: the function of that name, in the file of that name. The stages in L3 are held against those in L2, whose values they must give exactly. No adapter is needed: an L3 constructor, tuple, list, Str, Bool and Result are laid out as L2's are, and the types of ../l3/compiler3/token.l3 are declared in the order of ../l3/compiler/ast.l2's.
 func l3Stage(t testing.TB, name string) (old, new *Program) {
 	t.Helper()
 
@@ -64,6 +30,11 @@ func l3Stage(t testing.TB, name string) (old, new *Program) {
 	}
 
 	build, _ := l3Built.LoadOrStore(name, sync.OnceValues(func() ([2]*Program, error) {
+		inL2, err := L3InL2Stages()
+		if err != nil {
+			return [2]*Program{}, err
+		}
+
 		stages, err := L3Stages()
 		if err != nil {
 			return [2]*Program{}, err
@@ -74,9 +45,9 @@ func l3Stage(t testing.TB, name string) (old, new *Program) {
 			return [2]*Program{}, err
 		}
 
-		new, err := l3InL3Stage(stages, l2, name)
+		new, err := l3Entry(stages, l2, FileLoader(l3Compiler3), name+".l3", name)
 
-		return [2]*Program{stages[name], new}, err
+		return [2]*Program{inL2[name], new}, err
 	}))
 
 	both, err := build.(func() ([2]*Program, error))()
@@ -85,18 +56,6 @@ func l3Stage(t testing.TB, name string) (old, new *Program) {
 	}
 
 	return both[0], both[1]
-}
-
-// l3InL3Stage is the stage of ../l3/compiler3 with this name, compiled by these stages.
-func l3InL3Stage(stages, l2 Stages, name string) (*Program, error) {
-	load := FileLoader(l3Compiler3)
-
-	c, err := CompileL3(stages, l2, load, name+".l3")
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", name, err)
-	}
-
-	return l3Function(c, load, name+".l3", name)
 }
 
 // sameResult runs two versions of a stage on one input, and reports whether they gave Ok or an error message. They must give the same bytes; when they do not, the test fails and the value is nil. It may be called from any goroutine.

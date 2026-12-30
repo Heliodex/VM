@@ -141,7 +141,7 @@ It gives the same bytes as `check.l2`, numbers of locals included: unknowns and 
 
 With it all four stages are in L3, and the compiler in L3 compiles itself: the seed it makes of itself is the one the compiler in L2 makes of it, byte for byte, and so is the next (97,831 bytes).
 
-"In L3" below is the compiler after it has compiled itself, and "in L2" is the one `p10` uses. The front end is lex, parse, check and lower on the four programs that are the compiler in L3 (`-bench L3Whole`); the other rows are whole compiles with lift and link, which the two share, and no cache (`-bench L3Program`).
+"In L3" below is the compiler after it has compiled itself, and "in L2" is the compiler written in L2. The front end is lex, parse, check and lower on the four programs that are the compiler in L3 (`-bench L3Whole`); the other rows are whole compiles with lift and link, which the two share, and no cache (`-bench L3Program`).
 
 | | in L2 | in L3 |
 | --- | ---: | ---: |
@@ -157,3 +157,16 @@ With it all four stages are in L3, and the compiler in L3 compiles itself: the s
 The L3 compiler takes 23% fewer steps. The time it saves is less than that and, on the largest compile, close to how much the runs vary. It makes slightly more allocations, from the lexer's records, and smaller ones.
 
 The two nest their evaluations differently, so the largest program each can take differs where the machine's limit is what stops it: on seven shapes of long and deep program the one in L3 takes as large a one as the one in L2, or larger (`?` after `?`: 7,400 lines against 6,400).
+
+## `p10` with the compiler in L3
+
+Whole `p10` processes with `-nocache`, running the file's tests (compiler3's files have none), before and after `p10` went from the compiler written in L2 to the one in L3. Medians of 9 runs on a 4-core machine; the ranges of the two overlap for all but the largest.
+
+| | ms before | ms after | peak MB before | peak MB after |
+| --- | ---: | ---: | ---: | ---: |
+| `words.l3` | 232 | 213 | 23 | 23 |
+| `json.l3` | 369 | 300 | 25 | 24 |
+| `compiler3/lex.l3` | 411 | 314 | 28 | 27 |
+| `compiler3/check.l3` | 1496 | 1239 | 37 | 34 |
+
+A run that reads its module from the cache decodes no stage, so the change does not reach it.

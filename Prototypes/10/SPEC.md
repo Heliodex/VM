@@ -73,7 +73,7 @@ Forms: `16 lit`, `17 arg`, `18 call`, `19 global`, `20 con`, `22 if`, `23 let`, 
 
 ## 7. How L2 and L3 lay out their data
 
-The machine has only the values of section 1. This section says how the two compilers use them for their languages' types. It is written down because parts of the L3 compiler written in L3 (`l3/compiler3/`) exchange values with parts still written in L2, with nothing in between. It is relied on only while both languages exist: once L2 is gone, L3's layout is its own to change.
+The machine has only the values of section 1. This section says how the two compilers use them for their languages' types. It is written down because the L3 compiler written in L3 (`l3/compiler3/`) gives its result to lift, which is written in L2, and is compared stage by stage with the L3 compiler written in L2, with nothing in between. It is relied on only while both languages exist: once L2 is gone, L3's layout is its own to change.
 
 A **product** of values is nil for none, the value itself for one, and for more the cell (first . product of the rest). So three are (a . (b . c)), with nothing to mark the end.
 
