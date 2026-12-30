@@ -1,0 +1,189 @@
+; Coverage: whether every value is matched, and whether an arm can be reached. A pattern is seen as anything, alternatives, or a head with parts.
+use core
+use list
+use str
+
+type Head =
+	| HInt Int
+	| HStr Str
+	| HCon Int
+
+; A head's parts, and every head of its type as (number, parts, name), or none when there are too many to list.
+type Cover =
+	| Wild
+	| Alts [core.CPat]
+	| Headed Head [core.CPat] [(Int, Int, Str)]
+
+boolHeads : [(Int, Int, Str)]
+boolHeads = [(0, 0, "False"), (1, 0, "True")]
+
+listHeads : [(Int, Int, Str)]
+listHeads = [(0, 0, "[]"), (1, 2, "::")]
+
+ctorHeads : [(Str, Int, Int)] -> [(Int, Int, Str)]
+ctorHeads ctors =
+	match ctors
+		[] => []
+		(name, tag, arity) :: more => (tag, arity, name) :: ctorHeads more
+
+coverOf : core.CPat -> Cover
+coverOf p =
+	match p
+		core.CAny | core.CBind _ => Wild
+		core.COr alts => Alts alts
+		core.CAs inner _ => coverOf inner
+		core.CNum n => Headed (HInt n) [] []
+		core.CText s => Headed (HStr s) [] []
+		core.CBool b => Headed (HCon b) [] boolHeads
+		core.CNil => Headed (HCon 0) [] listHeads
+		core.CConsP a b => Headed (HCon 1) [a, b] listHeads
+		core.CProd parts => Headed (HCon 0) parts [(0, list.length parts, "()")]
+		core.CTag tag siblings args => Headed (HCon tag) args (ctorHeads siblings)
+
+wilds : Int -> [core.CPat] -> [core.CPat]
+wilds n rest = if n < 1 then rest else core.CAny :: wilds (n - 1) rest
+
+front : [core.CPat] -> core.CPat
+front row =
+	match row
+		p :: _ => p
+		[] => core.CAny
+
+; The rows that can match a value with this head, its parts in front.
+special : [[core.CPat]] -> Head -> Int -> [[core.CPat]] -> [[core.CPat]]
+special rows head n found =
+	match rows
+		[] => found
+		row :: more => special more head n (specialRow (front row) (list.drop 1 row) head n found)
+
+specialRow : core.CPat -> [core.CPat] -> Head -> Int -> [[core.CPat]] -> [[core.CPat]]
+specialRow p rest head n found =
+	match coverOf p
+		Wild => wilds n rest :: found
+		Alts alts => list.fold (\acc alt -> specialRow alt rest head n acc) found alts
+		Headed h args _ => if h == head then (args ++ rest) :: found else found
+
+; The rows that match any value in front, without it.
+defaults : [[core.CPat]] -> [[core.CPat]] -> [[core.CPat]]
+defaults rows found =
+	match rows
+		[] => found
+		row :: more => defaults more (defaultRow (front row) (list.drop 1 row) found)
+
+defaultRow : core.CPat -> [core.CPat] -> [[core.CPat]] -> [[core.CPat]]
+defaultRow p rest found =
+	match coverOf p
+		Wild => rest :: found
+		Alts alts => list.fold (\acc alt -> defaultRow alt rest acc) found alts
+		Headed _ _ _ => found
+
+; The heads at the front of the rows, and every head of their type.
+column : [[core.CPat]] -> [Head] -> [(Int, Int, Str)] -> ([Head], [(Int, Int, Str)])
+column rows heads all =
+	match rows
+		[] => (heads, all)
+		row :: more =>
+			let (h, a) = columnRow (front row) heads all
+			column more h a
+
+columnRow : core.CPat -> [Head] -> [(Int, Int, Str)] -> ([Head], [(Int, Int, Str)])
+columnRow p heads all =
+	match coverOf p
+		Wild => (heads, all)
+		Alts alts => columnAlts alts heads all
+		Headed h _ every => (if list.contains h heads then heads else h :: heads, every)
+
+columnAlts : [core.CPat] -> [Head] -> [(Int, Int, Str)] -> ([Head], [(Int, Int, Str)])
+columnAlts alts heads all =
+	match alts
+		[] => (heads, all)
+		alt :: more =>
+			let (h, a) = columnRow alt heads all
+			columnAlts more h a
+
+complete : [(Int, Int, Str)] -> [Head] -> Bool
+complete all heads =
+	match all
+		[] => True
+		(id, _, _) :: more => list.contains (HCon id) heads and complete more heads
+
+; Whether there are heads to list, and the rows have all of them.
+allHeads : [(Int, Int, Str)] -> [Head] -> Bool
+allHeads all heads = not (all is []) and complete all heads
+
+; Whether some value matches q and none of the rows.
+pub useful : [[core.CPat]] -> [core.CPat] -> Bool
+useful rows q =
+	match q
+		[] => rows is []
+		p :: rest =>
+			match coverOf p
+				Alts alts => usefulAlt rows alts rest
+				Headed head args _ => useful (special rows head (list.length args) []) (args ++ rest)
+				Wild =>
+					let (heads, all) = column rows [] []
+					if allHeads all heads then usefulHead rows all rest else useful (defaults rows []) rest
+
+usefulAlt : [[core.CPat]] -> [core.CPat] -> [core.CPat] -> Bool
+usefulAlt rows alts rest =
+	match alts
+		[] => False
+		alt :: more => useful rows (alt :: rest) or usefulAlt rows more rest
+
+usefulHead : [[core.CPat]] -> [(Int, Int, Str)] -> [core.CPat] -> Bool
+usefulHead rows all rest =
+	match all
+		[] => False
+		(id, arity, _) :: more => useful (special rows (HCon id) arity []) (wilds arity rest) or usefulHead rows more rest
+
+; A head with its parts, as written in a message.
+witness : Str -> [Str] -> Str
+witness name args =
+	match args
+		[] => name
+		_ =>
+			if name == "::" then
+				"(" .. str.join " :: " args .. ")"
+			else if name == "()" then
+				"(" .. str.join ", " args .. ")"
+			else
+				str.join "" ["(", name, " ", str.join " " args, ")"]
+
+blanks : Int -> [Str]
+blanks n = if n < 1 then [] else "_" :: blanks (n - 1)
+
+; The first head the rows do not have, or _ when they have none.
+absent : [(Int, Int, Str)] -> [Head] -> Str
+absent all heads =
+	match all
+		[] => "_"
+		(id, arity, name) :: more => if list.contains (HCon id) heads then absent more heads else witness name (blanks arity)
+
+; A value no row matches, written as n patterns, or None when there is none.
+pub missing : [[core.CPat]] -> Int -> Option [Str]
+missing rows n =
+	if n < 1 then
+		(if rows is [] then Some [] else None)
+	else
+		let (heads, all) = column rows [] []
+		if allHeads all heads then
+			missingHead rows all n
+		else
+			match missing (defaults rows []) (n - 1)
+				None => None
+				Some w => Some ((if heads is [] then "_" else absent all heads) :: w)
+
+missingHead : [[core.CPat]] -> [(Int, Int, Str)] -> Int -> Option [Str]
+missingHead rows all n =
+	match all
+		[] => None
+		(id, arity, name) :: more =>
+			match missing (special rows (HCon id) arity []) (arity + (n - 1))
+				Some w => Some (witness name (list.take arity w) :: list.drop arity w)
+				None => missingHead rows more n
+
+pub irrefutable : core.CPat -> Bool
+irrefutable p = missing [[p]] 1 is None
+
+test irrefutable (core.CProd [core.CAny, core.CBind 1]) and not (irrefutable core.CNil)
+test missing [[core.CNil]] 1 == Some ["(_ :: _)"]

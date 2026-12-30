@@ -1,0 +1,50 @@
+; What the checker gives the lowering: the checked program, with names resolved and types gone, and, for the properties, the types their values are made from. Each type is laid out as the one of the same name in ../compiler/ast.l2, so that the L2 lowering reads these values as they are.
+
+; A type, as the checker has it: an unknown, or a name and what it is given.
+pub(all) type T =
+	| TV Int
+	| TC Str [T]
+
+pub(all) type Core =
+	| KInt Int
+	| KText Str
+	| KNil
+	| KLocal Int
+	| KGlobal Int
+	| KCell Core Core
+	| KCtor Int [Core]
+	| KTup [Core]
+	| KApp Core [Core]
+	| KPrim Int [Core]
+	| KLam [Int] Core Int
+	| KLet Int Core Core
+	| KIf Core Core Core
+	| KTry Core
+	| KMatch Core [CArm]
+	| KField Core Int Int
+
+; An arm: pattern, guard (none or one), body.
+pub(all) type CArm = CArm CPat [Core] Core
+
+; CTag: the tag, the constructors of the type as (name, tag, arity), the parts.
+pub(all) type CPat =
+	| CAny
+	| CBind Int
+	| CNum Int
+	| CText Str
+	| CBool Int
+	| CNil
+	| CConsP CPat CPat
+	| CProd [CPat]
+	| CTag Int [(Str, Int, Int)] [CPat]
+	| COr [CPat]
+	| CAs CPat Int
+
+; A type a property's values are made from: its key, its parameters, whether it is a record, and its constructors, each with its name, the types of its values and, for a record, the names of its fields.
+pub(all) type PDef = PDef Str [Str] Bool [(Str, [T], [Str])]
+
+; What a test's values are made from: its variables and their types, both empty for a plain test, and the types they reach.
+pub(all) type Prop = Prop [(Str, T)] [PDef]
+
+; The checked program: each definition (value and line), in the order of their numbers; the number of main, or -1; the tests; and, in the same order, what their values are made from.
+pub(all) type Checked = Checked [(Core, Int)] Int [Core] [Prop]

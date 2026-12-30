@@ -56,3 +56,6 @@ pub(all) type Decl =
 	| DAlias Int Str [Str] Syn Int
 	| DDef Def
 	| DTest [(Str, Syn, Int)] Expr Int Int
+
+; A file to check: its path, whether it is part of the standard library, and its declarations.
+pub(all) type Unit = Unit Str Bool [Decl]

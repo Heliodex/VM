@@ -1,0 +1,104 @@
+; The unknowns: how many there are, what each is bound to, and how a type is written with them.
+use core
+use list
+use map
+use option
+use str
+use ty
+
+; An unknown: open, with the classes it must have, or bound.
+pub(all) type Bind =
+	| BOpen [Str]
+	| BTo core.T
+
+; next numbers unknowns and locals alike.
+pub(all) type St = { next : Int, sub : Map Int Bind }
+
+pub start : St
+start = St { next = 1, sub = map.empty }
+
+pub prune : St -> core.T -> core.T
+prune st t =
+	match t
+		core.TV v =>
+			match map.get st.sub v
+				Some (BTo u) => prune st u
+				_ => t
+		core.TC _ _ => t
+
+; A number not used before, for a local or an unknown.
+pub newId : St -> (Int, St)
+newId st = (st.next, { st with next = st.next + 1 })
+
+pub fresh : St -> (core.T, St)
+fresh st =
+	let (n, after) = newId st
+	(core.TV n, after)
+
+freshFrom : St -> Int -> [core.T] -> ([core.T], St)
+freshFrom st n found =
+	if n < 1 then
+		(list.reverse found, st)
+	else
+		let (t, after) = fresh st
+		freshFrom after (n - 1) (t :: found)
+
+pub freshN : St -> Int -> ([core.T], St)
+freshN st n = freshFrom st n []
+
+pub bind : St -> Int -> Bind -> St
+bind st v b = { st with sub = map.put st.sub v b }
+
+pub classesOf : St -> Int -> [Str]
+classesOf st v =
+	match map.get st.sub v
+		Some (BOpen classes) => classes
+		_ => []
+
+pub occurs : St -> Int -> core.T -> Bool
+occurs st v t =
+	match prune st t
+		core.TV w => v == w
+		core.TC _ args => occursIn st v args
+
+occursIn : St -> Int -> [core.T] -> Bool
+occursIn st v ts =
+	match ts
+		[] => False
+		t :: more => occurs st v t or occursIn st v more
+
+renderAll : St -> [core.T] -> Str -> Bool -> Str
+renderAll st ts separator inner = str.join separator (list.map (\t -> render st t inner) ts)
+
+bracketed : Str -> Bool -> Str
+bracketed text need = if need then "(" .. text .. ")" else text
+
+; A type as text. inner is where an application or an arrow needs brackets. An arrow's left side is written as inside: it is 2 there.
+pub render : St -> core.T -> Bool -> Str
+render st t inner =
+	match prune st t
+		core.TV _ => "_"
+		core.TC "list" args => "[" .. renderAll st args "" False .. "]"
+		core.TC "tup" args => "(" .. renderAll st args ", " False .. ")"
+		core.TC "->" args =>
+			match args
+				[a, b] => bracketed (renderLeft st a .. " -> " .. render st b False) inner
+				_ => "->"
+		core.TC name args =>
+			if ty.isRigid name then
+				match str.chars name
+					_ :: rest => str.of rest
+					[] => name
+			else
+				match args
+					[] => ty.short name
+					_ => bracketed (ty.short name .. " " .. renderAll st args " " True) inner
+
+; The left side of an arrow: an arrow there needs brackets, and an application does not.
+renderLeft : St -> core.T -> Str
+renderLeft st t =
+	match prune st t
+		core.TC "->" _ => "(" .. render st t False .. ")"
+		_ => render st t False
+
+test render start (ty.arrow (ty.arrow ty.tInt ty.tInt) (ty.listOf (ty.optionOf (ty.optionOf ty.tStr)))) False == "(Int -> Int) -> [Option (Option Str)]"

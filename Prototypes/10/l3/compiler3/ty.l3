@@ -1,0 +1,96 @@
+; Types and the names in them. A signature's variables are constants while its body is checked, named with a quote ("'a"), and are replaced by new unknowns where the definition is used.
+use core
+use list
+use map
+use option
+use str
+
+pub tInt : core.T
+tInt = core.TC "Int" []
+
+pub tStr : core.T
+tStr = core.TC "Str" []
+
+pub tBool : core.T
+tBool = core.TC "Bool" []
+
+pub arrow : core.T -> core.T -> core.T
+arrow a b = core.TC "->" [a, b]
+
+; The type of a function of these, giving ret.
+pub arrows : [core.T] -> core.T -> core.T
+arrows ts ret =
+	match ts
+		[] => ret
+		t :: more => arrow t (arrows more ret)
+
+pub listOf : core.T -> core.T
+listOf a = core.TC "list" [a]
+
+pub tupleOf : [core.T] -> core.T
+tupleOf ts = core.TC "tup" ts
+
+pub mapOf : core.T -> core.T -> core.T
+mapOf k v = core.TC "Map" [k, v]
+
+pub optionOf : core.T -> core.T
+optionOf a = core.TC "prelude:Option" [a]
+
+pub resultOf : core.T -> core.T -> core.T
+resultOf a e = core.TC "prelude:Result" [a, e]
+
+; A signature's variable, as a type.
+pub rigid : Str -> core.T
+rigid name = core.TC ("'" .. name) []
+
+pub isRigid : Str -> Bool
+isRigid name = str.chars name is '\'' :: _
+
+; A file's name of this kind.
+pub key : Str -> Str -> Str
+key path name = str.join "" [path, ":", name]
+
+lastPart : [Int] -> [Int] -> Str
+lastPart cs found =
+	match cs
+		[] => str.of (list.reverse found)
+		':' :: more => lastPart more []
+		c :: more => lastPart more (c :: found)
+
+; The name of a key, without the file's path.
+pub short : Str -> Str
+short name = lastPart (str.chars name) []
+
+; Replaces the names of a declaration's or signature's variables.
+pub subst : Map Str core.T -> core.T -> core.T
+subst names t =
+	match t
+		core.TV _ => t
+		core.TC name args =>
+			match map.get names name
+				Some u => u
+				None => core.TC name (substAll names args)
+
+pub substAll : Map Str core.T -> [core.T] -> [core.T]
+substAll names ts = list.map (\t -> subst names t) ts
+
+; The map from the variables of these names to these types.
+pub zip : [Str] -> [core.T] -> Map Str core.T -> Map Str core.T
+zip names ts found =
+	match (names, ts)
+		(n :: more, t :: rest) => zip more rest (map.put found ("'" .. n) t)
+		_ => found
+
+; The names of the signature's variables in a type, the last to appear first.
+pub varsIn : core.T -> [Str] -> [Str]
+varsIn t found =
+	match t
+		core.TV _ => found
+		core.TC name args =>
+			if isRigid name then
+				if list.contains name found then found else name :: found
+			else
+				list.fold (\acc one -> varsIn one acc) found args
+
+test short "deep/shapes:Pair" == "Pair" and short "Int" == "Int"
+test subst (zip ["a"] [tInt] map.empty) (listOf (rigid "a")) == listOf tInt
