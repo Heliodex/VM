@@ -1,6 +1,6 @@
 # What writing the compiler in L3 showed
 
-The first two stages, the tokenizer with layout and the parser, are written in L3 (`compiler3/`). This lists what was awkward, the worst first. Nothing here changed the language.
+The first three stages, the tokenizer with layout, the parser and the checker, are written in L3 (`compiler3/`). This lists what was awkward, the worst first. Nothing here changed the language.
 
 1. **A stage cannot be run.** A program's only entry is a `pub main : Str -> Str` (or `Result Str Str`), and a stage gives a list of tokens. The test finds `lex` in the linked module by the line of its signature, since the module keeps no names (`../fast/l3lex_test.go`). Replacing the L2 compiler needs a way to name an entry of any type, or all the stages in one L3 program whose `main` gives text or bytes.
 2. **Sharing values with L2 rests on an unwritten fact.** An L3 constructor, tuple, `Str`, list, `Bool` and `Result` are laid out as L2's are, so the L2 parser reads the L3 tokens with no adapter. Nothing in either specification says so, and only the differential test would notice a change.
@@ -33,3 +33,16 @@ Matching on the tokens themselves (`tok.Tok (tok.KdSym "->") at _ :: more`) repl
 
 1. **Flat arms cost more than a nested `match`.** `pieces` was the sixth place for `as`, to flatten its `match t`. Written flat it took 13% more steps over the whole parser, since each arm is tested from the start and nothing shares the test of the list, so it was left nested (`../DESIGN.md`, Not done: a decision tree).
 2. **A long list of alternatives after `is` needs brackets to go over lines** (`isBinary`, `isKeyword`, `oneCharacter`): a line starting with `|` continues a match arm's pattern, not an expression's.
+
+## From the checker
+
+The signatures, `?`, `is`, `as` and the coverage check carried over well: every file compiled on its first try, and the differential tests found no difference from `check.l2`. What was awkward, the worst first:
+
+1. **No cycles between files.** Checking an expression is one recursive function, and records, operators, `match` and `let` all call back into it. To put them in files of their own, each takes the checker of expressions as a parameter (`inferred.Infer`).
+2. **State is threaded by hand.** Almost every step is `let (c, st3) = infer ctx st2 e t ?`, and a wrong number would only show in the numbers of locals, or a message.
+3. **No unit.** A check that gives nothing gives `Result Bool Str`, and is called as `let _ = … ?`.
+4. **Updating a field of a field** (lex, 8) again: `let environment = ctx.env`, then `{ ctx with env = { environment with … } }`.
+5. **No local recursion.** The L2 version's inner `letrec`s are top-level functions that are passed what they used to see, up to eight parameters.
+6. **Few list functions.** `any`, `find` and a map over two lists were each written out, several times. `map` has no `member`: `not (map.get m k is None)`.
+7. **Keywords as field names.** A field or function for a type, `try` or `not` is `type_`, `try_`, `not_`.
+8. **Other files' constructors are qualified** (lex, 5): `core.` and `ast.` are on most lines of `infer.l3`.

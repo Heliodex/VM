@@ -147,3 +147,65 @@ func BenchmarkL3ParseCompile(b *testing.B) {
 		}
 	})
 }
+
+// Both checkers on the largest program there is: the checker written in L3 and all it uses.
+func BenchmarkL3Check(b *testing.B) {
+	c := newL3Checking(b)
+
+	units, ok := c.units(FileLoader(l3Compiler3), "check.l3")
+	if !ok {
+		b.Fatal(c.why)
+	}
+
+	input := pipeList(units)
+
+	for _, stage := range []struct {
+		name string
+		program *Program
+	}{{"inL2", c.old}, {"inL3", c.new}} {
+		b.Run(stage.name, func(b *testing.B) {
+			var o Outcome
+
+			b.ReportAllocs()
+
+			for b.Loop() {
+				o = RunBody(stage.program, input, Unlimited)
+			}
+
+			if o.Status != "value" || o.Value.(*Con).Tag != 0 {
+				b.Fatal(o.Status, l3Shown(o.Value))
+			}
+
+			b.ReportMetric(float64(o.Steps), "steps")
+		})
+	}
+}
+
+// The time to compile each version of the checker, from source, with no cache.
+func BenchmarkL3CheckCompile(b *testing.B) {
+	stages, err := L3Stages()
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	l2, err := SeedStages()
+	if err != nil {
+		b.Fatal(err)
+	}
+
+	b.Run("inL2", func(b *testing.B) {
+		for b.Loop() {
+			if _, err := NewCompiler(l2, FileLoader("../l3/")).Compile("compiler/check.l2"); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+
+	b.Run("inL3", func(b *testing.B) {
+		for b.Loop() {
+			if _, err := CompileL3(stages, l2, FileLoader(l3Compiler3), "check.l3"); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}

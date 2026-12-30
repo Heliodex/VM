@@ -106,3 +106,23 @@ L3 takes 38% fewer steps and about a third less time and memory. The L2 version 
 
 Both limit how deeply their source may nest in the same way (the machine's limit on nested evaluations), at about the same depth: about 12,000 brackets, or 8,000 to 10,000 nested applications.
 
+
+## The checker in L3
+
+`compiler3/check.l3` and the files it uses against `check.l2`, on the largest program there is, the L3 checker itself with the library it uses (`-bench L3Check`, three runs):
+
+| | in L2 | in L3 |
+| --- | ---: | ---: |
+| steps (millions) | 16.6 | 15.6 |
+| ms to run | 357–376 | 334–359 |
+| allocations (millions) | 1.19 | 0.84 |
+| MB allocated | 49 | 27 |
+| ms to compile, from source, no cache | 2100–2400 | 1420–1660 |
+
+L3 takes 6% fewer steps, about 7% less time, 30% fewer allocations and 44% less memory. The two compile times are of different compilers.
+
+The L3 checker is 2115 lines in 18 files against 1876 in one, and about 30% more characters: signatures, comments and the prefixes of other files' names.
+
+It gives the same bytes as `check.l2`, numbers of locals included: unknowns and locals share one counter, so both allocate in the same order. Where `check.l2` keeps a list of the names seen, the L3 version keeps a map, which gives the same result.
+
+`l3check_test.go` and `l3checkgen_test.go` hold the two together: every L3 file as a program, every string of the Go tests that looks like a source, a source for each of the checker's messages, declarations changed after parsing (so that nearly every change reaches the checker), programs written at random to the types of their parts, and deep and long programs.

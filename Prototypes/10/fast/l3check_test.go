@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -711,4 +712,58 @@ func TestL3CheckInL3Messages(t *testing.T) {
 	}
 
 	t.Logf("%d checked, %d refused with %d messages", c.checked, c.refused, len(c.messages))
+}
+
+// A program that nests deeply or is long must end the same way in both: the machine limits how deep a run goes, and the two stages need not use the same depth for one level of the source.
+func TestL3CheckInL3Depth(t *testing.T) {
+	t.Parallel()
+
+	c := newL3Checking(t)
+
+	sizes := []int{300}
+	if os.Getenv("P10_L3CHECK_FULL") != "" {
+		// Much larger programs do not get through the parser.
+		sizes = []int{300, 8000}
+	}
+
+	for _, n := range sizes {
+		times := func(s string) string {
+			return strings.Repeat(s, n)
+		}
+		each := func(format string) string {
+			var b strings.Builder
+
+			for i := range n {
+				b.WriteString(strings.ReplaceAll(format, "N", strconv.Itoa(i)))
+			}
+
+			return b.String()
+		}
+
+		for name, text := range map[string]string{
+			"brackets": "f : Int\nf = " + times("(") + "1" + times(")") + "\n",
+			"a nested list": "f : Int\nf =\n\tlet x = " + times("[") + "1" + times("]") + "\n\t1\n",
+			"a long list": "f : [Int]\nf = [" + times("1, ") + "1]\n",
+			"a long sum": "f : Int\nf = 1" + times(" + 1") + "\n",
+			"a long cons": "f : [Int]\nf = " + times("1 :: ") + "[]\n",
+			"nested applications": "g : Int -> Int\ng x = x\nf : Int\nf = " + times("g (") + "1" + times(")") + "\n",
+			"many lets": "f : Int\nf =\n" + times("\tlet x = 1\n") + "\tx\n",
+			"many ?": "f : Result Int Str -> Result Int Str\nf r =\n" + times("\tlet x = r?\n") + "\tOk x\n",
+			"many arms": "f : Int -> Int\nf n =\n\tmatch n\n" + each("\t\tN => 1\n") + "\t\t_ => 0\n",
+			"many declarations": each("fN : Int\nfN = 1\n"),
+			"a deep type": "f : " + times("[") + "Int" + times("]") + " -> Int\nf x = 1\n",
+		} {
+			// One that the parser refuses as too deep has nothing to check.
+			units, ok := c.units(files(map[string]string{"a.l3": text}), "a.l3")
+			if !ok {
+				if n <= 300 {
+					t.Error(name, c.why)
+				}
+
+				continue
+			}
+
+			c.run(name+" of "+strconv.Itoa(n), "", units)
+		}
+	}
 }
