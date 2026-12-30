@@ -31,7 +31,11 @@ L2's `lift` stage then makes the module. `l3.go` finds the files a program uses,
 - A property (`test for`) is compiled as a function of its variables. The checker also gives the types of the variables and the definitions they reach, which are kept with the program's module, and `property.go` makes up, shrinks and writes the values. There are 100 runs from a fixed seed. See `../l3/QUESTIONS.md` 24 to 32 for the choices and limits.
 - `std/` is the library. `chars`, `of` and the map's primitives are built into the checker for those files.
 
-After a change to `../l3/compiler/`, `P10_SEED_WRITE=1 go test -run L3Seed` rebuilds `testdata/l3seed.p10`. The tests read `../l3/` and `../l2/`, which Go's test cache does not see: use `go test -count=1 ./...`.
+After a change to `../l3/compiler/`, `P10_SEED_WRITE=1 go test -run L3Seed` rebuilds `testdata/l3seed.p10`. 
+
+## Testing
+
+Run `go test ./...` from this folder. Go keeps the results and runs a package again only when what it read has changed. `go.mod` is one folder up, so that `../l3/` and `../l2/` are in the module and a change to a file there, or a file added or removed, counts. So may a change to any other file beside them, such as a document.
 
 ## Not done
 

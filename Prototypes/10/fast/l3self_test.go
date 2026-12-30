@@ -220,8 +220,8 @@ func TestL3InL3Programs(t *testing.T) {
 		}, "a.l3")
 	}
 
-	// Every L3 file of the repository, with the nearest folder in which all it uses is found.
-	err = filepath.WalkDir("../../..", func(path string, d fs.DirEntry, err error) error {
+	// Every L3 file of the prototype, with the nearest folder in which all it uses is found.
+	err = filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".l3" {
 			return err
 		}

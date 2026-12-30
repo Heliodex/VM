@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	fast "proto10fast"
+	fast "proto10/fast"
 	"strings"
 )
 

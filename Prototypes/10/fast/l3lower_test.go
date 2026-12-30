@@ -191,5 +191,5 @@ func TestL3LowerInL3(t *testing.T) {
 		}
 	}
 
-	t.Logf("%d programs lowered, %d of them files of the repository", l.lowered, repo)
+	t.Logf("%d programs lowered, %d of them files of the prototype", l.lowered, repo)
 }

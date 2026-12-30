@@ -155,13 +155,13 @@ func sameTokens(t testing.TB, old, new *Program, name, text string) bool {
 	return ok
 }
 
-// repoSources are the sources of every L3 file of the repository, and every string of the Go tests here, which hold the sources of the error cases.
+// repoSources are the sources of every L3 file of the prototype, and every string of the Go tests here, which hold the sources of the error cases.
 func repoSources(t testing.TB) (sources map[string]string) {
 	t.Helper()
 
 	sources = map[string]string{}
 
-	err := filepath.WalkDir("../../..", func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".l3" {
 			return err
 		}

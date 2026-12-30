@@ -166,7 +166,7 @@ var (
 	l3RepoPrograms map[string][]Value
 )
 
-// l3Repo is every L3 file of the repository as a program of its own, with the folder its uses are from: the nearest in which all of them are found.
+// l3Repo is every L3 file of this prototype as a program of its own, with the folder its uses are from: the nearest in which all of them are found.
 func (c *l3Checking) l3Repo() map[string][]Value {
 	c.t.Helper()
 
@@ -176,7 +176,7 @@ func (c *l3Checking) l3Repo() map[string][]Value {
 	})
 
 	if l3RepoPrograms == nil {
-		c.t.Fatal("the files of the repository could not be read")
+		c.t.Fatal("the L3 files could not be read")
 	}
 
 	return maps.Clone(l3RepoPrograms)
@@ -187,7 +187,7 @@ func (c *l3Checking) readRepo() (programs map[string][]Value) {
 
 	programs = map[string][]Value{}
 
-	err := filepath.WalkDir("../../..", func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".l3" {
 			return err
 		}
@@ -218,7 +218,7 @@ func (c *l3Checking) readRepo() (programs map[string][]Value) {
 	return programs
 }
 
-// Every L3 file of the repository, the library's among them, and every string of the Go tests here, which hold the sources of the error cases.
+// Every L3 file of the prototype, the library's among them, and every string of the Go tests here, which hold the sources of the error cases.
 func TestL3CheckInL3(t *testing.T) {
 	t.Parallel()
 

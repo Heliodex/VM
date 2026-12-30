@@ -15,7 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	fast "proto10fast"
+	fast "proto10/fast"
 	"strings"
 )
 

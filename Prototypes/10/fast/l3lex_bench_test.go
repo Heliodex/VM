@@ -12,7 +12,7 @@ func lexWork(t testing.TB) string {
 	var all strings.Builder
 
 	for name, text := range repoSources(t) {
-		if strings.HasSuffix(name, ".l3") && strings.Contains(name, "10/l3/programs/json") {
+		if strings.HasSuffix(name, ".l3") && strings.Contains(name, "l3/programs/json") {
 			all.WriteString(text)
 		}
 	}
