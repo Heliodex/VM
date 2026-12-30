@@ -50,9 +50,8 @@ qualified : env.Ctx -> state.St -> Str -> Str -> Int -> core.T -> inferred.Infer
 qualified ctx st prefix name pos want =
 	let value = not (map.get ctx.locals prefix is None) or not (env.valueAt ctx (ty.key ctx.mod prefix) is None)
 	let path = env.pathOf ctx prefix
-	if value and path != "" then
-		env.errAt ctx pos (str.join "" [prefix, " is both a value and a file here: rename the value, or use the file as another name"])
-	else if value then
+	; No value has the name of a file's prefix.
+	if value then
 		let rt = state.fresh @st
 		let rc = nameRef ctx @st prefix pos rt ?
 		records.fieldOf ctx rc st rt name pos want

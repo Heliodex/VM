@@ -65,7 +65,7 @@ func TestL3Entry(t *testing.T) {
 	}
 
 	load := files(map[string]string{
-		"a.l3": "use b\nhidden : Int -> Int\nhidden n = n\npub twice : Int -> Int\ntwice n = b.add n n\npub both : Int -> Int -> Int\nboth a b = a\npub main : Str -> Str\nmain s = s\n",
+		"a.l3": "use b\nhidden : Int -> Int\nhidden n = n\npub twice : Int -> Int\ntwice n = b.add n n\npub both : Int -> Int -> Int\nboth a c = a\npub main : Str -> Str\nmain s = s\n",
 		"b.l3": "pub add : Int -> Int -> Int\nadd a b = a + b\n",
 	})
 

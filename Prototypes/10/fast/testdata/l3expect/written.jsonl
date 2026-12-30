@@ -68,7 +68,7 @@
 {"src":"f : [Int] -> [Int] -> Int\nf a b =\n\tmatch (a, b)\n\t\t([], []) => 1\n\t\t([1, _], _) => 1\n\t\t(_, _ :: _ :: _) => 1\n","out":"refused: a.l3: line 3, column 2: match does not cover ([], (_ :: []))"}
 {"src":"f : Int -> Bool\nf n = n is m\n","out":"refused: a.l3: line 2, column 12: the pattern after is binds no names: write _ in place of m, or compare with =="}
 {"src":"f : [Int] -> Int\nf xs =\n\tlet x :: _ = xs\n\tx\n","out":"refused: a.l3: line 3, column 8: a let takes a pattern that every value matches: use match for one that may not"}
-{"src":"use list\nf : Int -> Int\nf list = list.length\n","out":"refused: a.l3: line 3, column 10: list is both a value and a file here: rename the value, or use the file as another name"}
+{"src":"use list\nf : Int -> Int\nf list = list.length\n","out":"refused: a.l3: line 3, column 3: list is already the prefix of a file: a name may not be shadowed"}
 {"src":"use deep/shapes\nf : Int\nf = shapes.secret\n","out":"refused: a.l3: line 3, column 5: shapes.secret is not pub"}
 {"src":"use deep/shapes\nf : Int\nf = shapes.nothing\n","out":"refused: a.l3: line 3, column 5: deep/shapes has no value nothing"}
 {"src":"type Int = A\n","out":"refused: a.l3: line 1, column 1: Int is a built-in type"}

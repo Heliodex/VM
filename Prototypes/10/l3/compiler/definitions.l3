@@ -43,6 +43,7 @@ signatures ctx ds n last seen =
 			else if name == "not" and ctx.mod != "prelude" then
 				env.shadows ctx name "a built-in value" pos
 			else
+				let _ = env.unprefixed ctx name pos ?
 				let t = resolve.resolve ctx signature [] True [] ?
 				let cs = classes ctx constraints (ty.varsIn t []) ?
 				let _ = resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?

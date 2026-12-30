@@ -45,7 +45,7 @@ use list
 use json/parse as jp
 ```
 
-A name from another file is **always** written with its file's prefix, so where it comes from is visible where it is used. This goes for types and constructors too: `char.Kind`, `char.Letter`. The prefix is the last part of the path, or the name after `as`. Built-in names, such as `Some`, `Ok` and `Map`, have none.
+A name from another file is **always** written with its file's prefix, so where it comes from is visible where it is used. This goes for types and constructors too: `char.Kind`, `char.Letter`. The prefix is the last part of the path, or the name after `as`. It is then taken: no definition or local of the file may have the same name (section 3). Built-in names, such as `Some`, `Ok` and `Map`, have none.
 
 Paths are from the root folder. Cycles between files are an error. Each name stays as generic as it was where it was defined.
 
@@ -126,8 +126,11 @@ let describe = \x ->
 A name is not bound while it already means something. A local, whether a parameter, a lambda's parameter, a name in a `let` or an arm's pattern (after `as` and from a record's field too) or a test's variable, may not have the name of:
 
 - a local in scope,
-- a top-level definition of its file, wherever it is written, or
-- `not`, which no definition may be named either.
+- a top-level definition of its file, wherever it is written,
+- the prefix of a file that its file uses, or
+- `not`.
+
+No definition may be named `not` either, or have the name of a prefix. With `use str` nothing else in the file is called `str`, and with `use x/y as z` it is `z` that is taken, and not `y`.
 
 Scopes beside one another, such as two arms or two lambdas, may use a name again. A `let`'s name is not yet in scope in its value. Fields and types are apart from values, so a local may have the name of a field or of a type's parameter. The one way to bind a name again is a state mark, below.
 

@@ -184,6 +184,12 @@ test sh.bump sh.start != sh.start
 test sh.max "a" "b" == "b" and sh.max 2 1 == 2
 test (list.map sh.swap [both] |> list.length) == 1
 
+; The name a prefix replaces is free, and fields and types' parameters are apart from values.
+type Held list = { sh : list }
+
+shapes : Int -> Int
+shapes deep = deep + (Held { sh = 1 }).sh
+
 pub main : Str -> Str
 main text = text
 `
@@ -219,7 +225,16 @@ main text = text
 		{"no such value", "use deep/shapes\nf : Int\nf = shapes.nothing\n", "deep/shapes has no value nothing"},
 		{"no prefix", "use deep/shapes\nf : Int\nf = bump\n", "bump is not defined"},
 		{"file not used", "f : Int\nf = shapes.secret\n", "shapes is not defined"},
-		{"prefix and value", "use list\nf : Int -> Int\nf list = list.length\n", "list is both a value and a file here"},
+		{"a parameter named as a prefix", "use list\nf : Int -> Int\nf list = 1\n", "a.l3: line 3, column 3: list is already the prefix of a file: a name may not be shadowed"},
+		{"a definition named as a prefix", "use list\nlist : Int\nlist = 1\n", "a.l3: line 2, column 1: list is already the prefix of a file: a name may not be shadowed"},
+		{"a definition ahead of its use", "list : Int\nlist = 1\nuse list\n", "a.l3: line 1, column 1: list is already the prefix of a file: a name may not be shadowed"},
+		{"a let named as a prefix", "use list\nf : Int\nf =\n\tlet list = 1\n\tlist\n", "a.l3: line 4, column 6: list is already the prefix of a file: a name may not be shadowed"},
+		{"a lambda's parameter named as a prefix", "use list\nf : Int\nf = (\\list -> 1) 2\n", "a.l3: line 3, column 7: list is already the prefix of a file: a name may not be shadowed"},
+		{"an arm's name named as a prefix", "use list\nf : Int -> Int\nf n =\n\tmatch n\n\t\tlist => 1\n", "a.l3: line 5, column 3: list is already the prefix of a file: a name may not be shadowed"},
+		{"as named as a prefix", "use list\nf : Int -> Int\nf (n as list) = n\n", "a.l3: line 3, column 9: list is already the prefix of a file: a name may not be shadowed"},
+		{"a punned field named as a prefix", "use list\ntype P = { list : Int }\nf : P -> Int\nf (P { list }) = 1\n", "a.l3: line 4, column 8: list is already the prefix of a file: a name may not be shadowed"},
+		{"a property's variable named as a prefix", "use list\ntest for list : Int\n\tTrue\n", "a.l3: line 2, column 10: list is already the prefix of a file: a name may not be shadowed"},
+		{"the name after as", "use deep/shapes as sh\nf : Int -> Int\nf sh = 1\n", "a.l3: line 3, column 3: sh is already the prefix of a file: a name may not be shadowed"},
 		{"generic stays", "use deep/shapes\nf : Bool\nf = shapes.max True False == True\n", "Bool cannot be ordered"},
 		{"cycle", "use loop\n", "loop uses itself"},
 		{"missing", "use nothing\n", "cannot find nothing.l3"},
