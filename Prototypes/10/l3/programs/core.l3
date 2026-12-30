@@ -331,7 +331,7 @@ round shape = shape is Circle _ | Dot
 test round Dot and round (Circle 1) and not (round (Square 1))
 
 longer : [Int] -> Bool
-longer xs = xs is _ :: _ :: _ and not (xs is [_, _])
+longer xs = xs is _ :: _ :: _ and xs is not [_, _]
 
 test longer [1, 2, 3] and not (longer [1, 2]) and not (longer [])
 test (1, -2) is (_, -2) and "a" is "a" | "b"

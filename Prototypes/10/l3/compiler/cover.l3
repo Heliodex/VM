@@ -112,7 +112,7 @@ complete all heads =
 
 ; Whether there are heads to list, and the rows have all of them.
 allHeads : [(Int, Int, Str)] -> [Head] -> Bool
-allHeads all heads = not (all is []) and complete all heads
+allHeads all heads = all is not [] and complete all heads
 
 ; Whether some value matches q and none of the rows.
 pub useful : [[core.CPat]] -> [core.CPat] -> Bool

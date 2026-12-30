@@ -28,7 +28,7 @@
 {"src":"f : Option Int -> Bool\nf o = o is(Some _)\n","out":"refused: a.l3: line 2, column 9: put a space on both sides of is"}
 {"src":"f : Int -> Bool\nf n = n is + 1\n","out":"refused: a.l3: line 2, column 12: expected a pattern, but found +"}
 {"src":"f : Int -> Bool\nf n = n is \"a\"\n","out":"refused: a.l3: line 2, column 12: expected Int, but this is Str"}
-{"src":"f : Option Int -> Bool\nf o = not o is None\n","out":"refused: a.l3: line 2, column 7: not takes only what is right after it, so this could be read two ways: write not (x is P) to negate the test, or (not x) is P to test what not gives"}
+{"src":"f : Option Int -> Bool\nf o = not o is None\n","out":"refused: a.l3: line 2, column 7: not takes only what is right after it, so this could be read two ways: write x is not P (or not (x is P)) to negate the test, or (not x) is P to test what not gives"}
 {"src":"f : Int\nf =\n\tlet is = 1\n\t2\n","out":"refused: a.l3: line 3, column 6: expected a pattern, but found is"}
 {"src":"f : Int\nf =\n  1\n","out":"refused: a.l3: line 3, column 1: a line is indented with tabs, not spaces"}
 {"src":"type P = { x : Int,y : Int }\n","out":"refused: a.l3: line 1, column 19: put a space or a new line after ,"}

@@ -60,7 +60,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 ## is
 
-36. **`is`.** *Resolved:* the user decided to add `value is pattern`, whose pattern binds nothing. *Chosen:* it is a comparison, so it does not chain with `==`, `<` or `is`; its pattern takes `|` alternatives without brackets; `not x is P` is an error that asks for brackets (the user decided this later, over reading it as `(not x) is P`, which `not x == y` still is); it has space on both sides like `and`; and `is` is a keyword, so it can no longer name a value or a field. A pattern that every value matches, `x is _`, is not reported; an alternative that is never reached is (question 19).
+36. **`is`.** *Resolved:* the user decided to add `value is pattern`, whose pattern binds nothing. *Chosen:* it is a comparison, so it does not chain with `==`, `<` or `is`; its pattern takes `|` alternatives without brackets; `not x is P` is an error that asks for brackets (the user decided this later, over reading it as `(not x) is P`, which `not x == y` still is); it has space on both sides like `and`; and `is` is a keyword, so it can no longer name a value or a field. A pattern that every value matches, `x is _`, is not reported; an alternative that is never reached is (question 19). *Resolved* later: the user decided to add `value is not pattern`, meaning `not (value is pattern)`. *Chosen:* it is made in the parser from `is` and a choice of `False` or `True`, so messages about it are those of `is`; `is not(x)` with no space is an error.
 
 
 ## Nothing

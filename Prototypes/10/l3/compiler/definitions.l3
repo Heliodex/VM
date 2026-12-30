@@ -36,9 +36,9 @@ signatures ctx ds n last seen =
 		[] => Ok ctx
 		ast.DDef (ast.Def { vis, name, constraints, signature, at = pos }) :: more =>
 			let k = ty.key ctx.mod name
-			if not (map.get seen name is None) then
+			if map.get seen name is not None then
 				env.errAt ctx pos (name .. " is defined twice")
-			else if not (env.valueAt ctx k is None) then
+			else if env.valueAt ctx k is not None then
 				env.errAt ctx pos (name .. " is a built-in of this file")
 			else if name == "not" and ctx.mod != "prelude" then
 				env.shadows ctx name "a built-in value" pos

@@ -36,7 +36,7 @@ called e =
 	match e
 		ast.XApp f args at =>
 			match f
-				ast.XApp g step stepAt if not (marked step is []) =>
+				ast.XApp g step stepAt if marked step is not [] =>
 					let inner = ast.XApp g (list.map plain step) stepAt
 					Some (Marked { call = ast.XApp inner args at, names = marked step, arguments = step ++ args, tried = False })
 				_ =>
@@ -143,4 +143,4 @@ pub kept : ast.Expr -> Bool
 kept e =
 	match e
 		ast.XAt _ _ => True
-		_ => not (of e is None)
+		_ => of e is not None

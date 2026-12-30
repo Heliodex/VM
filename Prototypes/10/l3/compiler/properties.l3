@@ -103,7 +103,7 @@ variables ctx written found =
 	match written
 		[] => Ok found
 		(name, syn, pos) :: more =>
-			if not (map.get found.names name is None) then
+			if map.get found.names name is not None then
 				env.errAt ctx pos (name .. " is declared twice")
 			else
 				let _ = env.unused ctx name pos ?

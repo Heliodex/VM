@@ -72,7 +72,7 @@ pub unexpected : [tok.Tok] -> Str -> Result a Str
 unexpected ts want =
 	let later = pastLayout ts
 	; Where a pattern or a name was wanted, as is a keyword like any other.
-	if isSymbol ts "as" and not (want is "a pattern" | "a name" | "a value") then
+	if isSymbol ts "as" and want is not "a pattern" | "a name" | "a value" then
 		errorAt (position ts) asMessage
 	else if isSymbol later "|" then
 		errorAt (position later) "this | continues no pattern: a line starting with | goes directly below a match arm's alternatives, indented as the arm's first line, before the =>"

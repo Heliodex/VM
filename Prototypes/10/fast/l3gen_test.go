@@ -256,7 +256,7 @@ func (g l3Generator) expr(depth, indent int) string {
 
 		return g.pick("", "", "(") + call + g.pick("", "?", " ?", ")", ")?")
 	case 20, 21:
-		return next() + " is " + g.pattern(1) + g.pick("", "", " and "+next(), " is x", " == 1")
+		return next() + g.pick(" is ", " is not ") + g.pattern(1) + g.pick("", "", " and "+next(), " is x", " == 1")
 	case 0:
 		return next() + " " + g.pick("+", "-", "*", "/", "%", "::", "++", "..", "|>", "==", "!=", "<", "<=", ">", ">=", "and", "or") + " " + next()
 	case 1:

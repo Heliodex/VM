@@ -43,10 +43,10 @@ block ts =
 						Some found => lastLine found.names
 						None => Ok (e, left)
 				tok.Tok { kind = tok.KdNL } :: next if not (stream.isSymbol next "|") =>
-					if not (marks.of e is None) then
+					if marks.of e is not None then
 						let (following, left) = block next ?
 						Ok (ast.XLine e following at, left)
-					else if not (e is ast.XIf _ _ _ _ | ast.XMatch _ _ _ | ast.XLam _ _ _) and hasMark ts (stream.position rest) then
+					else if e is not ast.XIf _ _ _ _ | ast.XMatch _ _ _ | ast.XLam _ _ _ and hasMark ts (stream.position rest) then
 						stream.errorAt at "a line without let is followed by others only when it is a call with @ on its own arguments"
 					else
 						stream.errorAt (stream.position next) "a block is any number of lets and then one expression"
@@ -152,15 +152,24 @@ comparison ts =
 		; is is one of the comparisons, with a pattern, alternatives and all, on its right.
 		tok.Tok { kind = tok.KdSym "is", at } :: more =>
 			let _ = plainNot ts a ?
-			let (p, left) = patterns.pattern more ?
-			unchained (ast.XIs a p at) left
+			match more
+				; is not is not (a is P), with the whole pattern. No pattern is the name not.
+				tok.Tok { kind = tok.KdName "not" } :: after =>
+					if stream.spaced after then
+						let (p, left) = patterns.pattern after ?
+						unchained (denied (ast.XIs a p at) at) left
+					else
+						stream.errorAt at "put a space on both sides of is not"
+				_ =>
+					let (p, left) = patterns.pattern more ?
+					unchained (ast.XIs a p at) left
 		_ => Ok (a, rest)
 
 ; That not x is P, which could be read two ways, has brackets. ts starts the left side, which is a: a call of not that no bracket holds.
 plainNot : [tok.Tok] -> ast.Expr -> Result ~ Str
 plainNot ts a =
 	match ts
-		tok.Tok { kind = tok.KdName "not", at } :: _ if callsNot a => stream.errorAt at "not takes only what is right after it, so this could be read two ways: write not (x is P) to negate the test, or (not x) is P to test what not gives"
+		tok.Tok { kind = tok.KdName "not", at } :: _ if callsNot a => stream.errorAt at "not takes only what is right after it, so this could be read two ways: write x is not P (or not (x is P)) to negate the test, or (not x) is P to test what not gives"
 		_ => Ok ~
 
 callsNot : ast.Expr -> Bool
@@ -169,6 +178,9 @@ callsNot e =
 		ast.XApp (ast.XName "not" _) _ _ => True
 		ast.XTry inner _ => callsNot inner
 		_ => False
+
+denied : ast.Expr -> Int -> ast.Expr
+denied e at = ast.XIf e (ast.XCtor "" "False" at) (ast.XCtor "" "True" at) at
 
 unchained : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
 unchained e ts =

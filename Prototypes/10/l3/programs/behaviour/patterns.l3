@@ -92,7 +92,7 @@ test width (Span { from = 9, to = 4 }) == 5 and width (Span { from = 4, to = 9 }
 test nested (Word "a", [(1, "a")]) == "match 1" and nested (Word "a", [(1, "b")]) == "other"
 test nested (Number 2, [(1, "a"), (3, "b")]) == "203" and nested (Number 2, [(5, "a")]) == "205"
 test nested (Number 2, []) == "empty" and nested (Blank, []) == "empty"
-test 5 is 1 | 5 and not (token "q" is Number _ | Blank) and token "4" is Number 4
+test 5 is 1 | 5 and token "q" is not Number _ | Blank and token "4" is Number 4
 
 pub main : Str -> Str
 main text = str.join "" (list.map (\line -> describe (token line) .. "\n") (str.lines text))
@@ -107,3 +107,11 @@ again n c =
 
 test again 1 False == 2
 test again 2 True == 1
+
+; is not negates the whole pattern, alternatives and all, and binds as is does.
+neither : Str -> Bool
+neither s = s is not "(" | "["
+
+test neither "x" and not (neither "(") and not (neither "[")
+test 1 + 1 is not 3 and Some 2 is not None | Some 1
+test [1] |> list.reverse is not [] or False
