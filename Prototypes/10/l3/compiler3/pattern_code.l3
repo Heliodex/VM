@@ -1,0 +1,116 @@
+; What a pattern compiles to: a test that the value at some place matches it, and the way from there to each name it binds.
+use core
+use list
+use tree
+
+; A pattern's test: none when everything matches.
+pub(all) type Test =
+	| Always
+	| When tree.I
+
+pub both : Test -> Test -> Test
+both a b =
+	match (a, b)
+		(Always, _) => b
+		(_, Always) => a
+		(When x, When y) => When (tree.IIf x y (tree.II 0))
+
+code : Test -> tree.I
+code t =
+	match t
+		Always => tree.II 1
+		When x => x
+
+; The tests of the parts of a product of count, from part i.
+fields : [core.CPat] -> tree.I -> Int -> Int -> Test
+fields ps base i count =
+	match ps
+		[] => Always
+		q :: more => both (matches q (tree.part base i count)) (fields more base (i + 1) count)
+
+alternatives : [core.CPat] -> tree.I -> Test
+alternatives alts at =
+	match alts
+		[] => When (tree.II 0)
+		a :: more =>
+			match matches a at
+				Always => Always
+				When x =>
+					match more
+						[] => When x
+						_ =>
+							match alternatives more at
+								Always => Always
+								When y => When (tree.IIf x (tree.II 1) y)
+
+pub matches : core.CPat -> tree.I -> Test
+matches p at =
+	match p
+		core.CAny | core.CBind _ => Always
+		core.CNum n => When (tree.eq at (tree.II n))
+		core.CText s => When (tree.eq at (tree.strI s))
+		core.CBool b => When (if b != 0 then at else tree.IIf at (tree.II 0) (tree.II 1))
+		core.CNil => When (tree.eq at tree.INil)
+		core.CConsP h t =>
+			let pair = When (tree.IIf (tree.eq at tree.INil) (tree.II 0) (tree.II 1))
+			both pair (both (matches h (tree.headI at)) (matches t (tree.tailI at)))
+		core.CProd ps => fields ps at 0 (list.length ps)
+		core.CTag tag siblings ps =>
+			let inner = fields ps (tree.payI at) 0 (list.length ps)
+			if list.length siblings < 2 then inner else both (When (tree.eq (tree.tagI at) (tree.II tag))) inner
+		core.CAs inner _ => matches inner at
+		core.COr alts => alternatives alts at
+
+lookup : [(Int, tree.I)] -> Int -> tree.I
+lookup found id =
+	match found
+		[] => tree.INil
+		(name, way) :: more => if name == id then way else lookup more id
+
+fieldBinds : [core.CPat] -> tree.I -> Int -> Int -> [(Int, tree.I)]
+fieldBinds ps base i count =
+	match ps
+		[] => []
+		q :: more => binds q (tree.part base i count) ++ fieldBinds more base (i + 1) count
+
+; An alternative's test and the names it binds.
+alias Alternative = (Test, [(Int, tree.I)])
+
+choose : [Alternative] -> Int -> tree.I
+choose all id =
+	match all
+		[] => tree.INil
+		[(_, found)] => lookup found id
+		(t, found) :: more => tree.IIf (code t) (lookup found id) (choose more id)
+
+alike : [Alternative] -> Int -> tree.I -> Bool
+alike all id way =
+	match all
+		[] => True
+		(_, found) :: more => lookup found id == way and alike more id way
+
+; A name every alternative finds in the same place needs no test to say which matched.
+same : [Alternative] -> Int -> tree.I
+same all id =
+	match all
+		[] => tree.INil
+		(_, found) :: _ =>
+			let way = lookup found id
+			if alike all id way then way else choose all id
+
+; The names a pattern binds, each with the way to its value.
+pub binds : core.CPat -> tree.I -> [(Int, tree.I)]
+binds p at =
+	match p
+		core.CBind id => [(id, at)]
+		core.CAs inner id => (id, at) :: binds inner at
+		core.CConsP h t => binds h (tree.headI at) ++ binds t (tree.tailI at)
+		core.CProd ps => fieldBinds ps at 0 (list.length ps)
+		core.CTag _ _ ps => fieldBinds ps (tree.payI at) 0 (list.length ps)
+		core.COr alts =>
+			match alts
+				[] => []
+				one :: _ =>
+					let all = list.map (\a -> (matches a at, binds a at)) alts
+					list.map (\(id, _) -> (id, same all id)) (binds one at)
+		_ => []

@@ -1,0 +1,19 @@
+; The desugarer's code, which the lowering gives and L2's lift takes. Lift reads the constructors by their places, so they are in the order, and have the values, of the type Code in ../compiler/lower.l2.
+
+pub(all) type Code =
+	| QInt Int
+	| QNil
+	| CVar Int
+	| CLam Code
+	| CApp Code Code
+	| CCell Code Code
+	| CIndex Int Code
+	| CIf Code Code Code
+	| CPrimN Int [Code]
+	| CMark Int Code
+	| CMutual [Code] Code
+	| CConstruct Int Code
+	| CTagof Code
+	| CPayload Code
+	| CPrim1 Int Code
+	| CPrim2 Int Code Code

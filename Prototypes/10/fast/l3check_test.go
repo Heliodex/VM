@@ -2,6 +2,7 @@ package fast
 
 import (
 	"io/fs"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -159,8 +161,28 @@ func (c *l3Checking) source(name, text string) {
 	}, "a.l3")
 }
 
+var (
+	l3RepoRead sync.Once
+	l3RepoPrograms map[string][]Value
+)
+
 // l3Repo is every L3 file of the repository as a program of its own, with the folder its uses are from: the nearest in which all of them are found.
-func (c *l3Checking) l3Repo() (programs map[string][]Value) {
+func (c *l3Checking) l3Repo() map[string][]Value {
+	c.t.Helper()
+
+	// Read once for all the tests; each gets a map of its own.
+	l3RepoRead.Do(func() {
+		l3RepoPrograms = c.readRepo()
+	})
+
+	if l3RepoPrograms == nil {
+		c.t.Fatal("the files of the repository could not be read")
+	}
+
+	return maps.Clone(l3RepoPrograms)
+}
+
+func (c *l3Checking) readRepo() (programs map[string][]Value) {
 	c.t.Helper()
 
 	programs = map[string][]Value{}

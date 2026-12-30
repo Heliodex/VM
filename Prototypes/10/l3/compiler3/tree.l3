@@ -1,0 +1,129 @@
+; The tree with numbered variables that the lowering makes first, the parts it is made of, and how it becomes de Bruijn code.
+use code
+use list
+use str
+
+pub(all) type I =
+	| II Int
+	| INil
+	| IVar Int
+	| IGlobal Int
+	| ILam Int I
+	| IApp I I
+	| IIf I I I
+	| IPrim Int [I]
+	| ICon Int I
+	| IMark Int I
+
+textI : [Int] -> I
+textI codes =
+	match codes
+		[] => INil
+		c :: more => IPrim 12 [II c, textI more]
+
+pub strI : Str -> I
+strI s = ICon 1073741824 (textI (str.chars s))
+
+pub product : [I] -> I
+product l =
+	match l
+		[] => INil
+		[x] => x
+		x :: more => IPrim 12 [x, product more]
+
+pub eq : I -> I -> I
+eq a b = IPrim 6 [a, b]
+
+pub headI : I -> I
+headI a = IPrim 8 [a]
+
+pub tailI : I -> I
+tailI a = IPrim 9 [a]
+
+pub tagI : I -> I
+tagI a = IPrim 10 [a]
+
+pub payI : I -> I
+payI a = IPrim 11 [a]
+
+dropI : I -> Int -> I
+dropI e n = if n < 1 then e else dropI (tailI e) (n - 1)
+
+; Part i of a product of count parts.
+pub part : I -> Int -> Int -> I
+part e i count =
+	let at = dropI e i
+	if i < count - 1 then headI at else at
+
+pub letI : Int -> I -> I -> I
+letI id value body = IApp (ILam id body) value
+
+pub lets : [(Int, I)] -> I -> I
+lets binds body =
+	match binds
+		[] => body
+		(id, value) :: more => letI id value (lets more body)
+
+division : Int -> Str -> I -> I -> I
+division op message a b =
+	let ok = ICon 0 (IPrim op [IVar 999990, IVar 999991])
+	let zero = IIf (eq (IVar 999991) (II 0)) (ICon 1 (strI message)) ok
+	IApp (IApp (ILam 999990 (ILam 999991 zero)) a) b
+
+pub prim : Int -> [I] -> I
+prim op args =
+	match (op, args)
+		(20, a :: []) => ICon 1073741824 a
+		(21, [a, b]) => division 3 "division by zero" a b
+		(22, [a, b]) => division 4 "remainder by zero" a b
+		_ => IPrim op args
+
+pub applyAll : I -> [I] -> I
+applyAll f args =
+	match args
+		[] => f
+		a :: more => applyAll (IApp f a) more
+
+pub lams : [Int] -> I -> I
+lams ids body =
+	match ids
+		[] => body
+		i :: more => ILam i (lams more body)
+
+; if c then yes else no. A c that only negates another, as a cons pattern's test or <= does, costs nothing: the branches change places.
+pub branch : I -> I -> I -> I
+branch c yes no =
+	match c
+		; A test that only says 1 or 0, as is gives, is the test itself.
+		IIf x a b =>
+			if a == II 0 and b == II 1 then
+				branch x no yes
+			else if a == II 1 and b == II 0 then
+				branch x yes no
+			else
+				IIf c yes no
+		_ => IIf c yes no
+
+indexOf : [Int] -> Int -> Int -> Int
+indexOf l x i =
+	match l
+		[] => 0
+		y :: more => if y == x then i else indexOf more x (i + 1)
+
+indexAll : [I] -> [Int] -> Int -> Int -> [code.Code]
+indexAll es scope depth total = list.map (\e -> index e scope depth total) es
+
+; total is the number of members: global g is total - 1 - g variables beyond the locals.
+pub index : I -> [Int] -> Int -> Int -> code.Code
+index e scope depth total =
+	match e
+		II n => code.QInt n
+		INil => code.QNil
+		IVar v => code.CVar (indexOf scope v 0)
+		IGlobal g => code.CVar (depth + (total - 1 - g))
+		ILam id body => code.CLam (index body (id :: scope) (depth + 1) total)
+		IApp f a => code.CApp (index f scope depth total) (index a scope depth total)
+		IIf c a b => code.CIf (index c scope depth total) (index a scope depth total) (index b scope depth total)
+		IPrim op args => code.CPrimN op (indexAll args scope depth total)
+		ICon tag a => code.CConstruct tag (index a scope depth total)
+		IMark line a => code.CMark line (index a scope depth total)

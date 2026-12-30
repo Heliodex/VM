@@ -2,6 +2,7 @@ package fast
 
 import (
 	"bytes"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"unicode/utf8"
 )
@@ -21,9 +23,7 @@ import (
 const l3Compiler3 = "../l3/compiler3/"
 
 // l3Function is the function that a file of a compiled program defines at the top level, as a program of its own, which takes its one argument as a stage takes its input. The module keeps no names, so it is found by the line of its signature, which is the line the machine keeps for it.
-func l3Function(t testing.TB, c *L3Compiled, load Loader, file, name string) *Program {
-	t.Helper()
-
+func l3Function(c *L3Compiled, load Loader, file, name string) (*Program, error) {
 	text, _ := load(file)
 	line := 0
 
@@ -42,37 +42,56 @@ func l3Function(t testing.TB, c *L3Compiled, load Loader, file, name string) *Pr
 	}
 
 	if len(found) != 1 {
-		t.Fatalf("%s: %d functions on line %d of %s", name, len(found), line, file)
+		return nil, fmt.Errorf("%s: %d functions on line %d of %s", name, len(found), line, file)
 	}
 
 	return &Program{
 		Defs: c.Program.Defs,
 		Entry: found[0].Index,
-	}
+	}, nil
 }
+
+// l3Built holds each stage that l3Stage has built, so that the tests that run a stage compile it once between them.
+var l3Built sync.Map
 
 // l3Stage is a stage as the L2 compiler's sources give it and as ../l3/compiler3 does: the function of that name, in the file of that name.
 func l3Stage(t testing.TB, name string) (old, new *Program) {
 	t.Helper()
 
-	stages, err := L3Stages()
+	build, _ := l3Built.LoadOrStore(name, sync.OnceValues(func() ([2]*Program, error) {
+		stages, err := L3Stages()
+		if err != nil {
+			return [2]*Program{}, err
+		}
+
+		l2, err := SeedStages()
+		if err != nil {
+			return [2]*Program{}, err
+		}
+
+		new, err := l3InL3Stage(stages, l2, name)
+
+		return [2]*Program{stages[name], new}, err
+	}))
+
+	both, err := build.(func() ([2]*Program, error))()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	l2, err := SeedStages()
-	if err != nil {
-		t.Fatal(err)
-	}
+	return both[0], both[1]
+}
 
+// l3InL3Stage is the stage of ../l3/compiler3 with this name, compiled by these stages.
+func l3InL3Stage(stages, l2 Stages, name string) (*Program, error) {
 	load := FileLoader(l3Compiler3)
 
 	c, err := CompileL3(stages, l2, load, name+".l3")
 	if err != nil {
-		t.Fatal(err)
+		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 
-	return stages[name], l3Function(t, c, load, name+".l3", name)
+	return l3Function(c, load, name+".l3", name)
 }
 
 // sameResult runs two versions of a stage on one input, and reports whether they gave Ok or an error message. They must give the same bytes.
