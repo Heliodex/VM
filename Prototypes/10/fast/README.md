@@ -35,7 +35,14 @@ After a change to `../l3/compiler/`, `P10_SEED_WRITE=1 go test -run L3Seed` rebu
 
 ## Testing
 
-Run `go test ./...` from this folder. The tests run on every processor, and so do the cases of the comparisons.
+Run from this folder:
+
+| | |
+| --- | --- |
+| `go test ./...` | everything that is not asked for by name, on every processor |
+| `go test -short ./...` | the same without the comparisons of the two L3 compilers and without either compiler compiling itself |
+
+`-short` still checks that `testdata/l3seed.p10` is what its sources compile to, but not that `testdata/seed.p10` is: after a change under `../l2/`, run without it.
 
 Go keeps the results and runs a package again only when what it read has changed. `go.mod` is one folder up, so that `../l3/` and `../l2/` are in the module and a change to a file there, or a file added or removed, counts. So may a change to any other file beside them, such as a document.
 

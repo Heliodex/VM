@@ -37,6 +37,10 @@ func TestSeedFixedPoint(t *testing.T) {
 		t.Parallel()
 	}
 
+	if testing.Short() {
+		t.Skip("self-compile: not run with -short")
+	}
+
 	stages := testStages(t)
 
 	last, err := EncodeStages(stages)

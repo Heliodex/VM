@@ -58,6 +58,11 @@ var l3Built sync.Map
 func l3Stage(t testing.TB, name string) (old, new *Program) {
 	t.Helper()
 
+	// What runs a stage written in L3 compares it with the one in L2, which takes long.
+	if testing.Short() {
+		t.Skip("differential: not run with -short")
+	}
+
 	build, _ := l3Built.LoadOrStore(name, sync.OnceValues(func() ([2]*Program, error) {
 		stages, err := L3Stages()
 		if err != nil {

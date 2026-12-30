@@ -69,6 +69,10 @@ func l3InL3Seed(stages, l2 Stages) ([]byte, error) {
 func TestL3SelfCompile(t *testing.T) {
 	t.Parallel()
 
+	if testing.Short() {
+		t.Skip("self-compile: not run with -short")
+	}
+
 	l2, err := SeedStages()
 	if err != nil {
 		t.Fatal(err)
@@ -153,6 +157,10 @@ func TestL3InL3Programs(t *testing.T) {
 
 	if os.Getenv("P10_L3SELF") == "" {
 		t.Skip("set P10_L3SELF=1 to compare the two compilers on every program")
+	}
+
+	if testing.Short() {
+		t.Skip("self-compile: not run with -short")
 	}
 
 	l2, err := SeedStages()
