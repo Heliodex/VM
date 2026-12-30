@@ -33,6 +33,7 @@ bindName ctx st names name pos t =
 					let after = unify.expect ctx st pos t t2 ?
 					Ok (id, after, { names with cur = map.put names.cur name (id, t2), count = names.count + 1 })
 		None =>
+			let _ = env.unused ctx name pos ?
 			let (id, after) = state.newId st
 			Ok (id, after, { names with cur = map.put names.cur name (id, t), count = names.count + 1 })
 
@@ -115,9 +116,9 @@ constructed ctx st prefix name args pos want names =
 		if list.length c.fields != list.length args then
 			env.errAt ctx pos (str.join "" [name, " has ", str.show_int (list.length c.fields), " values, not ", str.show_int (list.length args)])
 		else
-			let (t, params, st2) = builtType ctx st c.owner
+			let (t, vars, st2) = builtType ctx st c.owner
 			let st3 = unify.expect ctx st2 pos t want ?
-			let (cs, st4, bound) = checkEach ctx st3 args (ty.substAll params c.fields) names [] ?
+			let (cs, st4, bound) = checkEach ctx st3 args (ty.substAll vars c.fields) names [] ?
 			Ok (core.CTag c.tag c.siblings cs, st4, bound)
 
 pub isBool : Str -> Str -> Bool
@@ -130,20 +131,20 @@ isBuiltin prefix name = prefix == "" and (name is "True" | "False" | "~")
 ; The type a constructor or record builds, and the map from its parameters to unknowns.
 pub builtType : env.Ctx -> state.St -> Str -> (core.T, Map Str core.T, state.St)
 builtType ctx st k =
-	let params =
+	let vars =
 		match env.typeAt ctx k
 			Some info => info.params
 			None => []
-	let (us, after) = state.freshN st (list.length params)
-	(core.TC k us, ty.zip params us map.empty, after)
+	let (us, after) = state.freshN st (list.length vars)
+	(core.TC k us, ty.zip vars us map.empty, after)
 
 record : env.Ctx -> state.St -> Str -> Str -> [(Str, ast.Pat, Int)] -> Int -> core.T -> Names -> Bound
 record ctx st prefix name fields pos want names =
-	let (k, params, declared) = env.recordFind ctx prefix name pos ?
+	let (k, vars, declared) = env.recordFind ctx prefix name pos ?
 	let _ = env.checkNames ctx fields declared [] name ?
-	let (us, st2) = state.freshN st (list.length params)
+	let (us, st2) = state.freshN st (list.length vars)
 	let st3 = unify.expect ctx st2 pos (core.TC k us) want ?
-	let (cs, st4, bound) = checkFields ctx st3 declared (ty.zip params us map.empty) fields pos names ?
+	let (cs, st4, bound) = checkFields ctx st3 declared (ty.zip vars us map.empty) fields pos names ?
 	Ok (core.CProd cs, st4, bound)
 
 ; The pattern written for a field, or one that matches anything.
@@ -154,12 +155,12 @@ written fields name pos =
 		None => ast.PAny pos
 
 checkFields : env.Ctx -> state.St -> [(Str, core.T)] -> Map Str core.T -> [(Str, ast.Pat, Int)] -> Int -> Names -> Result ([core.CPat], state.St, Names) Str
-checkFields ctx st declared params fields pos names =
+checkFields ctx st declared subst fields pos names =
 	match declared
 		[] => Ok ([], st, names)
 		(name, t) :: more =>
-			let (c, st2, names2) = check ctx st (written fields name pos) (ty.subst params t) names ?
-			let (cs, st3, names3) = checkFields ctx st2 more params fields pos names2 ?
+			let (c, st2, names2) = check ctx st (written fields name pos) (ty.subst subst t) names ?
+			let (cs, st3, names3) = checkFields ctx st2 more subst fields pos names2 ?
 			Ok (c :: cs, st3, names3)
 
 ; The alternatives after the first, each of which binds the names it did. before is what was bound ahead of the or-pattern, and pos is where it is.
@@ -228,11 +229,11 @@ unpack pats ids body =
 pub params : env.Ctx -> state.St -> [ast.Pat] -> [core.T] -> Names -> Result ([core.CPat], [Int], state.St, Names) Str
 params ctx st pats ts names =
 	match (pats, ts)
-		(p :: more, t :: others) =>
+		(p :: more, t :: after) =>
 			let (c, st2, names2) = check ctx st p t names ?
 			if cover.irrefutable c then
 				let (id, st3) = holder c st2
-				let (cs, ids, st4, names3) = params ctx st3 more others names2 ?
+				let (cs, ids, st4, names3) = params ctx st3 more after names2 ?
 				Ok (c :: cs, id :: ids, st4, names3)
 			else
 				env.errAt ctx (position p) "a parameter is a name or a pattern that every value matches"

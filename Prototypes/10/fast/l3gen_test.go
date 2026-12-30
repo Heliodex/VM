@@ -817,10 +817,18 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 			g.bind(x, "Int")
 			g.bind(y, "Str")
 		case of == "P Int" && g.r.IntN(2) == 0:
-			fmt.Fprintf(&b, "%slet P { x, y } as whole = %s\n", tabs, value)
-			g.bind("x", "Int")
-			g.bind("y", "Int")
-			g.bind("whole", "P Int")
+			// The fields' own names, where they mean nothing yet: a name may not be shadowed.
+			x, y, pattern := "x", "y", "x, y"
+			if slices.ContainsFunc(g.vars, func(v struct{ name, typ string }) bool { return v.name == "x" }) {
+				x, y = g.name(), g.name()
+				pattern = "x = " + x + ", y = " + y
+			}
+
+			whole := g.name()
+			fmt.Fprintf(&b, "%slet P { %s } as %s = %s\n", tabs, pattern, whole, value)
+			g.bind(x, "Int")
+			g.bind(y, "Int")
+			g.bind(whole, "P Int")
 		default:
 			n := g.name()
 			fmt.Fprintf(&b, "%slet %s = %s\n", tabs, n, value)

@@ -23,13 +23,13 @@ fieldOf ctx rec st rt name pos want =
 			match env.typeAt ctx k
 				Some info =>
 					match info.def
-						env.TDRec fields =>
-							match env.findField fields name 0
+						env.TDRec declared =>
+							match env.findField declared name 0
 								None => env.errAt ctx pos (str.join "" [ty.short k, " has no field ", name])
 								Some _ if not (ownType ctx k) and info.vis < 2 => env.errAt ctx pos (ty.short k .. " is not pub(all): its fields are its file's own")
 								Some (i, ft) =>
 									let after = unify.expect ctx st pos (ty.subst (ty.zip info.params args map.empty) ft) want ?
-									Ok (core.KField rec i (list.length fields), after)
+									Ok (core.KField rec i (list.length declared), after)
 						_ => noField ctx st rt name pos
 				None => noField ctx st rt name pos
 		core.TV _ => env.errAt ctx pos ("the record whose field this reads must have a known type here: " .. name)

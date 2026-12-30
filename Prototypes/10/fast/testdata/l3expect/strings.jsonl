@@ -93,7 +93,7 @@
 {"src":"test n +1 == 8","out":"refused: a.l3: line 1, column 8: put a space on both sides of +"}
 {"src":"test (n)*(n) == 49","out":"refused: a.l3: line 1, column 9: put a space on both sides of *"}
 {"src":"test [n]++ [] == [n]","out":"refused: a.l3: line 1, column 9: put a space on both sides of ++"}
-{"src":"type P = { x : Int }\nf : Int -> Int\nf n = n + 10\nr : P\nr = P { x = 3 }\nn : Int\nn = 7\n","out":"accepted"}
+{"src":"type P = { x : Int }\nf : Int -> Int\nf m = m + 10\nr : P\nr = P { x = 3 }\nn : Int\nn = 7\n","out":"accepted"}
 {"src":"test \"a\"..\"b\" == \"ab\"","out":"refused: a.l3: line 1, column 9: put a space on both sides of .."}
 {"src":"test 1..2","out":"refused: a.l3: line 1, column 7: put a space on both sides of .."}
 {"src":"test n ==7","out":"refused: a.l3: line 1, column 8: put a space on both sides of =="}

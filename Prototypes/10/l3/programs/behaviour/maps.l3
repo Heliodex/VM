@@ -11,18 +11,18 @@ type Id = { group : Int, name : Str }
 from : Key k. [k] -> Map k ~
 from keys = list.fold (\m k -> map.put m k ~) map.empty keys
 
-keys : Key k. [k] -> [k]
-keys xs = list.map (\(k, _) -> k) (map.entries (from xs))
+ordered : Key k. [k] -> [k]
+ordered xs = list.map (\(k, _) -> k) (map.entries (from xs))
 
-test keys [3, -1, 2, -10, 3, 0] == [-10, -1, 0, 2, 3]
-test keys [100000000000000000000, -100000000000000000000, 1] == [-100000000000000000000, 1, 100000000000000000000]
-test keys ["b", "", "ab", "a", "B", "é", "z"] == ["", "B", "a", "ab", "b", "z", "é"]
-test keys [True, False, True] == [False, True]
-test keys [(2, "a"), (1, "b"), (1, "a")] == [(1, "a"), (1, "b"), (2, "a")]
-test keys [[2], [1, 2], [], [1]] == [[], [1], [1, 2], [2]]
-test keys [Blue, Red, Green, Red] == [Red, Green, Blue]
-test keys [~, ~] == [~]
-test keys [Id { group = 2, name = "a" }, Id { group = 1, name = "z" }] == [Id { group = 1, name = "z" }, Id { group = 2, name = "a" }]
+test ordered [3, -1, 2, -10, 3, 0] == [-10, -1, 0, 2, 3]
+test ordered [100000000000000000000, -100000000000000000000, 1] == [-100000000000000000000, 1, 100000000000000000000]
+test ordered ["b", "", "ab", "a", "B", "é", "z"] == ["", "B", "a", "ab", "b", "z", "é"]
+test ordered [True, False, True] == [False, True]
+test ordered [(2, "a"), (1, "b"), (1, "a")] == [(1, "a"), (1, "b"), (2, "a")]
+test ordered [[2], [1, 2], [], [1]] == [[], [1], [1, 2], [2]]
+test ordered [Blue, Red, Green, Red] == [Red, Green, Blue]
+test ordered [~, ~] == [~]
+test ordered [Id { group = 2, name = "a" }, Id { group = 1, name = "z" }] == [Id { group = 1, name = "z" }, Id { group = 2, name = "a" }]
 test map.entries (map.put (map.put map.empty 1 "a") 1 "b") == [(1, "b")]
 test map.get (map.put map.empty "k" 1) "k" == Some 1 and map.get (map.put map.empty "k" 1) "K" == None
 

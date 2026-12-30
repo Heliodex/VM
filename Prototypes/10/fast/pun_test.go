@@ -12,22 +12,25 @@ func TestFieldShorthand(t *testing.T) {
 	const other = "pub(all) type Point = { x : Int, y : Int }\n"
 	const header = "use other\ntype P = { x : Int, y : Int }\nx : Int\nx = 1\ny : Int\ny = 2\np : P\np = P { x, y }\n"
 
-	for _, test := range []string{
-		"test p == P { x = 1, y = 2 }",
-		"test (\\x -> P { x, y = x }) 5 == P { x = 5, y = 5 }",
-		"test (\\y -> P { x = y, y }) 5 == P { x = 5, y = 5 }",
-		"test other.Point { x, y } == other.Point { x = 1, y = 2 }",
-		"test (\\x -> { p with x }) 9 == P { x = 9, y = 2 }",
-		"test (\\y -> { p with x = 3, y }) 9 == P { x = 3, y = 9 }",
+	// A name stands for a value of the file, or else for a local, which needs a file without such a value: there is no shadowing.
+	const locals = "use other\ntype P = { x : Int, y : Int }\np : P\np = P { x = 1, y = 2 }\n"
+
+	for _, c := range []struct{ header, test string }{
+		{header, "test p == P { x = 1, y = 2 }"},
+		{locals, "test (\\x -> P { x, y = x }) 5 == P { x = 5, y = 5 }"},
+		{locals, "test (\\y -> P { x = y, y }) 5 == P { x = 5, y = 5 }"},
+		{header, "test other.Point { x, y } == other.Point { x = 1, y = 2 }"},
+		{locals, "test (\\x -> { p with x }) 9 == P { x = 9, y = 2 }"},
+		{locals, "test (\\y -> { p with x = 3, y }) 9 == P { x = 3, y = 9 }"},
 	} {
-		c, err := compileL3(t, files({
-			"a.l3": header + test + "\n",
+		compiled, err := compileL3(t, files(map[string]string{
+			"a.l3": c.header + c.test + "\n",
 			"other.l3": other,
 		}), "a.l3")
 		if err != nil {
-			t.Errorf("%s: %v", test, err)
-		} else if o := c.Test(0); !Passed(o) {
-			t.Errorf("%s: %s %v", test, o.Status, o.Value)
+			t.Errorf("%s: %v", c.test, err)
+		} else if o := compiled.Test(0); !Passed(o) {
+			t.Errorf("%s: %s %v", c.test, o.Status, o.Value)
 		}
 	}
 

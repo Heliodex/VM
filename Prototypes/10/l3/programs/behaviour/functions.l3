@@ -41,9 +41,9 @@ test list.map (\(Op { run }) -> run 3) ops == [4, -3, 9]
 captures : Int -> [Int]
 captures x =
 	let f = \y -> x + y
-	let x = x * 1000
-	let g = \y -> x + y
-	[f 1, g 1, x]
+	let big = x * 1000
+	let g = \y -> big + y
+	[f 1, g 1, big]
 
 test captures 2 == [3, 2001, 2000]
 

@@ -206,8 +206,8 @@ func TestL3LiftInL3(t *testing.T) {
 		for name, text := range map[string]string{
 			"a long sum": "f : Int\nf = 1" + strings.Repeat(" + 1", n) + "\n",
 			"a long list": "f : [Int]\nf = [" + strings.Repeat("1, ", n) + "1]\n",
-			"many lets": "f : Int\nf =\n" + strings.Repeat("\tlet x = 1\n", n) + "\tx\n",
-			"many ?": "f : Result Int Str -> Result Int Str\nf r =\n" + strings.Repeat("\tlet x = r?\n", n) + "\tOk x\n",
+			"many lets": "f : Int\nf =\n" + numbered("\tlet x%d = 1\n", n) + fmt.Sprintf("\tx%d\n", n),
+			"many ?": "f : Result Int Str -> Result Int Str\nf r =\n" + numbered("\tlet x%d = r?\n", n) + fmt.Sprintf("\tOk x%d\n", n),
 			"many arms": "f : Int -> Int\nf n =\n\tmatch n\n" + strings.Repeat("\t\t1 if n > 0 => 1\n", n) + "\t\t_ => 0\n",
 		} {
 			source(fmt.Sprintf("%s of %d", name, n), text)
@@ -220,4 +220,15 @@ func TestL3LiftInL3(t *testing.T) {
 	if l.same < generated/3 {
 		t.Errorf("only %d programs are lifted", l.same)
 	}
+}
+
+// numbered is n lines, each made with its number from 1.
+func numbered(line string, n int) string {
+	var b strings.Builder
+
+	for i := range n {
+		fmt.Fprintf(&b, line, i+1)
+	}
+
+	return b.String()
 }

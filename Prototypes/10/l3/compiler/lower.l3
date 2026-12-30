@@ -45,7 +45,7 @@ hasTry e =
 		core.KTry _ => True
 		core.KLet _ a b => hasTry a or hasTry b
 		core.KIf a b c => hasTry a or hasTry b or hasTry c
-		core.KMatch value arms => hasTry value or list.any (\(core.CArm { body }) -> hasTry body) arms
+		core.KMatch value branches => hasTry value or list.any (\(core.CArm { body }) -> hasTry body) branches
 		core.KLam _ _ _ => False
 		_ => list.any hasTry (children e)
 

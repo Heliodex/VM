@@ -37,7 +37,7 @@ hasTry e =
 		core.KPrim _ args => list.any hasTry args
 		core.KLet _ a b => hasTry a or hasTry b
 		core.KIf a b c => hasTry a or hasTry b or hasTry c
-		core.KMatch value arms => hasTry value or list.any armHasTry arms
+		core.KMatch value branches => hasTry value or list.any armHasTry branches
 		core.KField record _ _ => hasTry record
 		_ => False
 

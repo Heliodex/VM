@@ -18,7 +18,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 9. **Field punning in an expression.** *Resolved:* building a record takes a field's name alone for `name = name`, mixed freely with `name = value`, and so does `with`, which reads its fields by the same rule (SPEC.md section 5).
 10. **A record type and a constructor with one name.** *Chosen:* an error.
 11. **A local or a top-level name that is also a file's prefix.** *Chosen:* an error where `name.x` is written, since it could mean either.
-12. **Shadowing.** *Chosen:* allowed for locals, over locals and top-level names. A file's own definition may hide `not`. The built-in types and `True`, `False`, `Some`, `None`, `Ok`, `Err` cannot be declared again.
+12. **Shadowing.** *Resolved:* the user decided that there is none (SPEC.md section 3): a local may not have the name of a local in scope, of a top-level definition of its file or of `not`, and no definition may be named `not`. The built-in types and `True`, `False`, `Some`, `None`, `Ok`, `Err` cannot be declared again. *Chosen* where that leaves room: a local or a definition may still have the name of a file's prefix, which is an error only where `name.x` is written (question 11); and a `let`'s name may be used by a lambda inside its own value, where it does not yet mean anything.
 13. **What `main` may be.** *Resolved:* `Str -> Str` or `Str -> Result Str Str`, whose `Err` is written to the standard error; other types are refused (SPEC.md section 1).
 14. **A file of the program with a library file's name.** *Chosen:* an error. *Or:* the program's file wins.
 15. **`fuel`.** It is not a keyword. *Chosen:* `fuel n` is the last two words of a test. A test with none gets 10,000,000 steps.

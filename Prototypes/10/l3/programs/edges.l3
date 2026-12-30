@@ -123,13 +123,13 @@ index keys = list.fold (\m k -> map.put m k (option.or_else 0 (map.get m k) + 1)
 test map.entries (index [(2, "b"), (1, "z"), (2, "a"), (2, "b")]) == [((1, "z"), 1), ((2, "a"), 1), ((2, "b"), 2)]
 test map.entries (index [Some 1, None]) == [(Some 1, 1), (None, 1)]
 
-; A local may have a top-level name, and hides it.
-shadow : Int -> Int
-shadow max =
-	let shadow = max + 1
-	shadow
+; A local has a name that no other thing in sight has.
+succ : Int -> Int
+succ n =
+	let next = n + 1
+	next
 
-test shadow 1 == 2
+test succ 1 == 2
 
 add : Int -> Int
 add = \x -> x + 1

@@ -304,7 +304,7 @@ test split [1, 2] == ([1, 2], [1]) and split [] == ([], [])
 kept : Shape -> Int
 kept shape =
 	match shape
-		(Square s | Circle s) as round if round != Circle 0 => s + area round
+		(Square s | Circle s) as solid if solid != Circle 0 => s + area solid
 		(Rect _ (4 as h)) as r => h + area r
 		_ => 0
 

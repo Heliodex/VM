@@ -88,20 +88,20 @@ typeBody ts =
 		_ => constructors ts []
 
 typeDecl : Int -> [tok.Tok] -> Int -> Result ast.Decl Str
-typeDecl visibility ts at =
+typeDecl vis ts at =
 	let (name, rest) = stream.upperName ts ?
 	let (vars, afterVars) = params rest []
 	let afterEquals = stream.expect afterVars "=" ?
 	let b = typeBody afterEquals ?
-	Ok (ast.DType (ast.TypeDecl { vis = visibility, name, vars, body = b, at }))
+	Ok (ast.DType (ast.TypeDecl { vis, name, vars, body = b, at }))
 
 aliasDecl : Int -> [tok.Tok] -> Int -> Result ast.Decl Str
-aliasDecl visibility ts at =
+aliasDecl vis ts at =
 	let (name, rest) = stream.upperName ts ?
 	let (vars, afterVars) = params rest []
 	let afterEquals = stream.expect afterVars "=" ?
 	let (t, left) = types.type_ afterEquals ?
-	done left (ast.DAlias (ast.AliasDecl { vis = visibility, name, vars, type_ = t, at }))
+	done left (ast.DAlias (ast.AliasDecl { vis, name, vars, type_ = t, at }))
 
 isClass : [tok.Tok] -> Bool
 isClass ts = stream.kind ts is tok.KdUpper ("Ord" | "Eq" | "Key")

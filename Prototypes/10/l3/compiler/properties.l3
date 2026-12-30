@@ -106,6 +106,7 @@ variables ctx written found =
 			if not (map.get found.names name is None) then
 				env.errAt ctx pos (name .. " is declared twice")
 			else
+				let _ = env.unused ctx name pos ?
 				let t = resolve.resolve ctx syn [] True [] ?
 				match bare t
 					Err message => env.errAt ctx pos message

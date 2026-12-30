@@ -121,6 +121,24 @@ let describe = \x ->
 - A lambda sees the names around it.
 - A call in tail position uses no stack.
 
+### No shadowing
+
+A name is not bound while it already means something. A local, whether a parameter, a lambda's parameter, a name in a `let` or an arm's pattern (after `as` and from a record's field too) or a test's variable, may not have the name of:
+
+- a local in scope,
+- a top-level definition of its file, wherever it is written, or
+- `not`, which no definition may be named either.
+
+Scopes beside one another, such as two arms or two lambdas, may use a name again. A `let`'s name is not yet in scope in its value. Fields and types are apart from values, so a local may have the name of a field or of a type's parameter.
+
+```
+f : Int -> Int
+; an error: n is already a local
+f n =
+	let n = n + 1
+	n
+```
+
 **Why:** there was no way to write a function on one line. Two forms of function are enough: top-level definitions, which have names, signatures and recursion, and lambdas, for short local helpers.
 
 ### Lines and brackets
