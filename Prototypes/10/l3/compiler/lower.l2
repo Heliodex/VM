@@ -266,7 +266,11 @@ letrec branch = fn (c yes no)
 	match c
 		IIf p ->
 			let ⟨x a b⟩ = p
-			(if (if (= a (II 0)) (= b (II 1)) 0) (branch x no yes) (IIf ⟨c yes no⟩))
+			if (if (= a (II 0)) (= b (II 1)) 0)
+				(branch x no yes)
+			else
+				; A test that only says 1 or 0, as is gives, is the test itself.
+				(if (if (= a (II 1)) (= b (II 0)) 0) (branch x yes no) (IIf ⟨c yes no⟩))
 		_ -> (IIf ⟨c yes no⟩)
 ; The arms of a match on the value at at. body lowers an arm's body or a guard.
 letrec armsI = fn (arms at body)

@@ -1003,6 +1003,43 @@ let patPos = fn p
 		PAs q ->
 			let ⟨_ _ x⟩ = q
 			x
+; The first name a pattern binds, with its position, as a list of none or one.
+letrec firstBinder = fn p
+	letrec any = fn ps
+		match ps
+			~ -> ~
+			cons one more ->
+				match (firstBinder one)
+					~ -> (any more)
+					found -> found
+	letrec fields = fn fs
+		match fs
+			~ -> ~
+			cons f more ->
+				let ⟨_ one _⟩ = f
+				match (firstBinder one)
+					~ -> (fields more)
+					found -> found
+	match p
+		PVar q -> [q]
+		PAs q ->
+			let ⟨inner name pos⟩ = q
+			match (firstBinder inner)
+				~ -> [⟨name pos⟩]
+				found -> found
+		PTuple q -> (any (fst q))
+		PList q -> (any (fst q))
+		PConsP q ->
+			let ⟨h t _⟩ = q
+			(any [h t])
+		PCtor q ->
+			let ⟨_ _ args _⟩ = q
+			(any args)
+		PRecord q ->
+			let ⟨_ _ fs _⟩ = q
+			(fields fs)
+		PAlt q -> (any (fst q))
+		_ -> ~
 ; Parameters of a lambda or a definition, with their types: each a pattern that every value matches.
 letrec paramList = fn (ctx st pats ts ps)
 	match ⟨pats ts⟩
@@ -1294,6 +1331,17 @@ letrec infer = fn (ctx st e want)
 				match w
 					cons one _ -> (errAt ctx pos (cat "match does not cover " one))
 					~ -> (errAt ctx pos "match covers nothing")
+	; value is pattern is a match that gives True or False. The pattern may bind nothing.
+	let testing = fn (value pat pos)
+		match (firstBinder pat)
+			cons b _ ->
+				(errAt ctx (snd b) (cats ["the pattern after is binds no names: write _ in place of " (fst b) ", or compare with =="]))
+			~ ->
+				let st2 = (expect ctx st pos tBool want)?
+				let ⟨vt st3⟩ = (fresh st2)
+				let ⟨v st4⟩ = (infer ctx st3 value vt)?
+				let ⟨p st5 _⟩ = (patsOr ctx st4 pat vt noNames)?
+				(Ok ⟨(KMatch ⟨v [(CArm ⟨p ~ (KInt 1)⟩) (CArm ⟨CAny ~ (KInt 0)⟩)]⟩) st5⟩)
 	match e
 		XInt q ->
 			let st2 = (expect ctx st (snd q) tInt want)?
@@ -1392,6 +1440,9 @@ letrec infer = fn (ctx st e want)
 		XMatch q ->
 			let ⟨scrut arms pos⟩ = q
 			(matching scrut arms pos)
+		XIs q ->
+			let ⟨value pat pos⟩ = q
+			(testing value pat pos)
 ; Declarations.
 let setVals = fn (env m)
 	with env

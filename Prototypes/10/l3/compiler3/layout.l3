@@ -51,7 +51,7 @@ pub isBinary : Str -> Bool
 isBinary s =
 	match s
 		"*" | "/" | "%" | "+" | "-" | "::" | "++" | ".." | "==" => True
-		"!=" | "<" | "<=" | ">" | ">=" | "|>" | "and" | "or" => True
+		"!=" | "<" | "<=" | ">" | ">=" | "|>" | "and" | "or" | "is" => True
 		_ => False
 
 ; The tokens that a line's start puts before its first token, which is kind, indented by indent tabs.

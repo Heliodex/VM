@@ -58,3 +58,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 35. **What `as` names.** *Resolved:* the user decided to add `pattern as name`. *Chosen:* it follows only a pattern that needs no brackets as a constructor's value, and no `::` or `|` follows the name, so that no reader has to know how tightly `as` binds. *Or:* make it the loosest pattern operator, as in ML, where `h :: t as xs` names the list. A name after `as` may not be `_`. `as` was already a keyword, for `use`.
 
+## is
+
+36. **`is`.** *Resolved:* the user decided to add `value is pattern`, whose pattern binds nothing. *Chosen:* it is a comparison, so it does not chain with `==`, `<` or `is`; its pattern takes `|` alternatives without brackets; `not x is P` is `(not x) is P`, as `not x == y` is; it has space on both sides like `and`; and `is` is a keyword, so it can no longer name a value or a field. A pattern that every value matches, `x is _`, and an alternative that is never reached are not reported.
+

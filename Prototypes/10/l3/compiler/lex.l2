@@ -57,7 +57,7 @@ letrec member = fn (x l)
 	match l
 		~ -> 0
 		cons y t -> (if (= x y) 1 (member x t))
-let continuing = ["*" "/" "%" "+" "-" "::" "++" ".." "==" "!=" "<" "<=" ">" ">=" "|>" "and" "or"]
+let continuing = ["*" "/" "%" "+" "-" "::" "++" ".." "==" "!=" "<" "<=" ">" ">=" "|>" "and" "or" "is"]
 let twoChar = ["::" "++" ".." "==" "!=" "<=" ">=" "|>" "->" "=>"]
 let oneChar = ["*" "/" "%" "+" "-" "<" ">" "=" "(" ")" "[" "]" "{" "}" "," "." ":" "?" "\\" "|"]
 let opens = ["(" "[" "{"]
@@ -128,7 +128,7 @@ letrec dedent = fn (stack ind pos acc)
 	else
 		⟨stack acc⟩
 let isKw = fn w
-	(member w ["use" "as" "type" "alias" "pub" "test" "if" "then" "else" "match" "let" "and" "or" "with"])
+	(member w ["use" "as" "type" "alias" "pub" "test" "if" "then" "else" "match" "let" "and" "or" "with" "is"])
 let opensLine = fn kind
 	match kind
 		KdSym s -> (member s continuing)

@@ -126,11 +126,20 @@ comparison ts =
 	match rest
 		tok.Tok (tok.KdSym op) at _ :: more if isComparison op =>
 			let (b, left) = pipe more ?
-			if isComparison (stream.symbol left) then
-				stream.errorAt (stream.position left) "comparisons do not chain: use and, or brackets"
-			else
-				Ok (ast.XBin op a b at, left)
+			unchained (ast.XBin op a b at) left
+		; is is one of the comparisons, with a pattern, alternatives and all, on its right.
+		tok.Tok (tok.KdSym "is") at _ :: more =>
+			let (p, left) = patterns.pattern more ?
+			unchained (ast.XIs a p at) left
 		_ => Ok (a, rest)
+
+unchained : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
+unchained e ts =
+	let next = stream.symbol ts
+	if isComparison next or next == "is" then
+		stream.errorAt (stream.position ts) "comparisons do not chain: use and, or brackets"
+	else
+		Ok (e, ts)
 
 ; |> is looser than the joins and tighter than the comparisons.
 pipe : [tok.Tok] -> stream.Parsed ast.Expr

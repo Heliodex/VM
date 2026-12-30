@@ -156,7 +156,7 @@ From tightest to loosest:
 | `+ -` | | left |
 | `::` `++` `..` | cons, join lists, join strings | right |
 | `\|>` | `x \|> f` is `f x` | left |
-| `== != < <= > >=` | give `Bool` | do not chain |
+| `== != < <= > >=` `is` | give `Bool`; `is` takes a pattern on its right | do not chain |
 | `and` | stops early | right |
 | `or` | stops early | right |
 
@@ -166,9 +166,23 @@ From tightest to loosest:
 
 `not` is a function. There are no user-defined operators.
 
+### Testing a pattern
+
+`value is pattern` is `True` when the value matches the pattern, and else `False`.
+
+```
+if token is Name _ | Number _ then ... else ...
+```
+
+- It is one of the comparisons: looser than `|>` and the arithmetic, tighter than `and` and `or`, and it does not chain with another comparison or another `is`.
+- The pattern is a whole pattern, alternatives and all: `x is 1 | 2 and y` is `(x is 1 | 2) and y`. A constructor's values go with it, so `x is Some _` needs no brackets.
+- The pattern **binds no names**: only `_`, numbers, strings, constructors, lists, tuples, records with such parts, and alternatives of these. A name, or `as`, is an error. To compare with a value, use `==`.
+- As with any comparison, application binds tighter: `not x is None` is `(not x) is None`. Write `not (x is None)`.
+- `is` is a keyword, so nothing can be named `is`.
+
 ### Spaces
 
-The **binary operators** are `*` `/` `%` `+` `-` `::` `++` `..` `|>` `==` `!=` `<` `<=` `>` `>=` `and` `or`. Each must have space on both sides. A line break counts, so a line may start `+ x`. `(a)+(b)`, `a-b`, `1..2` and `s..t` are errors. The `/` in the path of a `use` is not an operator. Nothing here applies to `.`, `?`, `,`, `->`, `=>`, `=`, `:`, `|` or `\`.
+The **binary operators** are `*` `/` `%` `+` `-` `::` `++` `..` `|>` `==` `!=` `<` `<=` `>` `>=` `and` `or` `is`. Each must have space on both sides. A line break counts, so a line may start `+ x`. `(a)+(b)`, `a-b`, `1..2` and `s..t` are errors. The `/` in the path of a `use` is not an operator. Nothing here applies to `.`, `?`, `,`, `->`, `=>`, `=`, `:`, `|` or `\`.
 
 A `,` must have a space or a line break after it, wherever it is written: in a list, a tuple, a record, the constraints of a signature, the variables of a property. A `,` in a string, a character literal or a comment is not a `,` of the language.
 

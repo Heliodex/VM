@@ -459,12 +459,18 @@ letrec
 		let op = (symOf rest)
 		if (isCmp op)
 			let ⟨b left⟩ = (pipe (tl rest))?
-			if (isCmp (symOf left))
-				(errAt (posOf left) "comparisons do not chain: use and, or brackets")
-			else
-				(Ok ⟨(XBin ⟨op a b (posOf rest)⟩) left⟩)
+			(unchained (XBin ⟨op a b (posOf rest)⟩) left)
+		elseif (= op "is")
+			; is is one of the comparisons, with a pattern, alternatives and all, on its right.
+			let ⟨p left⟩ = (pattern (tl rest))?
+			(unchained (XIs ⟨a p (posOf rest)⟩) left)
 		else
 			(Ok ⟨a rest⟩)
+	unchained = fn (e ts)
+		if (if (isCmp (symOf ts)) 1 (isSym ts "is"))
+			(errAt (posOf ts) "comparisons do not chain: use and, or brackets")
+		else
+			(Ok ⟨e ts⟩)
 	catE = fn ts
 		let ⟨a rest⟩ = (addE ts)?
 		let op = (symOf rest)

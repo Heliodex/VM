@@ -50,6 +50,7 @@ type Expr =
 	| XLet ⟨Pat Expr Expr Int⟩
 	| XIf ⟨Expr Expr Expr Int⟩
 	| XMatch ⟨Expr [Arm] Int⟩
+	| XIs ⟨Expr Pat Int⟩
 ; An arm: pattern, guard (none or one), body, position.
 type Arm = Arm ⟨Pat [Expr] Expr Int⟩
 type TBody =

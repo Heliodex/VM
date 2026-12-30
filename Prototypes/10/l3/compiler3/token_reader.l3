@@ -34,7 +34,7 @@ isKeyword : Str -> Bool
 isKeyword w =
 	match w
 		"use" | "as" | "type" | "alias" | "pub" | "test" | "if" => True
-		"then" | "else" | "match" | "let" | "and" | "or" | "with" => True
+		"then" | "else" | "match" | "let" | "and" | "or" | "with" | "is" => True
 		_ => False
 
 ; A number. sign is 1, or -1 after a - that negates, which signWidth counts.

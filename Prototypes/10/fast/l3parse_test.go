@@ -233,7 +233,9 @@ func (g l3Generator) expr(depth, indent int) string {
 	next := func() string { return g.expr(depth+1, indent) }
 	tabs := strings.Repeat("\t", indent)
 
-	switch g.r.IntN(20) {
+	switch g.r.IntN(22) {
+	case 20, 21:
+		return next() + " is " + g.pattern(1) + g.pick("", "", " and "+next(), " is x", " == 1")
 	case 0:
 		return next() + " " + g.pick("+", "-", "*", "/", "%", "::", "++", "..", "|>", "==", "!=", "<", "<=", ">", ">=", "and", "or") + " " + next()
 	case 1:
@@ -329,6 +331,7 @@ var l3ParseMistakes = []string{
 	"f : Int\nf = ()\n", "f : Int\nf = (1 2 ]\n", "f : Int\nf = [1 )\n", "f : Int\nf = -\n", "f : Int\nf = - x\n", "f : Int\nf = (- x)\n", "f : Int\nf = { x }\n", "f : Int\nf = { x with 1 }\n", "f : Int\nf = P { x 1 }\n",
 	"f : Int\nf () = 1\n", "f : Int\nf = match a\n\t() => 1\n", "f : Int\nf = match a\n\t+ => 1\n", "f : Int\nf = match a\n\t{ => 1\n",
 	"f : Int\nf = match a\n\tx :: r as y => 1\n", "f : Int\nf = match a\n\t1 as y | 2 => 1\n", "f : Int\nf = match a\n\t1 as y\n\t| 2 => 1\n", "f : Int\nf x as y = 1\n",
+	"f : Int\nf = a is b is c\n", "f : Int\nf = a == b is c\n", "f : Int\nf = a is +\n", "f : Int\nf = a is B |\n",
 	"test for x : a\n\tTrue\n", "test for x : T a\n\tTrue\n", "test for x : Int True\n", "test for x : Int\nTrue\n", "test for 1\n", "test for x Int\n", "test 1 =\n", "test\n",
 }
 
