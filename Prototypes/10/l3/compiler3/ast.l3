@@ -18,6 +18,7 @@ pub(all) type Pat =
 	| PCtor Str Str [Pat] Int
 	| PRecord Str Str [(Str, Pat, Int)] Int
 	| PAlt [Pat] Int
+	| PAs Pat Str Int
 
 pub(all) type Expr =
 	| XInt Int Int

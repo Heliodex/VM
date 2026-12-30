@@ -95,8 +95,12 @@ letrec pastLayout = fn ts
 		KdIn -> (pastLayout (tl ts))
 		KdDe -> (pastLayout (tl ts))
 		_ -> ts
+let asMessage = "as follows a pattern that needs no brackets, and no :: or | follows its name: write (Some x) as y, (h :: t) as xs or (A | B) as c"
 let unexpected = fn (ts want)
-	if (isBar (pastLayout ts))
+	; Where a pattern or a name was wanted, as is a keyword like any other.
+	if (if (isSym ts "as") (if (member want ["a pattern" "a name" "a value"]) 0 1) 0)
+		(errAt (posOf ts) asMessage)
+	elseif (isBar (pastLayout ts))
 		(errAt (posOf (pastLayout ts)) "this | continues no pattern: a line starting with | goes directly below a match arm's alternatives, indented as the arm's first line, before the =>")
 	else
 		(errAt (posOf ts) (cat "expected " (cat want (cat ", but found " (describe ts)))))
@@ -226,39 +230,55 @@ letrec
 				else
 					(unexpected ts "a type")
 			_ -> (unexpected ts "a type")
+; bare is 1 for a pattern that needs no brackets as a constructor's value, the only kind that as may follow.
 letrec
 	pattern = fn ts
-		let ⟨p rest⟩ = (patCons ts)?
-		if (isSym rest "|")
+		let ⟨p bare rest⟩ = (patCons ts)?
+		if (if bare (isSym rest "as") 0)
+			(patAs p rest)
+		elseif (isSym rest "|")
 			(patAlts rest [p] (posOf ts))
 		else
 			(Ok ⟨p rest⟩)
 	patAlts = fn (ts acc pos)
 		if (isSym ts "|")
-			let ⟨p rest⟩ = (patCons (tl ts))?
+			let ⟨p bare rest⟩ = (patCons (tl ts))?
 			(patAlts rest (cons p acc) pos)
 		else
 			(Ok ⟨(PAlt ⟨(rev acc ~) pos⟩) ts⟩)
+	; ts starts with the as.
+	patAs = fn (p ts)
+		let at = (posOf (tl ts))
+		let ⟨name rest⟩ = (lowerName (tl ts))?
+		if (= name "_")
+			(unexpected (tl ts) "a name")
+		elseif (if (isSym rest "::") 1 (isSym (pastLayout rest) "|"))
+			(errAt (posOf (pastLayout rest)) asMessage)
+		else
+			(Ok ⟨(PAs ⟨p name at⟩) rest⟩)
 	; The pattern of an arm, whose alternatives may also each start a line: one indented as the arm's first line is, so that only a new line comes before the |.
 	armPattern = fn ts
-		let ⟨p rest⟩ = (patCons ts)?
-		(armAlts rest [p] (posOf ts))
+		let ⟨p bare rest⟩ = (patCons ts)?
+		if (if bare (isSym rest "as") 0)
+			(patAs p rest)
+		else
+			(armAlts rest [p] (posOf ts))
 	armAlts = fn (ts acc pos)
 		let at = (if (if (isNL ts) (isSym (tl ts) "|") 0) (tl ts) ts)
 		if (isSym at "|")
-			let ⟨p rest⟩ = (patCons (tl at))?
+			let ⟨p bare rest⟩ = (patCons (tl at))?
 			(armAlts rest (cons p acc) pos)
 		else
 			match acc
 				cons one ~ -> (Ok ⟨one ts⟩)
 				_ -> (Ok ⟨(PAlt ⟨(rev acc ~) pos⟩) ts⟩)
 	patCons = fn ts
-		let ⟨p rest⟩ = (patApp ts)?
+		let ⟨p bare rest⟩ = (patApp ts)?
 		if (isSym rest "::")
-			let ⟨q left⟩ = (patCons (tl rest))?
-			(Ok ⟨(PConsP ⟨p q (posOf rest)⟩) left⟩)
+			let ⟨q qbare left⟩ = (patCons (tl rest))?
+			(Ok ⟨(PConsP ⟨p q (posOf rest)⟩) 0 left⟩)
 		else
-			(Ok ⟨p rest⟩)
+			(Ok ⟨p bare rest⟩)
 	patApp = fn ts
 		match (kindOf ts)
 			KdUpper n -> (patCtor "" n (tl ts) (posOf ts))
@@ -267,14 +287,18 @@ letrec
 					let ⟨n rest⟩ = (upperName (afterDot ts))?
 					(patCtor m n rest (posOf ts))
 				else
-					(patAtom ts)
-			_ -> (patAtom ts)
+					(patBare ts)
+			_ -> (patBare ts)
+	patBare = fn ts
+		let ⟨p rest⟩ = (patAtom ts)?
+		(Ok ⟨p 1 rest⟩)
 	patCtor = fn (m n rest pos)
 		if (isSym rest "{")
-			(patRecord m n (tl rest) pos)
+			let ⟨p left⟩ = (patRecord m n (tl rest) pos)?
+			(Ok ⟨p 1 left⟩)
 		else
 			let ⟨args left⟩ = (patArgs rest ~)?
-			(Ok ⟨(PCtor ⟨m n args pos⟩) left⟩)
+			(Ok ⟨(PCtor ⟨m n args pos⟩) (= args ~) left⟩)
 	patRecord = fn (m n rest pos)
 		let ⟨fields left⟩ = (commas rest "}" patField ~)?
 		(Ok ⟨(PRecord ⟨m n fields pos⟩) left⟩)

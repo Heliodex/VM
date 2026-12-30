@@ -184,7 +184,11 @@ func (g l3Generator) pattern(depth int) string {
 
 	next := func() string { return g.pattern(depth + 1) }
 
-	switch g.r.IntN(12) {
+	switch g.r.IntN(14) {
+	case 12:
+		return "(" + next() + ") as " + g.pick("w", "_", "x")
+	case 13:
+		return next() + " as " + g.pick("w", "v")
 	case 0:
 		return next() + " :: " + next()
 	case 1:
@@ -324,6 +328,7 @@ var l3ParseMistakes = []string{
 	"f : Int\nf = \\ -> 1\n", "f : Int\nf = \\x 1\n", "f : Int\nf = 1 < 2 < 3\n", "f : Int\nf = -g 1\n", "f : Int\nf = -g?\n", "f : Int\nf = g \\x -> x\n", "f : Int\nf = a . b\n", "f : Int\nf = a.B\n", "f : Int\nf = a.1\n", "f : Int\nf = m.f.1\n",
 	"f : Int\nf = ()\n", "f : Int\nf = (1 2 ]\n", "f : Int\nf = [1 )\n", "f : Int\nf = -\n", "f : Int\nf = - x\n", "f : Int\nf = (- x)\n", "f : Int\nf = { x }\n", "f : Int\nf = { x with 1 }\n", "f : Int\nf = P { x 1 }\n",
 	"f : Int\nf () = 1\n", "f : Int\nf = match a\n\t() => 1\n", "f : Int\nf = match a\n\t+ => 1\n", "f : Int\nf = match a\n\t{ => 1\n",
+	"f : Int\nf = match a\n\tx :: r as y => 1\n", "f : Int\nf = match a\n\t1 as y | 2 => 1\n", "f : Int\nf = match a\n\t1 as y\n\t| 2 => 1\n", "f : Int\nf x as y = 1\n",
 	"test for x : a\n\tTrue\n", "test for x : T a\n\tTrue\n", "test for x : Int True\n", "test for x : Int\nTrue\n", "test for 1\n", "test for x Int\n", "test 1 =\n", "test\n",
 }
 
@@ -357,7 +362,7 @@ func TestL3ParseInL3Messages(t *testing.T) {
 	said := strings.Join(p.kinds(), "\n")
 
 	for _, want := range []string{
-		"this | continues no pattern", "expected a name", "expected a capitalized name", "expected a type", "expected a pattern", "expected a value, but found -", "expected a value,", "expected , or ", "expected a new line after the let", "expected the end of the line", "expected the end of the arm", "expected the end of the declaration",
+		"this | continues no pattern", "as follows a pattern that needs no brackets", "expected a name", "expected a capitalized name", "expected a type", "expected a pattern", "expected a value, but found -", "expected a value,", "expected , or ", "expected a new line after the let", "expected the end of the line", "expected the end of the arm", "expected the end of the declaration",
 		"expected arms on the lines below", "expected a parameter,", "expected a parameter or =", "expected all", "expected a declaration", "expected Ord, Eq or Key", "expected then", "expected else", "expected =>", "expected ->", "expected with", "expected )", "expected ]", "expected .", "expected :", "expected =",
 		"a block ends in an expression", "a block is any number of lets", "an arm uses =>", "comparisons do not chain", "- negates only", "- binds before ?", "put brackets round a lambda", "a . reads a field",
 		"a property's types cannot hold", "the body of a property", "has a signature but no definition", "has no signature", "pub(all) is for types", "pub goes on",

@@ -31,6 +31,7 @@ type Pat =
 	| PCtor ⟨Str Str [Pat] Int⟩
 	| PRecord ⟨Str Str [⟨Str Pat Int⟩] Int⟩
 	| PAlt ⟨[Pat] Int⟩
+	| PAs ⟨Pat Str Int⟩
 type Expr =
 	| XInt ⟨Int Int⟩
 	| XStr ⟨Str Int⟩
@@ -102,6 +103,7 @@ type CPat =
 	| CProd [CPat]
 	| CTag ⟨Int [⟨Str Int Int⟩] [CPat]⟩
 	| COr [CPat]
+	| CAs ⟨CPat Int⟩
 ; A type, as the checker has it.
 type T =
 	| TV Int

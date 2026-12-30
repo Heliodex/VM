@@ -189,6 +189,7 @@ letrec test = fn (p at)
 			let ⟨tag sibs ps⟩ = q
 			let inner = (fields ps (payI at))
 			(if (< (len sibs) 2) inner (both (When (eq (tagI at) (II tag))) inner))
+		CAs q -> (test (fst q) at)
 		COr alts ->
 			letrec any = fn l
 				match l
@@ -219,6 +220,7 @@ letrec binds = fn (p at)
 		(go ps 0)
 	match p
 		CBind id -> [⟨id at⟩]
+		CAs q -> (cons ⟨(snd q) at⟩ (binds (fst q) at))
 		CConsP q -> (catL (binds (fst q) (headI at)) (binds (snd q) (tailI at)))
 		CProd ps -> (fields ps at)
 		CTag q ->

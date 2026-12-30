@@ -542,11 +542,12 @@ letrec ctorSibs = fn l
 		cons c more ->
 			let ⟨name tag arity⟩ = c
 			(cons ⟨tag arity name⟩ (ctorSibs more))
-let coverOf = fn p
+letrec coverOf = fn p
 	match p
 		CAny -> Wild
 		CBind _ -> Wild
 		COr l -> (Alts l)
+		CAs q -> (coverOf (fst q))
 		CNum n -> (Headed ⟨(HInt n) ~ ~⟩)
 		CText s -> (Headed ⟨(HStr s) ~ ~⟩)
 		CBool b -> (Headed ⟨(HCon b) ~ boolSibs⟩)
@@ -892,6 +893,13 @@ letrec patsOr = fn (ctx st p want ps)
 						(Ok ⟨(cons c cs) st6 ps3⟩)
 			let ⟨cs st7 ps4⟩ = (go st3 declared ps)?
 			(Ok ⟨(CProd cs) st7 ps4⟩)
+		PAs q ->
+			let ⟨inner name pos⟩ = q
+			let ⟨c st2 ps2⟩ = (patsOr ctx st inner want ps)?
+			let ⟨bound st3 ps3⟩ = (bindName ctx st2 ps2 name pos want)?
+			match bound
+				CBind id -> (Ok ⟨(CAs ⟨c id⟩) st3 ps3⟩)
+				_ -> (Ok ⟨c st3 ps3⟩)
 		PAlt q ->
 			let ⟨alts pos⟩ = q
 			match alts
@@ -992,6 +1000,9 @@ let patPos = fn p
 			let ⟨_ _ _ x⟩ = q
 			x
 		PAlt q -> (snd q)
+		PAs q ->
+			let ⟨_ _ x⟩ = q
+			x
 ; Parameters of a lambda or a definition, with their types: each a pattern that every value matches.
 letrec paramList = fn (ctx st pats ts ps)
 	match ⟨pats ts⟩

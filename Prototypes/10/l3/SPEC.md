@@ -262,6 +262,16 @@ match c
 ```
 
   Such a line is indented exactly as the arm's first line is, and follows it with only blank lines and comments between. The guard and the `=>` come after the last alternative, on its line, and the body follows the `=>` as in any arm. A `|` that ends a line does not continue it, and a line starting with `|` anywhere else is an error (except in a `type` declaration). Inside brackets, such as `Some (1 | 2)`, line breaks already mean nothing.
+- `pattern as name` binds what the pattern matched, whole, as well as what the pattern binds. It goes wherever a pattern does: in arms, `let`s, parameters and the parts of another pattern. To keep it plain what the name is for, `as` may only follow a pattern that needs no brackets as a constructor's value (a name, `_`, a number, a string, a constructor without values, a record, a list in `[…]`, or anything in brackets), and no `::` or `|` may follow its name:
+
+```
+match xs
+	(x :: _) as whole => ...
+	(Some y) as found => ...
+	(1 | 2) as small => ...
+```
+
+  `x :: rest as y`, `Some y as z`, `1 | 2 as n` and `a as b as c` are errors. A parameter takes brackets round the whole: `f ((a, b) as pair) = …`. A name after `as` covers what its pattern covers.
 - An arm is `pattern => body`, the body on the same line or a block below. `->` is only for function types and lambdas.
 - An arm may have a guard, `if condition`. A guarded arm does not count towards covering.
 - Arms must cover every value, and each must be reachable.

@@ -54,3 +54,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 34. **Where a comment goes.** *Resolved:* the user decided that a `;` comment has a line of its own, inside brackets too: only indentation may be before it (SPEC.md section 1). *Chosen* where that leaves room: any blank space counts as indentation before a comment, spaces too, as before; a line of code is still indented with tabs. The error is at the `;`, unless the tokenizer finds another mistake before it on the line.
 
+## as
+
+35. **What `as` names.** *Resolved:* the user decided to add `pattern as name`. *Chosen:* it follows only a pattern that needs no brackets as a constructor's value, and no `::` or `|` follows the name, so that no reader has to know how tightly `as` binds. *Or:* make it the loosest pattern operator, as in ML, where `h :: t as xs` names the list. A name after `as` may not be `_`. `as` was already a keyword, for `use`.
+
