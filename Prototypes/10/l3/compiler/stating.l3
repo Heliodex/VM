@@ -1,0 +1,133 @@
+; A let or a line whose value is a marked call: @st passes st, and binds it again to what the call gives back. It is checked as let (value, st) = f st x is, but that st may be bound again. Where a marked call may be is for the parser to check (marks.l3).
+use ast
+use binding
+use core
+use cover
+use env
+use inferred
+use list
+use map
+use marks
+use state
+use str
+use ty
+use unify
+
+; How often the arguments name this local.
+uses : Str -> [ast.Expr] -> Int
+uses name args =
+	match args
+		[] => 0
+		(ast.XName found _ | ast.XAt found _) :: more if found == name => 1 + uses name more
+		_ :: more => uses name more
+
+; That each mark is of a local that may be bound again, and of no other argument or name on the left.
+allowed : env.Ctx -> [(Str, Int)] -> marks.Marked -> [(Str, Int)] -> Result ~ Str
+allowed ctx names found left =
+	match names
+		[] => Ok ~
+		(name, pos) :: more =>
+			if map.get ctx.locals name is None then
+				env.errAt ctx pos ("only a local's name may be marked with @, and " .. name .. " is not one")
+			else if not (map.get ctx.outer name is None) then
+				env.errAt ctx pos (str.join "" ["a lambda may mark only the names it binds itself: ", name, " is bound outside it"])
+			else if uses name found.arguments > 1 then
+				env.errAt ctx pos (str.join "" [name, " is marked with @, so it may not be another argument of the same call"])
+			else
+				match list.find (\(bound, _) -> bound == name) left
+					Some (_, at) => env.errAt ctx at (str.join "" [name, " is marked with @, which binds it: the pattern on the left may not"])
+					None => allowed ctx more found left
+
+; That the call gave its values and its states, neither a Result nor a function to be called further.
+complete : env.Ctx -> state.St -> core.T -> Bool -> Int -> Result ~ Str
+complete ctx st t tried pos =
+	match state.prune st t
+		core.TC "->" _ => env.errAt ctx pos "a call with @ must be complete: this one gives a function"
+		core.TC ("prelude:Result" | "prelude:Option") _ if not tried => env.errAt ctx pos ("put ? after a call with @ that gives a Result or an Option: a state cannot be taken out of " .. state.render st t False)
+		_ => Ok ~
+
+; That what the call gave is its values and then its states.
+shaped : env.Ctx -> state.St -> core.T -> core.T -> Int -> Result state.St Str
+shaped ctx st vt whole pos =
+	match unify.unify ctx st vt whole
+		Ok after => Ok after
+		Err _ => env.errAt ctx pos (str.join "" ["a call with @ gives its values and then the states, so ", state.render st whole False, " is expected, but this is ", state.render st vt False])
+
+; The types of the marked names, in order.
+old : env.Ctx -> [(Str, Int)] -> [core.T]
+old ctx names =
+	match names
+		[] => []
+		(name, _) :: more =>
+			match map.get ctx.locals name
+				Some (_, t) => t :: old ctx more
+				None => old ctx more
+
+; That what is given back for each state has the type the state had.
+same : env.Ctx -> state.St -> [(Str, Int)] -> [core.T] -> [core.T] -> Result state.St Str
+same ctx st names given had =
+	match (names, given, had)
+		((name, pos) :: more, t :: ts, u :: us) =>
+			match unify.unify ctx st t u
+				Ok after => same ctx after more ts us
+				Err _ => env.errAt ctx pos (str.join "" ["@", name, " gives back ", state.render st t False, " as the new ", name, ", which is ", state.render st u False, ": the states come last, in the order of their marks"])
+		_ => Ok st
+
+; New numbers for the marked names, which the body sees in place of the old.
+rebound : state.St -> [(Str, Int)] -> [core.T] -> ([(Str, (Int, core.T))], [core.CPat], state.St)
+rebound st names types =
+	match (names, types)
+		((name, _) :: more, t :: ts) =>
+			let (id, after) = state.newId st
+			let (found, pats, left) = rebound after more ts
+			((name, (id, t)) :: found, core.CBind id :: pats, left)
+		_ => ([], [], st)
+
+single : [a] -> a -> a
+single found other =
+	match found
+		[x] => x
+		_ => other
+
+; The patterns on the left that each take one value: a tuple's parts, or else the pattern whole. A line has none.
+items : Option ast.Pat -> [ast.Pat]
+items left =
+	match left
+		None => []
+		Some (ast.PTuple parts _) => parts
+		Some p => [p]
+
+pub stating : inferred.Infer -> env.Ctx -> state.St -> Option ast.Pat -> marks.Marked -> ast.Expr -> core.T -> inferred.Inferred
+stating infer ctx st left found body want =
+	let patterns = items left
+	let _ = allowed ctx found.names found (binding.bindersOf patterns) ?
+	let pos =
+		match found.names
+			(_, at) :: _ => at
+			[] => 0
+	let (vt, st2) = state.fresh st
+	let (v, st3) = infer ctx st2 found.call vt ?
+	let _ = complete ctx st3 vt found.tried pos ?
+	let (values, st4) = state.freshN st3 (list.length patterns)
+	let (given, st5) = state.freshN st4 (list.length found.names)
+	let all = values ++ given
+	let whole = single all (ty.tupleOf all)
+	let st6 = shaped ctx st5 vt whole pos ?
+	let had = old ctx found.names
+	let st7 = same ctx st6 found.names given had ?
+	; A type that was not yet known is now.
+	let _ = complete ctx st7 vt found.tried pos ?
+	let (cps, st8, names) = binding.checkEach ctx st7 patterns values binding.noNames [] ?
+	let (states, binds, st9) = rebound st8 found.names had
+	let parts = cps ++ binds
+	let p = single parts (core.CProd parts)
+	if cover.irrefutable p then
+		let (id, st10) = binding.holder p st9
+		let inside = binding.withNames ctx names
+		let locals = list.fold (\scope (name, local) -> map.put scope name local) inside.locals states
+		let (b, st11) = infer ({ inside with locals }) st10 body want ?
+		Ok (core.KLet id v (binding.unpack [p] [id] b), st11)
+	else
+		match left
+			Some pat => env.errAt ctx (binding.position pat) "a let takes a pattern that every value matches: use match for one that may not"
+			None => env.errAt ctx pos "a let takes a pattern that every value matches"

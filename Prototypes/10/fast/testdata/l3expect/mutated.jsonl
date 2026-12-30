@@ -162,7 +162,7 @@
 {"src":"-> Int ->Bnt\nf n =\n\tmatch n\n\t\t1 as m | 2 => \n\t::\t_ => 0\n","out":"refused: a.l3: line 1, column 1: expected a declaration, but found ->"}
 {"src":"f: Str -> Int\nf|> n =\n\tmatch n\n\t\t\"b> 1\n\t\t\"\" => 1\n\t\tm => 1\n\t\t\"a\" => 1\n\t\t\"ab\" => 1\n\t\t\"ab\" => 1\n\t\t>\") as m => 1\n","out":"refused: a.l3: line 2, column 2: put a space on both sides of |>"}
 {"src":"f : Int\nf = (and)and\n","out":"refused: a.l3: line 2, column 6: put a space on both sides of and"}
-{"src":"f : Bool -> Int\nf x@ =\n\t(match x\n\t\tTrue 1 => 1\n\t\t_ => 2\n","out":"refused: a.l3: line 2, column 4: unexpected character @"}
+{"src":"f : Bool -> Int\nf x@ =\n\t(match x\n\t\tTrue 1 => 1\n\t\t_ => 2\n","out":"refused: a.l3: line 2, column 4: put a space before @"}
 {"src":"f : Int -> Int\nf n =\n\tmatch n\n\t\t'a' | 2 => 1\n\t\t0 => 1\n\t\t'a' | ~=> 1\n\t\tm => 1\n\t\t_ if 1 > 0 => 1\n\t\t1 if 1 > 0 => 1\n\t\t'a' => 1\n\t\t_ => 0\n","out":"refused: a.l3: line 6, column 9: expected Int, but this is ~"}
 {"src":"use deepCountershapes\nf : Int\nf = shapes.read (shapes.Counter 1)\n","out":"refused: a.l3: cannot find deepCountershapes.l3"}
 {"src":"test for n : for\n\tn test 1000000000000000000000000","out":"refused: a.l3: line 2, column 4: expected the end of the line, but found test"}
@@ -175,7 +175,7 @@
 {"src":"f : Str -> Int\nf n =\n\tmatch n\n\t\t\"b\" => 1\n\t\t0\"a\" => 1\n\t\t\"\" => 1\n\t\t\"\" => 1\n\t\t\"b\" => 1\n\t\t\"\" => 1\n\t\t_ => 0\n","out":"refused: a.l3: line 5, column 4: expected =>, but found a string"}
 {"src":"match : [Int] -> _\nf l =\n\tmatch l\n\t\th :: t as xs => h\n\t\t_ => 0\n","out":"refused: a.l3: line 1, column 1: expected a declaration, but found match"}
 {"src":"f : Str -> Int\nf n =\n\tmatch n\n\t\t\"b\" => 1\n\t\t\"ab\" => 1\n\t\tm => 1\n\t\t","out":"accepted"}
-{"src":"p@ub main : Str ->t St999999999909999999999r\nmain t = t\n\n","out":"refused: a.l3: line 1, column 2: unexpected character @"}
+{"src":"p@ub main : Str ->t St999999999909999999999r\nmain t = t\n\n","out":"refused: a.l3: line 1, column 2: put a space before @"}
 {"src":"f1 : Int\nf =\n\t1\n\t\n","out":"refused: a.l3: line 1, column 1: f1 has a signature but no definition directly below it"}
 {"src":"test (\\x -> P { x, y = x }) 5 == P { x = x, y = 5 }","out":"refused: a.l3: line 1, column 13: P is not a type"}
 {"src":"f : Str -> Int\nf n =\n\tmatch n\n\t\t\"b\" => 1\n\t\t\"\" => 1","out":"refused: a.l3: line 3, column 2: match does not cover _"}

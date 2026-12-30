@@ -129,7 +129,7 @@ A name is not bound while it already means something. A local, whether a paramet
 - a top-level definition of its file, wherever it is written, or
 - `not`, which no definition may be named either.
 
-Scopes beside one another, such as two arms or two lambdas, may use a name again. A `let`'s name is not yet in scope in its value. Fields and types are apart from values, so a local may have the name of a field or of a type's parameter.
+Scopes beside one another, such as two arms or two lambdas, may use a name again. A `let`'s name is not yet in scope in its value. Fields and types are apart from values, so a local may have the name of a field or of a type's parameter. The one way to bind a name again is a state mark, below.
 
 ```
 f : Int -> Int
@@ -140,6 +140,44 @@ f n =
 ```
 
 **Why:** there was no way to write a function on one line. Two forms of function are enough: top-level definitions, which have names, signatures and recursion, and lambdas, for short local helpers.
+
+### State marks
+
+`@name` in a call's argument passes the local `name` there, and binds `name` again to the new value that the call gives back. This is the only shadowing there is, and it cannot be written out by hand.
+
+```
+; fresh : St -> (Int, St)
+both : St -> (Int, Int, St)
+both st =
+	let a = fresh @st
+	let b = fresh @st
+	(a, b, st)
+```
+
+| Written | Means |
+| --- | --- |
+| `let t = state.fresh @st` | `let (t, st) = state.fresh st` |
+| `let (t, params) = builtType ctx @st owner` | `let (t, params, st) = builtType ctx st owner` |
+| `let v = x @a @b` | `let (v, a, b) = x a b` |
+| `check @st x ?` | `let st = check st x ?` |
+| `x @a @b` | `let (a, b) = x a b` |
+| `let v = xs \|> f @st` | `let (v, st) = xs \|> f st` |
+| `let v = f @st x ?` | `let (v, st) = f st x ?` |
+
+1. A call gives back its values with the states **last**, in the order of the marks. A tuple written on the left takes the marked names after its own parts, and any other pattern is one value. A line with no `let` gives back the states only: one as it is, more as a tuple.
+2. Only a local's name is marked: no top-level name, field, name of another file or bracketed expression.
+3. A marked name is not another argument of the same call, marked or not, what a pipeline puts in included: `x @a @a`, `x @a a` and `x a @a` are errors. So is binding it on the left. `x @a (f a)` is allowed: `f a` sees the old `a`.
+4. A mark is on the call's own argument, never inside brackets, a nested call or an operator. In a pipeline only the last step has marks, and what goes into it has none. The whole of the right side may be in brackets: `(xs |> f @st)?`.
+5. The call is complete, and is the whole of a `let`'s value or of a line. A call that gives a function is refused. A `Result` or an `Option` needs `?`, since a state cannot be taken out of one.
+6. The new value has the type of the old.
+7. A line with no `let` is not the last of its block, and a marked call is not the last thing a function does: nothing would see the new value.
+8. A mark is only in the function's own lines, or in the `if` branches and `match` arms that **end** the function, and in those inside them. So it is not in a `let` value's block, a condition, a guard, a matched value or a branch followed by more code. In a lambda the same holds of the lambda's body, and only names that the lambda binds itself may be marked. A test's body is like a function's.
+
+`@` is written against its name, with space or an opening bracket before it.
+
+A mark does not change what a lambda made before it sees: it still has the old value.
+
+**Why:** a state passed by hand takes a new name at each step, `st2`, `st3`, and a wrong number is easy to write and hard to see.
 
 ### Lines and brackets
 

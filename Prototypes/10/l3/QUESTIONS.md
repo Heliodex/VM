@@ -71,3 +71,26 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 38. **A stage's entry.** *Resolved:* the user decided that the stages stay separate programs, and that the tool may name any `pub` function as an entry, for building the compiler only: the language and `main` are unchanged, and `p10` gives users no way to run another function. *Chosen:* the function must be written with one parameter.
 39. **Cycles between files.** *Resolved:* the user decided that they stay an error. The one place this has been awkward is the checker: `infer` and each of `matching`, `operators` and `records` need each other, so `infer` passes itself to them (`compiler/inferred.l3`). The three never need each other, so one argument of one type covers it. *Or:* allow cycles, which needs files that need each other to be compiled and cached together.
+
+## State marks
+
+40. **Passing a state on.** *Resolved:* the user decided to add `@name`, which passes a local and binds it again to what the call gives back, the only shadowing there is (SPEC.md section 3). *Chosen* where the rules leave room:
+    - A call whose type is a function is refused, even where the state is itself a function: the types alone do not say how many arguments a call was meant to have.
+    - A `Result` or `Option` without `?` is refused, even where the state is itself one.
+    - What a pipeline puts into its last step counts as an argument of the call (`a |> f @a` is an error) and cannot be marked (`@a |> f`). Brackets round a step, or a `?` on it inside the pipeline, are refused.
+    - At most one `?`: `(f @st ?)?` is an error.
+    - A marked call that is a function's last expression is refused like the last line of a block, also on the line of its `=`, `=>`, `then` or `->`, and in a test.
+    - The pattern on the left may not bind a marked name. `(a, b)` in more brackets is still a tuple; `(a, b) as p` is one value.
+    - `@` needs space or an opening bracket before it: `x@a` is an error, so it is not read as an `as` pattern.
+    - A constructor is a call: `Some @x` is checked like any other, and fails on the types.
+    - Where marks may be depends only on the syntax, so the parser reports it, before any mistake of types.
+
+41. **A lambda that holds the old value.** Not decided. Rule 8 keeps marks where no later line can use the old value by name, but a lambda made before a mark still has the old value, and may be called after:
+
+    ```
+    let next = \n -> st.next + n
+    let a = fresh @st
+    next 0
+    ```
+
+    This is accepted, and means what it would with numbered names. *Or:* refuse a mark on a name that an earlier lambda of its scope reads, which would refuse harmless ones too, such as a lambda already passed to `list.map`.

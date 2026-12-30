@@ -69,7 +69,7 @@ func repoSources(t testing.TB) (sources map[string]string) {
 // Pieces that the random texts are made of: what the tokenizer or the layout treats apart from other characters.
 var lexPieces = []string{
 	" ", " ", " ", "\t", "\t", "\n", "\n", "\n", "\r", ";", "\"", "'", "\\", "(", ")", "[", "]", "{", "}",
-	"\\x ->", "->", "=>", "-", "--", "+", "++", "*", "/", "%", "::", ":", "..", ".", "==", "=", "!=", "!", "<", "<=", ">", ">=", "|>", "|", ",", "?", "#", "@", "_",
+	"\\x ->", "->", "=>", "-", "--", "+", "++", "*", "/", "%", "::", ":", "..", ".", "==", "=", "!=", "!", "<", "<=", ">", ">=", "|>", "|", ",", "?", "#", "@", " @x", " @st", "_",
 	"a", "x", "B", "n", "t", "r", "0", "1", "99999999999999999999", "use", "as", "is", " is ", "~", "and", "or", "if", "match", "é", "😀", "\x00",
 }
 
@@ -221,6 +221,10 @@ func (g l3Generator) block(depth, indent int) string {
 
 	for range g.r.IntN(3) {
 		b.WriteString("\n" + tabs + "let " + g.pattern(2) + " =" + g.block(depth+1, indent+1))
+
+		if g.r.IntN(6) == 0 {
+			b.WriteString("\n" + tabs + g.pick("", "let v = ") + g.pick("f @x", "f @x @y ?", "(x |> f @y)?"))
+		}
 	}
 
 	b.WriteString("\n" + tabs + g.expr(depth+1, indent+1))
@@ -236,7 +240,11 @@ func (g l3Generator) expr(depth, indent int) string {
 	next := func() string { return g.expr(depth+1, indent) }
 	tabs := strings.Repeat("\t", indent)
 
-	switch g.r.IntN(22) {
+	switch g.r.IntN(24) {
+	case 22, 23:
+		call := g.pick("f @x", "f @x y", "f y @x @y", "x |> f @y")
+
+		return g.pick("", "", "(") + call + g.pick("", "?", " ?", ")", ")?")
 	case 20, 21:
 		return next() + " is " + g.pattern(1) + g.pick("", "", " and "+next(), " is x", " == 1")
 	case 0:
@@ -353,7 +361,7 @@ var l3Records = map[string]string{
 var l3Syntax = map[string][]string{
 	"Syn": {"s i", "s s [Syn] i", "Syn i", "[Syn] i", "Syn Syn i"},
 	"Pat": {"i", "s i", "i i", "s i", "[Pat] i", "[Pat] i", "Pat Pat i", "s s [Pat] i", "s s [(s Pat i)] i", "[Pat] i", "Pat s i"},
-	"Expr": {"i i", "s i", "s i", "s s i", "s s i", "[Expr] i", "[Expr] i", "Expr [Expr] i", "s Expr Expr i", "Expr i", "Expr s i", "s s [(s Expr i)] i", "Expr [(s Expr i)] i", "[Pat] Expr i", "Pat Expr Expr i", "Expr Expr Expr i", "Expr [Arm] i", "Expr Pat i"},
+	"Expr": {"i i", "s i", "s i", "s s i", "s s i", "[Expr] i", "[Expr] i", "Expr [Expr] i", "s Expr Expr i", "Expr i", "Expr s i", "s s [(s Expr i)] i", "Expr [(s Expr i)] i", "[Pat] Expr i", "Pat Expr Expr i", "Expr Expr Expr i", "Expr [Arm] i", "Expr Pat i", "s i", "Expr i", "Expr Expr i"},
 	"TBody": {"[(s [Syn] i)]", "[(s Syn i)]"},
 	"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i i"},
 }
@@ -580,6 +588,15 @@ same a b = a == b
 
 pick : Bool -> a -> a -> a
 pick c a b = if c then a else b
+
+step : Int -> Int -> Int
+step k n = n + k
+
+tick : Int -> Int -> (Int, Int)
+tick k n = (n, n + k)
+
+even : Int -> Int -> Result Int Str
+even k n = if n % 2 == Ok 0 then Ok (n + k) else Err "odd"
 
 `
 
@@ -810,6 +827,11 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 		of := g.typ()
 		value := g.expr(of, 1)
 
+		// Now and then a state mark, on a local Int.
+		if g.r.IntN(4) == 0 {
+			g.marked(&b, tabs)
+		}
+
 		switch {
 		case of == "(Int, Str)" && g.r.IntN(2) == 0:
 			x, y := g.name(), g.name()
@@ -911,6 +933,32 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 	b.WriteString(tabs + g.expr(t, 0) + "\n")
 
 	return b.String()
+}
+
+// marked writes a line or a let with a state mark, if there is a local it may be on.
+func (g *l3Typed) marked(b *strings.Builder, tabs string) {
+	var found []string
+
+	for _, v := range g.vars {
+		if v.typ == "Int" {
+			found = append(found, v.name)
+		}
+	}
+
+	if len(found) == 0 {
+		return
+	}
+
+	switch n := g.pick(found...); {
+	case g.r.IntN(3) == 0:
+		m := g.name()
+		fmt.Fprintf(b, "%slet %s = tick 2 @%s\n", tabs, m, n)
+		g.bind(m, "Int")
+	case g.returns == "Result Int Str" && g.r.IntN(2) == 0:
+		fmt.Fprintf(b, "%seven 2 @%s ?\n", tabs, n)
+	default:
+		fmt.Fprintf(b, "%sstep 1 @%s\n", tabs, n)
+	}
 }
 
 func (g *l3Typed) program() string {

@@ -1,6 +1,7 @@
 ; Expressions and blocks.
 use ast
 use list
+use marks
 use patterns
 use stream
 use token as tok
@@ -34,11 +35,35 @@ block ts =
 				tok.Tok { kind = tok.KdDe } :: _ => stream.errorAt at "a block ends in an expression, not a let"
 				_ => stream.unexpected rest "a new line after the let"
 		_ =>
+			let at = stream.position ts
 			let (e, rest) = expr ts ?
 			match rest
-				tok.Tok { kind = tok.KdDe } :: left => Ok (e, left)
-				tok.Tok { kind = tok.KdNL } :: next if not (stream.isSymbol next "|") => stream.errorAt (stream.position next) "a block is any number of lets and then one expression"
+				tok.Tok { kind = tok.KdDe } :: left =>
+					match marks.of e
+						Some found => lastLine found.names
+						None => Ok (e, left)
+				tok.Tok { kind = tok.KdNL } :: next if not (stream.isSymbol next "|") =>
+					if not (marks.of e is None) then
+						let (following, left) = block next ?
+						Ok (ast.XLine e following at, left)
+					else if not (e is ast.XIf _ _ _ _ | ast.XMatch _ _ _ | ast.XLam _ _ _) and hasMark ts (stream.position rest) then
+						stream.errorAt at "a line without let is followed by others only when it is a call with @ on its own arguments"
+					else
+						stream.errorAt (stream.position next) "a block is any number of lets and then one expression"
 				_ => stream.unexpected rest "the end of the line"
+
+lastLine : [(Str, Int)] -> Result a Str
+lastLine names =
+	match names
+		(name, at) :: _ => stream.errorAt at (marks.lastMessage name)
+		[] => Err ""
+
+; Whether there is an @ before the position end.
+hasMark : [tok.Tok] -> Int -> Bool
+hasMark ts end =
+	match ts
+		tok.Tok { kind, at } :: more if at < end => kind is tok.KdSym "@" or hasMark more end
+		_ => False
 
 conditional : [tok.Tok] -> Int -> stream.Parsed ast.Expr
 conditional ts at =
@@ -147,8 +172,11 @@ piped : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
 piped a ts =
 	match ts
 		tok.Tok { kind = tok.KdSym "|>", at } :: more =>
-			let (f, rest) = join more ?
-			piped (ast.XApp f [a] at) rest
+			match a
+				ast.XAt _ marked => stream.errorAt marked "@ goes on an argument of the last step of a pipeline, not on what goes into it"
+				_ =>
+					let (f, rest) = join more ?
+					piped (ast.XApp f [a] at) rest
 		_ => Ok (a, ts)
 
 join : [tok.Tok] -> stream.Parsed ast.Expr
@@ -206,7 +234,7 @@ application ts =
 startsOperand : [tok.Tok] -> Bool
 startsOperand ts =
 	(stream.kind ts is tok.KdInt _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _
-		| tok.KdSym ("(" | "[" | "{" | "neg" | "~"))
+		| tok.KdSym ("(" | "[" | "{" | "neg" | "~" | "@"))
 
 arguments : [tok.Tok] -> [ast.Expr] -> stream.Parsed [ast.Expr]
 arguments ts found =
@@ -220,12 +248,21 @@ arguments ts found =
 operand : [tok.Tok] -> stream.Parsed ast.Expr
 operand ts =
 	match ts
+		tok.Tok { kind = tok.KdSym "@", at } :: more => mark more at
 		tok.Tok { kind = tok.KdSym "neg", at } :: more =>
 			let (a, rest) = operand more ?
 			Ok (ast.XBin "-" (ast.XInt 0 at) a at, rest)
 		_ =>
 			let (a, rest) = atom ts ?
 			fields a rest
+
+; What follows an @: a local's name, and no field of it.
+mark : [tok.Tok] -> Int -> stream.Parsed ast.Expr
+mark ts at =
+	match ts
+		tok.Tok { kind = tok.KdName _ } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: _ => stream.errorAt at "only a local's name may be marked with @: not a field, or a name of another file"
+		tok.Tok { kind = tok.KdName name } :: more => Ok (ast.XAt name at, more)
+		_ => stream.errorAt at "only a local's name may be marked with @"
 
 fields : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
 fields a ts =
@@ -253,7 +290,7 @@ atom ts =
 		tok.Tok { kind = tok.KdSym "(", at } :: more =>
 			let (items, left) = stream.commas expr ")" more ?
 			match items
-				[one] => Ok (one, left)
+				[one] => Ok ((if marks.kept one then ast.XBrackets one at else one), left)
 				_ :: _ => Ok (ast.XTuple items at, left)
 				[] => stream.unexpected more "a value"
 		tok.Tok { kind = tok.KdSym "[", at } :: more =>

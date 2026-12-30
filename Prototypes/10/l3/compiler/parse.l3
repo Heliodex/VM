@@ -2,6 +2,7 @@
 use ast
 use exprs
 use list
+use marks
 use patterns
 use stream
 use token as tok
@@ -145,11 +146,23 @@ definition : [tok.Tok] -> Result ([ast.Pat], ast.Expr) Str
 definition ts =
 	let (found, afterEquals) = defParams (stream.rest ts) [] ?
 	let (e, left) = exprs.body afterEquals ?
+	let _ = marked ts e ?
 	done left (found, e)
+
+; That the marks of a body are where they may be. Only a declaration with an @ is walked.
+marked : [tok.Tok] -> ast.Expr -> Result ~ Str
+marked ts e =
+	if list.any (\t -> t is tok.Tok { kind = tok.KdSym "@" }) ts then
+		match marks.placed e True
+			Ok _ => Ok ~
+			Err (at, message) => stream.errorAt at message
+	else
+		Ok ~
 
 testBody : [(Str, ast.Syn, Int)] -> [tok.Tok] -> Int -> Int -> Result ast.Decl Str
 testBody vars ts fuel at =
 	let (e, left) = exprs.body ts ?
+	let _ = marked ts e ?
 	done left (ast.DTest (ast.TestDecl { vars, expr = e, fuel, at }))
 
 ; A property's body goes below its variables. So that a body written after a built-in type is reported where it starts, the name takes only as many types as it has parameters.

@@ -82,7 +82,7 @@ check ctx st p want names =
 					others ctx st2 more want pos names first [c]
 
 ; Patterns against types, one each.
-checkEach : env.Ctx -> state.St -> [ast.Pat] -> [core.T] -> Names -> [core.CPat] -> Result ([core.CPat], state.St, Names) Str
+pub checkEach : env.Ctx -> state.St -> [ast.Pat] -> [core.T] -> Names -> [core.CPat] -> Result ([core.CPat], state.St, Names) Str
 checkEach ctx st ps ts names found =
 	match (ps, ts)
 		(p :: more, t :: rest) =>
@@ -184,29 +184,23 @@ position p =
 		ast.PConsP _ _ at | ast.PAs _ _ at => at
 		ast.PCtor _ _ _ at | ast.PRecord _ _ _ at => at
 
-; The first name a pattern binds, and where.
-pub firstBinder : ast.Pat -> Option (Str, Int)
-firstBinder p =
+; The names a pattern binds, and where, in the order they are bound.
+pub binders : ast.Pat -> [(Str, Int)]
+binders p =
 	match p
-		ast.PVar name pos => Some (name, pos)
-		ast.PAs inner name pos =>
-			match firstBinder inner
-				None => Some (name, pos)
-				found => found
-		ast.PTuple items _ | ast.PList items _ | ast.PAlt items _ => firstAmong items
-		ast.PConsP h t _ => firstAmong [h, t]
-		ast.PCtor _ _ args _ => firstAmong args
-		ast.PRecord _ _ fields _ => firstAmong (list.map (\(_, one, _) -> one) fields)
-		_ => None
+		ast.PVar name pos => [(name, pos)]
+		ast.PAs inner name pos => binders inner ++ [(name, pos)]
+		ast.PTuple items _ | ast.PList items _ | ast.PAlt items _ => bindersOf items
+		ast.PConsP h t _ => bindersOf [h, t]
+		ast.PCtor _ _ args _ => bindersOf args
+		ast.PRecord _ _ fields _ => bindersOf (list.map (\(_, one, _) -> one) fields)
+		_ => []
 
-firstAmong : [ast.Pat] -> Option (Str, Int)
-firstAmong ps =
+pub bindersOf : [ast.Pat] -> [(Str, Int)]
+bindersOf ps =
 	match ps
-		[] => None
-		one :: more =>
-			match firstBinder one
-				None => firstAmong more
-				found => found
+		[] => []
+		one :: more => binders one ++ bindersOf more
 
 ; The variable that receives a parameter or a let's value: the name's own when the pattern is a name, so that nothing is copied.
 pub holder : core.CPat -> state.St -> (Int, state.St)

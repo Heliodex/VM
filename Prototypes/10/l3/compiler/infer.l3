@@ -7,10 +7,12 @@ use inferred
 use int
 use list
 use map
+use marks
 use matching
 use operators
 use records
 use state
+use stating
 use str
 use ty
 use unify
@@ -132,7 +134,7 @@ lambda ctx st pats body pos want =
 	let st4 = unify.expect ctx st3 pos (ty.arrows ts ret) want ?
 	let (cs, ids, st5, names) = binding.params ctx st4 pats ts binding.noNames ?
 	let inside = binding.withNames ctx names
-	let (b, st6) = infer { inside with ret = ret } st5 body ret ?
+	let (b, st6) = infer { inside with ret = ret, outer = ctx.locals } st5 body ret ?
 	Ok (core.KLam ids (binding.unpack cs ids b) (env.lineCode ctx pos), st6)
 
 pub infer : env.Ctx -> state.St -> ast.Expr -> core.T -> inferred.Inferred
@@ -177,7 +179,18 @@ infer ctx st e want =
 		ast.XRecord prefix name inits pos => records.record infer ctx st prefix name inits pos want
 		ast.XWith base inits pos => records.update infer ctx st base inits pos want
 		ast.XLam pats body pos => lambda ctx st pats body pos want
-		ast.XLet pat value body _ => matching.letting infer ctx st pat value body want
+		ast.XLet pat value body _ =>
+			match marks.of value
+				Some found => stating.stating infer ctx st (Some pat) found body want
+				None => matching.letting infer ctx st pat value body want
+		ast.XLine value body _ =>
+			match marks.of value
+				Some found => stating.stating infer ctx st None found body want
+				; The parser makes a line only of a marked call.
+				None => infer ctx st body want
+		ast.XBrackets inner _ => infer ctx st inner want
+		; The parser lets no mark be anywhere else.
+		ast.XAt name pos => env.errAt ctx pos (marks.misplaced name)
 		ast.XIf c yes no _ =>
 			let (cc, st2) = infer ctx st c ty.tBool ?
 			let (cy, st3) = infer ctx st2 yes want ?

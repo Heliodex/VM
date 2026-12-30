@@ -29,7 +29,7 @@ appendCores codes environment =
 
 unit : env.Env -> ast.Unit -> Int -> Bool -> Result env.Env Str
 unit environment (ast.Unit { path, decls = ds }) file last =
-	let start = env.Ctx { env = environment, mod = path, file, uses = map.empty, locals = map.empty, rigid = map.empty, ret = ty.tInt }
+	let start = env.Ctx { env = environment, mod = path, file, uses = map.empty, locals = map.empty, rigid = map.empty, ret = ty.tInt, outer = map.empty }
 	let prefixes = uses start ds map.empty ?
 	let declared = typedecls.declare { start with uses = prefixes } ds ?
 	let aliased = typedecls.aliases declared ds ?

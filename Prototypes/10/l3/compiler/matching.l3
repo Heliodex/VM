@@ -101,9 +101,9 @@ matching infer ctx st value written pos want =
 ; value is pattern is a match that gives True or False. The pattern may bind nothing.
 pub testing : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> ast.Pat -> Int -> core.T -> inferred.Inferred
 testing infer ctx st value pat pos want =
-	match binding.firstBinder pat
-		Some (name, at) => env.errAt ctx at (str.join "" ["the pattern after is binds no names: write _ in place of ", name, ", or compare with =="])
-		None =>
+	match binding.binders pat
+		(name, at) :: _ => env.errAt ctx at (str.join "" ["the pattern after is binds no names: write _ in place of ", name, ", or compare with =="])
+		[] =>
 			let st2 = unify.expect ctx st pos ty.tBool want ?
 			let (vt, st3) = state.fresh st2
 			let (v, st4) = infer ctx st3 value vt ?

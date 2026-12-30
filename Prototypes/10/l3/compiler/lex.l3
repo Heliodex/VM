@@ -85,6 +85,8 @@ startsBlank text = text is (' ' | '\t' | '\r' | '\n') :: _
 spacing : reader.Read -> Cursor -> Result ~ Str
 spacing read cursor =
 	match read.kind
+		tok.KdSym "@" if not (cursor.spaced or atStart cursor.state.done) => tok.error cursor.at "put a space before @"
+		tok.KdSym "@" if not (chars.startsName read.rest) => tok.error cursor.at "@ is written against the name it marks: @st"
 		tok.KdSym "," if not (startsBlank read.rest) => tok.error cursor.at "put a space or a new line after ,"
 		tok.KdSym s if layout.isBinary s =>
 			match cursor.state.done
