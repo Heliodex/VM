@@ -122,6 +122,7 @@ stating infer ctx st left found body want =
 	let (states, binds) = rebound @st found.names had
 	let parts = cps ++ binds
 	let p = single parts (core.CProd parts)
+	let _ = binding.live ctx cover.nothing p ?
 	if cover.irrefutable p then
 		let id = binding.holder p @st
 		let inside = binding.withNames ctx names

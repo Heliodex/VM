@@ -894,7 +894,7 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 
 		switch of {
 		case "Shape":
-			arms = []arm{{"Circle " + n, []string{n, "Int"}}, {"Rect " + n + " _ | Rect _ " + n, []string{n, "Int"}}, {"Named " + n + " (Circle _)", []string{n, "Str"}}, {"Named _ " + n, []string{n, "Shape"}}}
+			arms = []arm{{"Circle " + n, []string{n, "Int"}}, {"Rect 0 " + n + " | Rect " + n + " _", []string{n, "Int"}}, {"Named " + n + " (Circle _)", []string{n, "Str"}}, {"Named _ " + n, []string{n, "Shape"}}}
 		case "Option Int":
 			arms = []arm{{"Some 0", nil}, {"Some " + n, []string{n, "Int"}}, {"None", nil}}
 		case "[Int]":

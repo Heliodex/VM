@@ -96,3 +96,14 @@ test 5 is 1 | 5 and not (token "q" is Number _ | Blank) and token "4" is Number 
 
 pub main : Str -> Str
 main text = str.join "" (list.map (\line -> describe (token line) .. "\n") (str.lines text))
+
+; An alternative that only a guarded arm has had can still be reached.
+again : Int -> Bool -> Int
+again n c =
+	match n
+		1 | 2 if c => 1
+		2 | 1 => 2
+		_ => 3
+
+test again 1 False == 2
+test again 2 True == 1

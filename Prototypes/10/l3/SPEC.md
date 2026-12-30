@@ -357,7 +357,7 @@ match xs
   `x :: rest as y`, `Some y as z`, `1 | 2 as n` and `a as b as c` are errors. A parameter takes brackets round the whole: `f ((a, b) as pair) = …`. A name after `as` covers what its pattern covers.
 - An arm is `pattern => body`, the body on the same line or a block below. `->` is only for function types and lambdas.
 - An arm may have a guard, `if condition`. A guarded arm does not count towards covering.
-- Arms must cover every value, and each must be reachable.
+- Arms must cover every value, and each must be reachable. So must every alternative of an or-pattern, wherever the or-pattern is: in an arm, nested in another pattern, in a `let`, a parameter or after `is`. An alternative is reachable when some value that no arm above (without a guard) and no earlier alternative matches gets to it, so in `_ | 1` the `1` is an error.
 - `cond` is gone: it is `else if`.
 - `e?` gives the value of `Ok`, or returns the `Err` from the enclosing definition. It also works on `Option`. Inside a lambda it leaves the **lambda**, not the definition around it.
 - `?` applies to the whole call before it: `parse text ?` and `parse text?` are both `(parse text)?`, and `list.sum xs?` is `(list.sum xs)?`. To apply it to an argument, put the `?` inside brackets with what it applies to: `add (parse a ?) 1`. `add (parse a)? 1` applies `?` to `add (parse a)`. An operator ends the call, so `a + f b?` is `a + (f b)?`, and in `x |> f?` it applies to `f` alone: write `(x |> f)?`.

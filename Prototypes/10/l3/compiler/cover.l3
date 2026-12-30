@@ -1,6 +1,7 @@
 ; Coverage: whether every value is matched, and whether an arm can be reached. A pattern is seen as anything, alternatives, or a head with parts.
 use core
 use list
+use map
 use str
 
 type Head =
@@ -30,7 +31,7 @@ coverOf : core.CPat -> Cover
 coverOf p =
 	match p
 		core.CAny | core.CBind _ => Wild
-		core.COr alts => Alts alts
+		core.COr alts _ => Alts alts
 		core.CAs inner _ => coverOf inner
 		core.CNum n => Headed (HInt n) [] []
 		core.CText s => Headed (HStr s) [] []
@@ -190,6 +191,69 @@ missingHead rows all n =
 
 pub irrefutable : core.CPat -> Bool
 irrefutable p = missing [[p]] 1 is None
+
+; The rows that the arms without a guard cover, and while every one is a number or a string, which they are.
+pub(all) type Seen = { rows : [[core.CPat]], literals : Option (Map Literal Bool) }
+
+pub nothing : Seen
+nothing = Seen { rows = [], literals = Some map.empty }
+
+; Whether a value that none of the rows matches is matched by this pattern. A number or a string after others of the kind is when it is none of them, which needs no look at each row.
+pub reached : Seen -> core.CPat -> Bool
+reached seen p =
+	match (seen.literals, literal p)
+		(Some literals, Some found) => map.get literals found is None
+		_ => useful seen.rows [p]
+
+pub covering : Seen -> core.CPat -> Seen
+covering seen p =
+	let literals =
+		match (seen.literals, literal p)
+			(Some found, Some one) => Some (map.put found one True)
+			_ => None
+	Seen { rows = [p] :: seen.rows, literals }
+
+; Where the first alternative of an or-pattern in p is that no value reaches, after what has been seen.
+pub dead : Seen -> core.CPat -> Option Int
+dead seen p = deadWithin seen (\inner -> inner) p
+
+; As dead, for a part of a pattern: around gives the whole pattern with this in the part's place. Alternatives of the parts around it are narrowed to the one that holds the part.
+deadWithin : Seen -> (core.CPat -> core.CPat) -> core.CPat -> Option Int
+deadWithin seen around p =
+	match p
+		core.COr alts written => deadAlternative seen around alts written
+		core.CAs inner _ => deadWithin seen around inner
+		core.CConsP h t =>
+			match deadWithin seen (\inner -> around (core.CConsP inner t)) h
+				None => deadWithin seen (\inner -> around (core.CConsP h inner)) t
+				found => found
+		core.CProd parts => deadPart seen (\found -> around (core.CProd found)) [] parts
+		core.CTag tag siblings args => deadPart seen (\found -> around (core.CTag tag siblings found)) [] args
+		_ => None
+
+; The parts from the first of after, those of before being done, the last first.
+deadPart : Seen -> ([core.CPat] -> core.CPat) -> [core.CPat] -> [core.CPat] -> Option Int
+deadPart seen around before after =
+	match after
+		[] => None
+		one :: more =>
+			match deadWithin seen (\inner -> around (list.reverse before ++ inner :: more)) one
+				None => deadPart seen around (one :: before) more
+				found => found
+
+; Each alternative is tried after what has been seen and the alternatives before it.
+deadAlternative : Seen -> (core.CPat -> core.CPat) -> [core.CPat] -> [Int] -> Option Int
+deadAlternative seen around alts written =
+	match (alts, written)
+		(alt :: more, at :: rest) =>
+			let whole = around alt
+			if reached seen whole then
+				match deadWithin seen around alt
+					None => deadAlternative (covering seen whole) around more rest
+					found => found
+			else
+				Some at
+		_ => None
 
 test irrefutable (core.CProd [core.CAny, core.CBind 1]) and not (irrefutable core.CNil)
 test missing [[core.CNil]] 1 == Some ["(_ :: _)"]

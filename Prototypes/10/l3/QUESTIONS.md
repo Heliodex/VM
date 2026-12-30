@@ -25,7 +25,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 16. **Which tests run.** *Chosen:* those of the file given. Tests of the files it uses are checked but not run.
 17. **The library's edges.** *Chosen:* `nth` counts from 0; `take` and `drop` of 0 or less take and drop nothing; `sort_by`'s function is a strict "goes before".
 18. **`pub alias` and private types.** Section 1 names `pub` signatures and `pub(all)` types. *Chosen:* a `pub alias` may not mention a private type either. A private alias of public types may be used in a `pub` signature. The fields of a `pub` (not `pub(all)`) type may be private.
-19. **Unreachable alternatives.** An arm that is never reached is an error. *Chosen:* one alternative of an or-pattern that is never reached is not. *Or:* report it too.
+19. **Unreachable alternatives.** *Resolved:* the user decided that an alternative of an or-pattern that is never reached is an error, like an arm, wherever the or-pattern is (SPEC.md section 6). *Chosen:* it is reported where the alternative's pattern is (for `h :: t`, at the `::`); arms with a guard take nothing away; the alternatives around a nested one are narrowed to the one that holds it, so the second `1` in `Some 1 | Some (1 | 2)` is reported.
 20. **`Eq` and `Key` through a type that refers to itself.** *Chosen:* at the inner reference, the type's arguments must have the class too, even one that no constructor holds.
 
 ## Consequences of the layout rules worth a second look
@@ -60,7 +60,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 ## is
 
-36. **`is`.** *Resolved:* the user decided to add `value is pattern`, whose pattern binds nothing. *Chosen:* it is a comparison, so it does not chain with `==`, `<` or `is`; its pattern takes `|` alternatives without brackets; `not x is P` is `(not x) is P`, as `not x == y` is; it has space on both sides like `and`; and `is` is a keyword, so it can no longer name a value or a field. A pattern that every value matches, `x is _`, and an alternative that is never reached are not reported.
+36. **`is`.** *Resolved:* the user decided to add `value is pattern`, whose pattern binds nothing. *Chosen:* it is a comparison, so it does not chain with `==`, `<` or `is`; its pattern takes `|` alternatives without brackets; `not x is P` is `(not x) is P`, as `not x == y` is; it has space on both sides like `and`; and `is` is a keyword, so it can no longer name a value or a field. A pattern that every value matches, `x is _`, is not reported; an alternative that is never reached is (question 19).
 
 
 ## Nothing

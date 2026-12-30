@@ -26,7 +26,7 @@ pub(all) type Core =
 ; An arm of a match; guard holds none or one.
 pub(all) type CArm = { pattern : CPat, guard : [Core], body : Core }
 
-; CTag: the tag, the constructors of the type as (name, tag, arity), the parts.
+; CTag: the tag, the constructors of the type as (name, tag, arity), the parts. COr: the alternatives, and where each is written.
 pub(all) type CPat =
 	| CAny
 	| CBind Int
@@ -37,7 +37,7 @@ pub(all) type CPat =
 	| CConsP CPat CPat
 	| CProd [CPat]
 	| CTag Int [(Str, Int, Int)] [CPat]
-	| COr [CPat]
+	| COr [CPat] [Int]
 	| CAs CPat Int
 
 ; A type a property's values are made from. Each of its constructors has a name, the types of its values and, for a record, the names of its fields.

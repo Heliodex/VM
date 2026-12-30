@@ -59,7 +59,7 @@ matches p at =
 			let inner = fields ps (tree.payI at) 0 (list.length ps)
 			if list.length siblings < 2 then inner else both (When (tree.eq (tree.tagI at) (tree.II tag))) inner
 		core.CAs inner _ => matches inner at
-		core.COr alts => alternatives alts at
+		core.COr alts _ => alternatives alts at
 
 lookup : [(Int, tree.I)] -> Int -> tree.I
 lookup found id =
@@ -107,7 +107,7 @@ binds p at =
 		core.CConsP h t => binds h (tree.headI at) ++ binds t (tree.tailI at)
 		core.CProd ps => fieldBinds ps at 0 (list.length ps)
 		core.CTag _ _ ps => fieldBinds ps (tree.payI at) 0 (list.length ps)
-		core.COr alts =>
+		core.COr alts _ =>
 			match alts
 				[] => []
 				one :: _ =>
