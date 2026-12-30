@@ -372,9 +372,15 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 
 			// ⟨variables expression fuel position⟩
 			rest := con.Payload.(*Cell).Tail.(*Cell).Tail.(*Cell)
+			// Fuel past what a Small holds is more than any run can use.
+			fuel := Unlimited
+			if n, ok := rest.Head.(Small); ok {
+				fuel = min(int64(n), Unlimited)
+			}
+
 			c.Tests = append(c.Tests, L3Test{
 				Line: int(rest.Tail.(Small)) / 100000,
-				Fuel: int64(rest.Head.(Small)),
+				Fuel: fuel,
 			})
 		}
 	}

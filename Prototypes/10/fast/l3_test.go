@@ -66,3 +66,16 @@ func TestL3Programs(t *testing.T) {
 		})
 	}
 }
+
+func TestL3HugeFuel(t *testing.T) {
+	t.Parallel()
+
+	c, err := compileL3(t, files(map[string]string{"a.l3": "test True fuel 99999999999999999999\n"}), "a.l3")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if o := c.Test(0); !Passed(o) {
+		t.Errorf("%s %s", o.Status, o.Message)
+	}
+}
