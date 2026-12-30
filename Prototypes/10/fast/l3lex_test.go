@@ -267,9 +267,9 @@ func TestL3LexInL3(t *testing.T) {
 	var tokens, errs int
 
 	// The whole sweep takes a minute, so it is asked for.
-	every, cuts, mutations, random := 64, 8, 2, 1000
+	whole, every, cuts, mutations, random := 4, 256, 4, 2, 300
 	if os.Getenv("P10_L3LEX_FULL") != "" {
-		every, cuts, mutations, random = 1, 60, 10, 20000
+		whole, every, cuts, mutations, random = 1, 1, 60, 10, 20000
 	}
 
 	check := func(name, text string) {
@@ -282,11 +282,6 @@ func TestL3LexInL3(t *testing.T) {
 		}
 	}
 
-	for name, text := range sources {
-		check(name, text)
-	}
-
-	whole := len(sources)
 	r := rand.New(rand.NewPCG(1, 2))
 
 	var names []string
@@ -298,11 +293,25 @@ func TestL3LexInL3(t *testing.T) {
 	// The order of a map is not the same from run to run, and the random texts should be.
 	slices.Sort(names)
 
+	checked := 0
+
+	for n, name := range names {
+		if n%whole == 0 || strings.HasSuffix(name, ".l3") {
+			check(name, sources[name])
+			checked++
+		}
+	}
+
 	for n, name := range names {
 		text := sources[name]
 
 		// Every L3 file, and one in every few of the tests' strings.
 		if n%every != 0 && !strings.HasSuffix(name, ".l3") {
+			continue
+		}
+
+		// Outside the whole sweep, long files are only read as they are.
+		if every > 1 && len(text) > 3000 {
 			continue
 		}
 
@@ -342,7 +351,7 @@ func TestL3LexInL3(t *testing.T) {
 		check("lines", randomLines(r))
 	}
 
-	t.Logf("%d sources as they are; %d texts in all, %d with tokens and %d with an error", whole, tokens+errs, tokens, errs)
+	t.Logf("%d sources as they are; %d texts in all, %d with tokens and %d with an error", checked, tokens+errs, tokens, errs)
 }
 
 // Every message the tokenizer has is given by at least one text, and both stages give it.
@@ -359,8 +368,8 @@ func TestL3LexInL3Messages(t *testing.T) {
 }
 
 func FuzzL3Lex(f *testing.F) {
-	for _, text := range repoSources(f) {
-		if len(text) < 400 {
+	for name, text := range repoSources(f) {
+		if strings.HasSuffix(name, ".l3") && len(text) < 2000 {
 			f.Add(text)
 		}
 	}

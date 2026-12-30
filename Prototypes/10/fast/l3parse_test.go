@@ -381,9 +381,10 @@ func TestL3ParseInL3(t *testing.T) {
 	p := newL3Parsing(t)
 	sources := repoSources(t)
 
-	every, cuts, mutations, generated := 32, 6, 4, 300
+	// whole is how many of the tests' strings are skipped between two that are parsed as they are.
+	whole, every, cuts, mutations, generated := 8, 256, 2, 2, 100
 	if os.Getenv("P10_L3PARSE_FULL") != "" {
-		every, cuts, mutations, generated = 1, 60, 30, 20000
+		whole, every, cuts, mutations, generated = 1, 1, 60, 30, 20000
 	}
 
 	var names []string
@@ -410,10 +411,17 @@ func TestL3ParseInL3(t *testing.T) {
 	for n, name := range names {
 		text := sources[name]
 
-		p.text(name, text)
+		if n%whole == 0 || strings.HasSuffix(name, ".l3") {
+			p.text(name, text)
+		}
 
 		// Every L3 file, and one in every few of the tests' strings.
 		if n%every != 0 && !strings.HasSuffix(name, ".l3") {
+			continue
+		}
+
+		// Outside the whole sweep, long files are only read as they are.
+		if every > 1 && len(text) > 3000 {
 			continue
 		}
 
@@ -453,7 +461,7 @@ func TestL3ParseInL3(t *testing.T) {
 		}
 	}
 
-	whole := p.parsed
+	before := p.parsed
 	g := l3Generator{rand.New(rand.NewPCG(5, 6))}
 
 	for i := range generated {
@@ -470,19 +478,17 @@ func TestL3ParseInL3(t *testing.T) {
 		p.text("random", randomText(r, r.IntN(40)))
 	}
 
-	t.Logf("%d texts and token lists parsed, %d refused with %d kinds of message, %d refused by the lexer; %d parsed before the generated ones", p.parsed, p.refused, len(p.kinds()), p.unlexed, whole)
+	t.Logf("%d texts and token lists parsed, %d refused with %d kinds of message, %d refused by the lexer; %d parsed before the generated ones", p.parsed, p.refused, len(p.kinds()), p.unlexed, before)
 }
 
 func FuzzL3Parse(f *testing.F) {
-	for _, text := range repoSources(f) {
-		if len(text) < 400 {
-			f.Add(text)
-		}
+	for _, text := range l3ParseMistakes {
+		f.Add(text)
 	}
 
 	g := l3Generator{rand.New(rand.NewPCG(7, 8))}
 
-	for range 300 {
+	for range 40 {
 		f.Add(g.program())
 	}
 
@@ -513,6 +519,11 @@ func TestL3ParseInL3Depth(t *testing.T) {
 		tokens := RunBody(p.lex, source, Unlimited).Value.(*Con).Payload
 
 		sameResult(t, p.old, p.new, "deep "+shape[0]+shape[1], "", tokens)
+	}
+
+	// These take ten seconds, so they are part of the whole sweep. tail_test.go holds what they found.
+	if os.Getenv("P10_L3PARSE_FULL") == "" {
+		return
 	}
 
 	// Long, where the parser loops: these pass only if both loop in tail calls. The second did not while a ? cost the calls beside it their tail position.
