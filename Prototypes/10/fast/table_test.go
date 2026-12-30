@@ -227,6 +227,8 @@ func TestMapPrimitives(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
+			// A table of its own: the others run at the same time.
+			d := table(1)
 			d[0].Body = c.body
 
 			want(t, runTable(t, d, NIL), c.want)
@@ -239,9 +241,8 @@ func TestMapPrimitives(t *testing.T) {
 		"a map as a key": op(primPut, empty, empty, lit(NIL)),
 		"a function inside": op(primEq, op(primPut, empty, lit(Small(1)), ref(d[0])), op(primPut, empty, lit(Small(1)), lit(NIL))),
 	} {
+		// One at a time: they share the table, to which "a function inside" refers.
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
 			d[0].Body = body
 
 			if out := runTable(t, d, NIL); out.Status != "error" {
