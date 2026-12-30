@@ -317,11 +317,36 @@ letrec
 			_ -> (build c (mapL low (children c)))
 	; The body of a function: a ? in it leaves it.
 	whole = fn c
+		(tailPos c 1000000)
+	; c in tail position: its value is what the function returns. The branches of an if or a match stay there, so that their calls are tail calls; a join would take each branch's value as an argument.
+	tailPos = fn (c n)
 		if (hasTry c)
 			let done =
-				fn (v n)
+				fn (v m)
 					v
-			(cps c 1000000 done)
+			match c
+				KLet p ->
+					let ⟨id v b⟩ = p
+					let after =
+						fn (vv m)
+							(letI id vv (tailPos b m))
+					(cps v n after)
+				KIf p ->
+					let ⟨a b d⟩ = p
+					let after =
+						fn (av m)
+							(branch av (tailPos b m) (tailPos d m))
+					(cps a n after)
+				KMatch p ->
+					let after =
+						fn (sv m)
+							let arm =
+								fn x
+									(tailPos x m)
+							; A match of one arm is bound and its body follows, by the same rule.
+							(matched sv (snd p) arm)
+					(cps (fst p) n after)
+				_ -> (cps c n done)
 		else
 			(low c)
 	; c followed by k, which takes its value and the next free temporary.
