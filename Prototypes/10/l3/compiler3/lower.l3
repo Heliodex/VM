@@ -1,4 +1,4 @@
-; The lowering of L3, the fourth stage of the compiler: a checked program to the desugarer's code, which lift takes. Every definition and test is a member of one mutual group, numbered as the checker numbered them, then the tests, then the entry. It is ../compiler/lower.l2 written in L3, and gives the same result for the same program.
+; The lowering of L3, the fourth stage of the compiler: a checked program to the desugarer's code, which lift takes. Every definition and test is a member of one mutual group, numbered as the checker numbered them, then the tests, then the entry.
 ; It goes in two steps. The first gives a tree with numbered variables, where an expression with a ? in it is written in continuation-passing style, so that ? leaves its function from anywhere. The second turns the numbers into de Bruijn indices.
 use code
 use core

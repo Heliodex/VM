@@ -1,0 +1,958 @@
+package fast
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
+
+// Sources made up at random, for the tests that must hold of any source (l3crash_test.go) and of any that is accepted (l3lift_test.go).
+
+// repoSources are the sources of every L3 file of the prototype, and every string of the Go tests here, which hold the sources of the error cases.
+func repoSources(t testing.TB) (sources map[string]string) {
+	t.Helper()
+
+	sources = map[string]string{}
+
+	err := filepath.WalkDir("..", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".l3" {
+			return err
+		}
+
+		b, err := os.ReadFile(path)
+		sources[path] = string(b)
+
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests, err := filepath.Glob("*_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, path := range tests {
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		n := 0
+
+		ast.Inspect(f, func(node ast.Node) bool {
+			if lit, ok := node.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if s, err := strconv.Unquote(lit.Value); err == nil && utf8.ValidString(s) {
+					n++
+					sources[path+" string "+strconv.Itoa(n)] = s
+				}
+			}
+
+			return true
+		})
+	}
+
+	return sources
+}
+
+// Pieces that the random texts are made of: what the tokenizer or the layout treats apart from other characters.
+var lexPieces = []string{
+	" ", " ", " ", "\t", "\t", "\n", "\n", "\n", "\r", ";", "\"", "'", "\\", "(", ")", "[", "]", "{", "}",
+	"\\x ->", "->", "=>", "-", "--", "+", "++", "*", "/", "%", "::", ":", "..", ".", "==", "=", "!=", "!", "<", "<=", ">", ">=", "|>", "|", ",", "?", "#", "@", "_",
+	"a", "x", "B", "n", "t", "r", "0", "1", "99999999999999999999", "use", "as", "is", " is ", "~", "and", "or", "if", "match", "é", "😀", "\x00",
+}
+
+func randomText(r *rand.Rand, n int) string {
+	var b strings.Builder
+
+	for range n {
+		switch r.IntN(40) {
+		case 0:
+			c := rune(r.IntN(utf8.MaxRune + 1))
+			if utf8.ValidRune(c) {
+				b.WriteRune(c)
+			}
+		case 1:
+			b.WriteByte(byte(r.IntN(128)))
+		default:
+			b.WriteString(lexPieces[r.IntN(len(lexPieces))])
+		}
+	}
+
+	return b.String()
+}
+
+// randomLines is lines of odd indentation, with brackets and lambdas that open and close blocks.
+func randomLines(r *rand.Rand) string {
+	starts := []string{"", "", "", "+ ", "- ", "-", "|> ", "and ", "| ", ") ", "] ", "; "}
+	middles := []string{"a", "a", "f x", "1", "match y", "_ => 0", "let z = 1", "(", "[", "{", ")", "]", "}", "f (g", "\"s", "'c'"}
+	ends := []string{"", "", "", "", " \\x ->", " (\\x ->", " (\\x y -> ; c", " [\\a ->", " \\x", " ->", ")", " )", "]", " +", ",", " ", "\r"}
+
+	var b strings.Builder
+
+	for range 1 + r.IntN(14) {
+		b.WriteString(strings.Repeat("\t", r.IntN(5)))
+
+		if r.IntN(25) == 0 {
+			b.WriteString(strings.Repeat(" ", 1+r.IntN(3)))
+		}
+
+		b.WriteString(starts[r.IntN(len(starts))])
+		b.WriteString(middles[r.IntN(len(middles))])
+		b.WriteString(ends[r.IntN(len(ends))])
+		b.WriteString("\n")
+	}
+
+	return b.String()
+}
+
+// mutate changes a few places of a text: something is put in, taken out or doubled.
+func mutate(r *rand.Rand, text string) string {
+	runes := []rune(text)
+
+	for range 1 + r.IntN(4) {
+		i := r.IntN(len(runes) + 1)
+		j := min(len(runes), i+r.IntN(4))
+
+		var in []rune
+
+		switch r.IntN(3) {
+		case 0:
+			in = []rune(lexPieces[r.IntN(len(lexPieces))])
+			j = i
+		case 1:
+			in = []rune(lexPieces[r.IntN(len(lexPieces))])
+		}
+
+		runes = append(runes[:i:i], append(in, runes[j:]...)...)
+	}
+
+	return string(runes)
+}
+
+// l3Generator writes random programs of the grammar, well formed but for what the parser is left to refuse.
+type l3Generator struct {
+	r *rand.Rand
+}
+
+func (g l3Generator) pick(s ...string) string {
+	return s[g.r.IntN(len(s))]
+}
+
+func (g l3Generator) list(n int, f func() string) string {
+	items := make([]string, g.r.IntN(n)+1)
+	for i := range items {
+		items[i] = f()
+	}
+
+	return strings.Join(items, ", ")
+}
+
+func (g l3Generator) typ(depth int) string {
+	if depth > 3 {
+		return g.pick("Int", "Str", "a", "m.T", "~")
+	}
+
+	next := func() string { return g.typ(depth + 1) }
+
+	switch g.r.IntN(9) {
+	case 0:
+		return next() + " -> " + next()
+	case 1:
+		return "[" + next() + "]"
+	case 2:
+		return "(" + g.list(3, next) + ")"
+	case 3:
+		return g.pick("Option", "Map", "Result", "T", "m.T") + " " + next() + g.pick("", " b")
+	default:
+		return g.pick("Int", "Str", "Bool", "a", "b", "T", "m.T", "~")
+	}
+}
+
+func (g l3Generator) pattern(depth int) string {
+	if depth > 3 {
+		return g.pick("~", "x", "_", "1", "-1", "\"s\"", "'c'", "None", "m.C", "[]")
+	}
+
+	next := func() string { return g.pattern(depth + 1) }
+
+	switch g.r.IntN(14) {
+	case 12:
+		return "(" + next() + ") as " + g.pick("w", "_", "x")
+	case 13:
+		return next() + " as " + g.pick("w", "v")
+	case 0:
+		return next() + " :: " + next()
+	case 1:
+		return "[" + g.list(3, next) + "]"
+	case 2:
+		return "(" + g.list(3, next) + ")"
+	case 3:
+		return g.pick("Some", "C", "m.C") + " " + next() + g.pick("", " y")
+	case 4:
+		return g.pick("P", "m.P") + " { " + g.list(3, func() string { return g.pick("x", "y = "+next()) }) + " }"
+	case 5:
+		return next() + " | " + next()
+	default:
+		return g.pick("x", "y", "_", "1", "-2", "\"s\"", "'c'", "None", "m.C", "True", "[]")
+	}
+}
+
+// block is what follows =, => and the like, at a level of indentation: an expression on the line, or lines below.
+func (g l3Generator) block(depth, indent int) string {
+	if depth > 3 || g.r.IntN(2) == 0 {
+		return " " + g.expr(depth+1, indent)
+	}
+
+	tabs := strings.Repeat("\t", indent+1)
+
+	var b strings.Builder
+
+	for range g.r.IntN(3) {
+		b.WriteString("\n" + tabs + "let " + g.pattern(2) + " =" + g.block(depth+1, indent+1))
+	}
+
+	b.WriteString("\n" + tabs + g.expr(depth+1, indent+1))
+
+	return b.String()
+}
+
+func (g l3Generator) expr(depth, indent int) string {
+	if depth > 4 {
+		return g.pick("x", "1", "\"s\"", "'c'", "m.y", "C", "m.C", "p.f", "-x", "-1", "[]", "(x)")
+	}
+
+	next := func() string { return g.expr(depth+1, indent) }
+	tabs := strings.Repeat("\t", indent)
+
+	switch g.r.IntN(22) {
+	case 20, 21:
+		return next() + " is " + g.pattern(1) + g.pick("", "", " and "+next(), " is x", " == 1")
+	case 0:
+		return next() + " " + g.pick("+", "-", "*", "/", "%", "::", "++", "..", "|>", "==", "!=", "<", "<=", ">", ">=", "and", "or") + " " + next()
+	case 1:
+		return next() + " " + next() + g.pick("", " "+next(), "?")
+	case 2:
+		return "(" + g.list(3, next) + ")"
+	case 3:
+		return "[" + g.list(3, next) + g.pick("]", ", ]")
+	case 4:
+		return g.pick("P", "m.P") + " { " + g.list(3, func() string { return g.pick("x", "y = "+next()) }) + " }"
+	case 5:
+		return "{ " + next() + " with " + g.list(2, func() string { return g.pick("x", "y = "+next()) }) + " }"
+	case 6:
+		return "\\" + g.pick("x", "x y", "(a, b)", "_") + " ->" + g.block(depth, indent)
+	case 7:
+		return "(\\x ->\n" + tabs + "\t" + g.expr(depth+1, indent+1) + ")"
+	case 8:
+		return "if " + next() + " then" + g.block(depth, indent) + g.pick(" else", "\n"+tabs+"else") + g.block(depth, indent)
+	case 9:
+		var b strings.Builder
+
+		b.WriteString("match " + next())
+
+		for range 1 + g.r.IntN(3) {
+			b.WriteString("\n" + tabs + "\t" + g.pattern(1))
+
+			if g.r.IntN(5) == 0 {
+				b.WriteString("\n" + tabs + "\t| " + g.pattern(2))
+			}
+
+			b.WriteString(g.pick("", "", " if x", " if "+next()) + " =>" + g.block(depth, indent+1))
+		}
+
+		return b.String()
+	case 10:
+		return "-" + g.pick("x", "p.f", "(x + 1)")
+	default:
+		return g.pick("x", "y", "f", "1", "0", "\"s\"", "'c'", "m.y", "C", "Some", "None", "m.C", "p.f", "p.f.g", "(f x)?", "x?")
+	}
+}
+
+func (g l3Generator) declaration() string {
+	pub := g.pick("", "", "pub ", "pub(all) ")
+	vars := g.pick("", " a", " a b")
+
+	switch g.r.IntN(10) {
+	case 0:
+		return "use " + g.pick("list", "a/b", "a/b/c") + g.pick("", " as z")
+	case 1:
+		return pub + "type T" + vars + " =" + g.pick(" ", "\n\t| ") + g.list(3, func() string { return "C" + g.pick("", " "+g.typ(3), " a ("+g.typ(1)+") [b]") })
+	case 2:
+		return pub + "type P" + vars + " = { " + g.list(3, func() string { return "f : " + g.typ(1) }) + " }"
+	case 3:
+		return pub + "alias A" + vars + " = " + g.typ(1)
+	case 4:
+		return "test " + g.expr(1, 0) + g.pick("", " fuel 100")
+	case 5:
+		return "test" + g.block(1, 0) + g.pick("", " fuel 100")
+	case 6:
+		return "test for " + g.list(3, func() string { return "x : " + g.typ(2) }) + "\n\t" + g.expr(2, 1) + g.pick("", " fuel 100", "\n\tfuel 100")
+	default:
+		name := g.pick("f", "g", "h")
+		constraints := g.pick("", "", "Ord a. ", "Eq a, Key b. ")
+		params := g.pick("", " x", " x y", " (a, b)", " _ (Some z)", " P { x }", " [a] 1")
+		other := name
+
+		if g.r.IntN(20) == 0 {
+			other = "other"
+		}
+
+		return pub + name + " : " + constraints + g.typ(0) + "\n" + other + params + " =" + g.block(0, 0)
+	}
+}
+
+func (g l3Generator) program() string {
+	var b strings.Builder
+
+	for range 1 + g.r.IntN(5) {
+		b.WriteString(g.declaration() + "\n" + g.pick("", "\n", "; c\n"))
+	}
+
+	return b.String()
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	var keys []string
+
+	for k := range m {
+		keys = append(keys, k)
+	}
+
+	slices.Sort(keys)
+
+	return keys
+}
+
+// A part of the syntax as a tree that can be changed: a constructor of a type of ast.l3, a tuple, a list, or an Int or Str.
+type l3Node struct {
+	kind string
+	tag int
+	kids []*l3Node
+	atom Value
+}
+
+// The values of each constructor of the types of ast.l3, in order: i is an Int, s a Str, a name of a type, [x] a list and (x y) a tuple.
+var l3Syntax = map[string][]string{
+	"Syn": {"s i", "s s [Syn] i", "Syn i", "[Syn] i", "Syn Syn i"},
+	"Pat": {"i", "s i", "i i", "s i", "[Pat] i", "[Pat] i", "Pat Pat i", "s s [Pat] i", "s s [(s Pat i)] i", "[Pat] i", "Pat s i"},
+	"Expr": {"i i", "s i", "s i", "s s i", "s s i", "[Expr] i", "[Expr] i", "Expr [Expr] i", "s Expr Expr i", "Expr i", "Expr s i", "s s [(s Expr i)] i", "Expr [(s Expr i)] i", "[Pat] Expr i", "Pat Expr Expr i", "Expr Expr Expr i", "Expr [Arm] i", "Expr Pat i"},
+	"Arm": {"Pat [Expr] Expr i"},
+	"TBody": {"[(s [Syn] i)]", "[(s Syn i)]"},
+	"Def": {"i s [(s s i)] Syn [Pat] Expr i"},
+	"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i i"},
+}
+
+// l3Fields splits a list of types at the spaces outside brackets.
+func l3Fields(s string) (out []string) {
+	depth, start := 0, 0
+
+	for i, r := range s + " " {
+		switch r {
+		case '(', '[':
+			depth++
+		case ')', ']':
+			depth--
+		case ' ':
+			if depth == 0 {
+				out = append(out, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+
+	return out
+}
+
+// l3Product splits a product of n values.
+func l3Product(v Value, n int) []Value {
+	out := make([]Value, n)
+
+	for i := range n - 1 {
+		out[i], v = v.(*Cell).Head, v.(*Cell).Tail
+	}
+
+	if n > 0 {
+		out[n-1] = v
+	}
+
+	return out
+}
+
+func l3Read(kind string, v Value) *l3Node {
+	n := &l3Node{
+		kind: kind,
+	}
+
+	switch {
+	case kind == "i" || kind == "s":
+		n.atom = v
+	case kind[0] == '[':
+		for ; v != NIL; v = v.(*Cell).Tail {
+			n.kids = append(n.kids, l3Read(kind[1:len(kind)-1], v.(*Cell).Head))
+		}
+	case kind[0] == '(':
+		types := l3Fields(kind[1 : len(kind)-1])
+		for i, x := range l3Product(v, len(types)) {
+			n.kids = append(n.kids, l3Read(types[i], x))
+		}
+	default:
+		con := v.(*Con)
+		n.tag = con.Tag
+
+		types := l3Fields(l3Syntax[kind][n.tag])
+		for i, x := range l3Product(con.Payload, len(types)) {
+			n.kids = append(n.kids, l3Read(types[i], x))
+		}
+	}
+
+	return n
+}
+
+func (n *l3Node) value() Value {
+	if n.atom != nil {
+		return n.atom
+	}
+
+	kids := make([]Value, len(n.kids))
+	for i, k := range n.kids {
+		kids[i] = k.value()
+	}
+
+	switch {
+	case n.kind[0] == '[':
+		return pipeList(kids)
+	case n.kind[0] == '(':
+		return tuple(kids...)
+	case len(kids) == 0:
+		return &Con{
+			Tag: n.tag,
+			Payload: NIL,
+		}
+	}
+
+	return &Con{
+		Tag: n.tag,
+		Payload: tuple(kids...),
+	}
+}
+
+func (n *l3Node) clone() *l3Node {
+	c := *n
+	c.kids = make([]*l3Node, len(n.kids))
+
+	for i, k := range n.kids {
+		c.kids[i] = k.clone()
+	}
+
+	return &c
+}
+
+func (n *l3Node) walk(f func(*l3Node)) {
+	f(n)
+
+	for _, k := range n.kids {
+		k.walk(f)
+	}
+}
+
+// l3Pool is the parts of programs to put into others, by kind.
+type l3Pool map[string][]*l3Node
+
+func (p l3Pool) add(n *l3Node) {
+	n.walk(func(k *l3Node) {
+		if len(p[k.kind]) < 4000 {
+			p[k.kind] = append(p[k.kind], k)
+		}
+	})
+}
+
+// change makes one to three changes to the declarations of a file, each of which leaves them well formed, as the parser could not give them all: the checker is to refuse them.
+func (p l3Pool) change(r *rand.Rand, decls *l3Node) {
+	for range 1 + r.IntN(3)*r.IntN(2) {
+		nodes := map[string][]*l3Node{}
+
+		decls.walk(func(n *l3Node) {
+			nodes[n.kind] = append(nodes[n.kind], n)
+		})
+
+		kinds := sortedKeys(nodes)
+		// Expressions, patterns, names and lists matter most.
+		weighted := []string{"Expr", "Expr", "Expr", "Expr", "Pat", "Pat", "Syn", "s", "s", "s", "list", "list", "i"}
+		kind := weighted[r.IntN(len(weighted))]
+
+		if kind == "list" {
+			var lists []*l3Node
+
+			for _, k := range kinds {
+				if k[0] == '[' {
+					for _, l := range nodes[k] {
+						if len(l.kids) > 0 {
+							lists = append(lists, l)
+						}
+					}
+				}
+			}
+
+			if len(lists) == 0 {
+				continue
+			}
+
+			l := lists[r.IntN(len(lists))]
+			i := r.IntN(len(l.kids))
+
+			switch r.IntN(4) {
+			case 0:
+				l.kids = slices.Delete(l.kids, i, i+1)
+			case 1:
+				l.kids = slices.Insert(l.kids, i, l.kids[i].clone())
+			case 2:
+				j := r.IntN(len(l.kids))
+				l.kids[i], l.kids[j] = l.kids[j], l.kids[i]
+			case 3:
+				if pool := p[l.kids[i].kind]; len(pool) > 0 {
+					l.kids = slices.Insert(l.kids, i, pool[r.IntN(len(pool))].clone())
+				}
+			}
+
+			continue
+		}
+
+		of := nodes[kind]
+		if len(of) == 0 {
+			continue
+		}
+
+		n := of[r.IntN(len(of))]
+
+		// Half the time from the same file, whose names are the likeliest to mean something.
+		from := p[kind]
+		if r.IntN(2) == 0 {
+			from = of
+		}
+
+		if len(from) == 0 {
+			continue
+		}
+
+		other := from[r.IntN(len(from))].clone()
+		*n = *other
+	}
+}
+
+// The declarations that every generated program starts with.
+const l3GenPreamble = `use list
+use map
+use option
+use str
+
+type Shape =
+	| Circle Int
+	| Rect Int Int
+	| Named Str Shape
+
+type P a = { x : a, y : Int }
+
+alias Items = [Int]
+
+same : Eq a. a -> a -> Bool
+same a b = a == b
+
+pick : Bool -> a -> a -> a
+pick c a b = if c then a else b
+
+`
+
+var l3GenTypes = []string{"Int", "Str", "Bool", "[Int]", "Shape", "P Int", "(Int, Str)", "Option Int", "Result Int Str", "Int -> Int", "Items", "[[Str]]", "Map Str Int", "~", "Result ~ Str"}
+
+type l3Typed struct {
+	r *rand.Rand
+	// wrong is how often, in a thousand, a part is made of another type than the one wanted.
+	wrong int
+	// vars are the names in scope, with their types.
+	vars []struct{ name, typ string }
+	funcs []struct {
+		name string
+		args []string
+		result string
+	}
+	// returns is the result of the enclosing definition, for ?.
+	returns string
+	next int
+}
+
+func (g *l3Typed) pick(s ...string) string {
+	return s[g.r.IntN(len(s))]
+}
+
+func (g *l3Typed) typ() string {
+	return l3GenTypes[g.r.IntN(len(l3GenTypes))]
+}
+
+func (g *l3Typed) name() string {
+	g.next++
+
+	return fmt.Sprintf("v%d", g.next)
+}
+
+func (g *l3Typed) bind(name, typ string) {
+	g.vars = append(g.vars, struct{ name, typ string }{name, typ})
+}
+
+func (g *l3Typed) canon(t string) string {
+	if t == "Items" {
+		return "[Int]"
+	}
+
+	return t
+}
+
+// leaf is a short expression of a type.
+func (g *l3Typed) leaf(t string) string {
+	var found []string
+
+	for _, v := range g.vars {
+		if g.canon(v.typ) == g.canon(t) {
+			found = append(found, v.name)
+		}
+	}
+
+	if len(found) > 0 && g.r.IntN(3) > 0 {
+		return g.pick(found...)
+	}
+
+	switch g.canon(t) {
+	case "~":
+		return "~"
+	case "Result ~ Str":
+		return g.pick("(Ok ~)", `(Err "no")`)
+	case "Int":
+		return g.pick("0", "1", "-2", "'c'", "7")
+	case "Str":
+		return g.pick(`""`, `"a"`)
+	case "Bool":
+		return g.pick("True", "False")
+	case "[Int]":
+		return g.pick("[]", "[1, 2]")
+	case "[[Str]]":
+		return g.pick("[]", `[["a"], []]`)
+	case "Shape":
+		return g.pick("(Circle 1)", "(Rect 1 2)")
+	case "P Int":
+		return g.pick("P { x = 1, y = 2 }", "(P { y = 0, x = 3 })")
+	case "(Int, Str)":
+		return `(1, "b")`
+	case "Option Int":
+		return g.pick("None", "(Some 1)")
+	case "Result Int Str":
+		return g.pick("(Ok 1)", `(Err "no")`, "(1 / 0)")
+	case "Int -> Int":
+		return g.pick(`(\n -> n)`, `(pick True (\n -> n + 1) (\n -> n))`)
+	default:
+		return "map.empty"
+	}
+}
+
+// expr is an expression of a type on one line.
+func (g *l3Typed) expr(t string, depth int) string {
+	if g.r.IntN(1000) < g.wrong {
+		t = g.typ()
+	}
+
+	if depth > 3 {
+		return g.leaf(t)
+	}
+
+	next := func(t string) string { return g.expr(t, depth+1) }
+
+	switch g.r.IntN(12) {
+	case 0:
+		return "(if " + next("Bool") + " then " + next(t) + " else " + next(t) + ")"
+	case 1:
+		for _, i := range g.r.Perm(len(g.funcs)) {
+			f := g.funcs[i]
+			if g.canon(f.result) != g.canon(t) {
+				continue
+			}
+
+			call := f.name
+			for _, a := range f.args {
+				call += " " + next(a)
+			}
+
+			return "(" + call + ")"
+		}
+	case 2:
+		return "(pick " + next("Bool") + " " + next(t) + " " + next(t) + ")"
+	case 3:
+		if g.canon(t) != "Int -> Int" {
+			n := g.name()
+			of := g.typ()
+			value := next(of)
+			g.bind(n, of)
+			body := next(t)
+			g.vars = g.vars[:len(g.vars)-1]
+
+			return "((\\" + n + " -> " + body + ") " + value + ")"
+		}
+	}
+
+	switch g.canon(t) {
+	case "Int":
+		switch g.r.IntN(5) {
+		case 0:
+			return "(" + next("Int") + g.pick(" + ", " - ", " * ") + next("Int") + ")"
+		case 1:
+			return "(" + next("P Int") + ").y"
+		case 2:
+			return "(list.sum " + next("[Int]") + ")"
+		case 3:
+			if g.returns == "Result Int Str" {
+				return "(" + next("Result Int Str") + ")?"
+			}
+
+			if g.returns == "Option Int" {
+				return "(" + next("Option Int") + ")?"
+			}
+		}
+	case "Str":
+		if g.r.IntN(2) == 0 {
+			return "(" + next("Str") + " .. " + next("Str") + ")"
+		}
+	case "Bool":
+		of := g.pick("Int", "Str", "Int", "Shape", "[Int]", "(Int, Str)", "~")
+
+		switch g.r.IntN(6) {
+		case 0:
+			return "(" + next(of) + g.pick(" == ", " != ") + next(of) + ")"
+		case 1:
+			of = g.pick("Int", "Str")
+
+			return "(" + next(of) + g.pick(" < ", " <= ", " > ", " >= ") + next(of) + ")"
+		case 2:
+			return "(" + next("Bool") + g.pick(" and ", " or ") + next("Bool") + ")"
+		case 3:
+			of = g.pick("Shape", "Option Int", "[Int]", "(Int, Str)")
+
+			return "(" + next(of) + " is " + g.pick(map[string][]string{"Shape": {"Circle _", "Rect 1 _ | Named _ _"}, "Option Int": {"None", "Some (1 | 2)"}, "[Int]": {"[]", "_ :: _", "[_, 1]"}, "(Int, Str)": {`(_, "a")`}}[of]...) + ")"
+		case 4:
+			return "(same " + next(of) + " " + next(of) + ")"
+		}
+	case "[Int]":
+		switch g.r.IntN(5) {
+		case 0:
+			return "(" + next("Int") + " :: " + next("[Int]") + ")"
+		case 1:
+			return "(" + next("[Int]") + " ++ " + next("[Int]") + ")"
+		case 2:
+			return "(list.map " + next("Int -> Int") + " " + next("[Int]") + ")"
+		case 3:
+			return "(" + next("[Int]") + " |> list.sort)"
+		}
+	case "Shape":
+		if g.r.IntN(2) == 0 {
+			return "(Named " + next("Str") + " " + next("Shape") + ")"
+		}
+	case "P Int":
+		if g.r.IntN(2) == 0 {
+			return "{ " + next("P Int") + " with " + g.pick("x = ", "y = ") + next("Int") + " }"
+		}
+	case "Option Int":
+		switch g.r.IntN(3) {
+		case 0:
+			return "(Some " + next("Int") + ")"
+		case 1:
+			return "(map.get " + next("Map Str Int") + " " + next("Str") + ")"
+		}
+	case "Map Str Int":
+		return "(map.put " + next("Map Str Int") + " " + next("Str") + " " + next("Int") + ")"
+	case "Int -> Int":
+		n := g.name()
+		g.bind(n, "Int")
+		body := next("Int")
+		g.vars = g.vars[:len(g.vars)-1]
+
+		return "(\\" + n + " -> " + body + ")"
+	}
+
+	return g.leaf(t)
+}
+
+// block is the lines of a body of type t, at an indentation: lets, and then an expression, a match or an if.
+func (g *l3Typed) block(t string, indent, depth int) string {
+	tabs := strings.Repeat("\t", indent)
+	mark := len(g.vars)
+	defer func() { g.vars = g.vars[:mark] }()
+
+	var b strings.Builder
+
+	for range g.r.IntN(3) {
+		of := g.typ()
+		value := g.expr(of, 1)
+
+		switch {
+		case of == "(Int, Str)" && g.r.IntN(2) == 0:
+			x, y := g.name(), g.name()
+			fmt.Fprintf(&b, "%slet (%s, %s) = %s\n", tabs, x, y, value)
+			g.bind(x, "Int")
+			g.bind(y, "Str")
+		case of == "P Int" && g.r.IntN(2) == 0:
+			fmt.Fprintf(&b, "%slet P { x, y } as whole = %s\n", tabs, value)
+			g.bind("x", "Int")
+			g.bind("y", "Int")
+			g.bind("whole", "P Int")
+		default:
+			n := g.name()
+			fmt.Fprintf(&b, "%slet %s = %s\n", tabs, n, value)
+			g.bind(n, of)
+		}
+	}
+
+	if depth < 2 && g.r.IntN(3) == 0 {
+		of := g.pick("Shape", "Option Int", "[Int]", "(Int, Str)", "Bool", "Int", "~", "Result ~ Str")
+		fmt.Fprintf(&b, "%smatch %s\n", tabs, g.expr(of, 1))
+
+		type arm struct {
+			pattern string
+			binds []string
+		}
+
+		var arms []arm
+
+		n := g.name()
+
+		switch of {
+		case "Shape":
+			arms = []arm{{"Circle " + n, []string{n, "Int"}}, {"Rect " + n + " _ | Rect _ " + n, []string{n, "Int"}}, {"Named " + n + " (Circle _)", []string{n, "Str"}}, {"Named _ " + n, []string{n, "Shape"}}}
+		case "Option Int":
+			arms = []arm{{"Some 0", nil}, {"Some " + n, []string{n, "Int"}}, {"None", nil}}
+		case "[Int]":
+			arms = []arm{{"[]", nil}, {"[1]", nil}, {n + " :: _ :: _", []string{n, "Int"}}, {"(_ :: _) as " + n, []string{n, "[Int]"}}}
+		case "(Int, Str)":
+			arms = []arm{{"(0, _)", nil}, {`(_, "a")`, nil}, {"(" + n + ", _)", []string{n, "Int"}}}
+		case "Bool":
+			arms = []arm{{"True", nil}, {"False", nil}}
+		case "~":
+			arms = []arm{{"~", nil}}
+		case "Result ~ Str":
+			arms = []arm{{"Ok ~", nil}, {"Err " + n, []string{n, "Str"}}}
+		default:
+			arms = []arm{{"0 | 1", nil}, {"-1", nil}, {n, []string{n, "Int"}}}
+		}
+
+		// Now and then an arm too few or too many, or out of order.
+		if g.r.IntN(12) == 0 {
+			i := g.r.IntN(len(arms))
+
+			switch g.r.IntN(3) {
+			case 0:
+				arms = append(arms[:i], arms[i+1:]...)
+			case 1:
+				arms = append(arms, arms[i])
+			case 2:
+				arms[0], arms[i] = arms[i], arms[0]
+			}
+		}
+
+		guarded := false
+
+		for _, a := range arms {
+			held := len(g.vars)
+
+			if a.binds != nil {
+				g.bind(a.binds[0], a.binds[1])
+			}
+
+			guard := ""
+			if g.r.IntN(8) == 0 {
+				guard = " if " + g.expr("Bool", 2)
+				guarded = true
+			}
+
+			fmt.Fprintf(&b, "%s\t%s%s =>\n%s", tabs, a.pattern, guard, g.block(t, indent+2, depth+1))
+			g.vars = g.vars[:held]
+		}
+
+		if guarded {
+			fmt.Fprintf(&b, "%s\t_ => %s\n", tabs, g.expr(t, 2))
+		}
+
+		return b.String()
+	}
+
+	b.WriteString(tabs + g.expr(t, 0) + "\n")
+
+	return b.String()
+}
+
+func (g *l3Typed) program() string {
+	g.vars, g.funcs, g.next = nil, nil, 0
+
+	var b strings.Builder
+
+	b.WriteString(l3GenPreamble)
+
+	for i := range 1 + g.r.IntN(5) {
+		name := fmt.Sprintf("f%d", i)
+		result := g.typ()
+
+		var args, params []string
+
+		g.vars = nil
+
+		for range g.r.IntN(3) {
+			of := g.typ()
+			n := g.name()
+			args = append(args, of)
+			params = append(params, n)
+			g.bind(n, of)
+		}
+
+		written := ""
+		for _, a := range args {
+			if strings.Contains(a, "->") {
+				a = "(" + a + ")"
+			}
+
+			written += a + " -> "
+		}
+
+		g.returns = result
+		if strings.Contains(result, "->") {
+			fmt.Fprintf(&b, "%s : %s(%s)\n", name, written, result)
+		} else {
+			fmt.Fprintf(&b, "%s : %s%s\n", name, written, result)
+		}
+
+		fmt.Fprintf(&b, "%s%s =\n%s\n", name, strings.Join(append([]string{""}, params...), " "), g.block(result, 1, 0))
+
+		g.funcs = append(g.funcs, struct {
+			name string
+			args []string
+			result string
+		}{name, args, result})
+	}
+
+	g.vars, g.returns = nil, ""
+	fmt.Fprintf(&b, "test %s\n", g.expr("Bool", 1))
+
+	if g.r.IntN(3) == 0 {
+		of := g.pick("Int", "[Int]", "Shape", "P Int", "(Int, Str)", "Option (P Str)", "Map Str Shape", "[~]", "Map ~ (Result ~ Str)")
+		n := g.name()
+		g.bind(n, of)
+		fmt.Fprintf(&b, "test for %s : %s\n\t%s\n", n, of, g.expr("Bool", 1))
+	}
+
+	return b.String()
+}

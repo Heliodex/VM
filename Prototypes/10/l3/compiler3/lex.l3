@@ -1,4 +1,4 @@
-; The tokenizer and layout of L3, the first stage of the compiler: the source to Ok of the tokens, or Err of a message. It is ../compiler/lex.l2 written in L3, and gives the same result for every text.
+; The tokenizer and layout of L3, the first stage of the compiler: the source to Ok of the tokens, or Err of a message.
 use chars
 use layout
 use str

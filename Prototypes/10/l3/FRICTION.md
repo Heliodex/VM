@@ -1,9 +1,9 @@
 # What writing the compiler in L3 showed
 
-The four stages, the tokenizer with layout, the parser, the checker and the lowering, are written in L3 (`compiler3/`), and compile themselves. This lists what was awkward, the worst first. Nothing here changed the language.
+The stages, the tokenizer with layout, the parser, the checker, the lowering and lift, are written in L3 (`compiler3/`), and compile themselves. This lists what was awkward, the worst first. Nothing here changed the language.
 
 1. **A stage cannot be run.** A program's only entry is a `pub main : Str -> Str` (or `Result Str Str`), and a stage gives a list of tokens. Only the code that builds the compiler can name another entry (`../fast/l3boot.go`); a program that wants to hand a value of any type to another run still cannot.
-2. **Sharing values with L2 rests on an unwritten fact.** An L3 constructor, tuple, `Str`, list, `Bool` and `Result` are laid out as L2's are, so the L2 parser reads the L3 tokens with no adapter. Nothing in either specification says so, and only the differential test would notice a change.
+2. ~~Sharing values with L2 rested on an unwritten fact.~~ Written down (`../SPEC.md` section 7), and no stage written in L2 is left to share with.
 3. ~~No test of a value against a pattern.~~ Added: `value is pattern`.
 4. ~~No `as` pattern.~~ Added: `pattern as name`.
 5. **Another file's constructors are always qualified.** `tok.KdSym`, `tok.Tok` and `tok.Place` are on most lines of a stage, so the types that a compiler passes about are its noisiest names.
@@ -58,3 +58,12 @@ It is mostly functions over trees and continuations, which L3 does well: lambdas
 ## From adding `~`
 
 No new syntax node, core form or lowering was needed: the parser gives `~` as a type, constructor or pattern of that name, the checker gives it `KNil` or the pattern that matches anything, and the rest follows. Nothing was awkward.
+
+## Left from matching the L2 compiler
+
+The stages were first held to the bytes of the ones in L2, which shaped the code. None of this has been changed yet.
+
+1. **Constructors where records belong.** The types of tokens, syntax and the checked program are constructors with values by position, as L2 lays out a record and L3 does not (the parser, 4 and 5). The Go code now reads some of them by position.
+2. **One counter for two things.** The checker numbers locals and unknowns from one counter, as `check.l2` did, and passes it through almost every step (the checker, 2).
+3. **Fixed temporaries.** The lowering holds a matched value in variable 999999, and starts its temporaries at 1000000.
+4. **A constructor nothing makes.** `lift.Form` has `FImport`, so that the others keep the places the machine reads them by. This one stays while the module format does.

@@ -7,7 +7,6 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -114,15 +113,7 @@ func TestL3LiftInL3(t *testing.T) {
 	defer l.workers.wait()
 
 	source := func(name, text string) {
-		l.program(name+": "+strconv.Quote(text), func(path string) (string, bool) {
-			if path == "a.l3" {
-				return text, true
-			}
-
-			s, ok := l3CheckFiles[path]
-
-			return s, ok
-		}, "a.l3")
+		l.program(name+": "+strconv.Quote(text), l3Loader(text), "a.l3")
 	}
 
 	full := os.Getenv("P10_L3LIFT_FULL") != ""
@@ -182,8 +173,12 @@ func TestL3LiftInL3(t *testing.T) {
 		}
 	}
 
-	for i, text := range slices.Concat(l3LowerSources, l3CheckAccepted) {
-		source(fmt.Sprintf("written %d", i), text)
+	for _, cases := range l3Corpus(t) {
+		for i, c := range cases {
+			if strings.HasPrefix(c.Out, "accepted") && c.Src != "" {
+				source(fmt.Sprintf("recorded %d", i), c.Src)
+			}
+		}
 	}
 
 	typed := &l3Typed{

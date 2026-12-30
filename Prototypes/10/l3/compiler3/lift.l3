@@ -1,4 +1,4 @@
-; Lift, the last stage of the compiler: the lowering's code to a module of the machine, a list of definitions and the number of the one that is the program. Every function becomes a definition, which takes the variables it captures before its own parameters. It is ../../l2/programs/boot/lift.l2 written in L3, and gives the same bytes for the same code.
+; Lift, the last stage of the compiler: the lowering's code to a module of the machine, a list of definitions and the number of the one that is the program. Every function becomes a definition, which takes the variables it captures before its own parameters. It is ../../l2/programs/boot/lift.l2 written in L3, and gives the same bytes for the same code, as far as both can nest.
 ; Lift in L2 also joins the modules of several files, and unfolds the desugarer's fixed point of a function that calls itself. The lowering of L3 makes one module, with its recursion in mutual groups, so neither is here.
 use code
 use list

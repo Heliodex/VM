@@ -1,4 +1,4 @@
-; The syntax the parser gives. Each type is laid out as the one of the same name in ../compiler/ast.l2, so that the L2 checker reads these values as they are: the constructors are in the same order, each with the same values. A position is line * 100000 + column.
+; The syntax the parser gives. The Go code reads some of these by the places of the constructors and of their values (../../fast/l3.go, l3boot.go). A position is line * 100000 + column.
 
 pub(all) type Syn =
 	| YVar Str Int

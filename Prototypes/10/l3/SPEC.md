@@ -428,3 +428,5 @@ Type classes beyond `Ord`, `Eq` and `Key`, user-defined operators, mutation, eff
 2. Write the parser and checker for L3 in L2, next to the L2 compiler, sharing its desugarer's output and lift.
 3. Port the library, the JSON printer and the word counter, and compare run time.
 4. Rewrite the compiler in L3, and remove L2.
+
+Of step 4, the compiler is written in L3, lift included, and the one written in L2 is removed. L2 itself, its compiler and its lift remain.

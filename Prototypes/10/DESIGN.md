@@ -76,7 +76,11 @@ Median of 7 whole processes, in ms. An edit appends a comment to the program's o
 | tests after an edit | 226 | 130 | 335 | 195 |
 | tests with `-nocache` | 183 | 209 | 331 | 308 |
 
-The `-nocache` rows differ by noise and by when the collector runs: over 30 runs each it was 189 and 203 ms for `words.l3`, 327 and 321 for `json.l3`. Decoding L2's seed only when lift needs it made compiling 15% slower, as less was live while the front end allocated and the collector ran 8 times instead of 5, so it is decoded with L3's.
+The `-nocache` rows differ by noise and by when the collector runs: over 30 runs each it was 189 and 203 ms for `words.l3`, 327 and 321 for `json.l3`. Decoding L2's seed only when lift needed it made compiling 15% slower, as less was live while the front end allocated and the collector ran 8 times instead of 5, so it was decoded with L3's. Lift is in L3 now, and compiling L3 decodes no L2 stage.
+
+## The stages in L3, against L2
+
+The comparisons in this part and the next four were measured while there was an L3 compiler written in L2 too (`l3/compiler/`, up to commit 264f3f2), and their benchmarks went with it. `go test -run '^$' -bench L3Compile` now times the compiler on the word counter and on itself.
 
 ## The first stage in L3
 
@@ -170,3 +174,15 @@ Whole `p10` processes with `-nocache`, running the file's tests (compiler3's fil
 | `compiler3/check.l3` | 1496 | 1239 | 37 | 34 |
 
 A run that reads its module from the cache decodes no stage, so the change does not reach it.
+
+## Lift in L3
+
+Whole `p10` processes with `-nocache`, medians of 9 runs, before and after lift went from L2 to L3.
+
+| | ms before | ms after | peak MB before | peak MB after |
+| --- | ---: | ---: | ---: | ---: |
+| `words.l3` | 231 | 234 | 23 | 16 |
+| `json.l3` | 318 | 332 | 24 | 16 |
+| `compiler3/check.l3` | 1447 | 1407 | 34 | 24 |
+
+The times are within how much the runs vary. The memory was mostly L2's stages, all six of which were decoded for its lift.

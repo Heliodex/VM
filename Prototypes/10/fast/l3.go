@@ -51,7 +51,7 @@ type (
 	}
 )
 
-// The constructors of ast.l2's Decl that are read here, by tag.
+// The constructors of ast.l3's Decl that are read here, by tag.
 const (
 	declUse = 0
 	declTest = 4
@@ -242,7 +242,7 @@ func (b *l3Build) file(path, name string) error {
 	return nil
 }
 
-// value is the file as the checker takes it: ast.l2's Unit.
+// value is the file as the checker takes it: ast.l3's Unit.
 func (u l3Unit) value() (Value, error) {
 	p, err := pipeSource(u.path)
 	if err != nil {

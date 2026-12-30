@@ -51,7 +51,7 @@ Run from this folder:
 | | |
 | --- | --- |
 | `go test ./...` | everything that is not asked for by name, on every processor |
-| `go test -short ./...` | the same without the comparisons of the two L3 compilers, and without the L2 one building the L3 one |
+| `go test -short ./...` | the same without the comparison of the two lifts, and without L2 compiling itself |
 
 `-short` still checks that `testdata/l3seed.p10` compiles its sources to itself, but not that `testdata/seed.p10` is what its sources compile to: after a change under `../l2/`, run without it.
 
@@ -62,19 +62,22 @@ Go keeps the results and runs a package again only when what it read has changed
 - A plain test that fails is reported by its line, without the two values.
 - A value that needs itself is reported by the machine by its number, not its name.
 
-## The L3 compiler written in L2
+## What the L3 compiler is tested against
 
-`../l3/compiler/` is the same four stages written in L2, which compiled L3 before. `p10` does not use it and has no seed of it: the tests build it from its sources, and hold the compiler in L3 against it. The two give the same values, and make the same seed of the compiler in L3. A change to what L3 means is made in both.
+There was a second L3 compiler, written in L2 (`../l3/compiler/`, up to commit 264f3f2), and the tests compared the two on every input. In its place:
 
-- `l3lex_test.go`, `l3parse_test.go`, `l3check_test.go`, `l3checkgen_test.go`, `l3arms_test.go` and `l3lower_test.go` hold each stage against the one in L2 (`P10_L3LEX_FULL=1`, `P10_L3PARSE_FULL=1`, `P10_L3CHECK_FULL=1` and `P10_L3LOWER_FULL=1` for the whole sweeps, some of tens of minutes, with `-timeout 120m`; `-fuzz FuzzL3Lex` or `FuzzL3Parse` for more).
-- `TestL3SelfCompile` (`l3self_test.go`): the compiler in L2 makes the committed seed, byte for byte.
-- `P10_L3SELF=1 go test -run L3InL3 -timeout 60m` compares the module, or the message, that each compiler makes of every L3 file, every string of the tests and some thousands of generated programs. It takes about 7 minutes.
-- `P10_L3_IN_L2=1` makes every test that compiles L3 use the compiler written in L2.
+- **Recorded outcomes** (`testdata/l3expect/`, `l3expect_test.go`): 794 sources, each with the refusal and its position, or, for the 120 accepted, the result of each test, what `main` gives, and the values of a generated function `obs`. They were recorded from the compiler in L2, so they keep what it said. They say nothing of bytes, so a change to how code is made leaves them alone. A change that means to alter them: `P10_L3EXPECT_WRITE=1 go test -count=1 -run L3Expected`, and read the difference. To add a case, add a line with a `src` and no `out`, and run the same.
+- **What must hold of any input** (`l3crash_test.go`): texts, tokens and changed declarations made at random never stop a stage; a message's line is in the source; and an accepted generated program's tests never stop with an error. `P10_L3CRASH_FULL=1` takes many more, for some minutes, and `-fuzz FuzzL3Compile` more still.
+- **The fixed point** (`TestL3Seed`): the seed compiles the compiler to itself.
+- **Lift** (`l3lift_test.go`) against L2's, which remains.
 
-Removing it would lose:
+What was lost with the compiler in L2:
 
-- **The second opinion.** All the comparisons above check the compiler against another one written apart from it, on generated and mutated programs. What is left says only what the tests write down: programs' results, and the messages of the error cases. A compiler that compiles itself to the same bytes can still be wrong in the same way each time.
-- **A way back.** If the committed seed cannot run (a change to the machine's program format or to lift) or compiles the compiler wrongly, only an earlier commit's seed, or changing things in two steps, gets a working one again. With the compiler in L2, `compileL3Stages` and `l3SelfSeed` make one from the sources (in a test; there is no command for it).
+- **A second opinion on new inputs.** Of a source that is not recorded, the tests say only that the compiler does not crash, not that its answer is right.
+- **The stages one by one.** Tokens, syntax trees, checked programs and lowered code are no longer compared, only the messages and behaviour they lead to.
+- **The mistakes only changed tokens and declarations reach,** whose messages were compared and are not recorded.
+- **Recorded behaviour is thin:** most cases are refusals, and long and deep programs are only recorded up to 1,000 parts.
+- **A way back.** If the committed seed cannot run (a change to the machine's program format) or compiles the compiler wrongly, only an earlier commit's seed, or changing things in two steps, gets a working one again.
 
 See `../l3/FRICTION.md`, and `../DESIGN.md` for what it costs.
 

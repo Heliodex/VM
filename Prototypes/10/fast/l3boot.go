@@ -11,9 +11,9 @@ import (
 // A stage is not a program a user could write: its entry is not main but a pub function of its file, of any type. Only the functions here can name one.
 
 const (
-	// The constructor of ast.l2's Decl for a definition, by tag.
+	// The constructor of ast.l3's Decl for a definition, by tag.
 	declDef = 3
-	// The fields of ast.l2's Def that are read here, by their number among its defFields.
+	// The values of ast.l3's Def that are read here, by their number among its defFields.
 	defPub = 0
 	defName = 1
 	defParams = 4

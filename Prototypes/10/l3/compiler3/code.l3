@@ -1,4 +1,4 @@
-; The desugarer's code, which the lowering gives and L2's lift takes. Lift reads the constructors by their places, so they are in the order, and have the values, of the type Code in ../compiler/lower.l2.
+; The desugarer's code, which the lowering gives and lift takes. The constructors are in the order, and have the values, of the type Code in L2's lift, which the tests give this code to (../../fast/l3lift_test.go).
 
 pub(all) type Code =
 	| QInt Int

@@ -1,4 +1,4 @@
-; The tokens, and the positions they are at. Each type is laid out as the one of the same name in ../compiler/ast.l2 (the same constructors in the same order, each with the same values), so that the L2 parser reads these tokens as they are.
+; The tokens, and the positions they are at. The types are constructors, not records, as they were when a parser written in L2 read them.
 use str
 
 pub(all) type Kind =

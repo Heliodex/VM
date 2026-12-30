@@ -73,7 +73,11 @@ Forms: `16 lit`, `17 arg`, `18 call`, `19 global`, `20 con`, `22 if`, `23 let`, 
 
 ## 7. How L2 and L3 lay out their data
 
-The machine has only the values of section 1. This section says how the two compilers use them for their languages' types. It is written down because the L3 compiler written in L3 (`l3/compiler3/`) gives its result to lift, which is written in L2, and is compared stage by stage with the L3 compiler written in L2, with nothing in between. It is relied on only while both languages exist: once L2 is gone, L3's layout is its own to change.
+The machine has only the values of section 1. This section says how the two compilers use them for their languages' types. No part of compiling or running L3 runs L2, and no value of an L2 program reaches an L3 one, so L3's layout is its own to change, but for what reads it:
+
+- The Go code reads what the L3 compiler gives: the declarations of a file, the checked program, the types of the properties and the module (`fast/l3.go`, `l3boot.go`, `property.go`, `link.go`).
+- The machine's primitives and the Go code make and read `Str`, lists and maps, the same for both languages (the map's difference below is L3's library's doing).
+- One test holds L3's lift against L2's (`fast/l3lift_test.go`): it gives the lowering's code to both, so `code.Code` in L3 has to stay laid out as `Code` in `lift.l2`. The forms of a module are the same for both because the machine reads them.
 
 A **product** of values is nil for none, the value itself for one, and for more the cell (first . product of the rest). So three are (a . (b . c)), with nothing to mark the end.
 
@@ -92,7 +96,7 @@ A **product** of values is nil for none, the value itself for one, and for more 
 | `Ok a`, `Err e` | `Ok a`, `Err e` | cons with the tags 0 and 1 |
 | `Map k v` | `Map k v` | a map. **L3 holds each value inside `Some`; L2 holds the value itself** |
 
-So, between the two:
+So, for a type that is to be the same in both:
 
 - A type that both use is declared in L3 with constructors, in the same order, each with as many values as the L2 constructor's product has parts (or one value that is a tuple). An L2 record constructor is an L3 constructor with a value for each field, **not** an L3 record, which has no con.
 - A map cannot be passed from one to the other as it is.

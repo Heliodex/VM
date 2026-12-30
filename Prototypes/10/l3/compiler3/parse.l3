@@ -1,4 +1,4 @@
-; The parser of L3, the second stage of the compiler: the tokens to Ok of the declarations, in the order of the file, or Err of a message. It is ../compiler/parse.l2 written in L3, and gives the same result for the same tokens. The tokens are first cut into one piece for each declaration.
+; The parser of L3, the second stage of the compiler: the tokens to Ok of the declarations, in the order of the file, or Err of a message. The tokens are first cut into one piece for each declaration.
 use ast
 use exprs
 use list
