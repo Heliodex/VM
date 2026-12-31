@@ -87,7 +87,7 @@ func TestL3NestedUpdateRefused(t *testing.T) {
 
 	// A record whose fields are its own file's, and one reached only through a path.
 	hidden := map[string]string{
-		"a.l3":   "use lib\npub f : lib.Out -> lib.Out\nf o = { o with env.a = 2 }\n",
+		"a.l3": "use lib\npub f : lib.Out -> lib.Out\nf o = { o with env.a = 2 }\n",
 		"lib.l3": "pub type In = { a : Int }\npub(all) type Out = { env : In }\npub make : Out\nmake = Out { env = In { a = 1 } }\npub get : In -> Int\nget i = i.a\n",
 	}
 	_, err := compileL3(t, files(hidden), "a.l3")

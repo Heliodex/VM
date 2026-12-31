@@ -20,9 +20,9 @@ func TestCachedOutput(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
 
 	programs := map[string]string{
-		"error.l3":  "test \"a\" == 1\n",
-		"fail.l3":   "test 1 == 2\ntest 1 == 1\n",
-		"pass.l3":   "pub main : Str -> Str\nmain s = s\n\ntest 1 == 1\n",
+		"error.l3": "test \"a\" == 1\n",
+		"fail.l3": "test 1 == 2\ntest 1 == 1\n",
+		"pass.l3": "pub main : Str -> Str\nmain s = s\n\ntest 1 == 1\n",
 		"syntax.l3": "test (\n",
 	}
 	run := func(args ...string) string {
@@ -97,7 +97,7 @@ func TestUsedFileFails(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
 
 	for name, text := range map[string]string{
-		"a.l3":   "use lib\npub x : Int\nx = lib.y\ntest x == 1\n",
+		"a.l3": "use lib\npub x : Int\nx = lib.y\ntest x == 1\n",
 		"lib.l3": "pub y : Int\ny = 1\ntest y == 2\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {

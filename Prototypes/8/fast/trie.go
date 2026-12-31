@@ -3,7 +3,6 @@ package fast
 // The jets for findB and setB, the radix-4 trie of the checker (boot/types.l2). A node is TNode (binding . (c0 . (c1 . (c2 . c3)))), and the empty trie is TEmpty; TEmpty is tag 0 and TNode tag 1 in the trie's type. A binding is Unbound i (tag 0) or Bound t (tag 1), and the lookup of id 0 gives the node's own binding. A walk goes to child id mod 4 with id / 4, so it ends on every id that is not negative.
 //
 // A walk that meets anything the body would reject (a value that is not a trie, a negative id) gives up, and the body runs.
-
 var (
 	unboundZero Value = &Con{
 		Tag: 0,
@@ -171,7 +170,6 @@ func init() {
 
 		return findBWalk(args[0], int64(id))
 	})
-
 	// setB: arity 3, the trie, the id and the binding.
 	register("9d8c48d54a9318b0fc5419e9ea9534d8a22280272f03ddf9fd9fad320abafd5c", func(args []Value) (Value, bool) {
 		id, ok := args[1].(Small)

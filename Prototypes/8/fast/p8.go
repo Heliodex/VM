@@ -31,17 +31,14 @@ type (
 // The P8 container (Prototypes/8/FORMAT.md): a file of named entries, each an encoded value or program (SPEC.md section 12), with a generation and a checksum. The encodings inside are the machine's own; the container adds only the names, the lengths, the generation, and the checksum.
 //
 // Layout: the magic "P8", the version (1), the generation (an unsigned LEB128 number), the entry count, the entries (each a name, then a payload, both with an unsigned LEB128 length), and a SHA-256 of everything before it. Lengths are unsigned LEB128.
-
 const (
 	p8Version = 1
-
 	// p8Checksum is the length of the checksum at the end of a file.
 	p8Checksum = sha256.Size
 )
 
 var (
 	p8Magic = []byte{'P', '8'}
-
 	// The stages of the compiler, in the order the pipeline runs them.
 	stageNames = []string{"layout", "lex", "parse", "check", "desugar"}
 )

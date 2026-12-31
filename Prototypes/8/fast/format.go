@@ -9,7 +9,6 @@ import (
 
 type (
 	// ---- reading
-
 	reader struct {
 		s []byte
 		p int
@@ -19,14 +18,12 @@ type (
 	}
 
 	// ---- writing
-
 	writer struct {
 		buf []byte
 	}
 )
 
 // The binary format of SPEC.md section 12. The writer and the reader follow the Luau reference (reference/format.luau), byte for byte, and give the same messages.
-
 const (
 	valueHeader = 1
 	programHeader = 2
@@ -44,7 +41,6 @@ const (
 	fIf = 0x16
 	fLet = 0x17
 	fPrim = 0x1a
-
 	// maxPos is 2^53 - 1: the largest position a reader accepts (SPEC.md section 12.2).
 	maxPos = 1<<53 - 1
 )
@@ -117,7 +113,7 @@ func (r *reader) integer(neg bool) (Value, error) {
 // kids is a slice of n children, from the reader's pool.
 func (r *reader) kids(n int) []*Node {
 	if len(r.kidPool) < n {
-		r.kidPool = make([]*Node, max(n, 1024))
+		r.kidPool = make([]*Node, max(n, 1_024))
 	}
 
 	s := r.kidPool[:n:n]

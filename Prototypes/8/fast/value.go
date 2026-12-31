@@ -12,11 +12,9 @@ type (
 	Law struct {
 		Arity int
 		Body *Node
-
 		// hash is the content hash, kept once LawHash has computed it (hash.go).
 		hash [32]byte
 		hashed bool
-
 		// jet is the law's jet, looked up once (jets.go): the table is fixed after init, so the answer does not change.
 		jet jetFn
 		jetKnown bool
@@ -35,7 +33,6 @@ type (
 	App struct {
 		Law *Law
 		Args []Value
-
 		// hash, data and hashed cache hashOf (hash.go).
 		hash [32]byte
 		data, hashed bool
@@ -44,7 +41,6 @@ type (
 	// Cell is a pair (Head . Tail).
 	Cell struct {
 		Head, Tail Value
-
 		// hash, data and hashed cache hashOf (hash.go).
 		hash [32]byte
 		data, hashed bool
@@ -54,7 +50,6 @@ type (
 	Con struct {
 		Tag int
 		Payload Value
-
 		// hash, data and hashed cache hashOf (hash.go).
 		hash [32]byte
 		data, hashed bool

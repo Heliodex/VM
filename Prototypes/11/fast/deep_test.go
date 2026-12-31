@@ -8,8 +8,26 @@ import (
 )
 
 // No depth of a program or a value may crash the machine (../SPEC.md section 7). These give Go's stack far less than a recursion this deep would take, so that one that is left kills the test.
-
 const deepness = 300_000
+
+// A chain of files is followed, however long, and an error says which led to it.
+func TestUseChain(t *testing.T) {
+	stages, err := L3Stages()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	load := func(path string) (string, bool) {
+		text, ok := map[string]string{"a.l3": "use b\n", "b.l3": "use c\nuse d\n", "c.l3": ""}[path]
+
+		return text, ok
+	}
+	_, err = CompileL3(stages, load, "a.l3")
+
+	if err == nil || !strings.HasPrefix(err.Error(), "a.l3: b.l3: cannot find d.l3") {
+		t.Fatal(err)
+	}
+}
 
 func shallowStack(t *testing.T) {
 	old := debug.SetMaxStack(4 << 20)
@@ -17,6 +35,49 @@ func shallowStack(t *testing.T) {
 	t.Cleanup(func() {
 		debug.SetMaxStack(old)
 	})
+}
+
+// The linker reads what the compiler gives, which is as deep as the source.
+func TestDeepModule(t *testing.T) {
+	shallowStack(t)
+
+	body := ctor(fmArg, Small(0))
+
+	for i := range deepness {
+		switch i % 5 {
+		case 0:
+			body = ctor(fmMake, listOf({body}))
+		case 1:
+			body = ctor(fmField, Small(0), body)
+		case 2:
+			body = ctor(fmSwitch, ctor(fmLit, Small(1)), listOf({record(Small(2), ctor(fmFall)), record(Small(1), body)}), ctor(fmLit, Small(0)))
+		case 3:
+			body = ctor(fmLet, body, ctor(fmArg, Small(1)))
+		case 4:
+			body = ctor(fmCall, ctor(fmGlobal, Small(1)), listOf({body}))
+		}
+	}
+
+	m, err := ModuleOf(record(Small(0), Small(2), listOf({
+		record(Small(0), Small(1), Small(0), body),
+		record(Small(1), Small(1), Small(0), ctor(fmArg, Small(0))),
+	})))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := Link(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if out := Run(p, Small(7)); out.Status != "value" || out.Value != Small(7) {
+		t.Fatal(out.Status, out.Message)
+	}
+
+	if _, err := EncodeProgram(p); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Programs nested deeply in each form and in each part that can hold one: they are read, checked, run and written again. open goes before the inner form and end after it.
@@ -28,25 +89,100 @@ func TestDeepProgram(t *testing.T) {
 	zero := []byte{fLit, cPos, 0}
 
 	for _, c := range []struct {
-		name      string
+		name string
 		open, end []byte
-		want      string
+		want string
 	}{
-		{"field", []byte{fField, 0, fMake, 1}, nil, "7"},
-		{"field of field", []byte{fMake, 1}, nil, ""},
-		{"if condition", []byte{fIf}, slices.Concat(one, zero), ""},
-		{"if branch", slices.Concat([]byte{fIf}, one), zero, "7"},
-		{"let value", []byte{fLet}, []byte{fArg, 1}, "7"},
-		{"let body", slices.Concat([]byte{fLet}, zero), nil, "7"},
-		{"prim", []byte{fPrim, 0}, zero, "7"},
-		{"call argument", []byte{fCall, 1, fGlobal, 1}, nil, "7"},
-		{"call function", []byte{fCall, 0}, nil, "<fn>"},
-		{"switch subject", []byte{fSwitch}, slices.Concat([]byte{0}, zero), "0"},
-		{"switch case", slices.Concat([]byte{fSwitch}, zero, []byte{1, 0}), zero, "7"},
-		{"switch default", slices.Concat([]byte{fSwitch}, zero, []byte{0}), nil, "7"},
-		{"fall", slices.Concat([]byte{fSwitch}, zero, []byte{1, 0}), []byte{fFall}, ""},
-		{"lookup found", slices.Concat([]byte{fLookup, fPrim, 8, fPrim, 7}, zero, zero, zero), zero, "7"},
-		{"lookup key", slices.Concat([]byte{fLookup, fPrim, 7}), slices.Concat(zero, arg), "7"},
+		{
+			name: "field",
+			open: {fField, 0, fMake, 1},
+			end: nil,
+			want: "7",
+		},
+		{
+			name: "field of field",
+			open: {fMake, 1},
+			end: nil,
+			want: "",
+		},
+		{
+			name: "if condition",
+			open: {fIf},
+			end: slices.Concat(one, zero),
+			want: "",
+		},
+		{
+			name: "if branch",
+			open: slices.Concat([]byte{fIf}, one),
+			end: zero,
+			want: "7",
+		},
+		{
+			name: "let value",
+			open: {fLet},
+			end: {fArg, 1},
+			want: "7",
+		},
+		{
+			name: "let body",
+			open: slices.Concat([]byte{fLet}, zero),
+			end: nil,
+			want: "7",
+		},
+		{
+			name: "prim",
+			open: {fPrim, 0},
+			end: zero,
+			want: "7",
+		},
+		{
+			name: "call argument",
+			open: {fCall, 1, fGlobal, 1},
+			end: nil,
+			want: "7",
+		},
+		{
+			name: "call function",
+			open: {fCall, 0},
+			end: nil,
+			want: "<fn>",
+		},
+		{
+			name: "switch subject",
+			open: {fSwitch},
+			end: slices.Concat([]byte{0}, zero),
+			want: "0",
+		},
+		{
+			name: "switch case",
+			open: slices.Concat([]byte{fSwitch}, zero, []byte{1, 0}),
+			end: zero,
+			want: "7",
+		},
+		{
+			name: "switch default",
+			open: slices.Concat([]byte{fSwitch}, zero, []byte{0}),
+			end: nil,
+			want: "7",
+		},
+		{
+			name: "fall",
+			open: slices.Concat([]byte{fSwitch}, zero, []byte{1, 0}),
+			end: {fFall},
+			want: "",
+		},
+		{
+			name: "lookup found",
+			open: slices.Concat([]byte{fLookup, fPrim, 8, fPrim, 7}, zero, zero, zero),
+			end: zero,
+			want: "7",
+		},
+		{
+			name: "lookup key",
+			open: slices.Concat([]byte{fLookup, fPrim, 7}),
+			end: slices.Concat(zero, arg),
+			want: "7",
+		},
 	} {
 		// The body of the entry, and a definition that gives its argument back.
 		b := []byte{programHeader, 2, 1}
@@ -69,8 +205,8 @@ func TestDeepProgram(t *testing.T) {
 		}
 
 		b = append(b, 1, fArg, 0, 0)
-
 		p, err := DecodeProgram(b)
+
 		if c.name == "fall" {
 			// The fall ends up in the default, which is not a fall point.
 			b = slices.Concat([]byte{programHeader, 1, 1}, slices.Repeat(c.open, deepness), []byte{fFall}, slices.Repeat(arg, deepness), []byte{0})
@@ -86,9 +222,7 @@ func TestDeepProgram(t *testing.T) {
 			t.Fatal(c.name, ": written as other bytes, ", err)
 		}
 
-		out := Run(p, Small(7))
-
-		switch {
+		switch out := Run(p, Small(7)); {
 		case c.want == "" && c.name != "fall" && c.name != "if condition" && c.name != "field of field":
 			t.Fatal(c.name, ": no result is expected")
 		case out.Status != "value":
@@ -104,46 +238,18 @@ func TestDeepProgram(t *testing.T) {
 	}
 }
 
-// The linker reads what the compiler gives, which is as deep as the source.
-func TestDeepModule(t *testing.T) {
+// The type of a property's variable may be as deep as the source writes it.
+func TestDeepType(t *testing.T) {
 	shallowStack(t)
 
-	body := ctor(fmArg, Small(0))
+	v := ctor(1, Bytes("Int"), NIL)
 
-	for i := range deepness {
-		switch i % 5 {
-		case 0:
-			body = ctor(fmMake, listOf([]Value{body}))
-		case 1:
-			body = ctor(fmField, Small(0), body)
-		case 2:
-			body = ctor(fmSwitch, ctor(fmLit, Small(1)), listOf([]Value{record(Small(2), ctor(fmFall)), record(Small(1), body)}), ctor(fmLit, Small(0)))
-		case 3:
-			body = ctor(fmLet, body, ctor(fmArg, Small(1)))
-		case 4:
-			body = ctor(fmCall, ctor(fmGlobal, Small(1)), listOf([]Value{body}))
-		}
+	for range deepness {
+		v = ctor(1, Bytes("list"), listOf({v}))
 	}
 
-	m, err := ModuleOf(record(Small(0), Small(2), listOf([]Value{
-		record(Small(0), Small(1), Small(0), body),
-		record(Small(1), Small(1), Small(0), ctor(fmArg, Small(0))),
-	})))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	p, err := Link(m)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if out := Run(p, Small(7)); out.Status != "value" || out.Value != Small(7) {
-		t.Fatal(out.Status, out.Message)
-	}
-
-	if _, err := EncodeProgram(p); err != nil {
-		t.Fatal(err)
+	if got := readGenType(v); got.size <= maxTypeSize {
+		t.Fatal(got.size)
 	}
 }
 
@@ -162,9 +268,9 @@ func TestDeepValue(t *testing.T) {
 		case 2:
 			v = ctor(1, v)
 		case 3:
-			v = block([]Value{v})
+			v = block({v})
 		case 4:
-			v = block([]Value{Small(0), v, Bytes("a")})
+			v = block({Small(0), v, Bytes("a")})
 		case 5:
 			v = (*Map)(nil).Put(Small(0), v).Put(Small(1), Small(2))
 		}
@@ -216,43 +322,5 @@ func TestDeepValue(t *testing.T) {
 
 	if _, err := DecodeValue(claims); err == nil {
 		t.Fatal("read")
-	}
-}
-
-// The type of a property's variable may be as deep as the source writes it.
-func TestDeepType(t *testing.T) {
-	shallowStack(t)
-
-	v := ctor(1, Bytes("Int"), NIL)
-
-	for range deepness {
-		v = ctor(1, Bytes("list"), listOf([]Value{v}))
-	}
-
-	if got := readGenType(v); got.size <= maxTypeSize {
-		t.Fatal(got.size)
-	}
-}
-
-// A chain of files is followed, however long, and an error says which led to it.
-func TestUseChain(t *testing.T) {
-	stages, err := L3Stages()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	load := func(path string) (string, bool) {
-		text, ok := map[string]string{
-			"a.l3": "use b\n",
-			"b.l3": "use c\nuse d\n",
-			"c.l3": "",
-		}[path]
-
-		return text, ok
-	}
-
-	_, err = CompileL3(stages, load, "a.l3")
-	if err == nil || !strings.HasPrefix(err.Error(), "a.l3: b.l3: cannot find d.l3") {
-		t.Fatal(err)
 	}
 }

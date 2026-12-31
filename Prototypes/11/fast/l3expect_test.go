@@ -14,11 +14,11 @@ import (
 
 // l3Case is a source, compiled as the file a.l3 beside l3CheckFiles, or else a file of the prototype. In is what main is run on. Limit is the milliseconds that a test, main and obs may take, when the usual limit is not wanted: for a case that does not end, so that what it gives is the same however fast the machine is.
 type l3Case struct {
-	File  string `json:"file,omitempty"`
-	In    string `json:"in,omitempty"`
-	Src   string `json:"src,omitempty"`
-	Limit int    `json:"limit,omitempty"`
-	Out   string `json:"out"`
+	File string `json:"file,omitempty"`
+	In string `json:"in,omitempty"`
+	Src string `json:"src,omitempty"`
+	Limit int `json:"limit,omitempty"`
+	Out string `json:"out"`
 }
 
 // What L3 programs do, recorded: testdata/l3expect/ holds sources, each with what became of it. The outcomes were first recorded from the L3 compiler written in L2, before it was removed, so they are a second opinion on the one in L3. They say what a user sees, a message or a behaviour, and nothing of the module's bytes, so that a change to how code is made leaves them alone.
@@ -71,7 +71,7 @@ peek b =
 	match Hidden
 		Hidden => b.item + secret
 `,
-	"loop.l3":  "use loop2\n",
+	"loop.l3": "use loop2\n",
 	"loop2.l3": "use loop\n",
 }
 
@@ -99,8 +99,8 @@ func TestL3BuiltInOfThisFile(t *testing.T) {
 
 	b := &l3Build{
 		stages: L3Stages,
-		load:   l3Loader("byte_at : Int\nbyte_at = 1\n"),
-		done:   {},
+		load: l3Loader("byte_at : Int\nbyte_at = 1\n"),
+		done: {},
 	}
 
 	if _, err := b.fileUnits("a.l3"); err != nil {
@@ -188,6 +188,7 @@ func (c l3Case) outcome(tb testing.TB, cache *Cache) string {
 
 	if compiled.HasMain {
 		late, stop := startClock(compiled.Limit)
+
 		defer stop()
 
 		switch o, err := compiled.mainWithin([]byte(c.In), late); {
@@ -214,13 +215,12 @@ func (c l3Case) outcome(tb testing.TB, cache *Cache) string {
 		}
 
 		late, stop := startClock(compiled.Limit)
+
 		defer stop()
 
-		o := runMachine(p, late, func(r *runState) Value {
+		if o := runMachine(p, late, func(r *runState) Value {
 			return r.eval(p.Defs[p.Entry].Body, {Small(0)})
-		})
-
-		if o.Status != "value" {
+		}); o.Status != "value" {
 			out = append(out, "obs stops: "+l3Stop(o))
 		} else {
 			out = append(out, "obs: "+FormatValue(o.Value))

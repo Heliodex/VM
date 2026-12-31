@@ -7,6 +7,8 @@ import (
 
 // A match of map.get and option.or_else of it are lookups, which build no Option; anything else calls map.get.
 func TestLookupShortcuts(t *testing.T) {
+	const head = "use map\nuse str\ntable : Map Str Int\ntable = map.put (map.put map.empty \"a\" 1) \"b\" 2\npub show : Int -> Str\nshow n = str.show_int n\n"
+
 	t.Parallel()
 
 	stages, err := L3Stages()
@@ -14,37 +16,85 @@ func TestLookupShortcuts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	const head = "use map\nuse str\ntable : Map Str Int\ntable = map.put (map.put map.empty \"a\" 1) \"b\" 2\npub show : Int -> Str\nshow n = str.show_int n\n"
-
 	for name, c := range map[string]struct {
-		body    string
+		body string
 		lookups int
-		want    string
+		want string
 	}{
-		"match":            {"match map.get table s\n\t\tSome n => show n\n\t\tNone => \"-\"", 1, "1 -"},
-		"None first":       {"match map.get table s\n\t\tNone => \"-\"\n\t\tSome n => show n", 1, "1 -"},
-		"any second":       {"match map.get table s\n\t\tSome _ => \"+\"\n\t\t_ => \"-\"", 1, "+ -"},
-		"any after None":   {"match map.get table s\n\t\tNone => \"-\"\n\t\t_ => \"+\"", 1, "+ -"},
-		"as":               {"match map.get table s\n\t\tSome (n as m) => show (n + m)\n\t\tNone => \"-\"", 1, "2 -"},
-		"or_else":          {"show (option.or_else 7 (map.get table s))", 1, "1 7"},
-		"a pipeline":       {"show (map.get table s |> option.or_else 7)", 1, "1 7"},
-		"a computed rest":  {"show (option.or_else (str.length s + 6) (map.get table s))", 1, "1 8"},
-		"nested":           {"show (option.or_else (option.or_else 7 (map.get table \"b\")) (map.get table s))", 2, "1 2"},
-		"within a match":   {"match map.get table s\n\t\tSome n => show (option.or_else n (map.get table \"b\") + n)\n\t\tNone => \"-\"", 2, "3 -"},
-		"a refutable Some": {"match map.get table s\n\t\tSome 1 => \"one\"\n\t\tSome _ => \"+\"\n\t\tNone => \"-\"", 0, "one -"},
-		"an Option kept":   {"let found = map.get table s\n\tmatch found\n\t\tSome n => show n\n\t\tNone => \"-\"", 0, "1 -"},
+		"None first": {
+			body: "match map.get table s\n\t\tNone => \"-\"\n\t\tSome n => show n",
+			lookups: 1,
+			want: "1 -",
+		},
+		"a computed rest": {
+			body: "show (option.or_else (str.length s + 6) (map.get table s))",
+			lookups: 1,
+			want: "1 8",
+		},
+		"a pipeline": {
+			body: "show (map.get table s |> option.or_else 7)",
+			lookups: 1,
+			want: "1 7",
+		},
+		"a refutable Some": {
+			body: "match map.get table s\n\t\tSome 1 => \"one\"\n\t\tSome _ => \"+\"\n\t\tNone => \"-\"",
+			lookups: 0,
+			want: "one -",
+		},
+		"an Option kept": {
+			body: "let found = map.get table s\n\tmatch found\n\t\tSome n => show n\n\t\tNone => \"-\"",
+			lookups: 0,
+			want: "1 -",
+		},
+		"any after None": {
+			body: "match map.get table s\n\t\tNone => \"-\"\n\t\t_ => \"+\"",
+			lookups: 1,
+			want: "+ -",
+		},
+		"any second": {
+			body: "match map.get table s\n\t\tSome _ => \"+\"\n\t\t_ => \"-\"",
+			lookups: 1,
+			want: "+ -",
+		},
+		"as": {
+			body: "match map.get table s\n\t\tSome (n as m) => show (n + m)\n\t\tNone => \"-\"",
+			lookups: 1,
+			want: "2 -",
+		},
+		"match": {
+			body: "match map.get table s\n\t\tSome n => show n\n\t\tNone => \"-\"",
+			lookups: 1,
+			want: "1 -",
+		},
+		"nested": {
+			body: `show (option.or_else (option.or_else 7 (map.get table "b")) (map.get table s))`,
+			lookups: 2,
+			want: "1 2",
+		},
+		"or_else": {
+			body: "show (option.or_else 7 (map.get table s))",
+			lookups: 1,
+			want: "1 7",
+		},
+		"within a match": {
+			body: "match map.get table s\n\t\tSome n => show (option.or_else n (map.get table \"b\") + n)\n\t\tNone => \"-\"",
+			lookups: 2,
+			want: "3 -",
+		},
 	} {
 		source := head
+
 		if strings.Contains(c.body, "option.") {
 			source = "use option\n" + source
 		}
 
 		source += "f : Str -> Str\nf s =\n\t" + c.body + "\npub main : Str -> Str\nmain s = `{f s} {f (s .. s)}`\n"
 
-		compiled, err := CompileL3(stages, files({"a.l3": source}), "a.l3")
+		compiled, err := CompileL3(stages, files({
+			"a.l3": source,
+		}), "a.l3")
 		if err != nil {
 			t.Error(name, err)
-
 			continue
 		}
 

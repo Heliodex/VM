@@ -13,8 +13,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	fast "proto9fast"
 	"strings"
+
+	"proto9fast"
 )
 
 func fail(err error) {
@@ -125,8 +126,11 @@ func main() {
 
 		o := fast.Run(program, input, fast.Unlimited)
 
-		// With -stdin a Str, or the Str of an Ok, is written as it is, and an Err goes to the standard error.
-		text, isText, failed := "", false, false
+		var (
+			// With -stdin a Str, or the Str of an Ok, is written as it is, and an Err goes to the standard error.
+			text string
+			isText, failed bool
+		)
 
 		if *stdin && o.Status == "value" {
 			text, isText, failed = c.Text(o.Value)

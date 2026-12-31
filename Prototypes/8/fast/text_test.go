@@ -38,11 +38,11 @@ func TestPipeTextRoundTrip(t *testing.T) {
 	}
 
 	bad := &Cell{
-		Head: Small(0xD800),
+		Head: Small(0xd800),
 		Tail: &Cell{
 			Head: Small(-1),
 			Tail: &Cell{
-				Head: Small(0x110000),
+				Head: Small(0x11_0000),
 				Tail: NIL,
 			},
 		},
@@ -84,12 +84,30 @@ func TestPipeSourceDecodesCodepoints(t *testing.T) {
 		text string
 		want []int64
 	}{
-		{"", nil},
-		{"ab", {97, 98}},
-		{"é", {233}},
-		{"⟨a⟩", {0x27E8, 97, 0x27E9}},
-		{"𝔸", {0x1D538}},
-		{"a b", {97, 0xA0, 98}},
+		{
+			text: "",
+			want: nil,
+		},
+		{
+			text: "ab",
+			want: {97, 98},
+		},
+		{
+			text: "é",
+			want: {233},
+		},
+		{
+			text: "⟨a⟩",
+			want: {0x27e8, 97, 0x27e9},
+		},
+		{
+			text: "𝔸",
+			want: {0x1_d538},
+		},
+		{
+			text: "a\u00a0b",
+			want: {97, 0xa0, 98},
+		},
 	}
 
 	for _, c := range cases {
@@ -126,7 +144,7 @@ func TestStringLiteralIsCodepoints(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for text, want := range map[string][]int64{`"ab"`: {97, 98}, `"é"`: {233}, `"⟨"`: {0x27E8}} {
+	for text, want := range map[string][]int64{`"ab"`: {97, 98}, `"é"`: {233}, `"⟨"`: {0x27e8}} {
 		v, err := c.Eval(text)
 		if err != nil {
 			t.Fatalf("%s: %v", text, err)

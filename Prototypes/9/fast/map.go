@@ -12,21 +12,6 @@ func (m *Map) Each(f func(key, val Value) bool) bool {
 	return m == nil || m.left.Each(f) && f(m.key, m.val) && m.right.Each(f)
 }
 
-// entries is the list of the map's pairs (key . value) in increasing order, followed by rest. It recurses only as deep as the tree.
-func (m *Map) entries(rest Value) Value {
-	if m == nil {
-		return rest
-	}
-
-	return m.left.entries(&Cell{
-		Head: &Cell{
-			Head: m.key,
-			Tail: m.val,
-		},
-		Tail: m.right.entries(rest),
-	})
-}
-
 // Get gives the value of the key.
 func (m *Map) Get(key Value) (Value, bool) {
 	for m != nil {
@@ -58,6 +43,21 @@ func (m *Map) depth() int {
 	}
 
 	return m.height
+}
+
+// entries is the list of the map's pairs (key . value) in increasing order, followed by rest. It recurses only as deep as the tree.
+func (m *Map) entries(rest Value) Value {
+	if m == nil {
+		return rest
+	}
+
+	return m.left.entries(&Cell{
+		Head: &Cell{
+			Head: m.key,
+			Tail: m.val,
+		},
+		Tail: m.right.entries(rest),
+	})
 }
 
 func node(key, val Value, left, right *Map) *Map {

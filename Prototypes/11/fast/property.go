@@ -23,22 +23,22 @@ type (
 	}
 
 	genCtor struct {
-		name   string
+		name string
 		fields []*genType
-		names  []string // of a record's fields
+		names []string // of a record's fields
 	}
 
 	genDef struct {
 		params []string
 		record bool
-		ctors  []genCtor
+		ctors []genCtor
 	}
 
 	// property is what a test with variables makes its values from.
 	property struct {
-		vars  []string
+		vars []string
 		types []*genType
-		defs  map[string]*genDef
+		defs map[string]*genDef
 		// depths is, for each type by its text, the depth of its simplest value, or -1 for none within maxDepth.
 		depths map[string]int
 		// inhabited is what can has found: "depth type".
@@ -46,7 +46,7 @@ type (
 	}
 
 	generator struct {
-		p   *property
+		p *property
 		rng *rand.Rand
 		// budget is how many more parts a value may have before only the simplest ones are made.
 		budget int
@@ -55,7 +55,7 @@ type (
 	}
 
 	seenValue struct {
-		v    Value
+		v Value
 		size int
 	}
 )
@@ -63,9 +63,9 @@ type (
 const (
 	propertyRuns = 100
 	// maxDepth is the deepest a simplest value may be, and maxTypeSize the largest type looked into: a type that needs more has no value that can be made.
-	maxDepth    = 64
+	maxDepth = 64
 	maxTypeSize = 200
-	maxSearch   = 100_000
+	maxSearch = 100_000
 	// A failure is shrunk by at most maxShrinks runs, and only while there is time.
 	maxShrinks = 2_000
 	// maxSeen is the most values of a type kept for using again.
@@ -167,6 +167,16 @@ func mapParts(v Value) (keys, vals []Value) {
 	})
 
 	return keys, vals
+}
+
+func mapValue(keys, vals []Value) Value {
+	var m *Map
+
+	for i, k := range keys {
+		m = m.Put(k, vals[i])
+	}
+
+	return m
 }
 
 func newGenType(name string, args ...*genType) *genType {
@@ -303,16 +313,6 @@ func smallerSigned(v Value, name string) (out []Value) {
 	return out
 }
 
-func mapValue(keys, vals []Value) Value {
-	var m *Map
-
-	for i, k := range keys {
-		m = m.Put(k, vals[i])
-	}
-
-	return m
-}
-
 func substitute(t *genType, vars map[string]*genType) *genType {
 	if u, ok := vars[t.name]; ok {
 		return u
@@ -344,8 +344,8 @@ func (p *property) ctors(t *genType) []genCtor {
 
 	for i, c := range def.ctors {
 		out[i] = {
-			name:   c.name,
-			names:  c.names,
+			name: c.name,
+			names: c.names,
 			fields: make([]*genType, len(c.fields)),
 		}
 
@@ -440,6 +440,19 @@ func (p *property) check() error {
 	return nil
 }
 
+// open gives a value of a type with a definition as its constructor and values.
+func (p *property) open(v Value, t *genType) (int, genCtor, []Value) {
+	ctors := p.ctors(t)
+
+	if p.defs[t.name].record {
+		return 0, ctors[0], fieldsOf(v, len(ctors[0].fields))
+	}
+
+	tag, _ := tagOf(v)
+
+	return tag, ctors[tag], valuesOf(v, len(ctors[tag].fields))
+}
+
 // simplest is the simplest value of a type, which has one.
 func (p *property) simplest(t *genType) Value {
 	switch t.name {
@@ -497,12 +510,12 @@ func (g *generator) value(t *genType, depth int) (Value, int) {
 	if old := g.seen[t.text]; t.text == "" {
 	} else if len(old) < maxSeen {
 		g.seen[t.text] = append(old, {
-			v:    v,
+			v: v,
 			size: size,
 		})
 	} else {
 		old[g.rng.IntN(maxSeen)] = {
-			v:    v,
+			v: v,
 			size: size,
 		}
 	}
@@ -627,192 +640,6 @@ func (g *generator) fresh(t *genType, depth int) (Value, int) {
 	return g.p.build(t, i, parts), total + 1
 }
 
-// readProperty reads the checker's Prop: variables and definitions. It gives nil for a plain test.
-func readProperty(v Value) *property {
-	top := fieldsOf(v, 2)
-	if top[0] == NIL {
-		return nil
-	}
-
-	p := &property{
-		defs:      {},
-		depths:    {},
-		inhabited: {},
-	}
-
-	for _, item := range listItems(top[0]) {
-		pair := fieldsOf(item, 2)
-		p.vars = append(p.vars, pipeText(pair[0]))
-		p.types = append(p.types, readGenType(pair[1]))
-	}
-
-	for _, item := range listItems(top[1]) {
-		// core.l3's PDef: key, parameters, whether it is a record, constructors.
-		d := fieldsOf(item, 4)
-		def := &genDef{
-			record: d[2] == Small(1),
-		}
-
-		for _, param := range listItems(d[1]) {
-			def.params = append(def.params, "'"+pipeText(param))
-		}
-
-		for _, c := range listItems(d[3]) {
-			parts := fieldsOf(c, 3)
-			ctor := genCtor{
-				name: pipeText(parts[0]),
-			}
-
-			for _, t := range listItems(parts[1]) {
-				ctor.fields = append(ctor.fields, readGenType(t))
-			}
-
-			for _, n := range listItems(parts[2]) {
-				ctor.names = append(ctor.names, pipeText(n))
-			}
-
-			def.ctors = append(def.ctors, ctor)
-		}
-
-		p.defs[pipeText(d[0])] = def
-	}
-
-	return p
-}
-
-// open gives a value of a type with a definition as its constructor and values.
-func (p *property) open(v Value, t *genType) (int, genCtor, []Value) {
-	ctors := p.ctors(t)
-
-	if p.defs[t.name].record {
-		return 0, ctors[0], fieldsOf(v, len(ctors[0].fields))
-	}
-
-	tag, _ := tagOf(v)
-
-	return tag, ctors[tag], valuesOf(v, len(ctors[tag].fields))
-}
-
-// within are the values of type want inside v, which is of type t.
-func (p *property) within(v Value, t *genType, want string, out []Value) []Value {
-	switch t.name {
-	case "Bool", "Int", "Map", "Natural", "NonZero", "Positive", "Str", "~":
-		return out
-	}
-
-	var (
-		parts []Value
-		types []*genType
-	)
-
-	switch t.name {
-	case "list":
-		parts = listItems(v)
-
-		for range parts {
-			types = append(types, t.args[0])
-		}
-	case "tup":
-		parts, types = fieldsOf(v, len(t.args)), t.args
-	default:
-		_, c, vals := p.open(v, t)
-		parts, types = vals, c.fields
-	}
-
-	for i, part := range parts {
-		if types[i].text == want {
-			out = append(out, part)
-		} else if len(out) == 0 {
-			out = p.within(part, types[i], want, out)
-		}
-	}
-
-	return out
-}
-
-// write writes a value as L3 would. atom asks for brackets round what could not be an argument as it is.
-func (p *property) write(v Value, t *genType, atom bool) string {
-	wrap := func(s string) string {
-		if atom {
-			return "(" + s + ")"
-		}
-
-		return s
-	}
-	each := func(items []Value, types func(int) *genType) string {
-		out := make([]string, len(items))
-
-		for i, item := range items {
-			out[i] = p.write(item, types(i), false)
-		}
-
-		return strings.Join(out, ", ")
-	}
-
-	switch t.name {
-	case "Int", "Natural", "NonZero", "Positive":
-		if n, ok := v.(Small); ok {
-			return strconv.FormatInt(int64(n), 10)
-		}
-
-		return toBig(v).String()
-	case "~":
-		return "~"
-	case "Bool":
-		if v == Small(1) {
-			return "True"
-		}
-
-		return "False"
-	case "Str":
-		s, _ := quoted(v)
-
-		return s
-	case "list":
-		return "[" + each(listItems(v), func(int) *genType {
-			return t.args[0]
-		}) + "]"
-	case "tup":
-		return "(" + each(fieldsOf(v, len(t.args)), func(i int) *genType {
-			return t.args[i]
-		}) + ")"
-	case "Map":
-		// L3 writes no map, so this is only to be read.
-		keys, vals := mapParts(v)
-		out := make([]string, len(keys))
-
-		for i := range keys {
-			out[i] = p.write(keys[i], t.args[0], false) + ": " + p.write(vals[i], t.args[1], false)
-		}
-
-		return "{" + strings.Join(out, ", ") + "}"
-	}
-
-	_, c, parts := p.open(v, t)
-
-	if p.defs[t.name].record {
-		out := make([]string, len(parts))
-
-		for i, part := range parts {
-			out[i] = c.names[i] + " = " + p.write(part, c.fields[i], false)
-		}
-
-		return wrap(c.name + " { " + strings.Join(out, ", ") + " }")
-	}
-
-	if len(parts) == 0 {
-		return c.name
-	}
-
-	out := []string{c.name}
-
-	for i, part := range parts {
-		out = append(out, p.write(part, c.fields[i], true))
-	}
-
-	return wrap(strings.Join(out, " "))
-}
-
 // weight is the number of parts of a value of t, a character included. A list counts its end, as nil and a product of nothing count one.
 func (p *property) weight(v Value, t *genType) (n int) {
 	sum := func(values []Value, types []*genType) (n int) {
@@ -860,6 +687,43 @@ func (p *property) weight(v Value, t *genType) (n int) {
 	}
 
 	return 1 + sum(values, c.fields)
+}
+
+// within are the values of type want inside v, which is of type t.
+func (p *property) within(v Value, t *genType, want string, out []Value) []Value {
+	switch t.name {
+	case "Bool", "Int", "Map", "Natural", "NonZero", "Positive", "Str", "~":
+		return out
+	}
+
+	var (
+		parts []Value
+		types []*genType
+	)
+
+	switch t.name {
+	case "list":
+		parts = listItems(v)
+
+		for range parts {
+			types = append(types, t.args[0])
+		}
+	case "tup":
+		parts, types = fieldsOf(v, len(t.args)), t.args
+	default:
+		_, c, vals := p.open(v, t)
+		parts, types = vals, c.fields
+	}
+
+	for i, part := range parts {
+		if types[i].text == want {
+			out = append(out, part)
+		} else if len(out) == 0 {
+			out = p.within(part, types[i], want, out)
+		}
+	}
+
+	return out
 }
 
 // shrink gives values simpler than v, the simplest first.
@@ -997,6 +861,89 @@ func (p *property) shrink(v Value, t *genType) (out []Value) {
 	return out
 }
 
+// write writes a value as L3 would. atom asks for brackets round what could not be an argument as it is.
+func (p *property) write(v Value, t *genType, atom bool) string {
+	wrap := func(s string) string {
+		if atom {
+			return "(" + s + ")"
+		}
+
+		return s
+	}
+	each := func(items []Value, types func(int) *genType) string {
+		out := make([]string, len(items))
+
+		for i, item := range items {
+			out[i] = p.write(item, types(i), false)
+		}
+
+		return strings.Join(out, ", ")
+	}
+
+	switch t.name {
+	case "Int", "Natural", "NonZero", "Positive":
+		if n, ok := v.(Small); ok {
+			return strconv.FormatInt(int64(n), 10)
+		}
+
+		return toBig(v).String()
+	case "~":
+		return "~"
+	case "Bool":
+		if v == Small(1) {
+			return "True"
+		}
+
+		return "False"
+	case "Str":
+		s, _ := quoted(v)
+
+		return s
+	case "list":
+		return "[" + each(listItems(v), func(int) *genType {
+			return t.args[0]
+		}) + "]"
+	case "tup":
+		return "(" + each(fieldsOf(v, len(t.args)), func(i int) *genType {
+			return t.args[i]
+		}) + ")"
+	case "Map":
+		// L3 writes no map, so this is only to be read.
+		keys, vals := mapParts(v)
+		out := make([]string, len(keys))
+
+		for i := range keys {
+			out[i] = p.write(keys[i], t.args[0], false) + ": " + p.write(vals[i], t.args[1], false)
+		}
+
+		return "{" + strings.Join(out, ", ") + "}"
+	}
+
+	_, c, parts := p.open(v, t)
+
+	if p.defs[t.name].record {
+		out := make([]string, len(parts))
+
+		for i, part := range parts {
+			out[i] = c.names[i] + " = " + p.write(part, c.fields[i], false)
+		}
+
+		return wrap(c.name + " { " + strings.Join(out, ", ") + " }")
+	}
+
+	if len(parts) == 0 {
+		return c.name
+	}
+
+	out := []string{c.name}
+
+	for i, part := range parts {
+		out = append(out, p.write(part, c.fields[i], true))
+	}
+
+	return wrap(strings.Join(out, " "))
+}
+
 // minimize replaces failing values by simpler ones that fail the same way, until none does, the bound on runs is met or the time is over. cut says that it was the time.
 func (p *property) minimize(args []Value, out Outcome, late *atomic.Bool, run func([]Value) Outcome) (_ []Value, _ Outcome, cut bool) {
 	var runs int
@@ -1074,8 +1021,8 @@ func (p *property) minimize(args []Value, out Outcome, late *atomic.Bool, run fu
 // run tries the property on values from a fixed seed, and gives a passing outcome, or that of the simplest failure found and its values as text. run gives the outcome of the property on some values, and late is set when the property's time is over. cut says that the time ended the shrinking, so that a simpler failure may be there.
 func (p *property) run(late *atomic.Bool, run func([]Value) Outcome) (_ Outcome, _ string, cut bool) {
 	g := &generator{
-		p:    p,
-		rng:  rand.New(rand.NewPCG(1, 2)),
+		p: p,
+		rng: rand.New(rand.NewPCG(1, 2)),
 		seen: {},
 	}
 
@@ -1108,4 +1055,57 @@ func (p *property) run(late *atomic.Bool, run func([]Value) Outcome) (_ Outcome,
 	}
 
 	return out, "", false
+}
+
+// readProperty reads the checker's Prop: variables and definitions. It gives nil for a plain test.
+func readProperty(v Value) *property {
+	top := fieldsOf(v, 2)
+	if top[0] == NIL {
+		return nil
+	}
+
+	p := &property{
+		defs: {},
+		depths: {},
+		inhabited: {},
+	}
+
+	for _, item := range listItems(top[0]) {
+		pair := fieldsOf(item, 2)
+		p.vars = append(p.vars, pipeText(pair[0]))
+		p.types = append(p.types, readGenType(pair[1]))
+	}
+
+	for _, item := range listItems(top[1]) {
+		// core.l3's PDef: key, parameters, whether it is a record, constructors.
+		d := fieldsOf(item, 4)
+		def := &genDef{
+			record: d[2] == Small(1),
+		}
+
+		for _, param := range listItems(d[1]) {
+			def.params = append(def.params, "'"+pipeText(param))
+		}
+
+		for _, c := range listItems(d[3]) {
+			parts := fieldsOf(c, 3)
+			ctor := genCtor{
+				name: pipeText(parts[0]),
+			}
+
+			for _, t := range listItems(parts[1]) {
+				ctor.fields = append(ctor.fields, readGenType(t))
+			}
+
+			for _, n := range listItems(parts[2]) {
+				ctor.names = append(ctor.names, pipeText(n))
+			}
+
+			def.ctors = append(def.ctors, ctor)
+		}
+
+		p.defs[pipeText(d[0])] = def
+	}
+
+	return p
 }

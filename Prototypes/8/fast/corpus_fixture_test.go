@@ -15,7 +15,6 @@ type (
 	}
 
 	// A file of testdata/corpus2500_desugar.txt: the frozen stage programs and sources that the converter test compiles (convert_test.go).
-
 	corpusFile struct {
 		name string
 		raw []byte
@@ -30,7 +29,6 @@ type (
 
 const (
 	fuelCheck = int64(1e10)
-
 	// Fuel of each stage (gen/corpus.luau, the same as the Phase 0 harness).
 	fuelLayout = int64(1e10)
 	fuelLex = int64(1e8)

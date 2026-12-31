@@ -20,7 +20,6 @@ func deepEqual(a, b Value) (bool, string) {
 
 	for {
 		ka, kb := KindOf(a), KindOf(b)
-
 		if ka == kindFn || kb == kindFn {
 			return false, "equal of a function"
 		}
@@ -40,20 +39,6 @@ func deepEqual(a, b Value) (bool, string) {
 			}
 		case kindBlock:
 			switch x := a.(type) {
-			case NilT:
-				if _, ok := b.(NilT); !ok {
-					return false, ""
-				}
-			case *Cell:
-				y, ok := b.(*Cell)
-				if !ok {
-					return false, ""
-				}
-
-				todo = append(todo, {x.Tail, y.Tail})
-				a, b = x.Head, y.Head
-
-				continue
 			case *Block:
 				y, ok := b.(*Block)
 				if !ok || len(x.Fields) != len(y.Fields) {
@@ -61,12 +46,32 @@ func deepEqual(a, b Value) (bool, string) {
 				}
 
 				for i := len(x.Fields) - 1; i > 0; i-- {
-					todo = append(todo, {x.Fields[i], y.Fields[i]})
+					todo = append(todo, {
+						a: x.Fields[i],
+						b: y.Fields[i],
+					})
 				}
 
 				a, b = x.Fields[0], y.Fields[0]
 
 				continue
+			case *Cell:
+				y, ok := b.(*Cell)
+				if !ok {
+					return false, ""
+				}
+
+				todo = append(todo, {
+					a: x.Tail,
+					b: y.Tail,
+				})
+				a, b = x.Head, y.Head
+
+				continue
+			case NilT:
+				if _, ok := b.(NilT); !ok {
+					return false, ""
+				}
 			}
 		case kindMap:
 			ma, mb := a.(*Map), b.(*Map)
@@ -81,10 +86,14 @@ func deepEqual(a, b Value) (bool, string) {
 				other, ok := mb.Get(key)
 				if !ok {
 					todo = append(todo, {})
+
 					return false
 				}
 
-				todo = append(todo, {val, other})
+				todo = append(todo, {
+					a: val,
+					b: other,
+				})
 
 				return true
 			})

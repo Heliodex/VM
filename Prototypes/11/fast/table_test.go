@@ -13,7 +13,7 @@ func TestMapAgainstGo(t *testing.T) {
 	t.Parallel()
 
 	var (
-		m    *Map
+		m *Map
 		olds []*Map
 	)
 
@@ -101,10 +101,10 @@ func TestReaderRefuses(t *testing.T) {
 	t.Parallel()
 
 	for name, b := range map[string][]byte{
-		"a function value":    {1, 5},
+		"a function value": {1, 5},
 		"a key that is a map": {1, vMap, 1, vMap, 0, vNil},
-		"a key twice":         {1, vMap, 2, vPos, 1, vNil, vPos, 1, vNil},
-		"keys out of order":   {1, vMap, 2, vPos, 2, vNil, vPos, 1, vNil},
+		"a key twice": {1, vMap, 2, vPos, 1, vNil, vPos, 1, vNil},
+		"keys out of order": {1, vMap, 2, vPos, 2, vNil, vPos, 1, vNil},
 	} {
 		if _, err := DecodeValue(b); err == nil {
 			t.Errorf("%s is read", name)
@@ -113,10 +113,10 @@ func TestReaderRefuses(t *testing.T) {
 
 	for name, b := range map[string][]byte{
 		"a global past the table": {2, 1, 1, fGlobal, 1, 0},
-		"a huge table":            {2, 0xff, 0xff, 0xff, 0x7f},
-		"an entry of arity 0":     {2, 1, 0, fArg, 0, 0},
+		"a huge table": {2, 0xff, 0xff, 0xff, 0x7f},
+		"an entry of arity 0": {2, 1, 0, fArg, 0, 0},
 		"an entry past the table": {2, 1, 1, fArg, 0, 1},
-		"bytes after":             {2, 1, 1, fArg, 0, 0, 0},
+		"bytes after": {2, 1, 1, fArg, 0, 0, 0},
 	} {
 		if _, err := DecodeProgram(b); err == nil {
 			t.Errorf("%s is read", name)
@@ -126,14 +126,14 @@ func TestReaderRefuses(t *testing.T) {
 
 func arg(i int) *Node {
 	return {
-		Op:    OpArg,
+		Op: OpArg,
 		Index: i,
 	}
 }
 
 func call(f *Node, args ...*Node) *Node {
 	return {
-		Op:   OpCall,
+		Op: OpCall,
 		Kids: append([]*Node{f}, args...),
 	}
 }
@@ -141,28 +141,40 @@ func call(f *Node, args ...*Node) *Node {
 // lit is a constant, and for [] the make that gives it: a constant is an integer or bytes.
 func lit(v Value) *Node {
 	if v == NIL {
-		return &Node{
+		return {
 			Op: OpMake,
 		}
 	}
 
 	return {
-		Op:  OpLit,
+		Op: OpLit,
 		Lit: v,
 	}
 }
 
+func lookupThen(m, k, found, missing *Node) *Node {
+	return {
+		Op: OpLookup,
+		Kids: {m, k, found, missing},
+	}
+}
+
+// lookup is the value of a key, or [] where the map has none, in a definition of arity 1.
+func lookup(m, k *Node) *Node {
+	return lookupThen(m, k, arg(1), lit(NIL))
+}
+
 func op(tag int, kids ...*Node) *Node {
 	return {
-		Op:   OpPrim,
-		Tag:  tag,
+		Op: OpPrim,
+		Tag: tag,
 		Kids: kids,
 	}
 }
 
 func ref(d *Def) *Node {
 	return {
-		Op:  OpGlobal,
+		Op: OpGlobal,
 		Def: d,
 	}
 }
@@ -198,18 +210,6 @@ func want(t *testing.T, out Outcome, v Value) {
 
 	if out.Status != "value" || show(out.Value) != show(v) {
 		t.Fatalf("%s %q %v, want %s", out.Status, out.Message, out.Value, show(v))
-	}
-}
-
-// lookup is the value of a key, or [] where the map has none, in a definition of arity 1.
-func lookup(m, k *Node) *Node {
-	return lookupThen(m, k, arg(1), lit(NIL))
-}
-
-func lookupThen(m, k, found, missing *Node) *Node {
-	return {
-		Op:   OpLookup,
-		Kids: {m, k, found, missing},
 	}
 }
 
@@ -290,12 +290,12 @@ func TestMapPrimitives(t *testing.T) {
 	}
 
 	for name, body := range map[string]*Node{
-		"not a map":            lookup(lit(NIL), lit(Small(1))),
+		"not a map": lookup(lit(NIL), lit(Small(1))),
 		"a function looked up": lookup(empty, ref(d[0])),
-		"entries of no map":    op(primEntries, lit(NIL)),
-		"a map as a key":       op(primPut, empty, empty, lit(NIL)),
-		"a function as a key":  op(primPut, empty, ref(d[0]), lit(NIL)),
-		"a function inside":    op(primEq, op(primPut, empty, lit(Small(1)), ref(d[0])), op(primPut, empty, lit(Small(1)), lit(NIL))),
+		"entries of no map": op(primEntries, lit(NIL)),
+		"a map as a key": op(primPut, empty, empty, lit(NIL)),
+		"a function as a key": op(primPut, empty, ref(d[0]), lit(NIL)),
+		"a function inside": op(primEq, op(primPut, empty, lit(Small(1)), ref(d[0])), op(primPut, empty, lit(Small(1)), lit(NIL))),
 	} {
 		// One at a time: they share the table, to which "a function inside" refers.
 		t.Run(name, func(t *testing.T) {
@@ -316,7 +316,7 @@ func TestMutualRecursion(t *testing.T) {
 	even, odd := d[0], d[1]
 	step := func(other *Def, atZero Value) *Node {
 		return {
-			Op:   OpIf,
+			Op: OpIf,
 			Kids: {op(primEq, arg(0), lit(Small(0))), lit(atZero), call(ref(other), op(1, arg(0), lit(Small(1))))},
 		}
 	}

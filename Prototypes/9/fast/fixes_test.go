@@ -17,6 +17,26 @@ func compileMain(t *testing.T, imports, program string) (*Compiled, error) {
 	}).Compile("main.l2")
 }
 
+func TestBlockFormAsArgument(t *testing.T) {
+	for _, form := range []string{"match n\n\t\t\t_ -> 1", "cond\n\t\t\t_ -> 1", "with n\n\t\t\tx = 1"} {
+		if _, err := compileMain(t, "", "let f = fn a\n\ta\nfn n\n\tf\n\t\t"+form); err == nil || !strings.Contains(err.Error(), "cannot be an argument: bind it with let first") {
+			t.Error(err)
+		}
+	}
+}
+
+func TestImportOfUnbindableName(t *testing.T) {
+	for name, want := range map[string]string{
+		"Lib": "Lib is a constructor, and cannot be bound",
+		"head": "head is a primitive, and cannot be bound",
+		"with": "with cannot be bound",
+	} {
+		if _, err := compileMain(t, name+" = lib.l2", "fn n\n\tn"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Error(name, err)
+		}
+	}
+}
+
 func runMain(t *testing.T, program string) (*Compiled, Outcome) {
 	t.Helper()
 
@@ -25,20 +45,7 @@ func runMain(t *testing.T, program string) (*Compiled, Outcome) {
 		t.Fatal(err)
 	}
 
-	return c, Run(c.Program, Small(1), 1000)
-}
-
-// not_data is the outcome of a run whose value holds a function.
-func TestNotData(t *testing.T) {
-	for program, want := range map[string]string{
-		"fn n\n\tfn m\n\t\tm":         "not_data",
-		"fn n\n\tlet f = fn m\n\t\tm\n\t[f]": "not_data",
-		"fn n\n\tn": "value",
-	} {
-		if _, o := runMain(t, program); TestStatus(o) != want {
-			t.Errorf("%q: %s, not %s: %s", program, TestStatus(o), want, o.Message)
-		}
-	}
+	return c, Run(c.Program, Small(1), 1_000)
 }
 
 // A let, a block binding and a record field take the names a parameter takes.
@@ -50,35 +57,27 @@ func TestNamesOfBindings(t *testing.T) {
 	}
 }
 
-func TestBlockFormAsArgument(t *testing.T) {
-	for _, form := range []string{"match n\n\t\t\t_ -> 1", "cond\n\t\t\t_ -> 1", "with n\n\t\t\tx = 1"} {
-		_, err := compileMain(t, "", "let f = fn a\n\ta\nfn n\n\tf\n\t\t"+form)
-
-		if err == nil || !strings.Contains(err.Error(), "cannot be an argument: bind it with let first") {
-			t.Error(err)
-		}
-	}
-}
-
-func TestImportOfUnbindableName(t *testing.T) {
-	for name, want := range map[string]string{
-		"head": "head is a primitive, and cannot be bound",
-		"with": "with cannot be bound",
-		"Lib":  "Lib is a constructor, and cannot be bound",
+// not_data is the outcome of a run whose value holds a function.
+func TestNotData(t *testing.T) {
+	for program, want := range map[string]string{
+		"fn n\n\tfn m\n\t\tm": "not_data",
+		"fn n\n\tlet f = fn m\n\t\tm\n\t[f]": "not_data",
+		"fn n\n\tn": "value",
 	} {
-		_, err := compileMain(t, name+" = lib.l2", "fn n\n\tn")
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Error(name, err)
+		if _, o := runMain(t, program); TestStatus(o) != want {
+			t.Errorf("%q: %s, not %s: %s", program, TestStatus(o), want, o.Message)
 		}
 	}
 }
 
 // A printed Str is a literal that reads back as it.
 func TestPrintedStrReadsBack(t *testing.T) {
+	const want string = "\"a\\r\\05\\\"\\\\\\n\\t\x01\x1b\""
+
 	c, o := runMain(t, "fn n\n\t(str [97 13 0 53 34 92 10 9 1 27])")
 	printed := c.Format(o.Value)
 
-	if want := "\"a\\r\\05\\\"\\\\\\n\\t\x01\x1b\""; printed != want {
+	if printed != want {
 		t.Fatalf("%q, not %q", printed, want)
 	}
 

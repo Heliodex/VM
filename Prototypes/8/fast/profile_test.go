@@ -123,7 +123,10 @@ func TestCoreProfile(t *testing.T) {
 	var rows []row
 
 	for name, n := range counts {
-		rows = append(rows, {name, n})
+		rows = append(rows, {
+			name: name,
+			steps: n,
+		})
 	}
 
 	sort.Slice(rows, func(i, j int) bool {

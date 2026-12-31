@@ -16,16 +16,17 @@ func TestL3NoFuel(t *testing.T) {
 		fuel + "test True and fuel 5\n",
 		"test fuel == 1\nfuel : Int\nfuel = 1\n",
 	} {
-		if _, err := compileL3(t, files({"a.l3": source}), "a.l3"); err != nil {
+		if _, err := compileL3(t, files({
+			"a.l3": source,
+		}), "a.l3"); err != nil {
 			t.Errorf("%q: %v", source, err)
 		}
 	}
 
-	for _, source := range []string{
-		"test fuel 10: True\n",
-		fuel + "test True fuel 5\n",
-	} {
-		if _, err := compileL3(t, files({"a.l3": source}), "a.l3"); err == nil || strings.Contains(err.Error(), "limit") {
+	for _, source := range []string{"test fuel 10: True\n", fuel + "test True fuel 5\n"} {
+		if _, err := compileL3(t, files({
+			"a.l3": source,
+		}), "a.l3"); err == nil || strings.Contains(err.Error(), "limit") {
 			t.Errorf("%q: %v", source, err)
 		}
 	}

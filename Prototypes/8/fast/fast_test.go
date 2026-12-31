@@ -11,7 +11,6 @@ import (
 )
 
 // The cases are written by gen/gen.luau, with the outcome the Luau reference gives for each. Every case must give the same status, the same value bytes or the same message, and with the jets off the same steps, and the program and input must read and write back to the same bytes.
-
 const casesFile = "testdata/cases.txt"
 
 // TestPruneJetEnds checks that the jet for prune gives up on a variable bound to itself, rather than going round for ever.

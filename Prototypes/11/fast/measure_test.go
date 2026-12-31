@@ -10,33 +10,6 @@ import (
 	"time"
 )
 
-// The measurements of ../MEASUREMENTS.md, of this machine and compiler: P11_MEASURE=1 go test -count=1 -run Measure -v. Steps are counted only with -tags p11count, which slows the machine a little, so times are taken without it.
-
-// wordsInput is about 418 KB of words.
-func wordsInput() []byte {
-	r := rand.New(rand.NewPCG(31, 32))
-	words := make([]string, 4000)
-
-	for i := range words {
-		var b strings.Builder
-
-		for range 1 + r.IntN(10) {
-			b.WriteByte(byte('a' + r.IntN(26)))
-		}
-
-		words[i] = b.String()
-	}
-
-	var b strings.Builder
-
-	for b.Len() < 418_000 {
-		b.WriteString(words[r.IntN(len(words))])
-		b.WriteString([]string{" ", " ", " ", ", ", ". ", "\n"}[r.IntN(6)])
-	}
-
-	return []byte(b.String())
-}
-
 // jsonInput is about 148 KB of JSON.
 func jsonInput() []byte {
 	r := rand.New(rand.NewPCG(33, 34))
@@ -65,7 +38,7 @@ func jsonInput() []byte {
 					b.WriteString(", ")
 				}
 
-				fmt.Fprintf(b, "\"k%d\": ", r.IntN(1000))
+				fmt.Fprintf(b, `"k%d": `, r.IntN(1_000))
 				value(b, depth+1)
 			}
 
@@ -73,7 +46,7 @@ func jsonInput() []byte {
 		case kind == 2:
 			b.WriteString([]string{"true", "false", "null"}[r.IntN(3)])
 		case kind == 3:
-			b.WriteString("\"some text, é\\n\"")
+			b.WriteString(`"some text, é\n"`)
 		default:
 			fmt.Fprintf(b, "%d", r.IntN(1_000_000)-500_000)
 		}
@@ -133,6 +106,33 @@ func measure(t *testing.T, name string, f func() error) {
 	t.Logf("%-12s steps %s, %.2f s, %.2f million allocations, %.0f MB, %d collections", name, counted, took.Seconds(), float64(after.Mallocs-before.Mallocs)/runs/1e6, float64(after.TotalAlloc-before.TotalAlloc)/runs/1e6, (after.NumGC-before.NumGC)/runs)
 }
 
+// The measurements of ../MEASUREMENTS.md, of this machine and compiler: P11_MEASURE=1 go test -count=1 -run Measure -v. Steps are counted only with -tags p11count, which slows the machine a little, so times are taken without it.
+
+// wordsInput is about 418 KB of words.
+func wordsInput() []byte {
+	r := rand.New(rand.NewPCG(31, 32))
+	words := make([]string, 4_000)
+
+	for i := range words {
+		var b strings.Builder
+
+		for range 1 + r.IntN(10) {
+			b.WriteByte(byte('a' + r.IntN(26)))
+		}
+
+		words[i] = b.String()
+	}
+
+	var b strings.Builder
+
+	for b.Len() < 418_000 {
+		b.WriteString(words[r.IntN(len(words))])
+		b.WriteString([]string{" ", " ", " ", ", ", ". ", "\n"}[r.IntN(6)])
+	}
+
+	return []byte(b.String())
+}
+
 func TestMeasure(t *testing.T) {
 	if os.Getenv("P11_MEASURE") == "" {
 		t.Skip("set P11_MEASURE=1")
@@ -150,11 +150,17 @@ func TestMeasure(t *testing.T) {
 	})
 
 	for _, p := range []struct {
-		name  string
+		name string
 		input []byte
 	}{
-		{"words", wordsInput()},
-		{"json", jsonInput()},
+		{
+			name: "words",
+			input: wordsInput(),
+		},
+		{
+			name: "json",
+			input: jsonInput(),
+		},
 	} {
 		c, err := CompileL3(stages, FileLoader(l3Programs), p.name+".l3")
 		if err != nil {

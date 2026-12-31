@@ -26,7 +26,7 @@ func TestCheckerParity(t *testing.T) {
 
 	sc.Buffer(make([]byte, 1<<20), 1<<30)
 
-	compared, skipped := 0, 0
+	var compared, skipped int
 
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())

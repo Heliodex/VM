@@ -1,7 +1,6 @@
 package fast
 
 // Prototype 8's cases, run on this machine. Each law of a case becomes a definition, `arg 0` becomes `global` of its own definition, and the other slots move down by one. The results, the messages and the steps must be Prototype 8's without jets.
-
 import (
 	"bufio"
 	"encoding/hex"
@@ -214,7 +213,7 @@ func TestPrototype8Cases(t *testing.T) {
 
 	sc.Buffer(make([]byte, 1<<20), 1<<30)
 
-	ran, exact := 0, 0
+	var ran, exact int
 
 	for sc.Scan() {
 		line := sc.Text()
@@ -232,8 +231,8 @@ func TestPrototype8Cases(t *testing.T) {
 
 			return b
 		}
-
 		law, err := p8.DecodeProgram(unhex(c[2]))
+
 		if err != nil {
 			t.Fatal(name, err)
 		}

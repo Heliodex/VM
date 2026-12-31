@@ -7,7 +7,6 @@ import "fmt"
 // A call in tail position is not a recursion: its body returns the call to a loop (runBody), which applies it, so a loop of any length uses the Go stack of one call.
 //
 // The depth of nested evaluations is limited (MaxNesting): a run that goes deeper ends with the status "host_limit", which the spec does not have, rather than with the Go stack overflowing.
-
 type (
 	// recRun is one run: its steps and fuel, its depth of nested evaluations, the operands on vs, and the tail call a body returns (tailFv, tailArgs).
 	recRun struct {
@@ -30,7 +29,7 @@ type (
 const maxPooledFrame = 32
 
 // MaxNesting is the deepest a run may nest its evaluations (a form inside a form, a call inside a call). It bounds the Go stack: a nested evaluation takes about a kilobyte of it, and the default Go stack is one gigabyte. A run that goes deeper ends with the status "host_limit".
-var MaxNesting = 400000
+var MaxNesting = 400_000
 
 // partial gives the partial application of law to the arguments it has, when they are fewer than its arity: the law itself when there are none, otherwise an application. It is not an entry, so it costs nothing.
 func partial(law *Law, have, args []Value) Value {
@@ -52,7 +51,7 @@ func partial(law *Law, have, args []Value) Value {
 func (r *recRun) charge() {
 	if r.steps >= r.fuel {
 		panic(stopRun{
-			{
+			o: {
 				Status: "out_of_fuel",
 				Steps: r.steps,
 			},
@@ -72,7 +71,9 @@ func (r *recRun) entry(law *Law) {
 }
 
 func (r *recRun) fail(msg string) {
-	panic(stopRun{fail(msg, r.steps)})
+	panic(stopRun{
+		o: fail(msg, r.steps),
+	})
 }
 
 // argOf gives the value of an argument: its slot in the frame.
@@ -142,7 +143,7 @@ func (r *recRun) eval(node *Node, env []Value, tail bool) (Value, bool) {
 
 	if r.depth > MaxNesting {
 		panic(stopRun{
-			{
+			o: {
 				Status: "host_limit",
 				Message: fmt.Sprintf("the run nests its evaluations deeper than %d", MaxNesting),
 				Steps: r.steps,

@@ -12,16 +12,20 @@ func TestAt(t *testing.T) {
 		program, status string
 		lines []int
 	}{
-		"a loop": {"fn x\n\tletrec go = fn k\n\t\t(go (+ k 1))\n\t(go x)", "out_of_fuel", {6}},
+		"a loop": {
+			program: "fn x\n\tletrec go = fn k\n\t\t(go (+ k 1))\n\t(go x)",
+			status: "out_of_fuel",
+			lines: {6},
+		},
 		"a mutual group": {
-			"fn x\n\tletrec\n\t\tping = fn k\n\t\t\t(+ 0 (pong k))\n\t\tpong = fn k\n\t\t\t(+ 0 (ping k))\n\t(ping x)",
-			"out_of_fuel",
-			{7, 9},
+			program: "fn x\n\tletrec\n\t\tping = fn k\n\t\t\t(+ 0 (pong k))\n\t\tpong = fn k\n\t\t\t(+ 0 (ping k))\n\t(ping x)",
+			status: "out_of_fuel",
+			lines: {7, 9},
 		},
 		"an error": {
-			"fn x\n\tlet f = fn y\n\t\ty\n\tlet bad = fn k\n\t\t(mapPut mapEmpty f k)\n\t(+ 0 (mapGet (bad x) f 0))",
-			"error",
-			{8, 5},
+			program: "fn x\n\tlet f = fn y\n\t\ty\n\tlet bad = fn k\n\t\t(mapPut mapEmpty f k)\n\t(+ 0 (mapGet (bad x) f 0))",
+			status: "error",
+			lines: {8, 5},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -32,7 +36,7 @@ func TestAt(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			out := Run(compiled.Program, Small(1), 100000)
+			out := Run(compiled.Program, Small(1), 100_000)
 
 			var lines []int
 

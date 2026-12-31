@@ -103,9 +103,18 @@ func TestProgramFile(t *testing.T) {
 	for _, c := range []struct {
 		in, out int64
 	}{
-		{-7, 7},
-		{0, 0},
-		{5, 5},
+		{
+			in: -7,
+			out: 7,
+		},
+		{
+			in: 0,
+			out: 0,
+		},
+		{
+			in: 5,
+			out: 5,
+		},
 	} {
 		if got := Run(law, Small(c.in), 1<<20); got.Status != "value" || got.Value != Small(c.out) {
 			t.Errorf("abs %d: %s %v, want %d", c.in, got.Status, got.Value, c.out)
@@ -219,30 +228,46 @@ func TestBundleRefusals(t *testing.T) {
 		data []byte
 		want string
 	}{
-		{"too short", good[:5], "too short"},
-		{"bad magic", append([]byte("XX"), good[2:]...), "not a P8 file"},
 		{
-			"a later version",
-			func() []byte {
+			name: "too short",
+			data: good[:5],
+			want: "too short",
+		},
+		{
+			name: "bad magic",
+			data: append([]byte("XX"), good[2:]...),
+			want: "not a P8 file",
+		},
+		{
+			name: "a later version",
+			data: func() []byte {
 				b := append([]byte{}, body...)
 				b[2] = 2
 
 				return withChecksum(b)
 			}(),
-			"version 2",
+			want: "version 2",
 		},
 		{
-			"a changed byte",
-			func() []byte {
+			name: "a changed byte",
+			data: func() []byte {
 				b := append([]byte{}, good...)
 				b[len(b)/2] ^= 1
 
 				return b
 			}(),
-			"checksum",
+			want: "checksum",
 		},
-		{"truncated", good[:len(good)-1], "checksum"},
-		{"bytes after the checksum", append(append([]byte{}, good...), 0), "checksum"},
+		{
+			name: "truncated",
+			data: good[:len(good)-1],
+			want: "checksum",
+		},
+		{
+			name: "bytes after the checksum",
+			data: append(append([]byte{}, good...), 0),
+			want: "checksum",
+		},
 		{
 			"a payload that is neither a value nor a program",
 			func() []byte {
@@ -256,19 +281,19 @@ func TestBundleRefusals(t *testing.T) {
 			"neither a value",
 		},
 		{
-			"more entries than bytes",
-			func() []byte {
+			name: "more entries than bytes",
+			data: func() []byte {
 				b := append([]byte{}, body[:3]...)
 				b = append(b, 0x7f, 0x7f)
 
 				return withChecksum(b)
 			}(),
-			"cannot fit",
+			want: "cannot fit",
 		},
 		{
-			"bytes after the last entry",
-			withChecksum(append(append([]byte{}, body...), 0, 0)),
-			"after the last entry",
+			name: "bytes after the last entry",
+			data: withChecksum(append(append([]byte{}, body...), 0, 0)),
+			want: "after the last entry",
 		},
 	}
 

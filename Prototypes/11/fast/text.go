@@ -7,6 +7,15 @@ import (
 	"unicode/utf8"
 )
 
+// StringValue is UTF-8 text as a Str.
+func StringValue(text []byte) (Value, error) {
+	if !utf8.Valid(text) {
+		return nil, errors.New("the text is not valid UTF-8")
+	}
+
+	return Bytes(text), nil
+}
+
 // The tools' side of Str: L3 keeps one as bytes that are valid UTF-8 (../l3/SPEC.md), which the machine does not know, so text is checked here on its way in.
 
 // pipeSource is the text of a source file or an expression, as a Str, as the stages read it. The text must be UTF-8. A byte that does not belong to a valid character is an error, with its offset; so is a surrogate, which UTF-8 does not allow.
@@ -28,15 +37,6 @@ func pipeText(v Value) string {
 	s, _ := v.(Bytes)
 
 	return string(s)
-}
-
-// StringValue is UTF-8 text as a Str.
-func StringValue(text []byte) (Value, error) {
-	if !utf8.Valid(text) {
-		return nil, errors.New("the text is not valid UTF-8")
-	}
-
-	return Bytes(text), nil
 }
 
 // quoted gives a Str as quoted text, a literal that reads back as it: ", \\, newline, tab, carriage return and NUL are escaped, and every other character is written as it is. It is false for a value that is not a Str.

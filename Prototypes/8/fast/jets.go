@@ -17,7 +17,6 @@ type jetFn func(args []Value) (result Value, ok bool)
 var (
 	// JetsOn turns the table on. The tests run with it off as well, to show that the spec code alone gives the same results.
 	JetsOn = true
-
 	// jets is the table of jets, by the content hash of the law each replaces.
 	jets = map[[32]byte]jetFn{}
 )

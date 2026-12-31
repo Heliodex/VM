@@ -53,11 +53,10 @@ const (
 )
 
 // The lowering's own constants: a variable bound to a closed value is not a slot of the frame, and its map entry is constBase - k, for the k-th constant form (1-based).
-const constBase = -1000
+const constBase = -1_000
 
 var (
 	coreTags = map[string]int{"add": 0, "div": 3, "eq": 6, "kind": 7, "lt": 5, "mod": 4, "mul": 2, "sub": 1}
-
 	// The primitives of the Prototype 6 machine: the tags of the eight that the core has, in its order (SPEC.md section 4). Its primitive names are the Luau interpreter's (primitives.luau).
 	p6PrimNames = map[int]string{
 		11: "add",
@@ -208,7 +207,6 @@ func letNode(e, b *Node) *Node {
 }
 
 // The node constructors of the core's forms (node.go).
-
 func litNode(v Value) *Node {
 	return {
 		Op: OpLit,
@@ -296,7 +294,7 @@ func argsOf(levels []int, m slots) []*Node {
 }
 
 // lawForm is a law made in a frame: a literal when it is closed, or a call of the literal on the variables it takes.
-func (w *lowerer) lawForm(law *Law, free []int, m slots) *Node {
+func (*lowerer) lawForm(law *Law, free []int, m slots) *Node {
 	if len(free) == 0 {
 		return litNode(law)
 	}
@@ -304,10 +302,10 @@ func (w *lowerer) lawForm(law *Law, free []int, m slots) *Node {
 	return callNode(litNode(law), argsOf(free, m))
 }
 
-func (m slots) copyOf() slots {
-	out := make(slots, len(m))
+func (s slots) copyOf() slots {
+	out := make(slots, len(s))
 
-	maps.Copy(out, m)
+	maps.Copy(out, s)
 
 	return out
 }
@@ -397,7 +395,7 @@ func steps(n int) []int {
 }
 
 // lowerFix lowers a recursive function: the lambda that binds the function (at depth), whose body is the function's own lambda. Inside, the function is slot 0, the law itself, applied to the outer variables it uses, so there is no fixed point.
-func (w *lowerer) lowerFix(e *xexpr, depth int, m slots) *Node {
+func (l *lowerer) lowerFix(e *xexpr, depth int, m slots) *Node {
 	value := e.kids[0]
 	if value.op != xLam {
 		convFail("lower: a recursive function that is not a lambda")
@@ -423,14 +421,14 @@ func (w *lowerer) lowerFix(e *xexpr, depth int, m slots) *Node {
 	inner[-2] = len(free) + n + 1
 	law := &Law{
 		Arity: len(free) + n,
-		Body: w.lower(body, depth+1+n, inner),
+		Body: l.lower(body, depth+1+n, inner),
 	}
 
-	return w.lawForm(law, free, m)
+	return l.lawForm(law, free, m)
 }
 
 // tryConstLet is an application of a lambda to a closed value that lowers to a literal: the lambda's variable is that constant, and its body is lowered in this frame. nil when it does not apply.
-func (w *lowerer) tryConstLet(e *xexpr, depth int, m slots) *Node {
+func (l *lowerer) tryConstLet(e *xexpr, depth int, m slots) *Node {
 	if e.op != xApply || e.kids[0].op != xLam || e.kids[0].fix {
 		return nil
 	}
@@ -439,22 +437,22 @@ func (w *lowerer) tryConstLet(e *xexpr, depth int, m slots) *Node {
 		return nil
 	}
 
-	value := w.lower(e.kids[1], depth, m)
+	value := l.lower(e.kids[1], depth, m)
 	if value.Op != OpLit {
 		return nil
 	}
 
-	w.constForms = append(w.constForms, value)
-	k := len(w.constForms)
+	l.constForms = append(l.constForms, value)
+	k := len(l.constForms)
 	inner := m.copyOf()
 	inner[depth] = constBase - k
 
-	return w.lower(e.kids[0].kids[0], depth+1, inner)
+	return l.lower(e.kids[0].kids[0], depth+1, inner)
 }
 
 // lower lowers an expression at a depth of binders, with the map of its frame.
-func (w *lowerer) lower(e *xexpr, depth int, m slots) *Node {
-	if constLet := w.tryConstLet(e, depth, m); constLet != nil {
+func (l *lowerer) lower(e *xexpr, depth int, m slots) *Node {
+	if constLet := l.tryConstLet(e, depth, m); constLet != nil {
 		return constLet
 	}
 
@@ -471,7 +469,7 @@ func (w *lowerer) lower(e *xexpr, depth int, m slots) *Node {
 		}
 
 		if isConstSlot(slot, true) {
-			return w.constForms[constBase-slot-1]
+			return l.constForms[constBase-slot-1]
 		}
 
 		return slotForm(slot, m)
@@ -493,14 +491,14 @@ func (w *lowerer) lower(e *xexpr, depth int, m slots) *Node {
 		inner[-2] = len(free) + n + 1
 		law := &Law{
 			Arity: len(free) + n,
-			Body: w.lower(body, depth+n, inner),
+			Body: l.lower(body, depth+n, inner),
 		}
 
-		return w.lawForm(law, free, m)
+		return l.lawForm(law, free, m)
 	case xCell:
-		return primNode(12, w.lower(e.kids[0], depth, m), w.lower(e.kids[1], depth, m))
+		return primNode(12, l.lower(e.kids[0], depth, m), l.lower(e.kids[1], depth, m))
 	case xIndex:
-		form := w.lower(e.kids[0], depth, m)
+		form := l.lower(e.kids[0], depth, m)
 
 		for _, step := range steps(e.num) {
 			tag := 9
@@ -514,10 +512,10 @@ func (w *lowerer) lower(e *xexpr, depth int, m slots) *Node {
 
 		return form
 	case xIf:
-		return ifNode(w.lower(e.kids[0], depth, m), w.lower(e.kids[1], depth, m), w.lower(e.kids[2], depth, m))
+		return ifNode(l.lower(e.kids[0], depth, m), l.lower(e.kids[1], depth, m), l.lower(e.kids[2], depth, m))
 	case xApply:
 		if e.kids[0].fix && isFixOfLams(e.kids[1]) {
-			return w.lowerFix(e.kids[1], depth, m)
+			return l.lowerFix(e.kids[1], depth, m)
 		}
 
 		if isLetApp(e, depth, m) {
@@ -528,10 +526,10 @@ func (w *lowerer) lower(e *xexpr, depth int, m slots) *Node {
 			inner[-2] = slot + 1
 			lambda := e.kids[0]
 
-			return letNode(w.lower(e.kids[1], depth, m), w.lower(lambda.kids[0], depth+1, inner))
+			return letNode(l.lower(e.kids[1], depth, m), l.lower(lambda.kids[0], depth+1, inner))
 		}
 
-		return w.lowerApply(e, depth, m)
+		return l.lowerApply(e, depth, m)
 	case xPrim:
 		name, ok := p6PrimNames[e.num]
 		if !ok {
@@ -546,16 +544,16 @@ func (w *lowerer) lower(e *xexpr, depth int, m slots) *Node {
 		args := make([]*Node, 0, len(e.kids))
 
 		for _, k := range e.kids {
-			args = append(args, w.lower(k, depth, m))
+			args = append(args, l.lower(k, depth, m))
 		}
 
 		return primNode(tag, args...)
 	case xConstruct:
-		return conNode(e.num, w.lower(e.kids[0], depth, m))
+		return conNode(e.num, l.lower(e.kids[0], depth, m))
 	case xTagof:
-		return primNode(10, w.lower(e.kids[0], depth, m))
+		return primNode(10, l.lower(e.kids[0], depth, m))
 	case xPayload:
-		return primNode(11, w.lower(e.kids[0], depth, m))
+		return primNode(11, l.lower(e.kids[0], depth, m))
 	}
 
 	convFail("lower: an expression of kind %d is not known", e.op)
@@ -564,7 +562,7 @@ func (w *lowerer) lower(e *xexpr, depth int, m slots) *Node {
 }
 
 // lowerApply lowers an application: the arguments of a chain of applications, as one call (the head is not an application, or the fixed point's own application).
-func (w *lowerer) lowerApply(e *xexpr, depth int, m slots) *Node {
+func (l *lowerer) lowerApply(e *xexpr, depth int, m slots) *Node {
 	var args []*xexpr
 
 	head := e
@@ -576,17 +574,16 @@ func (w *lowerer) lowerApply(e *xexpr, depth int, m slots) *Node {
 
 	if head == e {
 		// A fixed point that is not a lambda of a lambda: an application of it, as it is.
-		return callNode(w.lower(e.kids[0], depth, m), {w.lower(e.kids[1], depth, m)})
+		return callNode(l.lower(e.kids[0], depth, m), {l.lower(e.kids[1], depth, m)})
 	}
 
 	forms := make([]*Node, 0, len(args))
 
 	for _, a := range args {
-		forms = append(forms, w.lower(a, depth, m))
+		forms = append(forms, l.lower(a, depth, m))
 	}
 
-	headForm := w.lower(head, depth, m)
-
+	headForm := l.lower(head, depth, m)
 	// A call of a call is one call with all its arguments: a partial application of a law, applied to more, is the law applied to all of them.
 	if headForm.Op == OpCall {
 		all := append(append([]*Node{}, headForm.Kids[1:]...), forms...)
@@ -598,8 +595,8 @@ func (w *lowerer) lowerApply(e *xexpr, depth int, m slots) *Node {
 }
 
 // lowerExpr lowers a top-level expression (no binders in scope), as Lower.expr does.
-func (w *lowerer) lowerExpr(e *xexpr) *Node {
-	return w.lower(e, 0, {
+func (l *lowerer) lowerExpr(e *xexpr) *Node {
+	return l.lower(e, 0, {
 		-2: 2,
 	})
 }

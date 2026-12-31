@@ -18,7 +18,7 @@ func TestL3Compiles(t *testing.T) {
 	var (
 		// The files that are meant to be refused, by their path under l3Programs, with what the message must hold. There are none.
 		refused map[string]string
-		mu      sync.Mutex
+		mu sync.Mutex
 		running sync.WaitGroup
 	)
 

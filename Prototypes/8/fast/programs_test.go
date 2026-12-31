@@ -47,7 +47,9 @@ func sscanInt(s string, n *int) (int, error) {
 
 	for _, c := range s {
 		if c < '0' || c > '9' {
-			return 0, &parseError{s}
+			return 0, &parseError{
+				s: s,
+			}
 		}
 
 		v = v*10 + int(c-'0')
@@ -120,7 +122,7 @@ func TestPrograms(t *testing.T) {
 		byPath[fx.path][fx.line] = fx
 	}
 
-	passed, total := 0, 0
+	var passed, total int
 
 	for path, tests := range byPath {
 		text, ok := programLoader(path + ".l2")

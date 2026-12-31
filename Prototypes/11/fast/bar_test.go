@@ -8,7 +8,7 @@ import (
 func TestOrPatternLines(t *testing.T) {
 	const (
 		header = "type T = A | B | C | D\nf : T -> Bool -> Int\n"
-		stray  = "this | continues no pattern"
+		stray = "this | continues no pattern"
 	)
 
 	t.Parallel()

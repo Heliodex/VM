@@ -31,6 +31,15 @@ func FileLoader(root string) Loader {
 	}
 }
 
+// listItems are the items of a list.
+func listItems(v Value) (items []Value) {
+	for c, ok := v.(*Cell); ok; c, ok = c.Tail.(*Cell) {
+		items = append(items, c.Head)
+	}
+
+	return
+}
+
 func pipeList(items []Value) Value {
 	var v Value = NIL
 
@@ -42,13 +51,4 @@ func pipeList(items []Value) Value {
 	}
 
 	return v
-}
-
-// listItems are the items of a list.
-func listItems(v Value) (items []Value) {
-	for c, ok := v.(*Cell); ok; c, ok = c.Tail.(*Cell) {
-		items = append(items, c.Head)
-	}
-
-	return
 }

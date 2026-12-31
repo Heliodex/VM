@@ -15,7 +15,6 @@ type (
 		// Slots is how long a frame of the body grows: its arguments and the lets inside one another. It only sizes frames, so that a let does not copy its frame.
 		Slots int
 		Body *Node
-
 		// fn is the function with no arguments yet, made once so that `global` allocates nothing.
 		fn *Fn
 	}
@@ -53,29 +52,11 @@ type (
 	}
 )
 
-// NIL is the nil value.
-var NIL Value = NilT{}
-
 // strTag is the tag of a Str of L2: a constructor whose payload is the list of its code points. The tag is one no sum reaches. The desugarer has the same number (../l2/programs/boot/desugar.l2), and nothing else in L2 knows it.
 const strTag = 1 << 30
 
-// strOf is the Str whose code points are the list.
-func strOf(codes Value) Value {
-	return &Con{
-		Tag: strTag,
-		Payload: codes,
-	}
-}
-
-// codesOf is the list of code points of a Str.
-func codesOf(v Value) (Value, bool) {
-	c, ok := v.(*Con)
-	if !ok || c.Tag != strTag {
-		return nil, false
-	}
-
-	return c.Payload, true
-}
+// NIL is the nil value.
+var NIL Value = NilT{}
 
 // KindOf is the kind number of a value (SPEC.md section 1).
 func KindOf(v Value) int {
@@ -111,6 +92,16 @@ func NewDef(index, arity int, body *Node) *Def {
 	return d
 }
 
+// codesOf is the list of code points of a Str.
+func codesOf(v Value) (Value, bool) {
+	c, ok := v.(*Con)
+	if !ok || c.Tag != strTag {
+		return nil, false
+	}
+
+	return c.Payload, true
+}
+
 // letDepth is the most lets of a node that are inside one another.
 func letDepth(n *Node) int {
 	if n.Op == OpLet {
@@ -130,4 +121,12 @@ func letDepth(n *Node) int {
 func (d *Def) setBody(body *Node) {
 	d.Body = body
 	d.Slots = d.Arity + letDepth(body)
+}
+
+// strOf is the Str whose code points are the list.
+func strOf(codes Value) Value {
+	return &Con{
+		Tag: strTag,
+		Payload: codes,
+	}
 }

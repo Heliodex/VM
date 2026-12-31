@@ -21,7 +21,7 @@ type (
 	// A part of the syntax as a tree that can be changed: a constructor or record of a type of ast.l3, a tuple, a list, or an Int or Str.
 	l3Node struct {
 		kind string
-		tag  int
+		tag int
 		kids []*l3Node
 		atom Value
 	}
@@ -99,7 +99,14 @@ var (
 		"NonZero",
 	}
 	// The records of ast.l3 that are not the one value of a constructor, whose fields are read in the same way. The declarations that hold one record are among them.
-	l3Records = map[string]string{"AliasDecl": "(i s [s] Syn i)", "Arm": "(Pat [Expr] Expr i)", "ConstDecl": "(i s i i)", "Def": "(i s [(s s i)] Syn [Pat] Expr i)", "TestDecl": "([(s Syn i)] Expr i)", "TypeDecl": "(i s [s] TBody i)"}
+	l3Records = map[string]string{
+		"AliasDecl": "(i s [s] Syn i)",
+		"Arm": "(Pat [Expr] Expr i)",
+		"ConstDecl": "(i s i i)",
+		"Def": "(i s [(s s i)] Syn [Pat] Expr i)",
+		"TestDecl": "([(s Syn i)] Expr i)",
+		"TypeDecl": "(i s [s] TBody i)",
+	}
 	// The values of each constructor of the types of ast.l3, in order: i is an Int, s a Str, a name of a type, [x] a list and (x y) a tuple; o is an Option, which is carried as it is.
 	l3Syntax = map[string][]string{
 		"Decl": {"s s i", "TypeDecl", "AliasDecl", "Def", "TestDecl", "ConstDecl"},
@@ -146,7 +153,7 @@ var (
 			"s Pat i",
 			"Pat i",
 		},
-		"Syn":   {"s i", "s s [Syn] i", "Syn i", "[Syn] i", "Syn Syn i"},
+		"Syn": {"s i", "s s [Syn] i", "Syn i", "[Syn] i", "Syn Syn i"},
 		"TBody": {"[(s [Syn] i)]", "[(s Syn i)]"},
 	}
 	// Pieces that the random texts are made of: what the tokenizer or the layout treats apart from other characters.
@@ -356,7 +363,7 @@ func l3Read(kind string, v Value) *l3Node {
 func (t *l3Typed) bind(name, typ string) {
 	t.vars = append(t.vars, {
 		name: name,
-		typ:  typ,
+		typ: typ,
 	})
 }
 
@@ -591,19 +598,19 @@ type l3Typed struct {
 		name, typ string
 	}
 	funcs []struct {
-		name   string
-		args   []string
+		name string
+		args []string
 		result string
 	}
 	// returns is the result of the enclosing definition, for ?.
 	returns string
-	next    int
+	next int
 	// quoting is whether the expression being made is in the braces of a backtick string.
 	quoting bool
 	// used are the names that have been read, and unread the marks whose new value has not been, by name: nothing may be unused. A mark's line is written as a token, and lines says what each stands for, plain what it is without @.
-	used                 map[string]bool
+	used map[string]bool
 	unread, lines, plain map[string]string
-	marks                int
+	marks int
 }
 
 func (g l3Generator) expr(depth, indent int) string {
@@ -804,8 +811,8 @@ func (g *l3Typed) expr(t string, depth int) string {
 			return "(" + next(of) + " is " + g.pick(map[string][]string{
 				"(Int, Str)": {`(_, "a")`},
 				"Option Int": {"None", "Some (1 | 2)"},
-				"Shape":      {"Circle _", "Rect 1 _ | Named _ _"},
-				"[Int]":      {"[]", "_ :: _", "[_, 1]"},
+				"Shape": {"Circle _", "Rect 1 _ | Named _ _"},
+				"[Int]": {"[]", "_ :: _", "[_, 1]"},
 			}[of]...) + ")"
 		case 4:
 			return "(same " + next(of) + " " + next(of) + ")"
@@ -965,7 +972,7 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 	if depth < 2 && g.r.IntN(3) == 0 {
 		type arm struct {
 			pattern string
-			binds   []string
+			binds []string
 		}
 
 		of := g.pick("Shape", "Option Int", "[Int]", "(Int, Str)", "Bool", "Int", "~", "Result ~ Str", "Natural")
@@ -981,97 +988,97 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 			arms = {
 				{
 					pattern: "Circle " + n,
-					binds:   {n, "Int"},
+					binds: {n, "Int"},
 				},
 				{
 					pattern: "Rect 0 " + n + " | Rect " + n + " _",
-					binds:   {n, "Int"},
+					binds: {n, "Int"},
 				},
 				{
 					pattern: "Named " + n + " (Circle _)",
-					binds:   {n, "Str"},
+					binds: {n, "Str"},
 				},
 				{
 					pattern: "Named _ " + n,
-					binds:   {n, "Shape"},
+					binds: {n, "Shape"},
 				},
 			}
 		case "Option Int":
 			arms = {
 				{
 					pattern: "Some 0",
-					binds:   nil,
+					binds: nil,
 				},
 				{
 					pattern: "Some " + n,
-					binds:   {n, "Int"},
+					binds: {n, "Int"},
 				},
 				{
 					pattern: "None",
-					binds:   nil,
+					binds: nil,
 				},
 			}
 		case "[Int]":
 			arms = {
 				{
 					pattern: "[]",
-					binds:   nil,
+					binds: nil,
 				},
 				{
 					pattern: "[1]",
-					binds:   nil,
+					binds: nil,
 				},
 				{
 					pattern: n + " :: _ :: _",
-					binds:   {n, "Int"},
+					binds: {n, "Int"},
 				},
 				{
 					pattern: "(_ :: _) as " + n,
-					binds:   {n, "[Int]"},
+					binds: {n, "[Int]"},
 				},
 			}
 		case "(Int, Str)":
 			arms = {
 				{
 					pattern: "(0, _)",
-					binds:   nil,
+					binds: nil,
 				},
 				{
 					pattern: `(_, "a")`,
-					binds:   nil,
+					binds: nil,
 				},
 				{
 					pattern: "(" + n + ", _)",
-					binds:   {n, "Int"},
+					binds: {n, "Int"},
 				},
 			}
 		case "Bool":
 			arms = {
 				{
 					pattern: "True",
-					binds:   nil,
+					binds: nil,
 				},
 				{
 					pattern: "False",
-					binds:   nil,
+					binds: nil,
 				},
 			}
 		case "~":
 			arms = {
 				{
 					pattern: "~",
-					binds:   nil,
+					binds: nil,
 				},
 			}
 		case "Natural":
 			arms = {
 				{
 					pattern: "0",
-					binds:   nil,
+					binds: nil,
 				},
 				{
 					pattern: n + " + 1",
-					binds:   {n, "Natural"},
+					binds: {n, "Natural"},
 				},
 			}
 
@@ -1079,19 +1086,19 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 				arms = {
 					{
 						pattern: "0",
-						binds:   nil,
+						binds: nil,
 					},
 					{
 						pattern: "1",
-						binds:   nil,
+						binds: nil,
 					},
 					{
 						pattern: n + " + 1",
-						binds:   {n, "Natural"},
+						binds: {n, "Natural"},
 					},
 					{
 						pattern: "_ + 1",
-						binds:   nil,
+						binds: nil,
 					},
 				}
 			}
@@ -1099,26 +1106,26 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 			arms = {
 				{
 					pattern: "Ok ~",
-					binds:   nil,
+					binds: nil,
 				},
 				{
 					pattern: "Err " + n,
-					binds:   {n, "Str"},
+					binds: {n, "Str"},
 				},
 			}
 		default:
 			arms = {
 				{
 					pattern: "0 | 1",
-					binds:   nil,
+					binds: nil,
 				},
 				{
 					pattern: "-1",
-					binds:   nil,
+					binds: nil,
 				},
 				{
 					pattern: n,
-					binds:   {n, "Int"},
+					binds: {n, "Int"},
 				},
 			}
 		}
@@ -1283,8 +1290,8 @@ func (t *l3Typed) program() string {
 		fmt.Fprintf(&b, "%s%s =\n%s\n", name, written, body)
 
 		t.funcs = append(t.funcs, {
-			name:   name,
-			args:   args,
+			name: name,
+			args: args,
 			result: result,
 		})
 	}

@@ -2,17 +2,24 @@ package fast
 
 import "fmt"
 
-// Modules and the linker (../../10/DESIGN.md). A module is one file's definitions, as the lift stage gives them (../l3/compiler/lift.l3), and Link makes the table the machine runs.
 type (
+	// linkWork is a form of a module that is still to be read, and where its node goes.
+	linkWork struct {
+		v Value
+		dst **Node
+	}
+
+	// Modules and the linker (../../10/DESIGN.md). A module is one file's definitions, as the lift stage gives them (../l3/compiler/lift.l3), and Link makes the table the machine runs.
+
 	// Module is a compiled program: its definitions, and the number of the one that is its value.
 	Module struct {
 		Export int
-		defs   []moduleDef
+		defs []moduleDef
 	}
 
 	moduleDef struct {
 		arity, line int
-		body        Value
+		body Value
 	}
 
 	linker struct {
@@ -49,7 +56,7 @@ func badf(format string, args ...any) {
 
 func callOf(f *Node, args ...*Node) *Node {
 	return {
-		Op:   OpCall,
+		Op: OpCall,
 		Kids: append([]*Node{f}, args...),
 	}
 }
@@ -60,9 +67,18 @@ func (l *linker) global(i int) *Node {
 	}
 
 	return {
-		Op:  OpGlobal,
+		Op: OpGlobal,
 		Def: l.defs[i],
 	}
+}
+
+// listOfFields is the items of a list of a module's, which must be one.
+func listOfFields(list Value) (out []Value) {
+	for ; list != NIL; list = fieldsOf(list, 2)[1] {
+		out = append(out, fieldsOf(list, 2)[0])
+	}
+
+	return out
 }
 
 func numberOf(v Value) int {
@@ -91,7 +107,7 @@ func ModuleOf(v Value) (m *Module, err error) {
 	top := fieldsOf(v, 3)
 	m = {
 		Export: numberOf(top[0]),
-		defs:   make([]moduleDef, numberOf(top[1])),
+		defs: make([]moduleDef, numberOf(top[1])),
 	}
 
 	for list := top[2]; list != NIL; list = fieldsOf(list, 2)[1] {
@@ -104,48 +120,12 @@ func ModuleOf(v Value) (m *Module, err error) {
 
 		m.defs[i] = {
 			arity: numberOf(d[1]),
-			line:  numberOf(d[2]),
-			body:  d[3],
+			line: numberOf(d[2]),
+			body: d[3],
 		}
 	}
 
 	return m, nil
-}
-
-// linkWork is a form of a module that is still to be read, and where its node goes.
-type linkWork struct {
-	v   Value
-	dst **Node
-}
-
-// form reads a form of a module. What is left to read is kept in a slice, not on Go's stack, so a form of any depth can be read.
-func (l *linker) form(root Value) *Node {
-	var out *Node
-
-	todo := []linkWork{{root, &out}}
-
-	for len(todo) > 0 {
-		w := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-
-		n, parts := l.node(w.v)
-		*w.dst = n
-
-		if parts == nil {
-			continue
-		}
-
-		if n.Kids == nil {
-			n.Kids = make([]*Node, len(parts))
-		}
-
-		// Pushed from the last, so that the first mistake is the one reported.
-		for i := len(parts) - 1; i >= 0; i-- {
-			todo = append(todo, {parts[i], &n.Kids[i]})
-		}
-	}
-
-	return out
 }
 
 // node is the node of a form, and the forms of its parts, which are still to be read into its Kids.
@@ -158,7 +138,7 @@ func (l *linker) node(v Value) (*Node, []Value) {
 	switch tag {
 	case fmLit:
 		return {
-			Op:  OpLit,
+			Op: OpLit,
 			Lit: valuesOf(v, 1)[0],
 		}, nil
 	case fmBytes:
@@ -168,12 +148,12 @@ func (l *linker) node(v Value) (*Node, []Value) {
 		}
 
 		return {
-			Op:  OpLit,
+			Op: OpLit,
 			Lit: s,
 		}, nil
 	case fmArg:
 		return {
-			Op:    OpArg,
+			Op: OpArg,
 			Index: numberOf(valuesOf(v, 1)[0]),
 		}, nil
 	case fmGlobal:
@@ -195,7 +175,9 @@ func (l *linker) node(v Value) (*Node, []Value) {
 		places := make([]*Node, len(bodies))
 
 		for i := range places {
-			places[i] = &Node{Index: i}
+			places[i] = {
+				Index: i,
+			}
 		}
 
 		n := switchOn(nil, labels, places, nil)
@@ -209,7 +191,9 @@ func (l *linker) node(v Value) (*Node, []Value) {
 	case fmLookup:
 		p := valuesOf(v, 4)
 
-		return {Op: OpLookup}, p
+		return {
+			Op: OpLookup,
+		}, p
 	case fmFall:
 		return {
 			Op: OpFall,
@@ -217,20 +201,28 @@ func (l *linker) node(v Value) (*Node, []Value) {
 	case fmCall:
 		p := valuesOf(v, 2)
 
-		return {Op: OpCall}, append([]Value{p[0]}, listOfFields(p[1])...)
+		return {
+			Op: OpCall,
+		}, append([]Value{p[0]}, listOfFields(p[1])...)
 	case fmMake:
-		return {Op: OpMake}, listOfFields(valuesOf(v, 1)[0])
+		return {
+			Op: OpMake,
+		}, listOfFields(valuesOf(v, 1)[0])
 	case fmField:
 		p := valuesOf(v, 2)
 
 		return {
-			Op:    OpField,
+			Op: OpField,
 			Index: numberOf(p[0]),
 		}, p[1:]
 	case fmIf:
-		return {Op: OpIf}, valuesOf(v, 3)
+		return {
+			Op: OpIf,
+		}, valuesOf(v, 3)
 	case fmLet:
-		return {Op: OpLet}, valuesOf(v, 2)
+		return {
+			Op: OpLet,
+		}, valuesOf(v, 2)
 	case fmPrim:
 		p := valuesOf(v, 2)
 		op := numberOf(p[0])
@@ -241,7 +233,7 @@ func (l *linker) node(v Value) (*Node, []Value) {
 		}
 
 		return {
-			Op:  OpPrim,
+			Op: OpPrim,
 			Tag: op,
 		}, kids
 	}
@@ -251,13 +243,39 @@ func (l *linker) node(v Value) (*Node, []Value) {
 	return nil, nil
 }
 
-// listOfFields is the items of a list of a module's, which must be one.
-func listOfFields(list Value) (out []Value) {
-	for ; list != NIL; list = fieldsOf(list, 2)[1] {
-		out = append(out, fieldsOf(list, 2)[0])
+// form reads a form of a module. What is left to read is kept in a slice, not on Go's stack, so a form of any depth can be read.
+func (l *linker) form(root Value) (out *Node) {
+	todo := []linkWork{
+		{
+			v: root,
+			dst: &out,
+		},
 	}
 
-	return out
+	for len(todo) > 0 {
+		w := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		n, parts := l.node(w.v)
+		*w.dst = n
+
+		if parts == nil {
+			continue
+		}
+
+		if n.Kids == nil {
+			n.Kids = make([]*Node, len(parts))
+		}
+
+		// Pushed from the last, so that the first mistake is the one reported.
+		for i := len(parts) - 1; i >= 0; i-- {
+			todo = append(todo, {
+				v: parts[i],
+				dst: &n.Kids[i],
+			})
+		}
+	}
+
+	return
 }
 
 // Link gives the program whose entry applies the module's value to the input.
@@ -290,7 +308,7 @@ func Link(m *Module) (p *Program, err error) {
 	export := l.global(m.Export)
 	entry := NewDef(len(l.defs), 1, nil)
 
-	if err := entry.setBody(callOf(export, &Node{
+	if err := entry.setBody(callOf(export, {
 		Op: OpArg,
 	})); err != nil {
 		return nil, err
@@ -299,7 +317,7 @@ func Link(m *Module) (p *Program, err error) {
 	l.defs = append(l.defs, entry)
 
 	return {
-		Defs:  l.defs,
+		Defs: l.defs,
 		Entry: entry.Index,
 	}, nil
 }

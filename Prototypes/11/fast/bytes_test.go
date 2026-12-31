@@ -7,64 +7,10 @@ import (
 	"testing"
 )
 
-// The primitives on bytes (../SPEC.md section 5), and bytes as keys, in equality and in the binary format.
-func TestBytesPrimitives(t *testing.T) {
-	t.Parallel()
-
-	list := func(items ...Value) Value {
-		return listOf(items)
-	}
-
-	for _, c := range []struct {
-		name string
-		op   int
-		args []Value
-		want Value
-		fail string
-	}{
-		{"length", primLength, []Value{Bytes("abc")}, Small(3), ""},
-		{"length of none", primLength, []Value{Bytes("")}, Small(0), ""},
-		{"length of a list", primLength, []Value{NIL}, nil, "not bytes"},
-		{"at", primAt, []Value{Bytes("a\xff"), Small(1)}, Small(255), ""},
-		{"at the end", primAt, []Value{Bytes("a"), Small(1)}, nil, "do not have"},
-		{"at before", primAt, []Value{Bytes("a"), Small(-1)}, nil, "do not have"},
-		{"at a huge number", primAt, []Value{Bytes("a"), mul(Small(1<<62), Small(1<<62))}, nil, "do not have"},
-		{"at bytes", primAt, []Value{Bytes("a"), Bytes("a")}, nil, "not an integer"},
-		{"slice", primSlice, []Value{Bytes("abc"), Small(1), Small(3)}, Bytes("bc"), ""},
-		{"empty slice", primSlice, []Value{Bytes("abc"), Small(3), Small(3)}, Bytes(""), ""},
-		{"slice backwards", primSlice, []Value{Bytes("abc"), Small(2), Small(1)}, nil, "do not have"},
-		{"slice past", primSlice, []Value{Bytes("abc"), Small(0), Small(4)}, nil, "do not have"},
-		{"slice to no integer", primSlice, []Value{Bytes("abc"), Small(0), NIL}, nil, "not an integer"},
-		{"join", primJoin, []Value{list(Bytes("ab"), Bytes(""), Bytes("c"))}, Bytes("abc"), ""},
-		{"join none", primJoin, []Value{NIL}, Bytes(""), ""},
-		{"join integers", primJoin, []Value{list(Small(1))}, nil, "not bytes"},
-		{"join no list", primJoin, []Value{Bytes("a")}, nil, "not a list"},
-		{"pack", primPack, []Value{list(Small(0), Small(97), Small(255))}, Bytes("\x00a\xff"), ""},
-		{"pack none", primPack, []Value{NIL}, Bytes(""), ""},
-		{"pack 256", primPack, []Value{list(Small(256))}, nil, "no byte"},
-		{"pack -1", primPack, []Value{list(Small(-1))}, nil, "no byte"},
-		{"pack no list", primPack, []Value{Small(1)}, nil, "not a list"},
-		{"lt", primLess, []Value{Bytes("\x01\xff"), Bytes("\x02")}, Small(1), ""},
-		{"a shorter beginning", primLess, []Value{Bytes("a"), Bytes("ab")}, Small(1), ""},
-		{"integers before bytes", primLess, []Value{Small(5), Bytes("")}, Small(1), ""},
-		{"bytes before blocks", primLess, []Value{Bytes("z"), NIL}, Small(1), ""},
-		{"blocks not before bytes", primLess, []Value{NIL, Bytes("z")}, Small(0), ""},
-		{"inside blocks", primLess, []Value{list(Bytes("a"), Small(2)), list(Bytes("a"), Small(3))}, Small(1), ""},
-		{"eq", primEq, []Value{list(Bytes("a")), list(Bytes("a"))}, Small(1), ""},
-		{"not eq", primEq, []Value{Bytes("a"), Bytes("b")}, Small(0), ""},
-		{"not a block", primEq, []Value{Bytes(""), NIL}, Small(0), ""},
-	} {
-		got, msg := prim(c.op, c.args)
-		if c.fail == "" && (msg != "" || got != c.want && FormatValue(got) != FormatValue(c.want)) || c.fail != "" && !strings.Contains(msg, c.fail) {
-			t.Errorf("%s: %v %q", c.name, got, msg)
-		}
-	}
-}
-
 func TestBytesKeptAndKeyed(t *testing.T) {
 	t.Parallel()
 
-	v := block([]Value{Bytes(""), Bytes("\x00é"), Bytes(strings.Repeat("x", 300))})
+	v := block({Bytes(""), Bytes("\x00é"), Bytes(strings.Repeat("x", 300))})
 
 	b, err := EncodeValue(v)
 	if err != nil {
@@ -87,8 +33,248 @@ func TestBytesKeptAndKeyed(t *testing.T) {
 	}
 
 	m := (*Map)(nil).Put(Bytes("b"), Small(2)).Put(Bytes("a"), Small(1))
+
 	if got, ok := m.Get(Bytes("b")); !ok || got != Small(2) {
 		t.Errorf("get: %v %v", got, ok)
+	}
+}
+
+// The primitives on bytes (../SPEC.md section 5), and bytes as keys, in equality and in the binary format.
+func TestBytesPrimitives(t *testing.T) {
+	t.Parallel()
+
+	list := func(items ...Value) Value {
+		return listOf(items)
+	}
+
+	for _, c := range []struct {
+		name string
+		op int
+		args []Value
+		want Value
+		fail string
+	}{
+		{
+			name: "length",
+			op: primLength,
+			args: {Bytes("abc")},
+			want: Small(3),
+			fail: "",
+		},
+		{
+			name: "length of none",
+			op: primLength,
+			args: {Bytes("")},
+			want: Small(0),
+			fail: "",
+		},
+		{
+			name: "length of a list",
+			op: primLength,
+			args: {NIL},
+			want: nil,
+			fail: "not bytes",
+		},
+		{
+			name: "at",
+			op: primAt,
+			args: {Bytes("a\xff"), Small(1)},
+			want: Small(255),
+			fail: "",
+		},
+		{
+			name: "at the end",
+			op: primAt,
+			args: {Bytes("a"), Small(1)},
+			want: nil,
+			fail: "do not have",
+		},
+		{
+			name: "at before",
+			op: primAt,
+			args: {Bytes("a"), Small(-1)},
+			want: nil,
+			fail: "do not have",
+		},
+		{
+			name: "at a huge number",
+			op: primAt,
+			args: {Bytes("a"), mul(Small(1<<62), Small(1<<62))},
+			want: nil,
+			fail: "do not have",
+		},
+		{
+			name: "at bytes",
+			op: primAt,
+			args: {Bytes("a"), Bytes("a")},
+			want: nil,
+			fail: "not an integer",
+		},
+		{
+			name: "slice",
+			op: primSlice,
+			args: {Bytes("abc"), Small(1), Small(3)},
+			want: Bytes("bc"),
+			fail: "",
+		},
+		{
+			name: "empty slice",
+			op: primSlice,
+			args: {Bytes("abc"), Small(3), Small(3)},
+			want: Bytes(""),
+			fail: "",
+		},
+		{
+			name: "slice backwards",
+			op: primSlice,
+			args: {Bytes("abc"), Small(2), Small(1)},
+			want: nil,
+			fail: "do not have",
+		},
+		{
+			name: "slice past",
+			op: primSlice,
+			args: {Bytes("abc"), Small(0), Small(4)},
+			want: nil,
+			fail: "do not have",
+		},
+		{
+			name: "slice to no integer",
+			op: primSlice,
+			args: {Bytes("abc"), Small(0), NIL},
+			want: nil,
+			fail: "not an integer",
+		},
+		{
+			name: "join",
+			op: primJoin,
+			args: {list(Bytes("ab"), Bytes(""), Bytes("c"))},
+			want: Bytes("abc"),
+			fail: "",
+		},
+		{
+			name: "join none",
+			op: primJoin,
+			args: {NIL},
+			want: Bytes(""),
+			fail: "",
+		},
+		{
+			name: "join integers",
+			op: primJoin,
+			args: {list(Small(1))},
+			want: nil,
+			fail: "not bytes",
+		},
+		{
+			name: "join no list",
+			op: primJoin,
+			args: {Bytes("a")},
+			want: nil,
+			fail: "not a list",
+		},
+		{
+			name: "pack",
+			op: primPack,
+			args: {list(Small(0), Small(97), Small(255))},
+			want: Bytes("\x00a\xff"),
+			fail: "",
+		},
+		{
+			name: "pack none",
+			op: primPack,
+			args: {NIL},
+			want: Bytes(""),
+			fail: "",
+		},
+		{
+			name: "pack 256",
+			op: primPack,
+			args: {list(Small(256))},
+			want: nil,
+			fail: "no byte",
+		},
+		{
+			name: "pack -1",
+			op: primPack,
+			args: {list(Small(-1))},
+			want: nil,
+			fail: "no byte",
+		},
+		{
+			name: "pack no list",
+			op: primPack,
+			args: {Small(1)},
+			want: nil,
+			fail: "not a list",
+		},
+		{
+			name: "lt",
+			op: primLess,
+			args: {Bytes("\x01\xff"), Bytes("\x02")},
+			want: Small(1),
+			fail: "",
+		},
+		{
+			name: "a shorter beginning",
+			op: primLess,
+			args: {Bytes("a"), Bytes("ab")},
+			want: Small(1),
+			fail: "",
+		},
+		{
+			name: "integers before bytes",
+			op: primLess,
+			args: {Small(5), Bytes("")},
+			want: Small(1),
+			fail: "",
+		},
+		{
+			name: "bytes before blocks",
+			op: primLess,
+			args: {Bytes("z"), NIL},
+			want: Small(1),
+			fail: "",
+		},
+		{
+			name: "blocks not before bytes",
+			op: primLess,
+			args: {NIL, Bytes("z")},
+			want: Small(0),
+			fail: "",
+		},
+		{
+			name: "inside blocks",
+			op: primLess,
+			args: {list(Bytes("a"), Small(2)), list(Bytes("a"), Small(3))},
+			want: Small(1),
+			fail: "",
+		},
+		{
+			name: "eq",
+			op: primEq,
+			args: {list(Bytes("a")), list(Bytes("a"))},
+			want: Small(1),
+			fail: "",
+		},
+		{
+			name: "not eq",
+			op: primEq,
+			args: {Bytes("a"), Bytes("b")},
+			want: Small(0),
+			fail: "",
+		},
+		{
+			name: "not a block",
+			op: primEq,
+			args: {Bytes(""), NIL},
+			want: Small(0),
+			fail: "",
+		},
+	} {
+		if got, msg := prim(c.op, c.args); c.fail == "" && (msg != "" || got != c.want && FormatValue(got) != FormatValue(c.want)) || c.fail != "" && !strings.Contains(msg, c.fail) {
+			t.Errorf("%s: %v %q", c.name, got, msg)
+		}
 	}
 }
 
@@ -101,7 +287,23 @@ func TestStrCoding(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	edges := []rune{0, 1, 'a', 0x7f, 0x80, 0x7ff, 0x800, 0xd7ff, 0xe000, 0xfffd, 0xffff, 0x10000, 0x3ffff, 0x40000, 0x10ffff}
+	edges := []rune{
+		0,
+		1,
+		'a',
+		0x7f,
+		0x80,
+		0x7ff,
+		0x800,
+		0xd7ff,
+		0xe000,
+		0xfffd,
+		0xffff,
+		0x1_0000,
+		0x3_ffff,
+		0x4_0000,
+		0x10_ffff,
+	}
 	text := string(edges) + "é€😀 ab"
 
 	for _, r := range edges {
@@ -134,6 +336,8 @@ func TestStrCoding(t *testing.T) {
 
 // str.split, which searches the bytes, splits as Go does at separators of every width.
 func TestStrSplit(t *testing.T) {
+	const text string = "a€é😀b€€è😁₭a\néé" + "😀"
+
 	t.Parallel()
 
 	stages, err := L3Stages()
@@ -143,16 +347,15 @@ func TestStrSplit(t *testing.T) {
 
 	// A separator of each width, each with another that shares its first byte or its last.
 	separators := []rune{'a', 'é', 'è', '€', '₭', '😀', '😁'}
-	text := "a€é😀b€€è😁₭a\néé" + "😀"
 
 	var calls []string
 
 	for _, r := range separators {
-		calls = append(calls, fmt.Sprintf("str.join \"|\" (str.split %d s)", r))
+		calls = append(calls, fmt.Sprintf(`str.join "|" (str.split %d s)`, r))
 	}
 
 	// A number that is no code point splits nowhere.
-	calls = append(calls, "str.join \"|\" (str.split (-1) s)", "str.join \"|\" (str.split 55296 s)")
+	calls = append(calls, `str.join "|" (str.split (-1) s)`, `str.join "|" (str.split 55296 s)`)
 
 	c, err := CompileL3(stages, files({
 		"a.l3": "use str\npub main : Str -> Str\nmain s = str.join \"/\" [" + strings.Join(calls, ", ") + "]\n",

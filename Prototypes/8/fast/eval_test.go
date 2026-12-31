@@ -62,7 +62,7 @@ func countdown() *Law {
 
 // TestTailCallsDoNotNest: a loop of thirty million tail calls runs in the stack of one call, with the spec's steps (ten a turn, and the entry).
 func TestTailCallsDoNotNest(t *testing.T) {
-	const n = 3000000
+	const n = 3_000_000
 
 	if out := Run(countdown(), Small(n), 1e9); out.Status != "value" || out.Steps != 10*n+6 {
 		t.Fatalf("countdown %d: %s after %d steps, want value after %d", n, out.Status, out.Steps, 10*n+6)
@@ -140,7 +140,7 @@ func total() *Law {
 
 // TestNestedCallsWithinLimit: a call nested in calls, a hundred thousand deep, gives its value.
 func TestNestedCallsWithinLimit(t *testing.T) {
-	const n = 100000
+	const n = 100_000
 
 	if out := Run(total(), Small(n), 1e10); out.Status != "value" {
 		t.Fatalf("total %d: %s", n, out.Status)
@@ -149,7 +149,7 @@ func TestNestedCallsWithinLimit(t *testing.T) {
 
 // TestNestingLimitEndsTheRun: past MaxNesting the run ends with host_limit, not with the Go stack overflowing.
 func TestNestingLimitEndsTheRun(t *testing.T) {
-	const n = 400000
+	const n = 400_000
 
 	if out := Run(total(), Small(n), 1e12); out.Status != "host_limit" {
 		t.Fatalf("total %d: %s, want host_limit", n, out.Status)

@@ -10,31 +10,31 @@ import (
 type (
 	// valueWork is something left to read of a value: a slot, or what follows the key or the value of a map's entry.
 	valueWork struct {
-		dst    *Value
-		m      *mapRead
+		dst *Value
+		m *mapRead
 		hasKey bool
 	}
 
 	// mapRead is a map whose entries are being read, left of them still to go.
 	mapRead struct {
-		dst            *Value
-		m              *Map
+		dst *Value
+		m *Map
 		key, val, last Value
-		left           int
+		left int
 	}
 
 	// formWork is a form whose parts are being read. A switch has its count of cases still to come when cases is below 0.
 	formWork struct {
-		op           Op
-		index, tag   int
-		kids         []*Node
-		labels       []int
+		op Op
+		index, tag int
+		kids []*Node
+		labels []int
 		count, cases int
 	}
 
 	// writeWork is something left to write of a form: a form, or a number that stands between forms.
 	writeWork struct {
-		n   *Node
+		n *Node
 		num int
 	}
 
@@ -44,7 +44,7 @@ type (
 		p int
 		// nodePool and kidPool are the pools the forms are read into, so a program's nodes are a few large arrays, not many small objects: the collector scans every object it finds, and a program is scanned each cycle.
 		nodePool []Node
-		kidPool  []*Node
+		kidPool []*Node
 		// defs is the table being read, which `global` names.
 		defs []*Def
 	}
@@ -59,31 +59,31 @@ type (
 const (
 	// The first byte of a program, and of a value.
 	programHeader = 0
-	valueHeader   = 1
+	valueHeader = 1
 	// The tags of a value.
-	vNil   = 0
-	vCell  = 1
-	vPos   = 2
-	vNeg   = 3
+	vNil = 0
+	vCell = 1
+	vPos = 2
+	vNeg = 3
 	vBlock = 5
 	vBytes = 6
-	vMap   = 8
+	vMap = 8
 	// The tags of a form.
-	fLit    = 0x00
-	fArg    = 0x01
+	fLit = 0x00
+	fArg = 0x01
 	fGlobal = 0x02
-	fCall   = 0x03
-	fIf     = 0x04
-	fLet    = 0x05
-	fPrim   = 0x06
-	fMake   = 0x07
-	fField  = 0x08
+	fCall = 0x03
+	fIf = 0x04
+	fLet = 0x05
+	fPrim = 0x06
+	fMake = 0x07
+	fField = 0x08
 	fSwitch = 0x09
-	fFall   = 0x0a
+	fFall = 0x0a
 	fLookup = 0x0b
 	// The tags of a form's constant.
-	cPos   = 0x00
-	cNeg   = 0x01
+	cPos = 0x00
+	cNeg = 0x01
 	cBytes = 0x02
 	// maxPos is 2^53 - 1: the largest position a reader accepts.
 	maxPos = 1<<53 - 1
@@ -256,232 +256,6 @@ func (w *writer) integer(v Value, pos, neg byte) {
 	}
 }
 
-// pos writes a position, which is a count, an index, a tag or an arity.
-func (w *writer) pos(n int) error {
-	if n < 0 {
-		return errors.New("binary: a position must be a whole number from 0 up")
-	}
-
-	w.mag(uint64(n))
-
-	return nil
-}
-
-// value writes a value. What is still to be written is kept in a slice, not on Go's stack, so a value of any depth can be written.
-func (w *writer) value(v Value) error {
-	todo := []Value{v}
-
-	for len(todo) > 0 {
-		v, todo = todo[len(todo)-1], todo[:len(todo)-1]
-
-		switch x := v.(type) {
-		case *Cell:
-			w.buf = append(w.buf, vCell)
-			todo = append(todo, x.Tail, x.Head)
-		case *Block:
-			w.buf = append(w.buf, vBlock)
-
-			w.mag(uint64(len(x.Fields)))
-
-			for _, f := range slices.Backward(x.Fields) {
-				todo = append(todo, f)
-			}
-		case Bytes:
-			w.buf = append(w.buf, vBytes)
-
-			w.mag(uint64(len(x)))
-
-			w.buf = append(w.buf, x...)
-		case *Fn:
-			return errors.New("binary: a function has no binary form")
-		case *Map:
-			w.buf = append(w.buf, vMap)
-
-			w.mag(uint64(x.Len()))
-
-			from := len(todo)
-
-			x.Each(func(key, val Value) bool {
-				todo = append(todo, key, val)
-
-				return true
-			})
-			slices.Reverse(todo[from:])
-		case *big.Int, Small:
-			w.integer(v, vPos, vNeg)
-		case NilT:
-			w.buf = append(w.buf, vNil)
-		}
-	}
-
-	return nil
-}
-
-// value reads a value. What is still to be read is kept in a slice, not on Go's stack, so a value of any depth can be read.
-func (r *reader) value() (Value, error) {
-	var out Value
-
-	todo := []valueWork{{dst: &out}}
-	// wanted is how many values are still to be read into a slot. Each takes a byte at least, so no count makes room for more than the bytes can hold.
-	wanted := 1
-
-	// room is n more slots to be read, unless the bytes cannot hold them.
-	room := func(n int) error {
-		if n > len(r.s)-r.p-wanted {
-			return errors.New("binary: the bytes end before a value is complete")
-		}
-
-		wanted += n
-
-		return nil
-	}
-
-	for len(todo) > 0 {
-		work := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-
-		if m := work.m; m != nil {
-			if !work.hasKey {
-				if !isKey(m.key) {
-					return nil, errors.New("binary: a map key has no function or map in it")
-				}
-
-				if m.last != nil && !before(m.last, m.key) {
-					return nil, errors.New("binary: the keys of a map are in increasing order")
-				}
-
-				todo = append(todo, {m: m, hasKey: true}, {dst: &m.val})
-
-				continue
-			}
-
-			m.m, m.last = m.m.Put(m.key, m.val), m.key
-
-			if m.left--; m.left > 0 {
-				todo = append(todo, {m: m}, {dst: &m.key})
-			} else {
-				*m.dst = m.m
-			}
-
-			continue
-		}
-
-		t, err := r.byteOf("a value")
-		if err != nil {
-			return nil, err
-		}
-
-		wanted--
-
-		dst := work.dst
-
-		switch t {
-		case vNil:
-			*dst = NIL
-		case vCell:
-			if err := room(2); err != nil {
-				return nil, err
-			}
-
-			c := &Cell{}
-			*dst = c
-			todo = append(todo, {dst: &c.Tail}, {dst: &c.Head})
-		case vBlock:
-			n, err := r.pos("a count")
-			if err != nil {
-				return nil, err
-			}
-
-			if err := room(n); err != nil {
-				return nil, err
-			}
-
-			switch n {
-			case 0:
-				*dst = NIL
-			case 2:
-				c := &Cell{}
-				*dst = c
-				todo = append(todo, {dst: &c.Tail}, {dst: &c.Head})
-			default:
-				b := newBlock(n)
-				*dst = b
-
-				for i := n - 1; i >= 0; i-- {
-					todo = append(todo, {dst: &b.Fields[i]})
-				}
-			}
-		case vBytes:
-			*dst, err = r.bytes()
-		case vPos:
-			*dst, err = r.integer(false)
-		case vNeg:
-			*dst, err = r.integer(true)
-		case vMap:
-			n, err := r.pos("a count")
-			if err != nil {
-				return nil, err
-			}
-
-			if n == 0 {
-				*dst = (*Map)(nil)
-				continue
-			}
-
-			if err := room(2 * n); err != nil {
-				return nil, err
-			}
-
-			m := &mapRead{dst: dst, left: n}
-			todo = append(todo, {m: m}, {dst: &m.key})
-		default:
-			return nil, fmt.Errorf("binary: tag %d is not a value", t)
-		}
-
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	return out, nil
-}
-
-// DecodeValue reads bytes that must be exactly one value.
-func DecodeValue(s []byte) (Value, error) {
-	if len(s) < 1 || s[0] != valueHeader {
-		return nil, errors.New("binary: the bytes are not a value")
-	}
-
-	r := &reader{
-		s: s,
-		p: 1,
-	}
-
-	v, err := r.value()
-	if err != nil {
-		return nil, err
-	}
-
-	if r.p < len(s) {
-		return nil, errors.New("binary: there are bytes after the value")
-	}
-
-	return v, nil
-}
-
-// EncodeValue writes a value, with the value header (../../10/SPEC.md section 12.1).
-func EncodeValue(v Value) ([]byte, error) {
-	w := &writer{
-		buf: {valueHeader},
-	}
-
-	if err := w.value(v); err != nil {
-		return nil, err
-	}
-
-	return w.buf, nil
-}
-
 // constant writes a form's constant, an integer or bytes.
 func (w *writer) constant(v Value) error {
 	switch x := v.(type) {
@@ -498,6 +272,33 @@ func (w *writer) constant(v Value) error {
 	}
 
 	return nil
+}
+
+// pos writes a position, which is a count, an index, a tag or an arity.
+func (w *writer) pos(n int) error {
+	if n < 0 {
+		return errors.New("binary: a position must be a whole number from 0 up")
+	}
+
+	w.mag(uint64(n))
+
+	return nil
+}
+
+// bytes reads a count and then that many bytes.
+func (r *reader) bytes() (Value, error) {
+	n, err := r.pos("a count")
+	if err != nil {
+		return nil, err
+	}
+
+	if n > len(r.s)-r.p {
+		return nil, errors.New("binary: the bytes end before a value is complete")
+	}
+
+	r.p += n
+
+	return Bytes(r.s[r.p-n : r.p]), nil
 }
 
 func (r *reader) constant() (Value, error) {
@@ -518,123 +319,6 @@ func (r *reader) constant() (Value, error) {
 	return nil, fmt.Errorf("binary: tag %d is not a constant", t)
 }
 
-// bytes reads a count and then that many bytes.
-func (r *reader) bytes() (Value, error) {
-	n, err := r.pos("a count")
-	if err != nil {
-		return nil, err
-	}
-
-	if n > len(r.s)-r.p {
-		return nil, errors.New("binary: the bytes end before a value is complete")
-	}
-
-	r.p += n
-
-	return Bytes(r.s[r.p-n : r.p]), nil
-}
-
-// form writes a form. What is still to be written is kept in a slice, not on Go's stack, so a form of any depth can be written.
-func (w *writer) form(root *Node) error {
-	todo := []writeWork{{n: root}}
-
-	// kids puts forms on the slice, so that they come off it in order.
-	kids := func(forms []*Node) {
-		for _, k := range slices.Backward(forms) {
-			todo = append(todo, writeWork{n: k})
-		}
-	}
-
-	for len(todo) > 0 {
-		next := todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-
-		n := next.n
-		if n == nil {
-			if err := w.pos(next.num); err != nil {
-				return err
-			}
-
-			continue
-		}
-
-		var err error
-
-		switch n.Op {
-		case OpLit:
-			w.buf = append(w.buf, fLit)
-			err = w.constant(n.Lit)
-		case OpArg:
-			w.buf = append(w.buf, fArg)
-			err = w.pos(n.Index)
-		case OpGlobal:
-			w.buf = append(w.buf, fGlobal)
-			err = w.pos(n.Def.Index)
-		case OpCall:
-			w.buf = append(w.buf, fCall)
-			err = w.pos(len(n.Kids) - 1)
-
-			kids(n.Kids)
-		case OpMake:
-			w.buf = append(w.buf, fMake)
-
-			w.mag(uint64(len(n.Kids)))
-			kids(n.Kids)
-		case OpSwitch:
-			w.buf = append(w.buf, fSwitch)
-
-			// Pushed from the last: the subject, the count, each label and its body, and the default.
-			todo = append(todo, writeWork{n: n.Kids[len(n.Kids)-1]})
-
-			for i := len(n.Labels) - 1; i >= 0; i-- {
-				todo = append(todo, writeWork{n: n.Kids[i+1]}, writeWork{num: n.Labels[i]})
-			}
-
-			todo = append(todo, writeWork{num: len(n.Labels)}, writeWork{n: n.Kids[0]})
-		case OpFall:
-			w.buf = append(w.buf, fFall)
-		case OpLookup:
-			w.buf = append(w.buf, fLookup)
-
-			kids(n.Kids)
-		case OpField:
-			w.buf = append(w.buf, fField)
-			err = w.pos(n.Index)
-
-			kids(n.Kids)
-		case OpIf:
-			w.buf = append(w.buf, fIf)
-
-			kids(n.Kids)
-		case OpLet:
-			w.buf = append(w.buf, fLet)
-
-			kids(n.Kids)
-		case OpPrim:
-			if arity(n.Tag) < 0 {
-				return fmt.Errorf("binary: primitive %d does not exist", n.Tag)
-			}
-
-			if len(n.Kids) != primArity[n.Tag] {
-				return fmt.Errorf("binary: primitive %d takes %d arguments, but is given %d", n.Tag, primArity[n.Tag], len(n.Kids))
-			}
-
-			w.buf = append(w.buf, fPrim)
-			err = w.pos(n.Tag)
-
-			kids(n.Kids)
-		default:
-			return errors.New("binary: a form of no kind")
-		}
-
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
-}
-
 // head reads a form's tag and what comes before its first part. It gives the form when it has no parts, and otherwise nil and the work of reading them.
 func (r *reader) head() (*Node, formWork, error) {
 	var f formWork
@@ -652,7 +336,7 @@ func (r *reader) head() (*Node, formWork, error) {
 		}
 
 		return r.node({
-			Op:  OpLit,
+			Op: OpLit,
 			Lit: v,
 		}), f, nil
 	case fArg:
@@ -662,7 +346,7 @@ func (r *reader) head() (*Node, formWork, error) {
 		}
 
 		return r.node({
-			Op:    OpArg,
+			Op: OpArg,
 			Index: i,
 		}), f, nil
 	case fGlobal:
@@ -676,7 +360,7 @@ func (r *reader) head() (*Node, formWork, error) {
 		}
 
 		return r.node({
-			Op:  OpGlobal,
+			Op: OpGlobal,
 			Def: r.defs[i],
 		}), f, nil
 	case fFall:
@@ -732,8 +416,8 @@ func (r *reader) head() (*Node, formWork, error) {
 
 		if primArity[op] == 0 {
 			return r.node({
-				Op:   OpPrim,
-				Tag:  op,
+				Op: OpPrim,
+				Tag: op,
 				Kids: r.kids(0),
 			}), f, nil
 		}
@@ -821,15 +505,286 @@ func (r *reader) form() (*Node, error) {
 			}
 
 			n = r.node({
-				Op:     top.op,
-				Index:  top.index,
-				Tag:    top.tag,
-				Kids:   top.kids,
+				Op: top.op,
+				Index: top.index,
+				Tag: top.tag,
+				Kids: top.kids,
 				Labels: top.labels,
 			})
 			open = open[:len(open)-1]
 		}
 	}
+}
+
+// value reads a value. What is still to be read is kept in a slice, not on Go's stack, so a value of any depth can be read.
+func (r *reader) value() (Value, error) {
+	var out Value
+
+	todo := []valueWork{
+		{
+			dst: &out,
+		},
+	}
+	// wanted is how many values are still to be read into a slot. Each takes a byte at least, so no count makes room for more than the bytes can hold.
+	wanted := 1
+
+	// room is n more slots to be read, unless the bytes cannot hold them.
+	for room := func(n int) error {
+		if n > len(r.s)-r.p-wanted {
+			return errors.New("binary: the bytes end before a value is complete")
+		}
+
+		wanted += n
+
+		return nil
+	}; len(todo) > 0; {
+		work := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+
+		if m := work.m; m != nil {
+			if !work.hasKey {
+				if !isKey(m.key) {
+					return nil, errors.New("binary: a map key has no function or map in it")
+				}
+
+				if m.last != nil && !before(m.last, m.key) {
+					return nil, errors.New("binary: the keys of a map are in increasing order")
+				}
+
+				todo = append(todo, {
+					m: m,
+					hasKey: true,
+				}, {
+					dst: &m.val,
+				})
+
+				continue
+			}
+
+			m.m, m.last = m.m.Put(m.key, m.val), m.key
+
+			if m.left--; m.left > 0 {
+				todo = append(todo, {
+					m: m,
+				}, {
+					dst: &m.key,
+				})
+			} else {
+				*m.dst = m.m
+			}
+
+			continue
+		}
+
+		t, err := r.byteOf("a value")
+		if err != nil {
+			return nil, err
+		}
+
+		wanted--
+		dst := work.dst
+
+		switch t {
+		case vNil:
+			*dst = NIL
+		case vCell:
+			if err := room(2); err != nil {
+				return nil, err
+			}
+
+			c := &Cell{}
+			*dst = c
+			todo = append(todo, {
+				dst: &c.Tail,
+			}, {
+				dst: &c.Head,
+			})
+		case vPos:
+			*dst, err = r.integer(false)
+		case vNeg:
+			*dst, err = r.integer(true)
+		case vBlock:
+			n, err := r.pos("a count")
+			if err != nil {
+				return nil, err
+			}
+
+			if err := room(n); err != nil {
+				return nil, err
+			}
+
+			switch n {
+			case 0:
+				*dst = NIL
+			case 2:
+				c := &Cell{}
+				*dst = c
+				todo = append(todo, {
+					dst: &c.Tail,
+				}, {
+					dst: &c.Head,
+				})
+			default:
+				b := newBlock(n)
+				*dst = b
+
+				for i := n - 1; i >= 0; i-- {
+					todo = append(todo, {
+						dst: &b.Fields[i],
+					})
+				}
+			}
+		case vBytes:
+			*dst, err = r.bytes()
+		case vMap:
+			n, err := r.pos("a count")
+			if err != nil {
+				return nil, err
+			}
+
+			if n == 0 {
+				*dst = (*Map)(nil)
+				continue
+			}
+
+			if err := room(2 * n); err != nil {
+				return nil, err
+			}
+
+			m := &mapRead{
+				dst: dst,
+				left: n,
+			}
+			todo = append(todo, {
+				m: m,
+			}, {
+				dst: &m.key,
+			})
+		default:
+			return nil, fmt.Errorf("binary: tag %d is not a value", t)
+		}
+
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return out, nil
+}
+
+// form writes a form. What is still to be written is kept in a slice, not on Go's stack, so a form of any depth can be written.
+func (w *writer) form(root *Node) error {
+	todo := []writeWork{
+		{
+			n: root,
+		},
+	}
+	// kids puts forms on the slice, so that they come off it in order.
+	kids := func(forms []*Node) {
+		for _, k := range slices.Backward(forms) {
+			todo = append(todo, writeWork{
+				n: k,
+			})
+		}
+	}
+
+	for len(todo) > 0 {
+		next := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		n := next.n
+
+		if n == nil {
+			if err := w.pos(next.num); err != nil {
+				return err
+			}
+
+			continue
+		}
+
+		var err error
+
+		switch n.Op {
+		case OpLit:
+			w.buf = append(w.buf, fLit)
+			err = w.constant(n.Lit)
+		case OpArg:
+			w.buf = append(w.buf, fArg)
+			err = w.pos(n.Index)
+		case OpGlobal:
+			w.buf = append(w.buf, fGlobal)
+			err = w.pos(n.Def.Index)
+		case OpCall:
+			w.buf = append(w.buf, fCall)
+			err = w.pos(len(n.Kids) - 1)
+
+			kids(n.Kids)
+		case OpMake:
+			w.buf = append(w.buf, fMake)
+
+			w.mag(uint64(len(n.Kids)))
+			kids(n.Kids)
+		case OpSwitch:
+			w.buf = append(w.buf, fSwitch)
+			// Pushed from the last: the subject, the count, each label and its body, and the default.
+			todo = append(todo, writeWork{
+				n: n.Kids[len(n.Kids)-1],
+			})
+
+			for i, v := range slices.Backward(n.Labels) {
+				todo = append(todo, writeWork{
+					n: n.Kids[i+1],
+				}, writeWork{
+					num: v,
+				})
+			}
+
+			todo = append(todo, writeWork{
+				num: len(n.Labels),
+			}, writeWork{
+				n: n.Kids[0],
+			})
+		case OpFall:
+			w.buf = append(w.buf, fFall)
+		case OpLookup:
+			w.buf = append(w.buf, fLookup)
+
+			kids(n.Kids)
+		case OpField:
+			w.buf = append(w.buf, fField)
+			err = w.pos(n.Index)
+
+			kids(n.Kids)
+		case OpIf:
+			w.buf = append(w.buf, fIf)
+
+			kids(n.Kids)
+		case OpLet:
+			w.buf = append(w.buf, fLet)
+
+			kids(n.Kids)
+		case OpPrim:
+			if arity(n.Tag) < 0 {
+				return fmt.Errorf("binary: primitive %d does not exist", n.Tag)
+			}
+
+			if len(n.Kids) != primArity[n.Tag] {
+				return fmt.Errorf("binary: primitive %d takes %d arguments, but is given %d", n.Tag, primArity[n.Tag], len(n.Kids))
+			}
+
+			w.buf = append(w.buf, fPrim)
+			err = w.pos(n.Tag)
+
+			kids(n.Kids)
+		default:
+			return errors.New("binary: a form of no kind")
+		}
+
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // DecodeProgram reads bytes that must be exactly one program.
@@ -888,7 +843,7 @@ func DecodeProgram(s []byte) (*Program, error) {
 	}
 
 	return {
-		Defs:  r.defs,
+		Defs: r.defs,
 		Entry: entry,
 	}, nil
 }
@@ -910,6 +865,92 @@ func EncodeProgram(p *Program) ([]byte, error) {
 	}
 
 	w.mag(uint64(p.Entry))
+
+	return w.buf, nil
+}
+
+// value writes a value. What is still to be written is kept in a slice, not on Go's stack, so a value of any depth can be written.
+func (w *writer) value(v Value) error {
+	todo := []Value{v}
+
+	for len(todo) > 0 {
+		v, todo = todo[len(todo)-1], todo[:len(todo)-1]
+
+		switch x := v.(type) {
+		case *Block:
+			w.buf = append(w.buf, vBlock)
+
+			w.mag(uint64(len(x.Fields)))
+
+			for _, f := range slices.Backward(x.Fields) {
+				todo = append(todo, f)
+			}
+		case *Cell:
+			w.buf = append(w.buf, vCell)
+			todo = append(todo, x.Tail, x.Head)
+		case *Fn:
+			return errors.New("binary: a function has no binary form")
+		case *Map:
+			w.buf = append(w.buf, vMap)
+
+			w.mag(uint64(x.Len()))
+
+			from := len(todo)
+
+			x.Each(func(key, val Value) bool {
+				todo = append(todo, key, val)
+
+				return true
+			})
+			slices.Reverse(todo[from:])
+		case *big.Int, Small:
+			w.integer(v, vPos, vNeg)
+		case Bytes:
+			w.buf = append(w.buf, vBytes)
+
+			w.mag(uint64(len(x)))
+
+			w.buf = append(w.buf, x...)
+		case NilT:
+			w.buf = append(w.buf, vNil)
+		}
+	}
+
+	return nil
+}
+
+// DecodeValue reads bytes that must be exactly one value.
+func DecodeValue(s []byte) (Value, error) {
+	if len(s) < 1 || s[0] != valueHeader {
+		return nil, errors.New("binary: the bytes are not a value")
+	}
+
+	r := &reader{
+		s: s,
+		p: 1,
+	}
+
+	v, err := r.value()
+	if err != nil {
+		return nil, err
+	}
+
+	if r.p < len(s) {
+		return nil, errors.New("binary: there are bytes after the value")
+	}
+
+	return v, nil
+}
+
+// EncodeValue writes a value, with the value header (../../10/SPEC.md section 12.1).
+func EncodeValue(v Value) ([]byte, error) {
+	w := &writer{
+		buf: {valueHeader},
+	}
+
+	if err := w.value(v); err != nil {
+		return nil, err
+	}
 
 	return w.buf, nil
 }

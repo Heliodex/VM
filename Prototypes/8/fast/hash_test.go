@@ -12,8 +12,16 @@ func TestHashVectors(t *testing.T) {
 		law, // the law's value encoding, which the hash is taken of, with its header byte
 		hash string
 	}{
-		{"inc", "0105011a001101100201", "1b4ec34ddd5d101aad9fd9889cdf35b568a2b93f2a2061cc9819af67768bb2dd"},
-		{"lit 7", "0105011002" + "07", "b054bc7b167ce04502994e247c5ba924519538ec316614abd0e914452665f27c"},
+		{
+			name: "inc",
+			law: "0105011a001101100201",
+			hash: "1b4ec34ddd5d101aad9fd9889cdf35b568a2b93f2a2061cc9819af67768bb2dd",
+		},
+		{
+			name: "lit 7",
+			law: "0105011002" + "07",
+			hash: "b054bc7b167ce04502994e247c5ba924519538ec316614abd0e914452665f27c",
+		},
 	}
 
 	for _, c := range cases {

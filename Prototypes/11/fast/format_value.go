@@ -8,7 +8,7 @@ import (
 
 // formatWork is something left to write: a value, or text that stands between values.
 type formatWork struct {
-	v    Value
+	v Value
 	text string
 }
 
@@ -18,8 +18,11 @@ type formatWork struct {
 func FormatValue(v Value) string {
 	var b strings.Builder
 
-	todo := []formatWork{{v: v}}
-
+	todo := []formatWork{
+		{
+			v: v,
+		},
+	}
 	// add puts work on the slice, so that it comes off it in the order given.
 	add := func(work ...formatWork) {
 		for _, w := range slices.Backward(work) {
@@ -28,17 +31,25 @@ func FormatValue(v Value) string {
 	}
 	// all is the items with a space between each two, and a bracket at each end.
 	all := func(open string, items []Value, end string) {
-		todo = append(todo, {text: end})
+		todo = append(todo, {
+			text: end,
+		})
 
 		for i, item := range slices.Backward(items) {
-			todo = append(todo, {v: item})
+			todo = append(todo, {
+				v: item,
+			})
 
 			if i > 0 {
-				todo = append(todo, {text: " "})
+				todo = append(todo, {
+					text: " ",
+				})
 			}
 		}
 
-		todo = append(todo, {text: open})
+		todo = append(todo, {
+			text: open,
+		})
 	}
 
 	for len(todo) > 0 {
@@ -51,7 +62,7 @@ func FormatValue(v Value) string {
 		case *Cell:
 			var (
 				items []Value
-				cur   Value = x
+				cur Value = x
 			)
 
 			for {
@@ -70,10 +81,20 @@ func FormatValue(v Value) string {
 			}
 
 			// A chain of pairs that does not end in a list's end, written at once, so that it is walked once.
-			todo = append(todo, {text: strings.Repeat("⟩", len(items))}, {v: cur})
+			todo = append(todo, {
+				text: strings.Repeat("⟩", len(items)),
+			}, {
+				v: cur,
+			})
 
 			for _, item := range slices.Backward(items) {
-				add({text: "⟨"}, {v: item}, {text: " "})
+				add({
+					text: "⟨",
+				}, {
+					v: item,
+				}, {
+					text: " ",
+				})
 			}
 		case *Block:
 			all("⟨", x.Fields, "⟩")
@@ -86,18 +107,32 @@ func FormatValue(v Value) string {
 		case *Fn:
 			b.WriteString("<fn>")
 		case *Map:
-			work := []formatWork{{text: "{"}}
+			work := []formatWork{
+				{
+					text: "{",
+				},
+			}
 
 			x.Each(func(key, val Value) bool {
 				if len(work) > 1 {
-					work = append(work, {text: ", "})
+					work = append(work, {
+						text: ", ",
+					})
 				}
 
-				work = append(work, {v: key}, {text: ": "}, {v: val})
+				work = append(work, {
+					v: key,
+				}, {
+					text: ": ",
+				}, {
+					v: val,
+				})
 
 				return true
 			})
-			add(append(work, {text: "}"})...)
+			add(append(work, {
+				text: "}",
+			})...)
 		case NilT:
 			b.WriteString("~")
 		default:

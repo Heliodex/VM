@@ -2,8 +2,8 @@ package fast
 
 // Map is an immutable map from keys (key.go) to values: an AVL tree ordered by key. A nil *Map is the empty map. put shares every subtree it does not change.
 type Map struct {
-	key, val     Value
-	left, right  *Map
+	key, val Value
+	left, right *Map
 	height, size int
 }
 
@@ -62,12 +62,12 @@ func (m *Map) entries(rest Value) Value {
 
 func node(key, val Value, left, right *Map) *Map {
 	return {
-		key:    key,
-		val:    val,
-		left:   left,
-		right:  right,
+		key: key,
+		val: val,
+		left: left,
+		right: right,
 		height: 1 + max(left.depth(), right.depth()),
-		size:   1 + left.Len() + right.Len(),
+		size: 1 + left.Len() + right.Len(),
 	}
 }
 

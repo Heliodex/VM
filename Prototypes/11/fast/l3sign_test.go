@@ -130,8 +130,8 @@ func TestL3SettledComparisons(t *testing.T) {
 
 	// For each type, numbers around its edge, and the values that stand for all of it there.
 	for typ, values := range map[string][]int{
-		"Natural":  {0, 1, 2, 3, 100},
-		"NonZero":  {-100, -3, -2, -1, 1, 2, 3, 100},
+		"Natural": {0, 1, 2, 3, 100},
+		"NonZero": {-100, -3, -2, -1, 1, 2, 3, 100},
 		"Positive": {1, 2, 3, 4, 100},
 	} {
 		for n := -2; n <= 2; n++ {
@@ -268,287 +268,287 @@ func TestL3Signs(t *testing.T) {
 		typ, expr string
 	}{
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "5",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "0",
 		},
 		{
-			typ:  "NonZero",
+			typ: "NonZero",
 			expr: "-1",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "0",
 		},
 		{
-			typ:  "NonZero",
+			typ: "NonZero",
 			expr: "(-1)",
 		},
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "p + p",
 		},
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "p + n",
 		},
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "n + p",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "n + n",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "z + z",
 		},
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "n + 1",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "n + 1",
 		},
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "1 + n",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "n + 0",
 		},
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "2 + 3",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "n - n",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "n - 1",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "p - 1",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "z - z",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i - 1",
 		},
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "p * p",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "n * n",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "p * n",
 		},
 		{
-			typ:  "NonZero",
+			typ: "NonZero",
 			expr: "z * z",
 		},
 		{
-			typ:  "NonZero",
+			typ: "NonZero",
 			expr: "z * p",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "n * 2",
 		},
 		{
-			typ:  "NonZero",
+			typ: "NonZero",
 			expr: "z * -3",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i / z",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i / p",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i / 2",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i / -2",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i / (2)",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i % 10",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "i % 10",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "i % p",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i % z",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "n / p",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "p / p",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "n / 2",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "n / z",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "n % 10",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "n % 10",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "100 / p",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "-i",
 		},
 		{
-			typ:  "NonZero",
+			typ: "NonZero",
 			expr: "-z",
 		},
 		{
-			typ:  "NonZero",
+			typ: "NonZero",
 			expr: "-p",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "-n",
 		},
 		{
-			typ:  "NonZero",
+			typ: "NonZero",
 			expr: "-(2)",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "n == 0",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "0 == n",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "p > 1",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "n + 1 > 1",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "i % 2 == 0",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "i == n - 1",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "p == n + 1",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "int.value p",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "int.value n + int.value z",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "int.as_natural p",
 		},
 		{
-			typ:  "NonZero",
+			typ: "NonZero",
 			expr: "int.as_non_zero p",
 		},
 		{
-			typ:  "Option Positive",
+			typ: "Option Positive",
 			expr: "int.positive i",
 		},
 		{
-			typ:  "Option Natural",
+			typ: "Option Natural",
 			expr: "int.natural i",
 		},
 		{
-			typ:  "Option NonZero",
+			typ: "Option NonZero",
 			expr: "int.non_zero i",
 		},
 		{
-			typ:  "[Int]",
+			typ: "[Int]",
 			expr: "list.map int.value [p, p]",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "match n\n\t\t0 => True\n\t\t1 | 2 => False\n\t\t_ => n is 3",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "i is -1 or z is -1 or p is 1",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "match n\n\t\t0 => 0\n\t\tm + 1 => m",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "match n\n\t\t0 => True\n\t\t1 => True\n\t\t_ + 1 => False",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "match n\n\t\t_ + 1 | 0 => True",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "n is _ + 1",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "'a' + i",
 		},
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "if i > 0 then 1 else p",
 		},
 	} {
@@ -573,247 +573,247 @@ func TestL3Signs(t *testing.T) {
 		typ, expr, want string
 	}{
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "0",
 			want: "0 is not a Positive",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "-1",
 			want: "-1 is not a Natural",
 		},
 		{
-			typ:  "NonZero",
+			typ: "NonZero",
 			expr: "0",
 			want: "0 is not a NonZero",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "p",
 			want: "expected Int, but this is Positive; int.value makes it an Int",
 		},
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "i",
 			want: "int.positive makes an Option Positive of an Int",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "p",
 			want: "int.as_natural makes it a Natural",
 		},
 		{
-			typ:  "NonZero",
+			typ: "NonZero",
 			expr: "p",
 			want: "int.as_non_zero makes it a NonZero",
 		},
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "n",
 			want: "expected Positive, but this is Natural",
 		},
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "'a'",
 			want: "expected Positive, but this is Int",
 		},
 		{
-			typ:  "Positive",
+			typ: "Positive",
 			expr: "2 - 1",
 			want: "expected Positive, but this is Int",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "n + i",
 			want: "there is no rule for Natural + Int",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "p + z",
 			want: "there is no rule for Positive + NonZero",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "n - p",
 			want: "there is no rule for Natural - Positive",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "n * z",
 			want: "there is no rule for Natural * NonZero",
 		},
 		{
-			typ:  "Natural",
+			typ: "Natural",
 			expr: "n - 1",
 			want: "expected Natural, but this is Int",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i / i",
 			want: "the divisor of / must be a NonZero or a Positive, not Int",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i % n",
 			want: "the divisor of % must be a NonZero or a Positive, not Natural",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i / 'a'",
 			want: "not Int",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i / (1 + 1)",
 			want: "not Int",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i / 0",
 			want: "/ by 0 always fails",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i % -0",
 			want: "% by 0 always fails",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "i / (0)",
 			want: "/ by 0 always fails",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "p == i",
 			want: "expected Positive, but this is Int",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "p < n",
 			want: "expected Positive, but this is Natural",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "n + 1 > 0",
 			want: "a Positive is always above 0, so this is always True",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "z != 0",
 			want: "a NonZero is never 0, so this is always True",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "int.value i",
 			want: "int.value takes a NonZero, a Natural or a Positive, not Int",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: "int.value 5",
 			want: "not Int",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "p is 0",
 			want: "a Positive is always above 0, so 0 never matches",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "n is -1",
 			want: "a Natural is never below 0, so -1 never matches",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "p is 'a'",
 			want: "expected Positive, but this is Int",
 		},
 		{
-			typ:  "Int",
+			typ: "Int",
 			expr: `p + "a"`,
 			want: "expected Int, but this is Str",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "i is _ + 1",
 			want: "matches only what is known to be a Natural, and this is Int",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "p is _ + 1",
 			want: "this is Positive",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "z is _ + 1",
 			want: "this is NonZero",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: `"a" is _ + 1`,
 			want: "this is Str",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "n is _ + 2",
 			want: "the only patterns with a + are",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "n is _ + 0",
 			want: "the only patterns with a + are",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "n is _+ 1",
 			want: "space",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "n is _ +1",
 			want: "space",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "n is m + 1",
 			want: "binds",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "match n\n\t\tm + 1 => True",
 			want: "0",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "match n\n\t\t0 => True",
 			want: "_",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "match n\n\t\t0 => True\n\t\t1 => True",
 			want: "_",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "match n\n\t\t_ + 1 => True\n\t\t1 => False\n\t\t0 => False",
 			want: "reached",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "match n\n\t\t0 => True\n\t\t_ + 1 => True\n\t\t_ => False",
 			want: "reached",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "match n\n\t\t0 => True\n\t\tm + 1 as k => m == k",
 			want: "as",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "match n\n\t\t0 => True\n\t\t(_ + 1) + 1 => False",
 			want: "+",
 		},
 		{
-			typ:  "Bool",
+			typ: "Bool",
 			expr: "let m + 1 = n\n\tm == 0",
 			want: "0",
 		},
@@ -833,7 +833,7 @@ func TestL3Signs(t *testing.T) {
 
 	for source, want := range map[string]string{
 		"pub f : Sign a. a -> Int\nf _ = 1\n": "",
-		"type Positive = P\n":                 "is a built-in type",
+		"type Positive = P\n": "is a built-in type",
 	} {
 		if _, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v", source, err)

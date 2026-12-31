@@ -12,9 +12,18 @@ func TestAngledPairTypes(t *testing.T) {
 	cases := []struct {
 		text, want string
 	}{
-		{"fn x\n\t⟨1 2⟩", "type (?v1 -> ⟨Int Int⟩)"},
-		{"fn x\n\t⟨1 2 3⟩", "type (?v1 -> ⟨Int ⟨Int Int⟩⟩)"},
-		{"fn x\n\t⟨1 ⟨\"a\" 3⟩⟩", "type (?v1 -> ⟨Int ⟨[Int] Int⟩⟩)"},
+		{
+			text: "fn x\n\t⟨1 2⟩",
+			want: "type (?v1 -> ⟨Int Int⟩)",
+		},
+		{
+			text: "fn x\n\t⟨1 2 3⟩",
+			want: "type (?v1 -> ⟨Int ⟨Int Int⟩⟩)",
+		},
+		{
+			text: "fn x\n\t⟨1 ⟨\"a\" 3⟩⟩",
+			want: "type (?v1 -> ⟨Int ⟨[Int] Int⟩⟩)",
+		},
 	}
 
 	for _, tc := range cases {
@@ -47,13 +56,34 @@ func TestAngledPairValues(t *testing.T) {
 	cases := []struct {
 		text, want string
 	}{
-		{"⟨1 2⟩", "⟨1 2⟩"},
-		{"⟨1 ⟨2 3⟩⟩", "⟨1 ⟨2 3⟩⟩"},
-		{"⟨1 2 3⟩", "⟨1 ⟨2 3⟩⟩"},
-		{"⟨1 2 3 4⟩", "⟨1 ⟨2 ⟨3 4⟩⟩⟩"},
-		{"[⟨1 2⟩ 3]", "[⟨1 2⟩ 3]"},
-		{"⟨\"a\" ~⟩", "[[97]]"},
-		{"⟨(+ 1 2) 2⟩", "⟨3 2⟩"},
+		{
+			text: "⟨1 2⟩",
+			want: "⟨1 2⟩",
+		},
+		{
+			text: "⟨1 ⟨2 3⟩⟩",
+			want: "⟨1 ⟨2 3⟩⟩",
+		},
+		{
+			text: "⟨1 2 3⟩",
+			want: "⟨1 ⟨2 3⟩⟩",
+		},
+		{
+			text: "⟨1 2 3 4⟩",
+			want: "⟨1 ⟨2 ⟨3 4⟩⟩⟩",
+		},
+		{
+			text: "[⟨1 2⟩ 3]",
+			want: "[⟨1 2⟩ 3]",
+		},
+		{
+			text: `⟨"a" ~⟩`,
+			want: "[[97]]",
+		},
+		{
+			text: "⟨(+ 1 2) 2⟩",
+			want: "⟨3 2⟩",
+		},
 	}
 
 	for _, tc := range cases {

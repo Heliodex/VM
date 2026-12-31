@@ -18,24 +18,24 @@ type (
 	// runState is one run: its steps, the flag that its time is over, its two stacks, and what it has computed.
 	runState struct {
 		steps int64
-		late  *atomic.Bool
-		vs    []Value
+		late *atomic.Bool
+		vs []Value
 		// ks is the top of the stack of what waits, and under the chunks below it, each of chunk entries, so that a deep stack is never copied. ks is empty only when the whole stack is. spare is a chunk that was emptied, kept for the next time.
 		ks, spare []cont
-		under     [][]cont
+		under [][]cont
 		// held is the bytes of the frames and extra arguments that the entries of ks hold, and limit is StackLimit.
 		held, limit int64
 		// frames is the pool of frames no body uses any more, by their length (see getFrame).
 		frames [maxPooledFrame][][]Value
 		// values are the top-level values computed so far, by their definition's number, and busy marks those being computed.
 		values []Value
-		busy   []bool
+		busy []bool
 	}
 
 	// cont is something that waits for a value.
 	cont struct {
 		// env is the frame of node, the frame of a body (kBody), or the arguments still to apply (kExtra).
-		env  []Value
+		env []Value
 		node *Node
 		// def is the definition of a body or of a top-level value.
 		def *Def
@@ -63,10 +63,10 @@ const (
 	maxAt = 4
 	// maxPooledFrame is the longest frame that is recycled; a longer one is left to the collector. maxPooled is the most frames of one length that are kept.
 	maxPooledFrame = 32
-	maxPooled      = 1024
+	maxPooled = 1_024
 	// maxHeight is the tallest node that is evaluated by Go's recursion.
 	maxHeight = 16
-	contSize  = int64(unsafe.Sizeof(cont{}))
+	contSize = int64(unsafe.Sizeof(cont{}))
 	valueSize = int64(unsafe.Sizeof(Value(nil)))
 )
 
@@ -84,21 +84,20 @@ func partial(def *Def, have, args []Value) Value {
 	all = append(all, args...)
 
 	return &Fn{
-		Def:  def,
+		Def: def,
 		Args: all,
 	}
 }
 
 // at is the functions the run is in whose lines are known, the innermost first, each line once.
-func (r *runState) at() (out []*Def) {
+func (s *runState) at() (out []*Def) {
+	ks := s.ks
 	seen := map[int]bool{}
-	ks := r.ks
 
-	for n := len(r.under); ; n-- {
+	for n := len(s.under); ; n-- {
 		for i := len(ks) - 1; i >= 0 && len(out) < maxAt; i-- {
 			if d := ks[i].def; ks[i].kind == kBody && d.Line > 0 && !seen[d.Line] {
 				seen[d.Line] = true
-
 				out = append(out, d)
 			}
 		}
@@ -107,575 +106,17 @@ func (r *runState) at() (out []*Def) {
 			return out
 		}
 
-		ks = r.under[n-1]
-	}
-}
-
-// charge counts the step of a form or an entry, when measuring.
-func (r *runState) charge() {
-	if counting {
-		r.steps++
-	}
-}
-
-// enter is the entry of a function or of a top-level value: the run ends if its time is over.
-func (r *runState) enter() {
-	if r.late.Load() {
-		panic(stopRun{
-			o: {
-				Status: "timeout",
-				Steps:  r.steps,
-			},
-		})
-	}
-
-	r.charge()
-}
-
-func (r *runState) fail(msg string) {
-	panic(stopRun{
-		o: fail(msg, r.steps),
-	})
-}
-
-// argOf gives the value of an argument: its slot in the frame.
-func (r *runState) argOf(node *Node, env []Value) Value {
-	if node.Index < 0 || node.Index >= len(env) {
-		r.fail(fmt.Sprintf("no slot %d in the frame", node.Index))
-	}
-
-	return env[node.Index]
-}
-
-// getFrame gives a frame of n slots, from the pool when there is one. Its slots are not cleared: the caller writes all of them.
-func (r *runState) getFrame(n int) []Value {
-	if n < maxPooledFrame {
-		if p := r.frames[n]; len(p) > 0 {
-			f := p[len(p)-1]
-			r.frames[n] = p[:len(p)-1]
-
-			return f
-		}
-	}
-
-	return make([]Value, n)
-}
-
-func (r *runState) makeFrame(def *Def, have, args []Value) (slots, extra []Value) {
-	from := def.Arity - len(have)
-	slots = r.getFrame(max(def.Arity, def.Slots))[:def.Arity]
-
-	copy(slots, have)
-	copy(slots[len(have):], args[:from])
-
-	if len(args) > from {
-		extra = append([]Value(nil), args[from:]...)
-	}
-
-	return slots, extra
-}
-
-// putFrame gives a frame back to the pool. Its slots are cleared, so the pool keeps no value alive. A frame is given back once, when its body's mark leaves the stack and nothing refers to it any more.
-func (r *runState) putFrame(f []Value) {
-	if n := cap(f); n < maxPooledFrame && len(r.frames[n]) < maxPooled {
-		f = f[:n]
-
-		clear(f)
-
-		r.frames[n] = append(r.frames[n], f)
-	}
-}
-
-// push puts c on the stack.
-func (r *runState) push(c cont) {
-	if len(r.ks) == chunk {
-		r.under = append(r.under, r.ks)
-
-		if r.ks, r.spare = r.spare, nil; r.ks == nil {
-			r.ks = make([]cont, 0, chunk)
-		}
-	}
-
-	r.ks = append(r.ks, c)
-}
-
-// pop takes the top of the stack off, and keeps nothing it referred to.
-func (r *runState) pop() {
-	n := len(r.ks) - 1
-	r.ks[n] = cont{}
-	r.ks = r.ks[:n]
-
-	if n == 0 && len(r.under) > 0 {
-		last := len(r.under) - 1
-		r.spare, r.ks = r.ks, r.under[last]
-		r.under[last] = nil
-		r.under = r.under[:last]
-	}
-}
-
-// room ends the run if the stack holds more than its limit. It is looked at when a body is entered: every recursion does that, and what one body adds is bounded by the program's size.
-func (r *runState) room() {
-	if int64(len(r.under)*chunk+len(r.ks))*contSize+int64(len(r.vs))*valueSize+r.held > r.limit {
-		panic(stopRun{
-			o: {
-				Status:  "host_limit",
-				Message: fmt.Sprintf("the run's stack is over its limit of %d MB; -stack-mb changes the limit", r.limit>>20),
-				Steps:   r.steps,
-			},
-		})
-	}
-}
-
-// quick gives the value of a simple node, by Go's recursion.
-func (r *runState) quick(node *Node, env []Value) Value {
-	r.charge()
-
-	switch node.Op {
-	case OpLit:
-		return node.Lit
-	case OpArg:
-		return r.argOf(node, env)
-	case OpGlobal:
-		// Only a function is simple: there is nothing to compute.
-		return node.Def.fn
-	case OpPrim:
-		return r.primOn(node, env)
-	case OpMake:
-		if node.Lit != nil {
-			return node.Lit
-		}
-
-		switch len(node.Kids) {
-		case 0:
-			return NIL
-		case 2:
-			return &Cell{
-				Head: r.quick(node.Kids[0], env),
-				Tail: r.quick(node.Kids[1], env),
-			}
-		}
-
-		b := newBlock(len(node.Kids))
-
-		for i, kid := range node.Kids {
-			b.Fields[i] = r.quick(kid, env)
-		}
-
-		return b
-	case OpField:
-		// Most fields are read from a slot.
-		var of Value
-
-		if kid := node.Kids[0]; kid.Op == OpArg {
-			r.charge()
-
-			of = r.argOf(kid, env)
-		} else {
-			of = r.quick(kid, env)
-		}
-
-		return r.field(of, node.Index)
-	case OpIf:
-		if r.test(r.quick(node.Kids[0], env)) {
-			return r.quick(node.Kids[1], env)
-		}
-
-		return r.quick(node.Kids[2], env)
-	case OpSwitch:
-		return r.quick(r.choose(node, r.quick(node.Kids[0], env)), env)
-	case OpLet:
-		v := r.quick(node.Kids[0], env)
-
-		return r.quick(node.Kids[1], append(env, v))
-	case OpLookup:
-		m := r.quick(node.Kids[0], env)
-
-		if v, ok := r.lookup(m, r.quick(node.Kids[1], env)); ok {
-			return r.quick(node.Kids[2], append(env, v))
-		}
-
-		return r.quick(node.Kids[3], env)
-	}
-
-	panic("the form is not one the machine knows")
-}
-
-// primOn evaluates a simple primitive.
-func (r *runState) primOn(node *Node, env []Value) Value {
-	// A primitive has at most three arguments, and does not keep the slice, so they are held on Go's stack.
-	var vals [3]Value
-
-	for i, kid := range node.Kids {
-		// Most arguments are read here without a call.
-		switch kid.Op {
-		case OpLit:
-			r.charge()
-
-			vals[i] = kid.Lit
-		case OpArg:
-			r.charge()
-
-			vals[i] = r.argOf(kid, env)
-		default:
-			vals[i] = r.quick(kid, env)
-		}
-	}
-
-	res, msg := prim(node.Tag, vals[:len(node.Kids)])
-	if msg != "" {
-		r.fail(msg)
-	}
-
-	return res
-}
-
-// lookup is the value of a key in a map, and whether it has one (../SPEC.md section 3.4).
-func (r *runState) lookup(m, key Value) (Value, bool) {
-	table, ok := m.(*Map)
-	if !ok {
-		r.fail("a map operation on a value that is not a map")
-	}
-
-	if !isKey(key) {
-		r.fail("a map key with a function or a map in it")
-	}
-
-	return table.Get(key)
-}
-
-// field is item i of a block.
-func (r *runState) field(v Value, i int) Value {
-	out, ok := item(v, i)
-	if !ok {
-		r.fail(fmt.Sprintf("field %d of a value that has no such field", i))
-	}
-
-	return out
-}
-
-// choose is the case of a switch for the subject's value, or its default.
-func (r *runState) choose(node *Node, v Value) *Node {
-	other := node.Kids[len(node.Kids)-1]
-
-	x, ok := v.(Small)
-	if !ok {
-		if !isInt(v) {
-			r.fail("switch needs an integer")
-		}
-
-		return other
-	}
-
-	if node.Table != nil {
-		if x >= 0 && x < Small(len(node.Table)) && node.Table[x] != nil {
-			return node.Table[x]
-		}
-	} else if i, found := slices.BinarySearch(node.Labels, int(x)); found {
-		return node.Kids[i+1]
-	}
-
-	return other
-}
-
-// test is whether the condition of an if holds.
-func (r *runState) test(v Value) bool {
-	if x, ok := v.(Small); ok {
-		return x != 0
-	}
-
-	if !isInt(v) {
-		r.fail("if needs an integer condition")
-	}
-
-	return sign(v) != 0
-}
-
-// apply applies fv to args: the value of the call.
-func (r *runState) apply(fv Value, args []Value) Value {
-	return r.run(nil, nil, fv, args)
-}
-
-// eval gives the value of node in env.
-func (r *runState) eval(node *Node, env []Value) Value {
-	return r.run(node, env, nil, nil)
-}
-
-// run evaluates node in env or, when node is nil, applies fv to args, and everything that leads to, until the value is there. The stacks are empty when it starts.
-func (r *runState) run(node *Node, env []Value, fv Value, args []Value) (v Value) {
-	var (
-		i, base            int
-		def, next          *Def
-		have, slots, extra []Value
-		k                  *cont
-	)
-
-	if node == nil {
-		goto call
-	}
-
-descend:
-	// The value of node in env is wanted.
-	if node.simple {
-		v = r.quick(node, env)
-		goto ascend
-	}
-
-	r.charge()
-
-	switch node.Op {
-	case OpCall, OpPrim, OpMake, OpLookup:
-		i = 0
-		goto parts
-	case OpIf, OpLet, OpField, OpSwitch:
-		if first := node.Kids[0]; first.simple {
-			v = r.quick(first, env)
-			goto first
-		}
-
-		r.push({
-			kind: kFirst,
-			node: node,
-			env:  env,
-		})
-		node = node.Kids[0]
-
-		goto descend
-	case OpGlobal:
-		def = node.Def
-
-		if def.Arity > 0 {
-			v = def.fn
-			goto ascend
-		}
-
-		if v = r.values[def.Index]; v != nil {
-			goto ascend
-		}
-
-		if r.busy[def.Index] {
-			r.fail(fmt.Sprintf("the value of definition %d depends on itself", def.Index))
-		}
-
-		r.busy[def.Index] = true
-
-		r.enter()
-
-		env = r.getFrame(max(def.Arity, def.Slots))[:0]
-		r.held += int64(cap(env)) * valueSize
-		r.push({
-			kind: kStore,
-			def:  def,
-		})
-		r.push({
-			kind: kBody,
-			def:  def,
-			env:  env,
-		})
-
-		r.room()
-
-		node = def.Body
-
-		goto descend
-	case OpFall:
-		// Nothing of the case it gives up is left to do: a fall is the last thing its case does.
-		env = env[:node.Index]
-		node = node.Fall
-
-		goto descend
-	case OpLit:
-		v = node.Lit
-		goto ascend
-	case OpArg:
-		v = r.argOf(node, env)
-		goto ascend
-	}
-
-	panic("the form is not one the machine knows")
-
-first:
-	// v is the first part of the if, let, field or switch node.
-	switch node.Op {
-	case OpIf:
-		if r.test(v) {
-			node = node.Kids[1]
-		} else {
-			node = node.Kids[2]
-		}
-	case OpLet:
-		env = append(env, v)
-		node = node.Kids[1]
-	case OpSwitch:
-		node = r.choose(node, v)
-	default:
-		v = r.field(v, node.Index)
-
-		goto ascend
-	}
-
-	goto descend
-
-parts:
-	// The parts of the call, primitive, make or lookup node before i are on vs. Of a lookup they are the map and the key.
-	for ; i < len(node.Kids) && (i < 2 || node.Op != OpLookup); i++ {
-		kid := node.Kids[i]
-
-		if kid.simple {
-			r.vs = append(r.vs, r.quick(kid, env))
-			continue
-		}
-
-		r.push({
-			kind: kParts,
-			node: node,
-			env:  env,
-			next: int32(i),
-		})
-		node = kid
-
-		goto descend
-	}
-
-	if node.Op == OpLookup {
-		base = len(r.vs) - 2
-		found, ok := r.lookup(r.vs[base], r.vs[base+1])
-		r.vs = r.vs[:base]
-
-		if ok {
-			env = append(env, found)
-			node = node.Kids[2]
-		} else {
-			node = node.Kids[3]
-		}
-
-		goto descend
-	}
-
-	base = len(r.vs) - len(node.Kids)
-
-	if node.Op == OpPrim {
-		res, msg := prim(node.Tag, r.vs[base:])
-		if msg != "" {
-			r.fail(msg)
-		}
-
-		r.vs = r.vs[:base]
-		v = res
-
-		goto ascend
-	}
-
-	if node.Op == OpMake {
-		v = block(r.vs[base:])
-		r.vs = r.vs[:base]
-
-		goto ascend
-	}
-
-	// The arguments are read before anything else is put on vs.
-	fv, args = r.vs[base], r.vs[base+1:]
-	r.vs = r.vs[:base]
-
-call:
-	// fv is applied to args.
-	if f, ok := fv.(*Fn); ok {
-		next, have = f.Def, f.Args
-	} else {
-		r.fail("a call of a value that is not a function")
-	}
-
-	if len(have)+len(args) < next.Arity {
-		v = partial(next, have, args)
-		goto ascend
-	}
-
-	slots, extra = r.makeFrame(next, have, args)
-
-	r.enter()
-
-	// A body whose mark is on top gives the value of this call as its own: this call takes its place.
-	if n := len(r.ks); n > 0 && r.ks[n-1].kind == kBody {
-		r.held -= int64(cap(r.ks[n-1].env)) * valueSize
-
-		r.putFrame(r.ks[n-1].env)
-		r.pop()
-	}
-
-	if extra != nil {
-		r.held += int64(len(extra)) * valueSize
-		r.push({
-			kind: kExtra,
-			env:  extra,
-		})
-	}
-
-	r.held += int64(cap(slots)) * valueSize
-	r.push({
-		kind: kBody,
-		def:  next,
-		env:  slots,
-	})
-
-	r.room()
-
-	node, env = next.Body, slots
-
-	goto descend
-
-ascend:
-	// v is what the top of ks waits for.
-	if len(r.ks) == 0 {
-		return v
-	}
-
-	k = &r.ks[len(r.ks)-1]
-
-	switch k.kind {
-	case kFirst:
-		node, env = k.node, k.env
-
-		r.pop()
-
-		goto first
-	case kParts:
-		node, env, i = k.node, k.env, int(k.next)+1
-
-		r.pop()
-
-		r.vs = append(r.vs, v)
-
-		goto parts
-	case kBody:
-		r.held -= int64(cap(k.env)) * valueSize
-
-		r.putFrame(k.env)
-		r.pop()
-
-		goto ascend
-	case kExtra:
-		// The function's result is applied to the rest.
-		fv, args = v, k.env
-		r.held -= int64(len(args)) * valueSize
-
-		r.pop()
-
-		goto call
-	default:
-		r.values[k.def.Index] = v
-
-		r.pop()
-
-		goto ascend
+		ks = s.under[n-1]
 	}
 }
 
 // runMachine runs f with a fresh run, and gives its outcome: a value, an error, a timeout or a host limit. The run ends with a timeout once late is set.
 func runMachine(p *Program, late *atomic.Bool, f func(r *runState) Value) (out Outcome) {
 	r := &runState{
-		late:   late,
-		limit:  StackLimit,
+		late: late,
+		limit: StackLimit,
 		values: make([]Value, len(p.Defs)),
-		busy:   make([]bool, len(p.Defs)),
+		busy: make([]bool, len(p.Defs)),
 	}
 
 	defer func() {
@@ -698,7 +139,565 @@ func runMachine(p *Program, late *atomic.Bool, f func(r *runState) Value) (out O
 
 	return {
 		Status: "value",
-		Value:  v,
-		Steps:  r.steps,
+		Value: v,
+		Steps: r.steps,
 	}
+}
+
+// charge counts the step of a form or an entry, when measuring.
+func (s *runState) charge() {
+	if counting {
+		s.steps++
+	}
+}
+
+// enter is the entry of a function or of a top-level value: the run ends if its time is over.
+func (s *runState) enter() {
+	if s.late.Load() {
+		panic(stopRun{
+			o: {
+				Status: "timeout",
+				Steps: s.steps,
+			},
+		})
+	}
+
+	s.charge()
+}
+
+func (s *runState) fail(msg string) {
+	panic(stopRun{
+		o: fail(msg, s.steps),
+	})
+}
+
+// argOf gives the value of an argument: its slot in the frame.
+func (s *runState) argOf(node *Node, env []Value) Value {
+	if node.Index < 0 || node.Index >= len(env) {
+		s.fail(fmt.Sprintf("no slot %d in the frame", node.Index))
+	}
+
+	return env[node.Index]
+}
+
+// choose is the case of a switch for the subject's value, or its default.
+func (s *runState) choose(node *Node, v Value) *Node {
+	other := node.Kids[len(node.Kids)-1]
+	x, ok := v.(Small)
+
+	if !ok {
+		if !isInt(v) {
+			s.fail("switch needs an integer")
+		}
+
+		return other
+	}
+
+	if node.Table != nil {
+		if x >= 0 && x < Small(len(node.Table)) && node.Table[x] != nil {
+			return node.Table[x]
+		}
+	} else if i, found := slices.BinarySearch(node.Labels, int(x)); found {
+		return node.Kids[i+1]
+	}
+
+	return other
+}
+
+// field is item i of a block.
+func (s *runState) field(v Value, i int) Value {
+	out, ok := item(v, i)
+	if !ok {
+		s.fail(fmt.Sprintf("field %d of a value that has no such field", i))
+	}
+
+	return out
+}
+
+// getFrame gives a frame of n slots, from the pool when there is one. Its slots are not cleared: the caller writes all of them.
+func (s *runState) getFrame(n int) []Value {
+	if n < maxPooledFrame {
+		if p := s.frames[n]; len(p) > 0 {
+			f := p[len(p)-1]
+			s.frames[n] = p[:len(p)-1]
+
+			return f
+		}
+	}
+
+	return make([]Value, n)
+}
+
+// lookup is the value of a key in a map, and whether it has one (../SPEC.md section 3.4).
+func (s *runState) lookup(m, key Value) (Value, bool) {
+	table, ok := m.(*Map)
+	if !ok {
+		s.fail("a map operation on a value that is not a map")
+	}
+
+	if !isKey(key) {
+		s.fail("a map key with a function or a map in it")
+	}
+
+	return table.Get(key)
+}
+
+func (s *runState) makeFrame(def *Def, have, args []Value) (slots, extra []Value) {
+	from := def.Arity - len(have)
+	slots = s.getFrame(max(def.Arity, def.Slots))[:def.Arity]
+
+	copy(slots, have)
+	copy(slots[len(have):], args[:from])
+
+	if len(args) > from {
+		extra = append([]Value(nil), args[from:]...)
+	}
+
+	return slots, extra
+}
+
+// pop takes the top of the stack off, and keeps nothing it referred to.
+func (s *runState) pop() {
+	n := len(s.ks) - 1
+	s.ks[n] = {}
+	s.ks = s.ks[:n]
+
+	if n == 0 && len(s.under) > 0 {
+		last := len(s.under) - 1
+		s.spare, s.ks = s.ks, s.under[last]
+		s.under[last] = nil
+		s.under = s.under[:last]
+	}
+}
+
+// push puts c on the stack.
+func (s *runState) push(c cont) {
+	if len(s.ks) == chunk {
+		s.under = append(s.under, s.ks)
+
+		if s.ks, s.spare = s.spare, nil; s.ks == nil {
+			s.ks = make([]cont, 0, chunk)
+		}
+	}
+
+	s.ks = append(s.ks, c)
+}
+
+// putFrame gives a frame back to the pool. Its slots are cleared, so the pool keeps no value alive. A frame is given back once, when its body's mark leaves the stack and nothing refers to it any more.
+func (s *runState) putFrame(f []Value) {
+	if n := cap(f); n < maxPooledFrame && len(s.frames[n]) < maxPooled {
+		f = f[:n]
+
+		clear(f)
+
+		s.frames[n] = append(s.frames[n], f)
+	}
+}
+
+// room ends the run if the stack holds more than its limit. It is looked at when a body is entered: every recursion does that, and what one body adds is bounded by the program's size.
+func (s *runState) room() {
+	if int64(len(s.under)*chunk+len(s.ks))*contSize+int64(len(s.vs))*valueSize+s.held > s.limit {
+		panic(stopRun{
+			o: {
+				Status: "host_limit",
+				Message: fmt.Sprintf("the run's stack is over its limit of %d MB; -stack-mb changes the limit", s.limit>>20),
+				Steps: s.steps,
+			},
+		})
+	}
+}
+
+// test is whether the condition of an if holds.
+func (s *runState) test(v Value) bool {
+	if x, ok := v.(Small); ok {
+		return x != 0
+	}
+
+	if !isInt(v) {
+		s.fail("if needs an integer condition")
+	}
+
+	return sign(v) != 0
+}
+
+// quick gives the value of a simple node, by Go's recursion.
+func (s *runState) quick(node *Node, env []Value) Value {
+	s.charge()
+
+	switch node.Op {
+	case OpLit:
+		return node.Lit
+	case OpArg:
+		return s.argOf(node, env)
+	case OpGlobal:
+		// Only a function is simple: there is nothing to compute.
+		return node.Def.fn
+	case OpPrim:
+		return s.primOn(node, env)
+	case OpMake:
+		if node.Lit != nil {
+			return node.Lit
+		}
+
+		switch len(node.Kids) {
+		case 0:
+			return NIL
+		case 2:
+			return &Cell{
+				Head: s.quick(node.Kids[0], env),
+				Tail: s.quick(node.Kids[1], env),
+			}
+		}
+
+		b := newBlock(len(node.Kids))
+
+		for i, kid := range node.Kids {
+			b.Fields[i] = s.quick(kid, env)
+		}
+
+		return b
+	case OpField:
+		// Most fields are read from a slot.
+		var of Value
+
+		if kid := node.Kids[0]; kid.Op == OpArg {
+			s.charge()
+
+			of = s.argOf(kid, env)
+		} else {
+			of = s.quick(kid, env)
+		}
+
+		return s.field(of, node.Index)
+	case OpIf:
+		if s.test(s.quick(node.Kids[0], env)) {
+			return s.quick(node.Kids[1], env)
+		}
+
+		return s.quick(node.Kids[2], env)
+	case OpSwitch:
+		return s.quick(s.choose(node, s.quick(node.Kids[0], env)), env)
+	case OpLet:
+		v := s.quick(node.Kids[0], env)
+
+		return s.quick(node.Kids[1], append(env, v))
+	case OpLookup:
+		m := s.quick(node.Kids[0], env)
+
+		if v, ok := s.lookup(m, s.quick(node.Kids[1], env)); ok {
+			return s.quick(node.Kids[2], append(env, v))
+		}
+
+		return s.quick(node.Kids[3], env)
+	}
+
+	panic("the form is not one the machine knows")
+}
+
+// primOn evaluates a simple primitive.
+func (s *runState) primOn(node *Node, env []Value) Value {
+	// A primitive has at most three arguments, and does not keep the slice, so they are held on Go's stack.
+	var vals [3]Value
+
+	for i, kid := range node.Kids {
+		// Most arguments are read here without a call.
+		switch kid.Op {
+		case OpLit:
+			s.charge()
+
+			vals[i] = kid.Lit
+		case OpArg:
+			s.charge()
+
+			vals[i] = s.argOf(kid, env)
+		default:
+			vals[i] = s.quick(kid, env)
+		}
+	}
+
+	res, msg := prim(node.Tag, vals[:len(node.Kids)])
+	if msg != "" {
+		s.fail(msg)
+	}
+
+	return res
+}
+
+// run evaluates node in env or, when node is nil, applies fv to args, and everything that leads to, until the value is there. The stacks are empty when it starts.
+func (s *runState) run(node *Node, env []Value, fv Value, args []Value) (v Value) {
+	var (
+		i, base int
+		def, next *Def
+		have, slots, extra []Value
+		k *cont
+	)
+
+	if node == nil {
+		goto call
+	}
+
+descend:
+	// The value of node in env is wanted.
+	if node.simple {
+		v = s.quick(node, env)
+		goto ascend
+	}
+
+	s.charge()
+
+	switch node.Op {
+	case OpCall, OpLookup, OpMake, OpPrim:
+		i = 0
+		goto parts
+	case OpField, OpIf, OpLet, OpSwitch:
+		if first := node.Kids[0]; first.simple {
+			v = s.quick(first, env)
+			goto first
+		}
+
+		s.push({
+			kind: kFirst,
+			node: node,
+			env: env,
+		})
+
+		node = node.Kids[0]
+
+		goto descend
+	case OpGlobal:
+		def = node.Def
+
+		if def.Arity > 0 {
+			v = def.fn
+			goto ascend
+		}
+
+		if v = s.values[def.Index]; v != nil {
+			goto ascend
+		}
+
+		if s.busy[def.Index] {
+			s.fail(fmt.Sprintf("the value of definition %d depends on itself", def.Index))
+		}
+
+		s.busy[def.Index] = true
+
+		s.enter()
+
+		env = s.getFrame(max(def.Arity, def.Slots))[:0]
+		s.held += int64(cap(env)) * valueSize
+
+		s.push({
+			kind: kStore,
+			def: def,
+		})
+		s.push({
+			kind: kBody,
+			def: def,
+			env: env,
+		})
+		s.room()
+
+		node = def.Body
+
+		goto descend
+	case OpFall:
+		// Nothing of the case it gives up is left to do: a fall is the last thing its case does.
+		env = env[:node.Index]
+		node = node.Fall
+
+		goto descend
+	case OpLit:
+		v = node.Lit
+		goto ascend
+	case OpArg:
+		v = s.argOf(node, env)
+		goto ascend
+	}
+
+	panic("the form is not one the machine knows")
+
+first:
+	// v is the first part of the if, let, field or switch node.
+	switch node.Op {
+	case OpIf:
+		if s.test(v) {
+			node = node.Kids[1]
+		} else {
+			node = node.Kids[2]
+		}
+	case OpLet:
+		env = append(env, v)
+		node = node.Kids[1]
+	case OpSwitch:
+		node = s.choose(node, v)
+	default:
+		v = s.field(v, node.Index)
+		goto ascend
+	}
+
+	goto descend
+
+parts:
+	// The parts of the call, primitive, make or lookup node before i are on vs. Of a lookup they are the map and the key.
+	for ; i < len(node.Kids) && (i < 2 || node.Op != OpLookup); i++ {
+		kid := node.Kids[i]
+		if kid.simple {
+			s.vs = append(s.vs, s.quick(kid, env))
+			continue
+		}
+
+		s.push({
+			kind: kParts,
+			node: node,
+			env: env,
+			next: int32(i),
+		})
+
+		node = kid
+
+		goto descend
+	}
+
+	if node.Op == OpLookup {
+		base = len(s.vs) - 2
+		found, ok := s.lookup(s.vs[base], s.vs[base+1])
+		s.vs = s.vs[:base]
+
+		if ok {
+			env = append(env, found)
+			node = node.Kids[2]
+		} else {
+			node = node.Kids[3]
+		}
+
+		goto descend
+	}
+
+	base = len(s.vs) - len(node.Kids)
+
+	if node.Op == OpPrim {
+		res, msg := prim(node.Tag, s.vs[base:])
+		if msg != "" {
+			s.fail(msg)
+		}
+
+		s.vs = s.vs[:base]
+		v = res
+
+		goto ascend
+	}
+
+	if node.Op == OpMake {
+		v = block(s.vs[base:])
+		s.vs = s.vs[:base]
+
+		goto ascend
+	}
+
+	// The arguments are read before anything else is put on vs.
+	fv, args = s.vs[base], s.vs[base+1:]
+	s.vs = s.vs[:base]
+
+call:
+	// fv is applied to args.
+	if f, ok := fv.(*Fn); ok {
+		next, have = f.Def, f.Args
+	} else {
+		s.fail("a call of a value that is not a function")
+	}
+
+	if len(have)+len(args) < next.Arity {
+		v = partial(next, have, args)
+		goto ascend
+	}
+
+	slots, extra = s.makeFrame(next, have, args)
+
+	s.enter()
+	// A body whose mark is on top gives the value of this call as its own: this call takes its place.
+	if n := len(s.ks); n > 0 && s.ks[n-1].kind == kBody {
+		s.held -= int64(cap(s.ks[n-1].env)) * valueSize
+
+		s.putFrame(s.ks[n-1].env)
+		s.pop()
+	}
+
+	if extra != nil {
+		s.held += int64(len(extra)) * valueSize
+
+		s.push({
+			kind: kExtra,
+			env: extra,
+		})
+	}
+
+	s.held += int64(cap(slots)) * valueSize
+
+	s.push({
+		kind: kBody,
+		def: next,
+		env: slots,
+	})
+	s.room()
+
+	node, env = next.Body, slots
+
+	goto descend
+
+ascend:
+	// v is what the top of ks waits for.
+	if len(s.ks) == 0 {
+		return v
+	}
+
+	k = &s.ks[len(s.ks)-1]
+
+	switch k.kind {
+	case kFirst:
+		node, env = k.node, k.env
+
+		s.pop()
+
+		goto first
+	case kParts:
+		node, env, i = k.node, k.env, int(k.next)+1
+
+		s.pop()
+
+		s.vs = append(s.vs, v)
+
+		goto parts
+	case kBody:
+		s.held -= int64(cap(k.env)) * valueSize
+
+		s.putFrame(k.env)
+		s.pop()
+
+		goto ascend
+	case kExtra:
+		// The function's result is applied to the rest.
+		fv, args = v, k.env
+		s.held -= int64(len(args)) * valueSize
+
+		s.pop()
+
+		goto call
+	default:
+		s.values[k.def.Index] = v
+
+		s.pop()
+
+		goto ascend
+	}
+}
+
+// apply applies fv to args: the value of the call.
+func (s *runState) apply(fv Value, args []Value) Value {
+	return s.run(nil, nil, fv, args)
+}
+
+// eval gives the value of node in env.
+func (s *runState) eval(node *Node, env []Value) Value {
+	return s.run(node, env, nil, nil)
 }

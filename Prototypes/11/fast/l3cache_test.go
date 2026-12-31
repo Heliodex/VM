@@ -18,7 +18,7 @@ func TestL3Cache(t *testing.T) {
 	files := map[string]string{
 		"leaf.l3": "pub base : Int\nbase = 1\n",
 		"main.l3": "use mid\n\ntest mid.twice 1 == 4\n",
-		"mid.l3":  "use leaf\n\npub twice : Int -> Int\ntwice n = (n + leaf.base) * 2\n",
+		"mid.l3": "use leaf\n\npub twice : Int -> Int\ntwice n = (n + leaf.base) * 2\n",
 	}
 	load := func(path string) (string, bool) {
 		s, ok := files[path]

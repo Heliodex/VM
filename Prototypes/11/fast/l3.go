@@ -19,7 +19,7 @@ type (
 	L3Compiled struct {
 		Program *Program
 		HasMain bool
-		Tests   []L3Test // those of every file but the standard library's, in the order the files were loaded
+		Tests []L3Test // those of every file but the standard library's, in the order the files were loaded
 		// Limit is the time a test may take, TestLimit unless it is changed. A property's runs, the shrinking of a failure included, share it.
 		Limit time.Duration
 		files []string
@@ -31,19 +31,19 @@ type (
 
 	// L3Test is a test: its file and line and, for a property, what its values are made from.
 	L3Test struct {
-		File     string
-		Line     int
+		File string
+		Line int
 		property *property
-		index    int    // among the tests of every file, as the program numbers them
-		results  string // the key of its file's results, with a cache
+		index int // among the tests of every file, as the program numbers them
+		results string // the key of its file's results, with a cache
 	}
 
 	l3Unit struct {
-		path  string
-		std   bool
+		path string
+		std bool
 		decls Value
-		key   string // of the declarations: the compiler and the text
-		uses  []string
+		key string // of the declarations: the compiler and the text
+		uses []string
 	}
 
 	// l3Open is a file whose uses are being loaded: the declarations still to be looked at are rest.
@@ -53,26 +53,26 @@ type (
 	}
 
 	l3Build struct {
-		stages   func() (Stages, error)
-		cache    *Cache // nil for none
+		stages func() (Stages, error)
+		cache *Cache // nil for none
 		compiler []byte
-		parsed   int
-		load     Loader
-		done     map[string]bool // false while a file's uses are being loaded
-		units    []l3Unit
+		parsed int
+		load Loader
+		done map[string]bool // false while a file's uses are being loaded
+		units []l3Unit
 	}
 )
 
 const (
 	// TestLimit is the time a test may take when nothing says otherwise.
 	TestLimit = 10 * time.Second
-	declTest  = 4
+	declTest = 4
 	// The constructors of ast.l3's Decl that are read here, by tag.
 	declUse = 0
 	// useValues is the number of values of DUse, and checkedFields of the fields of core.l3's Checked.
-	useValues     = 3
+	useValues = 3
 	checkedFields = 4
-	lineFiles     = 1_000_000
+	lineFiles = 1_000_000
 )
 
 var (
@@ -86,24 +86,6 @@ var (
 	//go:embed std/*.l3
 	stdFiles embed.FS
 )
-
-// Main runs main on a text.
-func (c *L3Compiled) Main(input []byte) (Outcome, error) {
-	return c.mainWithin(input, &noLimit)
-}
-
-func (c *L3Compiled) mainWithin(input []byte, late *atomic.Bool) (Outcome, error) {
-	if !c.HasMain {
-		return {}, errors.New("the file has no pub main")
-	}
-
-	v, err := StringValue(input)
-	if err != nil {
-		return {}, fmt.Errorf("the input: %w", err)
-	}
-
-	return runWithin(c.Program, record(Small(-1), v), late), nil
-}
 
 // Place says where a function a run stopped in is written.
 func (c *L3Compiled) Place(d *Def) (file string, line int) {
@@ -151,6 +133,24 @@ func (c *L3Compiled) Test(i int) Outcome {
 	return o
 }
 
+func (c *L3Compiled) mainWithin(input []byte, late *atomic.Bool) (Outcome, error) {
+	if !c.HasMain {
+		return {}, errors.New("the file has no pub main")
+	}
+
+	v, err := StringValue(input)
+	if err != nil {
+		return {}, fmt.Errorf("the input: %w", err)
+	}
+
+	return runWithin(c.Program, record(Small(-1), v), late), nil
+}
+
+// Main runs main on a text.
+func (c *L3Compiled) Main(input []byte) (Outcome, error) {
+	return c.mainWithin(input, &noLimit)
+}
+
 // L3Output is what main gave, a Str or a Result Str Str, as text, and whether it is an Err.
 func L3Output(v Value) (text string, failed bool) {
 	if tag, ok := tagOf(v); ok && tag < 2 {
@@ -191,6 +191,13 @@ func decodeL3Stages(b []byte) (Stages, error) {
 	}
 
 	return s, nil
+}
+
+// isDecl is whether a declaration has this tag.
+func isDecl(d Value, tag int) bool {
+	t, ok := tagOf(d)
+
+	return ok && t == tag
 }
 
 // key is a cache key of this compiler: what is kept, then what it is made from.
@@ -240,6 +247,7 @@ func stageResult(stages Stages, stage string, input Value) (Value, error) {
 	}
 
 	result := valuesOf(v, 1)[0]
+
 	if tag != 0 {
 		return nil, errors.New(pipeText(result))
 	}
@@ -353,11 +361,11 @@ func (b *l3Build) open(path, name string) (*l3Open, error) {
 	}
 
 	o := &l3Open{
-		unit: l3Unit{
-			path:  path,
-			std:   stdErr == nil,
+		unit: {
+			path: path,
+			std: stdErr == nil,
 			decls: decls,
-			key:   key,
+			key: key,
 		},
 		rest: decls,
 	}
@@ -384,8 +392,8 @@ func (b *l3Build) file(path, name string) error {
 
 		return fmt.Errorf("%s%w", chain.String(), err)
 	}
-
 	first, err := b.open(path, name)
+
 	if err != nil || first == nil {
 		return err
 	}
@@ -462,9 +470,9 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 	}
 
 	c := &L3Compiled{
-		cache:  b.cache,
+		Limit: TestLimit,
+		cache: b.cache,
 		Parsed: b.parsed,
-		Limit:  TestLimit,
 	}
 	// The key of each file's results is made of its text and the keys of those it uses, which come before it.
 	results := map[string]string{}
@@ -499,18 +507,17 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 
 			// ast.l3's TestDecl: variables, expression, position.
 			at := fieldsOf(valuesOf(decl, 1)[0], 3)[2]
-
 			c.Tests = append(c.Tests, L3Test{
-				File:    u.path + ".l3",
-				Line:    int(at.(Small)) / 100_000,
-				index:   index,
+				File: u.path + ".l3",
+				Line: int(at.(Small)) / 100_000,
+				index: index,
 				results: results[u.path],
 			})
 		}
 	}
 
 	var (
-		key   string
+		key string
 		entry Value
 	)
 
@@ -566,13 +573,6 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 	return c, nil
 }
 
-// isDecl is whether a declaration has this tag.
-func isDecl(d Value, tag int) bool {
-	t, ok := tagOf(d)
-
-	return ok && t == tag
-}
-
 // CompileL3 compiles the program whose file is at path (ending .l3), reading with load the files it uses.
 func CompileL3(stages Stages, load Loader, path string) (*L3Compiled, error) {
 	b := &l3Build{
@@ -589,11 +589,11 @@ func CompileL3(stages Stages, load Loader, path string) (*L3Compiled, error) {
 // CompileL3Cached is CompileL3 with the built-in stages, keeping what it compiles in cache; a nil cache keeps nothing. compiler names the program that compiles (CompilerID): nothing kept by another is read. The stages are only decoded when something has to be compiled.
 func CompileL3Cached(cache *Cache, compiler []byte, load Loader, path string) (*L3Compiled, error) {
 	b := &l3Build{
-		stages:   L3Stages,
-		cache:    cache,
+		stages: L3Stages,
+		cache: cache,
 		compiler: compiler,
-		load:     load,
-		done:     {},
+		load: load,
+		done: {},
 	}
 
 	return b.compile(path)

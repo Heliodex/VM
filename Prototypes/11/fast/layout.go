@@ -2,17 +2,6 @@ package fast
 
 import "fmt"
 
-// How the compiler lays its values out, which the Go code that reads or makes them goes by: a tuple or record is its fields, and a constructor is its tag and its values.
-
-// record is a tuple or a record of these fields: the block of them, but of one the value itself.
-func record(fields ...Value) Value {
-	if len(fields) == 1 {
-		return fields[0]
-	}
-
-	return block(fields)
-}
-
 // ctor is a constructor's value: the block of its tag and then its values.
 func ctor(tag int, values ...Value) Value {
 	return block(append([]Value{Small(tag)}, values...))
@@ -21,7 +10,7 @@ func ctor(tag int, values ...Value) Value {
 // fieldsOf are the fields of a tuple or record of n.
 func fieldsOf(v Value, n int) []Value {
 	if n == 1 {
-		return []Value{v}
+		return {v}
 	}
 
 	if w, ok := width(v); !ok || w != n {
@@ -37,6 +26,17 @@ func fieldsOf(v Value, n int) []Value {
 	}
 
 	return out
+}
+
+// How the compiler lays its values out, which the Go code that reads or makes them goes by: a tuple or record is its fields, and a constructor is its tag and its values.
+
+// record is a tuple or a record of these fields: the block of them, but of one the value itself.
+func record(fields ...Value) Value {
+	if len(fields) == 1 {
+		return fields[0]
+	}
+
+	return block(fields)
 }
 
 // tagOf is the tag of a constructor's value, and false for a value that can be none.

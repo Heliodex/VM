@@ -16,8 +16,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"proto8fast"
 	"strings"
+
+	"proto8fast"
 )
 
 const defaultRoot = "../l2/programs/"
@@ -291,7 +292,6 @@ func seed(args []string) {
 	}
 
 	stages, gen := loadCompiler(*compiler)
-
 	// The stages the compiler gives from the sources, and then the stages that those give: the compiler is a fixed point when the two are the same.
 	next, err := fast.CompileStages(stages, *root)
 	if err != nil {

@@ -8,8 +8,6 @@ import (
 // show writes a value for comparison, a function by its definition's number.
 func show(v Value) string {
 	switch x := v.(type) {
-	case *Cell:
-		return "[" + show(x.Head) + " . " + show(x.Tail) + "]"
 	case *Block:
 		out := "block"
 
@@ -18,6 +16,8 @@ func show(v Value) string {
 		}
 
 		return "(" + out + ")"
+	case *Cell:
+		return "[" + show(x.Head) + " . " + show(x.Tail) + "]"
 	case *Fn:
 		s := fmt.Sprintf("fn %d", x.Def.Index)
 

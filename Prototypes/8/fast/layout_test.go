@@ -161,7 +161,8 @@ func TestLayoutParity(t *testing.T) {
 	defer f.Close()
 
 	sc := bufio.NewScanner(f)
-	n, agree := 0, 0
+
+	var n, agree int
 
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())

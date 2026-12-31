@@ -19,15 +19,15 @@ type (
 	//	fall:    Fall = what is evaluated instead, Index = the slots there are there
 	//	lookup:  Kids = m, k, found, missing
 	Node struct {
-		Op         Op
-		Lit        Value
-		Def        *Def
+		Op Op
+		Lit Value
+		Def *Def
 		Index, Tag int
-		Kids       []*Node
+		Kids []*Node
 		// Labels and Table are a switch's, and Fall a fall's.
 		Labels []int
-		Table  []*Node
-		Fall   *Node
+		Table []*Node
+		Fall *Node
 		// simple is set on a node that eval.go may evaluate by Go's recursion (mark).
 		simple bool
 	}
@@ -50,17 +50,17 @@ const (
 
 const (
 	// The primitives that are not an integer operation.
-	primLess    = 5
-	primEq      = 6
-	primEmpty   = 7
-	primPut     = 8
+	primLess = 5
+	primEq = 6
+	primEmpty = 7
+	primPut = 8
 	primEntries = 9
 	// Those on bytes.
 	primLength = 10
-	primAt     = 11
-	primSlice  = 12
-	primJoin   = 13
-	primPack   = 14
+	primAt = 11
+	primSlice = 12
+	primJoin = 13
+	primPack = 14
 )
 
 // primArity is the number of arguments of each primitive, by its number (../SPEC.md section 5).

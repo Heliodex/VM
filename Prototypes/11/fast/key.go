@@ -8,18 +8,16 @@ import "strings"
 func isKey(v Value) bool {
 	var room [8]Value
 
-	todo := room[:0]
-
-	for {
+	for todo := room[:0]; ; {
 		switch x := v.(type) {
-		case *Cell:
-			todo = append(todo, x.Tail)
-			v = x.Head
-
-			continue
 		case *Block:
 			todo = append(todo, x.Fields[1:]...)
 			v = x.Fields[0]
+
+			continue
+		case *Cell:
+			todo = append(todo, x.Tail)
+			v = x.Head
 
 			continue
 		case *Fn, *Map:
@@ -31,80 +29,6 @@ func isKey(v Value) bool {
 		}
 
 		v = todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-	}
-}
-
-// order is -1, 0 or 1 as a comes before, is the same as or comes after b (SPEC.md section 5.1). Integers come first, then bytes, which go byte by byte, then blocks, which go item by item, a shorter beginning first. So a list, such as a string, is ordered item by item. It is false when the comparison reaches a function or a map, which have no order; no key holds one.
-func order(a, b Value) (int, bool) {
-	var room [8]valuePair
-
-	todo := room[:0]
-
-	for {
-		if x, ok := a.(Small); ok {
-			if y, ok := b.(Small); ok {
-				if x != y {
-					return compare(x, y), true
-				}
-
-				if len(todo) == 0 {
-					return 0, true
-				}
-
-				a, b = todo[len(todo)-1].a, todo[len(todo)-1].b
-				todo = todo[:len(todo)-1]
-
-				continue
-			}
-		}
-
-		ka, kb := KindOf(a), KindOf(b)
-
-		switch {
-		case ka >= kindFn || kb >= kindFn:
-			return 0, false
-		case ka < kb:
-			return -1, true
-		case ka > kb:
-			return 1, true
-		}
-
-		switch x := a.(type) {
-		case *Cell:
-			if y, ok := b.(*Cell); ok {
-				todo = append(todo, {x.Tail, y.Tail})
-				a, b = x.Head, y.Head
-
-				continue
-			}
-
-			todo, a, b = pushItems(todo, a, b)
-
-			continue
-		case *Block:
-			todo, a, b = pushItems(todo, a, b)
-
-			continue
-		case NilT:
-			if _, ok := b.(NilT); !ok {
-				return -1, true
-			}
-		case Bytes:
-			if c := strings.Compare(string(x), string(b.(Bytes))); c != 0 {
-				return c, true
-			}
-		default:
-			if c := compare(a, b); c != 0 {
-				return c, true
-			}
-		}
-
-		if len(todo) == 0 {
-			return 0, true
-		}
-
-		a, b = todo[len(todo)-1].a, todo[len(todo)-1].b
 		todo = todo[:len(todo)-1]
 	}
 }
@@ -124,6 +48,75 @@ func pushItems(todo []valuePair, a, b Value) ([]valuePair, Value, Value) {
 	next := todo[len(todo)-1]
 
 	return todo[:len(todo)-1], next.a, next.b
+}
+
+// order is -1, 0 or 1 as a comes before, is the same as or comes after b (SPEC.md section 5.1). Integers come first, then bytes, which go byte by byte, then blocks, which go item by item, a shorter beginning first. So a list, such as a string, is ordered item by item. It is false when the comparison reaches a function or a map, which have no order; no key holds one.
+func order(a, b Value) (int, bool) {
+	var room [8]valuePair
+
+	for todo := room[:0]; ; {
+		if x, ok := a.(Small); ok {
+			if y, ok := b.(Small); ok {
+				if x != y {
+					return compare(x, y), true
+				}
+
+				if len(todo) == 0 {
+					return 0, true
+				}
+
+				a, b = todo[len(todo)-1].a, todo[len(todo)-1].b
+				todo = todo[:len(todo)-1]
+
+				continue
+			}
+		}
+
+		switch ka, kb := KindOf(a), KindOf(b); {
+		case ka >= kindFn || kb >= kindFn:
+			return 0, false
+		case ka < kb:
+			return -1, true
+		case ka > kb:
+			return 1, true
+		}
+
+		switch x := a.(type) {
+		case *Block:
+			todo, a, b = pushItems(todo, a, b)
+			continue
+		case *Cell:
+			if y, ok := b.(*Cell); ok {
+				todo = append(todo, {x.Tail, y.Tail})
+				a, b = x.Head, y.Head
+
+				continue
+			}
+
+			todo, a, b = pushItems(todo, a, b)
+
+			continue
+		case Bytes:
+			if c := strings.Compare(string(x), string(b.(Bytes))); c != 0 {
+				return c, true
+			}
+		case NilT:
+			if _, ok := b.(NilT); !ok {
+				return -1, true
+			}
+		default:
+			if c := compare(a, b); c != 0 {
+				return c, true
+			}
+		}
+
+		if len(todo) == 0 {
+			return 0, true
+		}
+
+		a, b = todo[len(todo)-1].a, todo[len(todo)-1].b
+		todo = todo[:len(todo)-1]
+	}
 }
 
 // before is whether the key a comes before the key b.

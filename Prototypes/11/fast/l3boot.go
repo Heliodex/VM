@@ -13,10 +13,10 @@ const (
 	// The constructor of ast.l3's Decl for a definition, by tag.
 	declDef = 3
 	// The fields of ast.l3's Def that are read here, by their number among its defFields.
-	defPub    = 0
-	defName   = 1
+	defPub = 0
+	defName = 1
 	defParams = 4
-	defAt     = 6
+	defAt = 6
 	defFields = 7
 )
 
@@ -29,7 +29,6 @@ func definitionLine(decls Value, file int, name string) (int, error) {
 
 		// Def is a record.
 		fields := fieldsOf(valuesOf(d, 1)[0], defFields)
-
 		if pipeText(fields[defName]) != name {
 			continue
 		}

@@ -49,7 +49,7 @@ func TestDesugarParity(t *testing.T) {
 
 	sc.Buffer(make([]byte, 1<<20), 1<<30)
 
-	total, agree, skipped := 0, 0, 0
+	var total, agree, skipped int
 
 	for sc.Scan() {
 		fields := strings.Fields(sc.Text())

@@ -9,7 +9,6 @@ import (
 )
 
 // Printing a value by its type: the checker gives the type of the program, and the declarations give the constructors' names. Where the type says nothing, a value is printed as FormatValue prints it. A Str is known by its tag, so it needs no type, and a list of integers is always printed as numbers.
-
 type (
 	// valueType is a type: a variable, or a name applied to arguments. The checker's names include "->", "pair", "list", "Map" and "Result".
 	valueType struct {
@@ -32,6 +31,11 @@ type (
 )
 
 var unknownType = &valueType{}
+
+// TakesStr is whether the program's input is a Str, so that a Str built by the host needs no input check.
+func (c *Compiled) TakesStr() bool {
+	return c.input.name == "Str"
+}
 
 // StringValue is UTF-8 text as a Str of L2.
 func StringValue(text []byte) (Value, error) {
@@ -74,6 +78,24 @@ func codepoints(v Value) (string, bool) {
 	}
 
 	return b.String(), true
+}
+
+// Text gives a result of the program that is a Str as the text itself. A Result gives the Str of its Ok, or failed and the Str of its Err. isText is false for any other result, and for a Str that holds a number that is no code point.
+func (c *Compiled) Text(v Value) (s string, isText, failed bool) {
+	if t := c.output; t.name == "Result" {
+		con, ok := v.(*Con)
+		if !ok {
+			return
+		}
+
+		v, failed = con.Payload, con.Tag == 1
+	}
+
+	if codes, ok := codesOf(v); ok {
+		s, isText = codepoints(codes)
+	}
+
+	return s, isText, failed && isText
 }
 
 func listItems(v Value) (items []Value) {
@@ -130,6 +152,45 @@ func declaredType(v Value, vars map[string]*valueType) *valueType {
 	}
 
 	return unknownType
+}
+
+// quoted gives a Str as quoted text, a literal that reads back as it: ", \\, newline, tab, carriage return and NUL are escaped, and every other character is written as it is. It is false for a value that is not a Str, and for one that holds a number that is no code point.
+func quoted(v Value) (string, bool) {
+	codes, ok := codesOf(v)
+	if !ok {
+		return "", false
+	}
+
+	s, ok := codepoints(codes)
+	if !ok {
+		return "", false
+	}
+
+	var b strings.Builder
+
+	b.WriteByte('"')
+
+	for _, r := range s {
+		switch {
+		case r == '"' || r == '\\':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case r == '\n':
+			b.WriteString(`\n`)
+		case r == '\t':
+			b.WriteString(`\t`)
+		case r == '\r':
+			b.WriteString(`\r`)
+		case r == 0:
+			b.WriteString(`\0`)
+		default:
+			b.WriteRune(r)
+		}
+	}
+
+	b.WriteByte('"')
+
+	return b.String(), true
 }
 
 // readDecls reads the parser's declarations, each (name . (parameters . (constructors . position))).
@@ -200,68 +261,6 @@ func programTypes(scheme Value) (in, out *valueType) {
 	}
 
 	return t.args[0], t.args[1]
-}
-
-// TakesStr is whether the program's input is a Str, so that a Str built by the host needs no input check.
-func (c *Compiled) TakesStr() bool {
-	return c.input.name == "Str"
-}
-
-// Text gives a result of the program that is a Str as the text itself. A Result gives the Str of its Ok, or failed and the Str of its Err. isText is false for any other result, and for a Str that holds a number that is no code point.
-func (c *Compiled) Text(v Value) (s string, isText, failed bool) {
-	if t := c.output; t.name == "Result" {
-		con, ok := v.(*Con)
-		if !ok {
-			return
-		}
-
-		v, failed = con.Payload, con.Tag == 1
-	}
-
-	if codes, ok := codesOf(v); ok {
-		s, isText = codepoints(codes)
-	}
-
-	return s, isText, failed && isText
-}
-
-// quoted gives a Str as quoted text, a literal that reads back as it: ", \\, newline, tab, carriage return and NUL are escaped, and every other character is written as it is. It is false for a value that is not a Str, and for one that holds a number that is no code point.
-func quoted(v Value) (string, bool) {
-	codes, ok := codesOf(v)
-	if !ok {
-		return "", false
-	}
-
-	s, ok := codepoints(codes)
-	if !ok {
-		return "", false
-	}
-
-	var b strings.Builder
-
-	b.WriteByte('"')
-
-	for _, r := range s {
-		switch {
-		case r == '"' || r == '\\':
-			b.WriteByte('\\')
-			b.WriteRune(r)
-		case r == '\n':
-			b.WriteString(`\n`)
-		case r == '\t':
-			b.WriteString(`\t`)
-		case r == '\r':
-			b.WriteString(`\r`)
-		case r == 0:
-			b.WriteString(`\0`)
-		default:
-			b.WriteRune(r)
-		}
-	}
-
-	b.WriteByte('"')
-
-	return b.String(), true
 }
 
 // constructor is the constructor with a tag of a sum type: its name and the type of its payload, or for a record the names of its fields and their types.

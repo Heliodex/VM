@@ -107,24 +107,24 @@ func TestL3BacktickRefused(t *testing.T) {
 		name, source, want string
 	}{
 		{
-			name:   "a pattern",
+			name: "a pattern",
 			source: "pub f : Str -> Int\nf x =\n\tmatch x\n\t\t`a{x}` => 1\n\t\t_ => 0\n",
-			want:   "line 4, column 3: a backtick string cannot be a pattern",
+			want: "line 4, column 3: a backtick string cannot be a pattern",
 		},
 		{
-			name:   "a pattern after is",
+			name: "a pattern after is",
 			source: "pub f : Str -> Bool\nf x = x is `{x}`\n",
-			want:   "line 2, column 12: a backtick string cannot be a pattern",
+			want: "line 2, column 12: a backtick string cannot be a pattern",
 		},
 		{
-			name:   "a parameter",
+			name: "a parameter",
 			source: "pub f : Str -> Int\nf `{x}` = 1\n",
-			want:   "line 2, column 3: a backtick string cannot be a pattern",
+			want: "line 2, column 3: a backtick string cannot be a pattern",
 		},
 		{
-			name:   "where an Int goes",
+			name: "where an Int goes",
 			source: "pub f : Str -> Int\nf x = `{x}`\n",
-			want:   "line 2, column 7: expected Int, but this is Str",
+			want: "line 2, column 7: expected Int, but this is Str",
 		},
 	} {
 		if _, err := compileL3(t, files(map[string]string{"a.l3": c.source}), "a.l3"); err == nil || !strings.Contains(err.Error(), c.want) {

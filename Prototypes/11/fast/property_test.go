@@ -138,11 +138,31 @@ func TestPropertyErrors(t *testing.T) {
 		}
 
 		if _, err := compileL3(t, files({
-			"a.l3":     header + c.test + "\n",
+			"a.l3": header + c.test + "\n",
 			"other.l3": otherFile,
 		}), "a.l3"); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, not %s", c.test, err, c.want)
 		}
+	}
+}
+
+// A property whose run does not end is stopped by its limit, and says the values it was trying: there is no time left to shrink them.
+func TestPropertyTimeout(t *testing.T) {
+	const source = "down : Int -> Bool\ndown n = if n == 0 then True else down (n - 1)\n\ntest for n : Int\n\tdown n\n"
+
+	t.Parallel()
+
+	c, err := compileL3(t, files({
+		"a.l3": source,
+	}), "a.l3")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c.Limit = 200 * time.Millisecond
+
+	if o, values, machine := c.RunTest(0); o.Status != "timeout" || !strings.HasPrefix(values, "n = -") || !machine {
+		t.Errorf("%s %q %v", o.Status, values, machine)
 	}
 }
 
@@ -151,7 +171,7 @@ func failures(t *testing.T, text string) (out []string) {
 	t.Helper()
 
 	c, err := compileL3(t, files({
-		"a.l3":     text,
+		"a.l3": text,
 		"other.l3": otherFile,
 	}), "a.l3")
 	if err != nil {
@@ -280,25 +300,5 @@ size t =
 		if got[i] != c.want {
 			t.Errorf("%s: %q, not %q", c.test, got[i], c.want)
 		}
-	}
-}
-
-// A property whose run does not end is stopped by its limit, and says the values it was trying: there is no time left to shrink them.
-func TestPropertyTimeout(t *testing.T) {
-	t.Parallel()
-
-	const source = "down : Int -> Bool\ndown n = if n == 0 then True else down (n - 1)\n\ntest for n : Int\n\tdown n\n"
-
-	c, err := compileL3(t, files({
-		"a.l3": source,
-	}), "a.l3")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	c.Limit = 200 * time.Millisecond
-
-	if o, values, machine := c.RunTest(0); o.Status != "timeout" || !strings.HasPrefix(values, "n = -") || !machine {
-		t.Errorf("%s %q %v", o.Status, values, machine)
 	}
 }

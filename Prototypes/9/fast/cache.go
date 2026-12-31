@@ -56,24 +56,26 @@ func (c *Cache) put(key string, v Value) {
 	}
 }
 
-func (k keyHash) String() string {
-	return hex.EncodeToString(k.Sum(nil))
+func (h keyHash) String() string {
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // add hashes a part with its length, so that no two lists of parts hash the same bytes.
-func (k keyHash) add(part []byte) {
-	k.Write(binary.AppendUvarint(nil, uint64(len(part))))
-	k.Write(part)
+func (h keyHash) add(part []byte) {
+	h.Write(binary.AppendUvarint(nil, uint64(len(part))))
+	h.Write(part)
 }
 
-func (k keyHash) value(v Value) error {
+func (h keyHash) value(v Value) error {
 	b, err := EncodeValue(v)
 
-	k.add(b)
+	h.add(b)
 
 	return err
 }
 
 func newKeyHash() keyHash {
-	return {sha256.New()}
+	return {
+		Hash: sha256.New(),
+	}
 }

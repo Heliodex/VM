@@ -57,9 +57,8 @@ func TestMemoIncremental(t *testing.T) {
 		JetsOn = true
 	}()
 
-	base := map[string]string{}
-
 	var (
+		base map[string]string
 		baseInput, changedInput, baseProg, changedProg []byte
 		baseSteps, changedSteps int64
 	)

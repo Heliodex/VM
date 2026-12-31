@@ -42,44 +42,74 @@ func TestEqualAtoms(t *testing.T) {
 		a, b Value
 		want Small
 	}{
-		{"integers, equal", Small(7), Small(7), 1},
-		{"integers, different", Small(7), Small(8), 0},
-		{"big integers, equal", big1, big2, 1},
-		{"big and small integer, different", big1, Small(1), 0},
-		{"nil and nil", NIL, NIL, 1},
-		{"integer and nil", Small(0), NIL, 0},
 		{
-			"integer and cell",
-			Small(0),
-			&Cell{
+			name: "integers, equal",
+			a: Small(7),
+			b: Small(7),
+			want: 1,
+		},
+		{
+			name: "integers, different",
+			a: Small(7),
+			b: Small(8),
+			want: 0,
+		},
+		{
+			name: "big integers, equal",
+			a: big1,
+			b: big2,
+			want: 1,
+		},
+		{
+			name: "big and small integer, different",
+			a: big1,
+			b: Small(1),
+			want: 0,
+		},
+		{
+			name: "nil and nil",
+			a: NIL,
+			b: NIL,
+			want: 1,
+		},
+		{
+			name: "integer and nil",
+			a: Small(0),
+			b: NIL,
+			want: 0,
+		},
+		{
+			name: "integer and cell",
+			a: Small(0),
+			b: &Cell{
 				Head: Small(0),
 				Tail: NIL,
 			},
-			0,
+			want: 0,
 		},
 		{
-			"constructors, same tag and payload",
-			&Con{
+			name: "constructors, same tag and payload",
+			a: &Con{
 				Tag: 3,
 				Payload: NIL,
 			},
-			&Con{
+			b: &Con{
 				Tag: 3,
 				Payload: NIL,
 			},
-			1,
+			want: 1,
 		},
 		{
-			"constructors, different tag",
-			&Con{
+			name: "constructors, different tag",
+			a: &Con{
 				Tag: 3,
 				Payload: NIL,
 			},
-			&Con{
+			b: &Con{
 				Tag: 4,
 				Payload: NIL,
 			},
-			0,
+			want: 0,
 		},
 	}
 
@@ -137,22 +167,42 @@ func TestEqualDeep(t *testing.T) {
 		a, b Value
 		want Small
 	}{
-		{"lists, equal", list(Small(1), Small(2)), list(Small(1), Small(2)), 1},
-		{"lists, differ in the second item", list(Small(1), Small(2)), list(Small(1), Small(3)), 0},
-		{"lists, one a prefix of the other", list(Small(1)), list(Small(1), Small(2)), 0},
 		{
-			"nested pairs, equal",
-			&Cell{
-				Head: list(Small(1)),
-				Tail: Small(2),
-			},
-			&Cell{
-				Head: list(Small(1)),
-				Tail: Small(2),
-			},
-			1,
+			name: "lists, equal",
+			a: list(Small(1), Small(2)),
+			b: list(Small(1), Small(2)),
+			want: 1,
 		},
-		{"empty list against itself", NIL, NIL, 1},
+		{
+			name: "lists, differ in the second item",
+			a: list(Small(1), Small(2)),
+			b: list(Small(1), Small(3)),
+			want: 0,
+		},
+		{
+			name: "lists, one a prefix of the other",
+			a: list(Small(1)),
+			b: list(Small(1), Small(2)),
+			want: 0,
+		},
+		{
+			name: "nested pairs, equal",
+			a: &Cell{
+				Head: list(Small(1)),
+				Tail: Small(2),
+			},
+			b: &Cell{
+				Head: list(Small(1)),
+				Tail: Small(2),
+			},
+			want: 1,
+		},
+		{
+			name: "empty list against itself",
+			a: NIL,
+			b: NIL,
+			want: 1,
+		},
 	}
 
 	for _, c := range cases {
@@ -171,7 +221,7 @@ func TestEqualDeep(t *testing.T) {
 
 // Comparing two long lists is one primitive, so it costs what comparing two integers costs. This is the fuel gap the spec records.
 func TestEqualLongListCostsOneStep(t *testing.T) {
-	vals := make([]Value, 1000)
+	vals := make([]Value, 1_000)
 
 	for i := range vals {
 		vals[i] = Small(i)

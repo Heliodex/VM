@@ -24,7 +24,6 @@ type (
 		parsed, // the file's parse: (declarations . expression)
 		code Value // the desugarer's output
 		importNames, importCodes []Value
-
 		// indented is whether the file is a .l2 file: its expressions (the inputs and outputs of its tests) are laid out first, as its program section is.
 		indented bool
 	}
@@ -34,7 +33,6 @@ const (
 	evalFuel = int64(1 << 40)
 	stageFuelCheck = int64(1e10)
 	stageFuelDesugar = int64(1e11)
-
 	// The fuel of each stage, as the converter test uses them (corpus_fixture_test.go).
 	stageFuelLayout = int64(1e10)
 	stageFuelLex = int64(1e8)
@@ -53,7 +51,6 @@ var (
 	seedBundle Bundle
 	seedErr error
 	seedOnce sync.Once
-
 	// The pipeline (Prototype 8): the L2 compiler, run on the machine, and the program it gives, run on the machine.
 	//
 	// The compiler is five stage programs, each a law: the layout, the tokenizer, the parser, the checker and the desugarer (Prototypes/8/l2/programs/boot). A program file is compiled by running them in turn, as boot_pipeline.luau does: its imports first, each compiled the same way; then the program's own section. The desugarer's output is a Code value, which converter.go turns into the law the machine runs.
@@ -62,7 +59,6 @@ var (
 
 	// stageHook, when set, is told the cost of each stage that Compile and Eval run. It is for the benchmark.
 	stageHook func(stage string, steps int64, elapsed time.Duration)
-
 	//go:embed testdata/seed.p8
 	seedSource []byte
 	seedStages Stages
