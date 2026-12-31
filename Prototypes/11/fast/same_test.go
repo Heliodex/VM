@@ -96,8 +96,11 @@ var (
 	sharedName = regexp.MustCompile(`the constructor \S+ is declared twice|is both a record and a constructor`)
 )
 
-// The prefix before a constructor's name in a value or a missing case, which Prototype 10 leaves out.
-var valuePrefix = regexp.MustCompile(`\b[a-z]\w*\.([A-Z])`)
+// The prefix before a constructor's name in a value or in one of prefixedMessage, which Prototype 10 leaves out.
+var (
+	valuePrefix = regexp.MustCompile(`\b[a-z]\w*\.([A-Z])`)
+	prefixedMessage = regexp.MustCompile(`does not cover|has \d+ values, not|takes \d+ values`)
+)
 
 // namesApart is whether the two differ for how constructors are named.
 func namesApart(was, refused string) bool {
@@ -364,8 +367,8 @@ func (s *sameness) compare(name string, load Loader, path string, inputs []strin
 		was, is := a.text(stopped), b.text(stopped)
 		is, _ = unqualified(is, 0)
 
-		// A missing case names a constructor of another file with its prefix, which Prototype 10 leaves out.
-		if strings.Contains(is, "does not cover") {
+		// These messages name a constructor of another file with its prefix, which Prototype 10 leaves out.
+		if prefixedMessage.MatchString(is) {
 			is = valuePrefix.ReplaceAllString(is, "$1")
 		}
 
