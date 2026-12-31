@@ -17,8 +17,8 @@ func TestL3Cache(t *testing.T) {
 	}
 	files := map[string]string{
 		"leaf.l3": "pub base : Int\nbase = 1\n",
-		"mid.l3": "use leaf\n\npub twice : Int -> Int\ntwice n = (n + leaf.base) * 2\n",
 		"main.l3": "use mid\n\ntest mid.twice 1 == 4\n",
+		"mid.l3": "use leaf\n\npub twice : Int -> Int\ntwice n = (n + leaf.base) * 2\n",
 	}
 	load := func(path string) (string, bool) {
 		s, ok := files[path]
@@ -63,7 +63,6 @@ func TestL3Cache(t *testing.T) {
 
 	// The type of a used file changes: the file that uses it is checked again, and refused, as it is every time.
 	files["leaf.l3"] = "pub base : Str\nbase = \"a\"\n"
-
 	_, plain := CompileL3Cached(nil, compiler, load, "main.l3")
 
 	for range 2 {
@@ -83,7 +82,7 @@ func TestL3Cache(t *testing.T) {
 	files["prelude.l3"] = "pub x : Int\nx = 1\n"
 	_, plain = CompileL3Cached(nil, compiler, load, "main.l3")
 
-	if _, err := CompileL3Cached(cache, compiler, load, "main.l3"); (err == nil) != (plain == nil) {
+	if _, err := CompileL3Cached(cache, compiler, load, "main.l3"); err == nil != (plain == nil) {
 		t.Errorf("a library name: %v, want %v", err, plain)
 	}
 
@@ -107,8 +106,12 @@ func TestL3Cache(t *testing.T) {
 	}
 
 	damage := map[string]func([]byte) []byte{
-		"cut short": func(b []byte) []byte { return b[:len(b)-1] },
-		"emptied": func([]byte) []byte { return nil },
+		"cut short": func(b []byte) []byte {
+			return b[:len(b)-1]
+		},
+		"emptied": func([]byte) []byte {
+			return nil
+		},
 		"a bit changed": func(b []byte) []byte {
 			b = bytes.Clone(b)
 			b[len(b)-1] ^= 1
@@ -116,7 +119,9 @@ func TestL3Cache(t *testing.T) {
 			return b
 		},
 		// A whole entry under another's key.
-		"swapped": func([]byte) []byte { return kept[entries[0]] },
+		"swapped": func([]byte) []byte {
+			return kept[entries[0]]
+		},
 	}
 
 	for name, f := range damage {
@@ -146,8 +151,7 @@ func TestL3Cache(t *testing.T) {
 	for range 8 {
 		wait.Go(func() {
 			for range 3 {
-				c, err := CompileL3Cached(shared, compiler, load, "main.l3")
-				if err != nil {
+				if c, err := CompileL3Cached(shared, compiler, load, "main.l3"); err != nil {
 					t.Error(err)
 				} else if o := c.Test(0); o.Status != "value" || Passed(o) {
 					t.Errorf("at once: %s %v", o.Status, o.Value)

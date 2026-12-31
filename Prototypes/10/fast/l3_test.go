@@ -19,15 +19,6 @@ func compileL3(t *testing.T, load Loader, path string) (*L3Compiled, error) {
 	return CompileL3(stages, load, path)
 }
 
-// files is a loader of the texts of a map.
-func files(texts map[string]string) Loader {
-	return func(path string) (string, bool) {
-		s, ok := texts[path]
-
-		return s, ok
-	}
-}
-
 // Every test of every L3 program passes. The programs are the files at the top of the folder, which is their root.
 func TestL3Programs(t *testing.T) {
 	t.Parallel()
@@ -64,6 +55,15 @@ func TestL3Programs(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// files is a loader of the texts of a map.
+func files(texts map[string]string) Loader {
+	return func(path string) (string, bool) {
+		s, ok := texts[path]
+
+		return s, ok
 	}
 }
 

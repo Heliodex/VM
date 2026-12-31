@@ -11,12 +11,6 @@ import (
 	"testing"
 )
 
-// What L3 programs do, recorded: testdata/l3expect/ holds sources, each with what became of it. The outcomes were first recorded from the L3 compiler written in L2, before it was removed, so they are a second opinion on the one in L3. They say what a user sees, a message or a behaviour, and nothing of the module's bytes, so that a change to how code is made leaves them alone.
-//
-// A change that means to alter them: P10_L3EXPECT_WRITE=1 go test -count=1 -run L3Expected records them again, and the difference is read before it is committed. To add a case, add a line with a "src" and no "out".
-
-const l3Expect = "testdata/l3expect/"
-
 // l3Case is a source, compiled as the file a.l3 beside l3CheckFiles, or else a file of the prototype. In is what main is run on.
 type l3Case struct {
 	File string `json:"file,omitempty"`
@@ -25,8 +19,14 @@ type l3Case struct {
 	Out string `json:"out"`
 }
 
+// What L3 programs do, recorded: testdata/l3expect/ holds sources, each with what became of it. The outcomes were first recorded from the L3 compiler written in L2, before it was removed, so they are a second opinion on the one in L3. They say what a user sees, a message or a behaviour, and nothing of the module's bytes, so that a change to how code is made leaves them alone.
+//
+// A change that means to alter them: P10_L3EXPECT_WRITE=1 go test -count=1 -run L3Expected records them again, and the difference is read before it is committed. To add a case, add a line with a "src" and no "out".
+const l3Expect = "testdata/l3expect/"
+
 // The files that sources use besides the library's.
 var l3CheckFiles = map[string]string{
+	"deep/private.l3": "test False\n",
 	"deep/shapes.l3": `pub(all) type Pair a = Pair a a
 
 pub(all) type Point = { x : Int, y : Int }
@@ -69,7 +69,6 @@ peek b =
 	match Hidden
 		Hidden => b.item + secret
 `,
-	"deep/private.l3": "test False\n",
 	"loop.l3": "use loop2\n",
 	"loop2.l3": "use loop\n",
 }
@@ -84,6 +83,40 @@ func l3Loader(text string) Loader {
 		s, ok := l3CheckFiles[path]
 
 		return s, ok
+	}
+}
+
+// Only a file of the library has built-ins, so a source cannot reach this message: the file is given the library's name after parsing.
+func TestL3BuiltInOfThisFile(t *testing.T) {
+	t.Parallel()
+
+	stages, err := L3Stages()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b := &l3Build{
+		stages: L3Stages,
+		load: l3Loader("chars : Int\nchars = 1\n"),
+		done: {},
+	}
+
+	if _, err := b.fileUnits("a.l3"); err != nil {
+		t.Fatal(err)
+	}
+
+	b.units[len(b.units)-1].path = "str"
+	b.units[len(b.units)-1].std = true
+	units := make([]Value, len(b.units))
+
+	for i, u := range b.units {
+		if units[i], err = u.value(); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := stageResult(stages, "check", pipeList(units)); err == nil || !strings.Contains(err.Error(), "is a built-in of this file") {
+		t.Errorf("%v", err)
 	}
 }
 
@@ -106,8 +139,9 @@ func l3Stop(o Outcome) string {
 }
 
 // outcome is what becomes of a case. An accepted program gives a line for each of its tests, one for main, and one for obs: a program's `pub obs : Int -> …` is run on 0, so that values show and not only whether tests pass.
-func (c l3Case) outcome(t testing.TB, cache *Cache) string {
+func (c l3Case) outcome(tb testing.TB, cache *Cache) string {
 	load, path := l3Loader(c.Src), "a.l3"
+
 	if c.File != "" {
 		load, path = FileLoader(filepath.Dir(c.File)), filepath.Base(c.File)
 	}
@@ -121,7 +155,6 @@ func (c l3Case) outcome(t testing.TB, cache *Cache) string {
 
 	for i, test := range compiled.Tests {
 		o, values := compiled.RunTest(i)
-
 		why := "False"
 
 		switch {
@@ -136,6 +169,7 @@ func (c l3Case) outcome(t testing.TB, cache *Cache) string {
 		}
 
 		at := fmt.Sprintf("line %d", test.Line)
+
 		if test.File != path {
 			at = test.File + " " + at
 		}
@@ -144,9 +178,7 @@ func (c l3Case) outcome(t testing.TB, cache *Cache) string {
 	}
 
 	if compiled.HasMain {
-		o, err := compiled.Main([]byte(c.In), TestFuel)
-
-		switch {
+		switch o, err := compiled.Main([]byte(c.In), TestFuel); {
 		case err != nil:
 			out = append(out, "main: "+err.Error())
 		case o.Status != "value":
@@ -160,8 +192,7 @@ func (c l3Case) outcome(t testing.TB, cache *Cache) string {
 	if strings.Contains(c.Src, "\npub obs : Int -> ") {
 		stages, err := L3Stages()
 		if err != nil {
-			t.Error(err)
-
+			tb.Error(err)
 			return ""
 		}
 
@@ -180,76 +211,14 @@ func (c l3Case) outcome(t testing.TB, cache *Cache) string {
 	return strings.Join(out, "\n")
 }
 
-func readL3Cases(t testing.TB, path string) (cases []l3Case) {
-	t.Helper()
-
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for d := json.NewDecoder(bytes.NewReader(b)); ; {
-		var c l3Case
-
-		if err := d.Decode(&c); err == io.EOF {
-			return cases
-		} else if err != nil {
-			t.Fatal(path, err)
-		}
-
-		cases = append(cases, c)
-	}
-}
-
-func writeL3Cases(t testing.TB, path string, cases []l3Case) {
-	t.Helper()
-
-	var b bytes.Buffer
-
-	e := json.NewEncoder(&b)
-	e.SetEscapeHTML(false)
-
-	for _, c := range cases {
-		if err := e.Encode(c); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// l3Corpus is every recorded case, by its file.
-func l3Corpus(t testing.TB) map[string][]l3Case {
-	t.Helper()
-
-	paths, err := filepath.Glob(l3Expect + "*.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if len(paths) == 0 {
-		t.Fatal("no recorded cases")
-	}
-
-	all := map[string][]l3Case{}
-
-	for _, path := range paths {
-		all[path] = readL3Cases(t, path)
-	}
-
-	return all
-}
-
 // l3Outcomes is what becomes of each case, on every processor.
-func l3Outcomes(t testing.TB, cache *Cache, cases []l3Case) []string {
+func l3Outcomes(tb testing.TB, cache *Cache, cases []l3Case) []string {
 	out := make([]string, len(cases))
 	w := newWorkers()
 
 	for i, c := range cases {
 		w.do(func() {
-			out[i] = c.outcome(t, cache)
+			out[i] = c.outcome(tb, cache)
 		})
 	}
 
@@ -258,9 +227,201 @@ func l3Outcomes(t testing.TB, cache *Cache, cases []l3Case) []string {
 	return out
 }
 
+func readL3Cases(tb testing.TB, path string) (cases []l3Case) {
+	tb.Helper()
+
+	b, err := os.ReadFile(path)
+	if err != nil {
+		tb.Fatal(err)
+	}
+
+	for d := json.NewDecoder(bytes.NewReader(b)); ; {
+		var c l3Case
+
+		if err := d.Decode(&c); err == io.EOF {
+			return cases
+		} else if err != nil {
+			tb.Fatal(path, err)
+		}
+
+		cases = append(cases, c)
+	}
+}
+
+// l3Corpus is every recorded case, by its file.
+func l3Corpus(tb testing.TB) map[string][]l3Case {
+	tb.Helper()
+
+	paths, err := filepath.Glob(l3Expect + "*.jsonl")
+	if err != nil {
+		tb.Fatal(err)
+	}
+
+	if len(paths) == 0 {
+		tb.Fatal("no recorded cases")
+	}
+
+	all := map[string][]l3Case{}
+
+	for _, path := range paths {
+		all[path] = readL3Cases(tb, path)
+	}
+
+	return all
+}
+
+// Each of the parser's and the checker's messages is given by a recorded case, so that recording the outcomes again cannot lose one unseen.
+func TestL3ExpectedMessages(t *testing.T) {
+	t.Parallel()
+
+	var said strings.Builder
+
+	for _, cases := range l3Corpus(t) {
+		for _, c := range cases {
+			if strings.HasPrefix(c.Out, "refused: ") {
+				said.WriteString(c.Out)
+				said.WriteString("\n")
+			}
+		}
+	}
+
+	for _, want := range []string{
+		// The parser's.
+		"this | continues no pattern",
+		"as follows a pattern that needs no brackets",
+		"expected a name",
+		"expected a capitalized name",
+		"expected a type",
+		"expected a pattern",
+		"expected a value, but found -",
+		"expected a value,",
+		"expected , or ",
+		"expected a new line after the let",
+		"expected the end of the line",
+		"expected the end of the arm",
+		"expected the end of the declaration",
+		"expected arms on the lines below",
+		"expected a parameter,",
+		"expected a parameter or =",
+		"expected all",
+		"expected a declaration",
+		"expected Ord, Eq or Key",
+		"expected then",
+		"expected else",
+		"expected =>",
+		"expected ->",
+		"expected with",
+		"expected )",
+		"expected ]",
+		"expected .",
+		"expected :",
+		"expected =",
+		"a block ends in an expression",
+		"a block is any number of lets",
+		"an arm uses =>",
+		"comparisons do not chain",
+		"- negates only",
+		"- binds before ?",
+		"put brackets round a lambda",
+		"a . reads a field",
+		"a property's types cannot hold",
+		"the body of a property",
+		"has a signature but no definition",
+		"has no signature",
+		"pub(all) is for types",
+		"pub goes on",
+		// The checker's.
+		"is not defined",
+		"is a file: write",
+		"expected ",
+		"but this is",
+		"holds itself",
+		"in the signature",
+		"cannot be ordered",
+		"cannot be compared",
+		"cannot be a map key",
+		"is not a parameter of this type",
+		"is not a type",
+		"is not a file this one uses",
+		"has no type",
+		"is not pub",
+		"takes 1 types",
+		"refers to itself",
+		"is pub, but mentions",
+		"is bound twice",
+		"every alternative must bind the same names: ",
+		"every alternative must bind the same names\n",
+		"is not a constructor",
+		"has no constructor",
+		"belongs to a type that is not pub(all)",
+		"is not pub(all): its fields",
+		"is not a record\n",
+		"has no field",
+		"is given twice",
+		"takes no values",
+		"values, not",
+		"a parameter is a name",
+		"is not a record, and has no field",
+		"must have a known type here: ",
+		"which does not take",
+		"takes 1 values",
+		"? returns an Err",
+		"? returns None",
+		"before ? is not known",
+		"? takes a Result or an Option",
+		"needs the field",
+		"record that with copies must have a known type",
+		"with copies a record, not",
+		"? cannot be used in a guard",
+		"never reached",
+		"match does not cover",
+		"binds no names",
+		"a let takes a pattern",
+		"is already the prefix of a file",
+		"has no value",
+		"is a built-in type",
+		"is declared twice",
+		"the constructor",
+		"is a built-in constructor",
+		"both a record and a constructor",
+		"is not in the signature",
+		"is defined twice",
+		"p10 runs only a main",
+		"more parameters than its signature",
+		"cannot hold a type variable",
+		"cannot hold a function",
+		"cannot make up values",
+		"two files are used as",
+		"may not be shadowed",
+	} {
+		if !strings.Contains(said.String(), want) {
+			t.Errorf("no recorded case gives %q", want)
+		}
+	}
+}
+
+func writeL3Cases(tb testing.TB, path string, cases []l3Case) {
+	tb.Helper()
+
+	var b bytes.Buffer
+
+	e := json.NewEncoder(&b)
+
+	e.SetEscapeHTML(false)
+
+	for _, c := range cases {
+		if err := e.Encode(c); err != nil {
+			tb.Fatal(err)
+		}
+	}
+
+	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
+		tb.Fatal(err)
+	}
+}
+
 func TestL3Expected(t *testing.T) {
 	write := os.Getenv("P10_L3EXPECT_WRITE") != ""
-
 	// One that writes runs alone, as others read the files.
 	if !write {
 		t.Parallel()
@@ -277,7 +438,8 @@ func TestL3Expected(t *testing.T) {
 			}
 
 			got := l3Outcomes(t, cache, cases)
-			wrong := 0
+
+			var wrong int
 
 			for i, c := range cases {
 				if got[i] == c.Out {
@@ -299,70 +461,5 @@ func TestL3Expected(t *testing.T) {
 				t.Errorf("and %d more", wrong-5)
 			}
 		})
-	}
-}
-
-// Each of the parser's and the checker's messages is given by a recorded case, so that recording the outcomes again cannot lose one unseen.
-func TestL3ExpectedMessages(t *testing.T) {
-	t.Parallel()
-
-	var said strings.Builder
-
-	for _, cases := range l3Corpus(t) {
-		for _, c := range cases {
-			if strings.HasPrefix(c.Out, "refused: ") {
-				said.WriteString(c.Out)
-				said.WriteString("\n")
-			}
-		}
-	}
-
-	for _, want := range []string{
-		// The parser's.
-		"this | continues no pattern", "as follows a pattern that needs no brackets", "expected a name", "expected a capitalized name", "expected a type", "expected a pattern", "expected a value, but found -", "expected a value,", "expected , or ", "expected a new line after the let", "expected the end of the line", "expected the end of the arm", "expected the end of the declaration",
-		"expected arms on the lines below", "expected a parameter,", "expected a parameter or =", "expected all", "expected a declaration", "expected Ord, Eq or Key", "expected then", "expected else", "expected =>", "expected ->", "expected with", "expected )", "expected ]", "expected .", "expected :", "expected =",
-		"a block ends in an expression", "a block is any number of lets", "an arm uses =>", "comparisons do not chain", "- negates only", "- binds before ?", "put brackets round a lambda", "a . reads a field",
-		"a property's types cannot hold", "the body of a property", "has a signature but no definition", "has no signature", "pub(all) is for types", "pub goes on",
-		// The checker's.
-		"is not defined", "is a file: write", "expected ", "but this is", "holds itself", "in the signature", "cannot be ordered", "cannot be compared", "cannot be a map key", "is not a parameter of this type", "is not a type", "is not a file this one uses", "has no type", "is not pub", "takes 1 types", "refers to itself", "is pub, but mentions", "is bound twice", "every alternative must bind the same names: ", "every alternative must bind the same names\n", "is not a constructor", "has no constructor", "belongs to a type that is not pub(all)", "is not pub(all): its fields", "is not a record\n", "has no field", "is given twice", "takes no values", "values, not", "a parameter is a name", "is not a record, and has no field", "must have a known type here: ", "which does not take", "takes 1 values", "? returns an Err", "? returns None", "before ? is not known", "? takes a Result or an Option", "needs the field", "record that with copies must have a known type", "with copies a record, not", "? cannot be used in a guard", "never reached", "match does not cover", "binds no names", "a let takes a pattern", "is already the prefix of a file", "has no value", "is a built-in type", "is declared twice", "the constructor", "is a built-in constructor", "both a record and a constructor", "is not in the signature", "is defined twice", "p10 runs only a main", "more parameters than its signature", "cannot hold a type variable", "cannot hold a function", "cannot make up values", "two files are used as", "may not be shadowed",
-	} {
-		if !strings.Contains(said.String(), want) {
-			t.Errorf("no recorded case gives %q", want)
-		}
-	}
-}
-
-// Only a file of the library has built-ins, so a source cannot reach this message: the file is given the library's name after parsing.
-func TestL3BuiltInOfThisFile(t *testing.T) {
-	t.Parallel()
-
-	stages, err := L3Stages()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	b := &l3Build{
-		stages: L3Stages,
-		load: l3Loader("chars : Int\nchars = 1\n"),
-		done: map[string]bool{},
-	}
-
-	if _, err := b.fileUnits("a.l3"); err != nil {
-		t.Fatal(err)
-	}
-
-	b.units[len(b.units)-1].path = "str"
-	b.units[len(b.units)-1].std = true
-
-	units := make([]Value, len(b.units))
-
-	for i, u := range b.units {
-		if units[i], err = u.value(); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if _, err := stageResult(stages, "check", pipeList(units)); err == nil || !strings.Contains(err.Error(), "is a built-in of this file") {
-		t.Errorf("%v", err)
 	}
 }

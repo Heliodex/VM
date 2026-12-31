@@ -13,7 +13,6 @@ import (
 )
 
 // Lift written in L3 (../l3/compiler/lift.l3) held against lift in L2 (../l2/programs/boot/lift.l2), which compiles L2: it must give the same bytes for the same code.
-
 type l3Lifting struct {
 	t testing.TB
 	stages, l2 Stages
@@ -21,6 +20,40 @@ type l3Lifting struct {
 	workers *workers
 	// same, deep and deeper are written by the workers. deep counts the codes that are too deep for both, deeper those only too deep for the one in L2.
 	same, deep, deeper int
+}
+
+func (l *l3Lifting) lift(name string, code Value) {
+	run := func(p *Program, input Value) (Outcome, []byte) {
+		o := RunBody(p, input, Unlimited)
+		if o.Status != "value" {
+			return o, nil
+		}
+
+		b, err := EncodeValue(o.Value)
+		if err != nil {
+			l.t.Error(err)
+		}
+
+		return o, b
+	}
+	a, ab := run(l.l2["lift"], tuple(Small(0), code))
+	b, bb := run(l.stages["lift"], code)
+
+	l.workers.mu.Lock()
+
+	defer l.workers.mu.Unlock()
+
+	switch {
+	case a.Status == "value" && b.Status == "value" && bytes.Equal(ab, bb):
+		l.same++
+	case a.Status == "host_limit" && b.Status == "host_limit":
+		l.deep++
+	case a.Status == "host_limit" && b.Status == "value":
+		// The two do not nest the same, and the one in L3 takes more arms.
+		l.deeper++
+	default:
+		l.t.Errorf("%.200s: in L2 %s %s, in L3 %s %s", name, a.Status, a.Message, b.Status, b.Message)
+	}
 }
 
 // program lifts, with both, what the lowering gives for a program that the checker accepts.
@@ -32,7 +65,7 @@ func (l *l3Lifting) program(name string, load Loader, path string) {
 			},
 			cache: l.cache,
 			load: load,
-			done: map[string]bool{},
+			done: {},
 		}
 
 		units, err := b.fileUnits(path)
@@ -54,38 +87,15 @@ func (l *l3Lifting) program(name string, load Loader, path string) {
 	})
 }
 
-func (l *l3Lifting) lift(name string, code Value) {
-	run := func(p *Program, input Value) (Outcome, []byte) {
-		o := RunBody(p, input, Unlimited)
-		if o.Status != "value" {
-			return o, nil
-		}
+// numbered is n lines, each made with its number from 1.
+func numbered(line string, n int) string {
+	var b strings.Builder
 
-		b, err := EncodeValue(o.Value)
-		if err != nil {
-			l.t.Error(err)
-		}
-
-		return o, b
+	for i := range n {
+		fmt.Fprintf(&b, line, i+1)
 	}
 
-	a, ab := run(l.l2["lift"], tuple(Small(0), code))
-	b, bb := run(l.stages["lift"], code)
-
-	l.workers.mu.Lock()
-	defer l.workers.mu.Unlock()
-
-	switch {
-	case a.Status == "value" && b.Status == "value" && bytes.Equal(ab, bb):
-		l.same++
-	case a.Status == "host_limit" && b.Status == "host_limit":
-		l.deep++
-	case a.Status == "host_limit" && b.Status == "value":
-		// The two do not nest the same, and the one in L3 takes more arms.
-		l.deeper++
-	default:
-		l.t.Errorf("%.200s: in L2 %s %s, in L3 %s %s", name, a.Status, a.Message, b.Status, b.Message)
-	}
+	return b.String()
 }
 
 // Every file of the prototype, the sources of the tests and generated programs; P10_L3LIFT_FULL=1 takes every source and many more generated ones.
@@ -105,21 +115,22 @@ func TestL3LiftInL3(t *testing.T) {
 		t: t,
 		stages: stages,
 		l2: testStages(t),
-		cache: &Cache{
+		cache: {
 			Dir: t.TempDir(),
 		},
 		workers: newWorkers(),
 	}
+
 	defer l.workers.wait()
 
 	source := func(name, text string) {
 		l.program(name+": "+strconv.Quote(text), l3Loader(text), "a.l3")
 	}
-
 	full := os.Getenv("P10_L3LIFT_FULL") != ""
 	each, generated := 8, 100
+
 	if full {
-		each, generated = 1, 3000
+		each, generated = 1, 3_000
 	}
 
 	// Each L3 file with the nearest folder in which all it uses is found. Outside the whole sweep, only the programs: they hold the library and the compiler's own files are lifted by TestL3Seed.
@@ -144,18 +155,16 @@ func TestL3LiftInL3(t *testing.T) {
 				},
 				cache: l.cache,
 				load: FileLoader(root),
-				done: map[string]bool{},
+				done: {},
 			}
 
 			if _, err := b.fileUnits(name); err == nil {
 				l.program(path, FileLoader(root), name)
-
 				return nil
 			}
 
 			if root == "." || filepath.Base(root) == ".." {
 				t.Errorf("%s: no folder its uses are all in", path)
-
 				return nil
 			}
 		}
@@ -167,8 +176,7 @@ func TestL3LiftInL3(t *testing.T) {
 	sources := repoSources(t)
 
 	for i, name := range sortedKeys(sources) {
-		text := sources[name]
-		if i%each == 0 && !strings.HasSuffix(name, ".l3") && (strings.Contains(text, " : ") || strings.HasPrefix(text, "test ")) {
+		if text := sources[name]; i%each == 0 && !strings.HasSuffix(name, ".l3") && (strings.Contains(text, " : ") || strings.HasPrefix(text, "test ")) {
 			source(name, text)
 		}
 	}
@@ -189,17 +197,20 @@ func TestL3LiftInL3(t *testing.T) {
 
 	for i := range generated {
 		typed.wrong = []int{0, 0, 3, 10, 40}[i%5]
+
 		source(fmt.Sprintf("typed %d", i), typed.program())
 
 		text := grammar.program()
+
 		source(fmt.Sprintf("grammar %d", i), text)
 		source(fmt.Sprintf("grammar %d mutated", i), mutate(r, text))
 	}
 
 	// Long and deep programs.
 	sizes := []int{300}
+
 	if full {
-		sizes = []int{300, 2000, 8000, 20000}
+		sizes = []int{300, 2_000, 8_000, 20_000}
 	}
 
 	for _, n := range sizes {
@@ -220,15 +231,4 @@ func TestL3LiftInL3(t *testing.T) {
 	if l.same < generated/3 {
 		t.Errorf("only %d programs are lifted", l.same)
 	}
-}
-
-// numbered is n lines, each made with its number from 1.
-func numbered(line string, n int) string {
-	var b strings.Builder
-
-	for i := range n {
-		fmt.Fprintf(&b, line, i+1)
-	}
-
-	return b.String()
 }

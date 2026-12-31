@@ -1,7 +1,6 @@
 package fast
 
 // The parts of the machine that Prototype 8 did not have: a table of definitions, top-level values and the map.
-
 import (
 	"bytes"
 	"math/rand/v2"
@@ -20,7 +19,7 @@ func TestMapAgainstGo(t *testing.T) {
 
 	model := map[int]int{}
 
-	for i := range 5000 {
+	for i := range 5_000 {
 		k := rand.IntN(700) - 350
 		m = m.Put(Small(k), Small(i))
 		model[k] = i
@@ -57,7 +56,6 @@ func TestMapAgainstGo(t *testing.T) {
 	}
 
 	balanced(m)
-
 	// An earlier map is unchanged by later puts.
 	if olds[0].Len() != 1 {
 		t.Fatalf("the first map has %d keys", olds[0].Len())
@@ -197,12 +195,12 @@ func want(t *testing.T, out Outcome, v Value) {
 }
 
 func TestMapPrimitives(t *testing.T) {
-	t.Parallel()
-
 	type result struct {
 		body *Node
 		want Value
 	}
+
+	t.Parallel()
 
 	put := func(m *Node, k, v int) *Node {
 		return op(primPut, m, lit(Small(k)), lit(Small(v)))
@@ -213,16 +211,46 @@ func TestMapPrimitives(t *testing.T) {
 	d := table(1)
 
 	for name, c := range map[string]result{
-		"get": {op(primGet, ab, lit(Small(2)), lit(NIL)), Small(20)},
-		"missing": {op(primGet, ab, lit(Small(3)), lit(NIL)), NIL},
-		"replaced": {op(primGet, put(ab, 1, 11), lit(Small(1)), lit(NIL)), Small(11)},
-		"kind": {op(7, empty), Small(7)},
-		"equal in any order": {op(primEq, ab, ba), Small(1)},
-		"other value": {op(primEq, ab, put(ba, 1, 11)), Small(0)},
-		"other keys": {op(primEq, ab, put(put(empty, 1, 10), 3, 20)), Small(0)},
-		"fewer keys": {op(primEq, ab, put(empty, 1, 10)), Small(0)},
-		"entries of none": {op(primEntries, empty), NIL},
-		"entries in key order": {op(primEntries, ba), pipeList([]Value{tuple(Small(1), Small(10)), tuple(Small(2), Small(20))})},
+		"get": {
+			body: op(primGet, ab, lit(Small(2)), lit(NIL)),
+			want: Small(20),
+		},
+		"missing": {
+			body: op(primGet, ab, lit(Small(3)), lit(NIL)),
+			want: NIL,
+		},
+		"replaced": {
+			body: op(primGet, put(ab, 1, 11), lit(Small(1)), lit(NIL)),
+			want: Small(11),
+		},
+		"kind": {
+			body: op(7, empty),
+			want: Small(7),
+		},
+		"equal in any order": {
+			body: op(primEq, ab, ba),
+			want: Small(1),
+		},
+		"other value": {
+			body: op(primEq, ab, put(ba, 1, 11)),
+			want: Small(0),
+		},
+		"other keys": {
+			body: op(primEq, ab, put(put(empty, 1, 10), 3, 20)),
+			want: Small(0),
+		},
+		"fewer keys": {
+			body: op(primEq, ab, put(empty, 1, 10)),
+			want: Small(0),
+		},
+		"entries of none": {
+			body: op(primEntries, empty),
+			want: NIL,
+		},
+		"entries in key order": {
+			body: op(primEntries, ba),
+			want: pipeList({tuple(Small(1), Small(10)), tuple(Small(2), Small(20))}),
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -267,8 +295,8 @@ func TestMutualRecursion(t *testing.T) {
 	even.Body = step(odd, Small(1))
 	odd.Body = step(even, Small(0))
 
-	want(t, runTable(t, d, Small(1000)), Small(1))
-	want(t, runTable(t, d, Small(1001)), Small(0))
+	want(t, runTable(t, d, Small(1_000)), Small(1))
+	want(t, runTable(t, d, Small(1_001)), Small(0))
 }
 
 func TestTopLevelValue(t *testing.T) {
@@ -280,7 +308,6 @@ func TestTopLevelValue(t *testing.T) {
 	out := runTable(t, d, NIL)
 
 	want(t, out, Small(84))
-
 	// The entry, its add and two globals, then the value once: its entry, its add and two literals.
 	if out.Steps != 8 {
 		t.Fatalf("%d steps, want 8: the value is computed once", out.Steps)

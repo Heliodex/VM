@@ -50,9 +50,34 @@ var CompilerID = sync.OnceValues(func() ([]byte, error) {
 	return h.Sum(nil), err
 })
 
+func (h keyHash) String() string {
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// add hashes a part with its length, so that no two lists of parts hash the same bytes.
+func (h keyHash) add(part []byte) {
+	h.Write(binary.AppendUvarint(nil, uint64(len(part))))
+	h.Write(part)
+}
+
+func (h keyHash) value(v Value) error {
+	b, err := EncodeValue(v)
+
+	h.add(b)
+
+	return err
+}
+
+func newKeyHash() keyHash {
+	return {
+		Hash: sha256.New(),
+	}
+}
+
 // checksum is what an entry starts with: a hash of its key and its bytes, so that one that was cut short, changed or renamed is not read as another value.
 func checksum(key string, b []byte) []byte {
 	k := newKeyHash()
+
 	k.add([]byte(key))
 	k.add(b)
 
@@ -88,26 +113,4 @@ func (c *Cache) put(key string, v Value) {
 	if closeErr := f.Close(); err != nil || closeErr != nil || os.Rename(f.Name(), filepath.Join(c.Dir, key)) != nil {
 		os.Remove(f.Name())
 	}
-}
-
-func (k keyHash) String() string {
-	return hex.EncodeToString(k.Sum(nil))
-}
-
-// add hashes a part with its length, so that no two lists of parts hash the same bytes.
-func (k keyHash) add(part []byte) {
-	k.Write(binary.AppendUvarint(nil, uint64(len(part))))
-	k.Write(part)
-}
-
-func (k keyHash) value(v Value) error {
-	b, err := EncodeValue(v)
-
-	k.add(b)
-
-	return err
-}
-
-func newKeyHash() keyHash {
-	return {sha256.New()}
 }

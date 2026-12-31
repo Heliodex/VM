@@ -15,13 +15,13 @@ type workers struct {
 }
 
 func newWorkers() *workers {
-	return &workers{
+	return {
 		slots: make(chan struct{}, runtime.GOMAXPROCS(0)),
 	}
 }
 
 func (w *workers) do(f func()) {
-	w.slots <- struct{}{}
+	w.slots <- {}
 
 	w.wg.Go(func() {
 		defer func() {

@@ -12,14 +12,15 @@ import (
 func TestL3Compiles(t *testing.T) {
 	t.Parallel()
 
-	// The files that are meant to be refused, by their path under l3Programs, with what the message must hold. There are none.
-	refused := map[string]string{}
-
 	// The files under root that a compilation read.
 	reached := map[string]bool{}
 
-	var mu sync.Mutex
-	var running sync.WaitGroup
+	var (
+		// The files that are meant to be refused, by their path under l3Programs, with what the message must hold. There are none.
+		refused map[string]string
+		mu sync.Mutex
+		running sync.WaitGroup
+	)
 
 	// They are compiled at once, as the compiler alone takes seconds.
 	one := func(root, path string) {
@@ -27,6 +28,7 @@ func TestL3Compiles(t *testing.T) {
 		name, _ := filepath.Rel(l3Programs, filepath.Join(root, path))
 
 		mu.Lock()
+
 		defer mu.Unlock()
 
 		if want, no := refused[name]; no {
@@ -41,7 +43,6 @@ func TestL3Compiles(t *testing.T) {
 
 		if err != nil {
 			t.Errorf("%s: %v", filepath.Join(root, path), err)
-
 			return
 		}
 
@@ -51,14 +52,10 @@ func TestL3Compiles(t *testing.T) {
 			reached[filepath.Join("std", file)] = true
 		}
 	}
-
 	compile := func(root, path string) {
-		running.Add(1)
-
-		go func() {
-			defer running.Done()
+		running.Go(func() {
 			one(root, path)
-		}()
+		})
 	}
 
 	// A program is a file at the top of one of these folders, which is its root.
@@ -78,17 +75,15 @@ func TestL3Compiles(t *testing.T) {
 	}
 
 	running.Wait()
-
 	// No file is left out: one that no program uses would never be compiled.
 	for _, dir := range []string{l3Programs, l3Compiler, "std"} {
-		err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 			if err == nil && !d.IsDir() && strings.HasSuffix(path, ".l3") && !reached[filepath.Clean(path)] {
 				t.Errorf("%s: no program that is compiled here uses it", path)
 			}
 
 			return err
-		})
-		if err != nil {
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}

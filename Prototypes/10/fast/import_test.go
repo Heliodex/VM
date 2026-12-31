@@ -41,32 +41,32 @@ func TestImportErrors(t *testing.T) {
 		want string
 	}{
 		"a type in two files": {
-			{
+			files: {
 				"a.l2": source("", shapes+"1"),
 				"b.l2": source("", shapes+"2"),
 				"main.l2": source("a = a.l2\nb = b.l2", "fn x\n\tx"),
 			},
-			"type Shape is declared by both a.l2 and b.l2",
+			want: "type Shape is declared by both a.l2 and b.l2",
 		},
 		"a cycle": {
-			{
+			files: {
 				"a.l2": source("m = main.l2", "1"),
 				"main.l2": source("a = a.l2", "fn x\n\tx"),
 			},
-			"imports itself",
+			want: "imports itself",
 		},
 		"a wrong use of an import": {
-			{
+			files: {
 				"n.l2": source("", "[1]"),
 				"main.l2": source("n = n.l2", "fn x\n\t(+ x n)"),
 			},
-			"expected Int",
+			want: "expected Int",
 		},
 		"a program that is not a function": {
-			{
+			files: {
 				"main.l2": source("", "5"),
 			},
-			"function of its input",
+			want: "function of its input",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -87,40 +87,40 @@ func TestImports(t *testing.T) {
 		want int
 	}{
 		"a value that is not a function": {
-			{
+			files: {
 				"n.l2": source("", "(+ 40 1)"),
 				"main.l2": source("n = n.l2", "fn x\n\t(+ x n)"),
 			},
-			42,
+			want: 42,
 		},
 		"a type of an imported file": {
-			{
+			files: {
 				"shapes.l2": source("", shapes+"area"),
 				"main.l2": source("area = shapes.l2", "fn x\n\t(+ (area (Square (+ x 2))) (area Dot))"),
 			},
-			9,
+			want: 9,
 		},
 		"a record of functions": {
-			{
+			files: {
 				"ops.l2": source("", "type Ops = Ops\n\ttwice: Int -> Int\n\tmore: Int -> Int\nlet dbl = fn n\n\t(* n 2)\nlet inc = fn n\n\t(+ n 1)\nOps\n\ttwice = dbl\n\tmore = inc"),
 				"main.l2": source("ops = ops.l2", "fn x\n\t((twice ops) ((more ops) x))"),
 			},
-			4,
+			want: 4,
 		},
 		"an import of an import, reached twice": {
-			{
+			files: {
 				"shapes.l2": source("", shapes+"area"),
 				"unit.l2": source("area = shapes.l2", "(Square 3)"),
 				"main.l2": source("unit = unit.l2\narea = shapes.l2", "fn x\n\t(+ x (area unit))"),
 			},
-			10,
+			want: 10,
 		},
 		"a generic value": {
-			{
+			files: {
 				"id.l2": source("", "fn x\n\tx"),
 				"main.l2": source("id = id.l2", "fn x\n\tlet s = (id \"a\")\n\t(id x)"),
 			},
-			1,
+			want: 1,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -140,8 +140,6 @@ func TestImports(t *testing.T) {
 
 // The map primitives, applied in full and one argument at a time, and a map as a field's type.
 func TestMapsInL2(t *testing.T) {
-	t.Parallel()
-
 	const program string = `type Seen = Seen
 	map: Map Int Int
 fn x
@@ -152,6 +150,8 @@ fn x
 			map = (mapPut m 7 2)
 	let get = (mapGet (map s))
 	(+ (get x 0) (mapGet (map s) 7 0))`
+
+	t.Parallel()
 
 	v, err := build(t, {
 		"main.l2": source("", program),

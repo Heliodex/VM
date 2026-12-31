@@ -4,8 +4,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	fast "proto10/fast"
 	"strings"
+
+	"proto10/fast"
 )
 
 // An L3 program file: with no input the tests of its files are run, but the standard library's; with one, or with -stdin, its main is run on the text.
@@ -15,7 +16,6 @@ func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
 
 	if cache != nil {
 		var err error
-
 		if id, err = fast.CompilerID(); err != nil {
 			cache = nil
 		}
@@ -57,11 +57,12 @@ func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
 
 		if o.Status != "value" {
 			fmt.Fprintln(os.Stderr, "p10:", o.Status, o.Message)
+
 			var at []fast.L3Place
 
 			for _, def := range o.At {
 				file, line := c.Place(def)
-				at = append(at, fast.L3Place{
+				at = append(at, {
 					File: file,
 					Line: line,
 				})
@@ -82,12 +83,11 @@ func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
 		return
 	}
 
-	total, passed := 0, 0
+	var total, passed int
 
 	for _, report := range c.RunTests() {
 		total += report.Total
 		passed += report.Total - len(report.Failures)
-
 		text, _ := load(report.File)
 		lines := strings.Split(text, "\n")
 

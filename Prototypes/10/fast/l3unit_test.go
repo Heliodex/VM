@@ -6,7 +6,6 @@ import (
 )
 
 // ~, the type with one value: what it does when a program runs. That both compilers give the same for it is checked by the differential tests, which have these sources too.
-
 const l3UnitProgram = `use list
 use map
 use option
@@ -72,6 +71,23 @@ main text =
 		Err e => e
 `
 
+var l3UnitErrors = map[string]string{
+	"f : Bool\nf = ~ < ~\n": "~ cannot be ordered",
+	"f : Int\nf = -~\n": "expected Int, but this is ~",
+	"f : Option ~ Int\nf = None\n": "Option takes 1 types",
+	"f : [Int]\nf = 1 :: ~\n": "expected [Int], but this is ~; the empty list is []",
+	"f : [Int]\nf = ~\n": "expected [Int], but this is ~; the empty list is []",
+	"f : [Int] -> Int\nf xs =\n\tmatch xs\n\t\t~ => 0\n\t\t_ => 1\n": "expected [Int], but this is ~; the empty list is []",
+	"f : ~\nf = 1\n": "expected ~, but this is Int",
+	"f : ~\nf = []\n": "expected ~, but this is [_]; the empty list is []",
+	"f : ~\nf = m.~\n": "expected a name, but found ~",
+	"f : ~\nf = ~ 1\n": "~ takes no values",
+	"f : ~ -> Int\nf n =\n\tmatch n\n\t\t~ => 1\n\t\t_ => 2\n": "this arm is never reached",
+	"f : ~ Int\nf = ~\n": "expected the end of the declaration, but found Int",
+	"pub main : Str -> ~\nmain s = ~\n": "p10 runs only a main",
+	"use list\nf : [~]\nf = list.sort [~]\n": "~ cannot be ordered",
+}
+
 func TestL3Unit(t *testing.T) {
 	t.Parallel()
 
@@ -89,6 +105,16 @@ func TestL3Unit(t *testing.T) {
 	o, err := c.Main([]byte("hi"), Unlimited)
 	if err != nil || o.Status != "value" || pipeText(o.Value) != "hi" {
 		t.Errorf("main: %v %s %s", err, o.Status, o.Message)
+	}
+}
+
+func TestL3UnitErrors(t *testing.T) {
+	t.Parallel()
+
+	for source, want := range l3UnitErrors {
+		if _, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, not %q", source, err, want)
+		}
 	}
 }
 
@@ -110,34 +136,6 @@ func TestL3UnitProperty(t *testing.T) {
 
 		if o, values := c.RunTest(0); Passed(o) || values != want {
 			t.Errorf("%q: %s, failed for %q, not %q", source, o.Status, values, want)
-		}
-	}
-}
-
-var l3UnitErrors = map[string]string{
-	"f : [Int]\nf = ~\n": "expected [Int], but this is ~; the empty list is []",
-	"f : [Int]\nf = 1 :: ~\n": "expected [Int], but this is ~; the empty list is []",
-	"f : [Int] -> Int\nf xs =\n\tmatch xs\n\t\t~ => 0\n\t\t_ => 1\n": "expected [Int], but this is ~; the empty list is []",
-	"f : ~\nf = []\n": "expected ~, but this is [_]; the empty list is []",
-	"f : ~\nf = 1\n": "expected ~, but this is Int",
-	"f : Int\nf = -~\n": "expected Int, but this is ~",
-	"f : Bool\nf = ~ < ~\n": "~ cannot be ordered",
-	"use list\nf : [~]\nf = list.sort [~]\n": "~ cannot be ordered",
-	"f : ~\nf = ~ 1\n": "~ takes no values",
-	"f : ~ Int\nf = ~\n": "expected the end of the declaration, but found Int",
-	"f : Option ~ Int\nf = None\n": "Option takes 1 types",
-	"f : ~ -> Int\nf n =\n\tmatch n\n\t\t~ => 1\n\t\t_ => 2\n": "this arm is never reached",
-	"f : ~\nf = m.~\n": "expected a name, but found ~",
-	"pub main : Str -> ~\nmain s = ~\n": "p10 runs only a main",
-}
-
-func TestL3UnitErrors(t *testing.T) {
-	t.Parallel()
-
-	for source, want := range l3UnitErrors {
-		_, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%q: %v, not %q", source, err, want)
 		}
 	}
 }

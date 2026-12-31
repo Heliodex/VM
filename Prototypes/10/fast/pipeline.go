@@ -12,7 +12,6 @@ import (
 )
 
 // The compiler, run on this machine. It is six stage programs (../l2/programs/boot): the layout, the tokenizer, the parser, the checker, the desugarer and lift. A file is compiled by running them in turn, its imports first, each once; the result is a module, and Link makes the program.
-
 type (
 	// Loader gives the text of an import by its path, and false when there is none.
 	Loader func(path string) (string, bool)
@@ -222,7 +221,10 @@ func NewCompiler(stages Stages, load Loader) *Compiler {
 // bracketHint adds to a layout or parse error the line that opens a bracket it does not close, when there is one: indentation has no effect inside brackets, so a block written there is not read as a block.
 func bracketHint(text string, err error) error {
 	for i, line := range strings.Split(text, "\n") {
-		depth, inString := 0, false
+		var (
+			depth int
+			inString bool
+		)
 
 		for j := 0; j < len(line); j++ {
 			switch c := line[j]; {
@@ -406,7 +408,6 @@ func (c *Compiler) build(file *ProgramFile, name string, u *unit, libs []*unit, 
 	}
 
 	names := map[string]string{}
-
 	// The declarations the file sees: the imports', then its own. A clash is found before the checker sees them, with the files that make it.
 	seen := &unit{}
 
@@ -493,7 +494,6 @@ func (c *Compiler) compile(text, name string, isRoot bool) (*unit, error) {
 	var libs []*unit
 
 	names := map[string]string{}
-
 	// The declarations of the imports, each file's once, though it may be reached by two routes.
 	seenFiles := map[string]bool{}
 
@@ -647,6 +647,7 @@ func (c *Compiler) Compile(path string) (*Compiled, error) {
 	}
 
 	unchecked := p
+
 	if check != nil {
 		if unchecked, err = Link(u.module, nil); err != nil {
 			return nil, err

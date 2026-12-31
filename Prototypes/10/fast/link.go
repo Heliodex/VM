@@ -3,7 +3,6 @@ package fast
 import "fmt"
 
 // Modules and the linker (../DESIGN.md). A module is one file's definitions, as the lift stage gives them (../l2/programs/boot/lift.l2), and Link joins modules into the table the machine runs.
-
 type (
 	// Module is a compiled file: what it imports, its definitions, and the number of the one that is its value.
 	Module struct {

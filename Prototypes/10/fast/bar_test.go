@@ -6,9 +6,12 @@ import (
 )
 
 func TestOrPatternLines(t *testing.T) {
-	t.Parallel()
+	const (
+		header = "type T = A | B | C | D\nf : T -> Bool -> Int\n"
+		stray = "this | continues no pattern"
+	)
 
-	const header = "type T = A | B | C | D\nf : T -> Bool -> Int\n"
+	t.Parallel()
 
 	got := failures(t, header+`f t strict =
 	match t
@@ -31,13 +34,12 @@ test (\t ->
 		| B => True
 		_ => False) B
 `)
+
 	for i, g := range got {
 		if g != "pass" {
 			t.Errorf("test %d: %s", i, g)
 		}
 	}
-
-	const stray = "this | continues no pattern"
 
 	for _, body := range []string{
 		"\tmatch t\n\t\t| A => 1\n\t\t_ => 2\n",
@@ -50,8 +52,9 @@ test (\t ->
 		"\t1\n\t| 2\n",
 		"\t1\n| 2\n",
 	} {
-		_, err := compileL3(t, files({"a.l3": header + "f t strict =\n" + body}), "a.l3")
-		if err == nil || !strings.Contains(err.Error(), stray) {
+		if _, err := compileL3(t, files({
+			"a.l3": header + "f t strict =\n" + body,
+		}), "a.l3"); err == nil || !strings.Contains(err.Error(), stray) {
 			t.Errorf("%q: %v, not %s", body, err, stray)
 		}
 	}

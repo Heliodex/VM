@@ -9,7 +9,6 @@ import (
 // Building the L3 compiler. p10 compiles L3 with the compiler written in L3 (../l3/compiler/), from a seed: its five stages, each a program of its own, which that same seed compiles their sources into.
 //
 // A stage is not a program a user could write: its entry is not main but a pub function of its file, of any type. Only the functions here can name one.
-
 const (
 	// The constructor of ast.l3's Decl for a definition, by tag.
 	declDef = 3
@@ -21,26 +20,42 @@ const (
 	defFields = 7
 )
 
-// l3SelfSeed compiles the compiler written in L3, under root, with these stages, and gives it as a seed.
-func l3SelfSeed(stages Stages, root string) ([]byte, error) {
-	var out []byte
-
-	for _, name := range l3StageNames {
-		p, err := l3Entry(stages, FileLoader(root), name+".l3", name)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
+// definitionLine is the line that the checker gives the pub function of this name among a file's declarations. file is the file's number among those checked together.
+func definitionLine(decls Value, file int, name string) (int, error) {
+	for _, d := range listItems(decls) {
+		con := d.(*Con)
+		if con.Tag != declDef {
+			continue
 		}
 
-		b, err := EncodeProgram(p)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
+		var fields [defFields]Value
+
+		// Def is a record: the product of its fields.
+		rest := con.Payload
+
+		for i := range defFields - 1 {
+			cell := rest.(*Cell)
+			fields[i], rest = cell.Head, cell.Tail
 		}
 
-		out = binary.AppendUvarint(out, uint64(len(b)))
-		out = append(out, b...)
+		fields[defFields-1] = rest
+
+		if pipeText(fields[defName]) != name {
+			continue
+		}
+
+		switch {
+		case fields[defPub] == Small(0):
+			return 0, fmt.Errorf("%s is not pub", name)
+		case len(listItems(fields[defParams])) != 1:
+			return 0, fmt.Errorf("%s is not written with one parameter", name)
+		}
+
+		// A position is the line, then the column in five digits.
+		return file*lineFiles + int(fields[defAt].(Small))/100_000, nil
 	}
 
-	return out, nil
+	return 0, errors.New("there is no definition of " + name)
 }
 
 // l3Entry compiles the file at path, and those it uses, into a program that is its pub function of this name, which takes one argument. It is run as a stage is.
@@ -50,7 +65,7 @@ func l3Entry(stages Stages, load Loader, path, name string) (*Program, error) {
 			return stages, nil
 		},
 		load: load,
-		done: map[string]bool{},
+		done: {},
 	}
 
 	units, err := b.fileUnits(path)
@@ -118,40 +133,24 @@ func l3Entry(stages Stages, load Loader, path, name string) (*Program, error) {
 	return Link(m, nil)
 }
 
-// definitionLine is the line that the checker gives the pub function of this name among a file's declarations. file is the file's number among those checked together.
-func definitionLine(decls Value, file int, name string) (int, error) {
-	for _, d := range listItems(decls) {
-		con := d.(*Con)
-		if con.Tag != declDef {
-			continue
+// l3SelfSeed compiles the compiler written in L3, under root, with these stages, and gives it as a seed.
+func l3SelfSeed(stages Stages, root string) ([]byte, error) {
+	var out []byte
+
+	for _, name := range l3StageNames {
+		p, err := l3Entry(stages, FileLoader(root), name+".l3", name)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 
-		var fields [defFields]Value
-
-		// Def is a record: the product of its fields.
-		rest := con.Payload
-
-		for i := range defFields - 1 {
-			cell := rest.(*Cell)
-			fields[i], rest = cell.Head, cell.Tail
+		b, err := EncodeProgram(p)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 
-		fields[defFields-1] = rest
-
-		if pipeText(fields[defName]) != name {
-			continue
-		}
-
-		switch {
-		case fields[defPub] == Small(0):
-			return 0, fmt.Errorf("%s is not pub", name)
-		case len(listItems(fields[defParams])) != 1:
-			return 0, fmt.Errorf("%s is not written with one parameter", name)
-		}
-
-		// A position is the line, then the column in five digits.
-		return file*lineFiles + int(fields[defAt].(Small))/100000, nil
+		out = binary.AppendUvarint(out, uint64(len(b)))
+		out = append(out, b...)
 	}
 
-	return 0, errors.New("there is no definition of " + name)
+	return out, nil
 }

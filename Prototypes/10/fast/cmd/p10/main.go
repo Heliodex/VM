@@ -15,8 +15,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	fast "proto10/fast"
 	"strings"
+
+	"proto10/fast"
 )
 
 // build may be set with -ldflags; the tests use it to make another binary.
@@ -25,18 +26,6 @@ var build string
 func fail(err error) {
 	fmt.Fprintln(os.Stderr, "p10:", err)
 	os.Exit(1)
-}
-
-// userCache is where compiled files are kept, or nil for nowhere.
-func userCache(off bool) *fast.Cache {
-	dir, err := os.UserCacheDir()
-	if err != nil || off {
-		return nil
-	}
-
-	return &fast.Cache{
-		Dir: filepath.Join(dir, "p10"),
-	}
 }
 
 // outcome is a run of the program as text: the value, or why there is none.
@@ -58,6 +47,18 @@ func printAt(load fast.Loader, at []*fast.Def) {
 		if lines := strings.Split(text, "\n"); ok && def.Line <= len(lines) {
 			fmt.Printf("  in %s line %d: %s\n", def.File, def.Line, strings.TrimSpace(lines[def.Line-1]))
 		}
+	}
+}
+
+// userCache is where compiled files are kept, or nil for nowhere.
+func userCache(off bool) *fast.Cache {
+	dir, err := os.UserCacheDir()
+	if err != nil || off {
+		return nil
+	}
+
+	return {
+		Dir: filepath.Join(dir, "p10"),
 	}
 }
 
@@ -142,8 +143,11 @@ func main() {
 
 		o := fast.Run(program, input, fast.Unlimited)
 
-		// With -stdin a Str, or the Str of an Ok, is written as it is, and an Err goes to the standard error.
-		text, isText, failed := "", false, false
+		var (
+			// With -stdin a Str, or the Str of an Ok, is written as it is, and an Err goes to the standard error.
+			text string
+			isText, failed bool
+		)
 
 		if *stdin && o.Status == "value" {
 			text, isText, failed = c.Text(o.Value)

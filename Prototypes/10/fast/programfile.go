@@ -34,43 +34,6 @@ type (
 	}
 )
 
-// parseProgramImport reads name = path.
-func parseProgramImport(text string, line int) (ProgramImport, error) {
-	name, file, ok := strings.Cut(text, "=")
-	name = strings.TrimSpace(name)
-	file = strings.TrimSpace(file)
-
-	if !ok || name == "" || file == "" || strings.ContainsAny(name+file, " \t") {
-		return {}, fmt.Errorf("line %d: an import is name = path, but this is %s", line, text)
-	}
-
-	if why := unbindable(name); why != "" {
-		return ProgramImport{}, fmt.Errorf("line %d: %s %s", line, name, why)
-	}
-
-	return {
-		Line: line,
-		Name: name,
-		File: file,
-	}, nil
-}
-
-// unbindable is why a name cannot be bound, or "". An import binds its name, so it is refused as a let of it is (../l2/programs/boot: checkBinder in the desugarer, letNameOk in the parser).
-func unbindable(name string) string {
-	switch name {
-	case "+", "-", "*", "/", "%", "<", "=", "@", "head", "tail", "fst", "snd", "fix":
-		return "is a primitive, and cannot be bound"
-	case "fn", "let", "letrec", "if", "match", "cond", "with", "type", "_", "~":
-		return "cannot be bound"
-	}
-
-	if name[0] >= 'A' && name[0] <= 'Z' {
-		return "is a constructor, and cannot be bound"
-	}
-
-	return ""
-}
-
 // parseProgramTest reads input => output fuel n.
 func parseProgramTest(text string, line int) (ProgramTest, error) {
 	before, after, ok := strings.Cut(text, " => ")
@@ -109,6 +72,43 @@ func parseProgramTest(text string, line int) (ProgramTest, error) {
 	}
 
 	return test, nil
+}
+
+// unbindable is why a name cannot be bound, or "". An import binds its name, so it is refused as a let of it is (../l2/programs/boot: checkBinder in the desugarer, letNameOk in the parser).
+func unbindable(name string) string {
+	switch name {
+	case "%", "*", "+", "-", "/", "<", "=", "@", "fix", "fst", "head", "snd", "tail":
+		return "is a primitive, and cannot be bound"
+	case "_", "cond", "fn", "if", "let", "letrec", "match", "type", "with", "~":
+		return "cannot be bound"
+	}
+
+	if name[0] >= 'A' && name[0] <= 'Z' {
+		return "is a constructor, and cannot be bound"
+	}
+
+	return ""
+}
+
+// parseProgramImport reads name = path.
+func parseProgramImport(text string, line int) (ProgramImport, error) {
+	name, file, ok := strings.Cut(text, "=")
+	name = strings.TrimSpace(name)
+	file = strings.TrimSpace(file)
+
+	if !ok || name == "" || file == "" || strings.ContainsAny(name+file, " \t") {
+		return {}, fmt.Errorf("line %d: an import is name = path, but this is %s", line, text)
+	}
+
+	if why := unbindable(name); why != "" {
+		return {}, fmt.Errorf("line %d: %s %s", line, name, why)
+	}
+
+	return {
+		Line: line,
+		Name: name,
+		File: file,
+	}, nil
 }
 
 // ParseProgramFile splits a program file into its sections.

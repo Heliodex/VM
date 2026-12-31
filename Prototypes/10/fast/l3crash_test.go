@@ -16,29 +16,13 @@ import (
 // What must hold of the compiler on any input, on inputs made up at random: it gives a module or a message, never a stage that stops; a message's position is in the source; and a program that is accepted does not go wrong when it runs. None of this says that an answer is the right one, which l3expect_test.go does for the sources it has.
 //
 // P10_L3CRASH_FULL=1 takes many more inputs.
-
 type l3Crashing struct {
 	t testing.TB
 	stages Stages
 	cache *Cache
 }
 
-func newL3Crashing(t testing.TB) *l3Crashing {
-	t.Helper()
-
-	stages, err := L3Stages()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return &l3Crashing{
-		t: t,
-		stages: stages,
-		cache: &Cache{
-			Dir: t.TempDir(),
-		},
-	}
-}
+var l3Position = regexp.MustCompile(`^a\.l3: line (\d+), column \d+: `)
 
 func l3CrashSize(few, many int) int {
 	if os.Getenv("P10_L3CRASH_FULL") != "" {
@@ -47,8 +31,6 @@ func l3CrashSize(few, many int) int {
 
 	return few
 }
-
-var l3Position = regexp.MustCompile(`^a\.l3: line (\d+), column \d+: `)
 
 // compile gives the program of a text, or nil when it is refused.
 func (c *l3Crashing) compile(text string) *L3Compiled {
@@ -66,6 +48,39 @@ func (c *l3Crashing) compile(text string) *L3Compiled {
 	}
 
 	return nil
+}
+
+func FuzzL3Compile(f *testing.F) {
+	for name, text := range repoSources(f) {
+		if strings.HasSuffix(name, ".l3") && len(text) < 2_000 {
+			f.Add(text)
+		}
+	}
+
+	g := l3Generator{rand.New(rand.NewPCG(7, 8))}
+
+	for range 40 {
+		f.Add(g.program())
+	}
+
+	stages, err := L3Stages()
+	if err != nil {
+		f.Fatal(err)
+	}
+
+	cache := &Cache{
+		Dir: f.TempDir(),
+	}
+
+	f.Fuzz(func(t *testing.T, text string) {
+		if utf8.ValidString(text) && len(text) < 4_000 {
+			(&l3Crashing{
+				t: t,
+				stages: stages,
+				cache: cache,
+			}).compile(text)
+		}
+	})
 }
 
 // stage runs a stage, which must end with a value, unless its input nests too deeply.
@@ -90,11 +105,29 @@ func (c *l3Crashing) result(name, of string, input Value) (Value, bool) {
 	return con.Payload, con.Tag == 0
 }
 
+func newL3Crashing(tb testing.TB) *l3Crashing {
+	tb.Helper()
+
+	stages, err := L3Stages()
+	if err != nil {
+		tb.Fatal(err)
+	}
+
+	return {
+		t: tb,
+		stages: stages,
+		cache: {
+			Dir: tb.TempDir(),
+		},
+	}
+}
+
 func TestL3AnyText(t *testing.T) {
 	t.Parallel()
 
 	c := newL3Crashing(t)
 	w := newWorkers()
+
 	defer w.wait()
 
 	check := func(text string) {
@@ -102,17 +135,17 @@ func TestL3AnyText(t *testing.T) {
 			c.compile(text)
 		})
 	}
-
 	r := rand.New(rand.NewPCG(1, 2))
 	g := l3Generator{rand.New(rand.NewPCG(5, 6))}
 	sources := repoSources(t)
 	names := sortedKeys(sources)
 
-	for range l3CrashSize(40, 20000) {
+	for range l3CrashSize(40, 20_000) {
 		check(randomText(r, r.IntN(40)))
 		check(randomLines(r))
 
 		text := g.program()
+
 		check(text)
 		check(mutate(r, text))
 
@@ -128,59 +161,13 @@ func TestL3AnyText(t *testing.T) {
 	}
 }
 
-// An accepted program is well typed, so its tests end with a value, or run too long or too deep.
-func TestL3TypedPrograms(t *testing.T) {
-	t.Parallel()
-
-	c := newL3Crashing(t)
-	w := newWorkers()
-	typed := &l3Typed{
-		r: rand.New(rand.NewPCG(11, 12)),
-	}
-	n := l3CrashSize(30, 4000)
-	accepted := make([]bool, n)
-
-	for i := range n {
-		typed.wrong = []int{0, 0, 3, 10, 40}[i%5]
-		text := typed.program()
-
-		w.do(func() {
-			compiled := c.compile(text)
-			if compiled == nil {
-				return
-			}
-
-			accepted[i] = true
-
-			for j := range compiled.Tests {
-				if o, _ := compiled.RunTest(j); o.Status == "error" {
-					t.Errorf("%q: test %d: %s", text, j, o.Message)
-				}
-			}
-		})
-	}
-
-	w.wait()
-
-	count := 0
-
-	for _, ok := range accepted {
-		if ok {
-			count++
-		}
-	}
-
-	if count < n/5 {
-		t.Errorf("only %d of %d generated programs are accepted", count, n)
-	}
-}
-
 // Tokens taken out, doubled, swapped and moved reach mistakes that few texts do.
 func TestL3AnyTokens(t *testing.T) {
 	t.Parallel()
 
 	c := newL3Crashing(t)
 	w := newWorkers()
+
 	defer w.wait()
 
 	lex := func(text string) []Value {
@@ -196,8 +183,8 @@ func TestL3AnyTokens(t *testing.T) {
 
 		return listItems(v)
 	}
-
 	pool := lex("f : Int\nuse as type alias pub test if then else match let and or with x y X 1 \"s\" fuel for Ord Int ( ) [ ] { }, . : ? \\ | -> => = + - * / % :: ++ .. == != < <= > >= |> -x\n\ty\n\t\tz\n")
+
 	if len(pool) == 0 {
 		t.Fatal("the pool of tokens has no tokens")
 	}
@@ -205,10 +192,10 @@ func TestL3AnyTokens(t *testing.T) {
 	r := rand.New(rand.NewPCG(3, 4))
 	g := l3Generator{rand.New(rand.NewPCG(7, 8))}
 
-	for range l3CrashSize(100, 30000) {
+	for range l3CrashSize(100, 30_000) {
 		text := g.program()
-
 		all := lex(text)
+
 		if len(all) == 0 {
 			continue
 		}
@@ -216,9 +203,7 @@ func TestL3AnyTokens(t *testing.T) {
 		tokens := slices.Clone(all)
 
 		for range 1 + r.IntN(3) {
-			i := r.IntN(len(tokens))
-
-			switch r.IntN(6) {
+			switch i := r.IntN(len(tokens)); r.IntN(6) {
 			case 0:
 				tokens = slices.Delete(tokens, i, i+1)
 			case 1:
@@ -258,7 +243,7 @@ func TestL3ChangedDeclarations(t *testing.T) {
 			stages: L3Stages,
 			cache: c.cache,
 			load: load,
-			done: map[string]bool{},
+			done: {},
 		}
 
 		// A program of many files takes long.
@@ -293,16 +278,19 @@ func TestL3ChangedDeclarations(t *testing.T) {
 		// The last file is the program's own: (path . (standard . declarations)).
 		parts := l3Product(units[len(units)-1], 3)
 		decls[i] = l3Read("[Decl]", parts[2])
+
 		pool.add(decls[i])
 	}
 
 	r := rand.New(rand.NewPCG(9, 10))
 	w := newWorkers()
+
 	defer w.wait()
 
 	for i, units := range programs {
 		for range l3CrashSize(1, 100) {
 			changed := decls[i].clone()
+
 			pool.change(r, changed)
 
 			last := len(units) - 1
@@ -325,31 +313,49 @@ func TestL3ChangedDeclarations(t *testing.T) {
 	}
 }
 
-func FuzzL3Compile(f *testing.F) {
-	for name, text := range repoSources(f) {
-		if strings.HasSuffix(name, ".l3") && len(text) < 2000 {
-			f.Add(text)
+// An accepted program is well typed, so its tests end with a value, or run too long or too deep.
+func TestL3TypedPrograms(t *testing.T) {
+	t.Parallel()
+
+	c := newL3Crashing(t)
+	w := newWorkers()
+	typed := &l3Typed{
+		r: rand.New(rand.NewPCG(11, 12)),
+	}
+	n := l3CrashSize(30, 4_000)
+	accepted := make([]bool, n)
+
+	for i := range n {
+		typed.wrong = []int{0, 0, 3, 10, 40}[i%5]
+		text := typed.program()
+
+		w.do(func() {
+			compiled := c.compile(text)
+			if compiled == nil {
+				return
+			}
+
+			accepted[i] = true
+
+			for j := range compiled.Tests {
+				if o, _ := compiled.RunTest(j); o.Status == "error" {
+					t.Errorf("%q: test %d: %s", text, j, o.Message)
+				}
+			}
+		})
+	}
+
+	w.wait()
+
+	var count int
+
+	for _, ok := range accepted {
+		if ok {
+			count++
 		}
 	}
 
-	g := l3Generator{rand.New(rand.NewPCG(7, 8))}
-
-	for range 40 {
-		f.Add(g.program())
+	if count < n/5 {
+		t.Errorf("only %d of %d generated programs are accepted", count, n)
 	}
-
-	stages, err := L3Stages()
-	if err != nil {
-		f.Fatal(err)
-	}
-
-	cache := &Cache{
-		Dir: f.TempDir(),
-	}
-
-	f.Fuzz(func(t *testing.T, text string) {
-		if utf8.ValidString(text) && len(text) < 4000 {
-			(&l3Crashing{t: t, stages: stages, cache: cache}).compile(text)
-		}
-	})
 }
