@@ -1,0 +1,142 @@
+; Calls, and constructors with their values. The lambdas among the arguments of a call are checked last, so that their parameters may be known from the others.
+use ast
+use check/binding
+use check/constructors
+use check/env
+use check/inferred
+use check/state
+use check/ty
+use check/unify
+use core
+use list
+use str
+
+; The types of the next arguments of a function of type t, and what it then gives. written is the function's whole type, and count how many it is given.
+peel : env.Ctx -> state.St -> core.T -> [ast.Expr] -> (core.T, Int, Int) -> [core.T] -> Result ([core.T], core.T, state.St) Str
+peel ctx st t args (written, count, pos) found =
+	match args
+		[] => Ok (list.reverse found, t, st)
+		_ :: more =>
+			let a = state.fresh @st
+			let r = state.fresh @st
+			match unify.unify ctx st t (ty.arrow a r)
+				Ok after => peel ctx after r more (written, count, pos) (a :: found)
+				Err _ => env.errAt ctx pos `this is {state.render st written False}, which does not take {str.show_int count} arguments`
+
+range : Int -> Int -> [Int]
+range i n = if i < n then i :: range (i + 1) n else []
+
+localsOf : [Int] -> [core.Core]
+localsOf ids = list.map (\i -> core.Core.Local i) ids
+
+; A constructor as a value: a function of its values, or the value itself.
+ctorValue : Int -> Int -> core.Core
+ctorValue tag n =
+	if n < 1 then
+		core.Core.Ctor tag []
+	else
+		core.Core.Lam (range 0 n) (core.Core.Ctor tag (localsOf (range 0 n))) 0
+
+; The arguments of a call, and of the calls it is made of, so that every lambda among them can be left to the end: what a parameter of one is may be known only from another argument.
+type Arg =
+	| Checked core.Core
+	; A lambda, and the type it must have.
+	| Later ast.Expr core.T
+
+type Call =
+	| Head core.Core
+	| Apply Call [Arg]
+	; A constructor with all its values.
+	| Made Int [Arg]
+
+isLambda : ast.Expr -> Bool
+isLambda match
+	ast.Expr.Brackets inner _ => isLambda inner
+	ast.Expr.Lam _ _ _ => True
+	_ => False
+
+arguments : inferred.Infer -> env.Ctx -> state.St -> [ast.Expr] -> [core.T] -> Result ([Arg], state.St) Str
+arguments infer ctx st args ts =
+	match (args, ts)
+		(a :: more, t :: rest) =>
+			if isLambda a then
+				let (cs, after) = arguments infer ctx st more rest ?
+				Ok (Arg.Later a t :: cs, after)
+			else
+				let c = infer ctx @st a t ?
+				let cs = arguments infer ctx @st more rest ?
+				Ok (Arg.Checked c :: cs, st)
+		_ => Ok ([], st)
+
+; An expression that may be a call, with all but its lambdas checked.
+called : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> Result (Call, state.St) Str
+called infer ctx st e want =
+	match e
+		ast.Expr.Brackets inner _ => called infer ctx st inner want
+		ast.Expr.Ctor prefix name pos if not (binding.isBuiltin prefix name) => constructed infer ctx st prefix name [] pos want
+		ast.Expr.App (ast.Expr.Ctor prefix name at) args _ =>
+			if binding.isBuiltin prefix name then
+				env.errAt ctx at (name .. " takes no values")
+			else
+				constructed infer ctx st prefix name args at want
+		ast.Expr.App f args pos => apply infer ctx st f args pos want
+		_ =>
+			let c = infer ctx @st e want ?
+			Ok (Call.Head c, st)
+
+apply : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> [ast.Expr] -> Int -> core.T -> Result (Call, state.St) Str
+apply infer ctx st f args pos want =
+	let ft = state.fresh @st
+	let call = called infer ctx @st f ft ?
+	let (ts, ret) = peel ctx @st ft args (ft, list.length args, pos) [] ?
+	unify.expect ctx @st pos ret want ?
+	let cs = arguments infer ctx @st args ts ?
+	Ok (Call.Apply call cs, st)
+
+constructed : inferred.Infer -> env.Ctx -> state.St -> Str -> Str -> [ast.Expr] -> Int -> core.T -> Result (Call, state.St) Str
+constructed infer ctx st prefix name args pos want =
+	let c = constructors.find ctx prefix name pos ?
+	let (t, params) = binding.builtType ctx @st c.owner
+	let ts = ty.substAll params c.fields
+	let given = list.length args
+	let taken = list.length c.fields
+	if given == taken then
+		unify.expect ctx @st pos t want ?
+		let cs = arguments infer ctx @st args ts ?
+		Ok (Call.Made c.tag cs, st)
+	else if taken < given then
+		env.errAt ctx pos `{env.after prefix name} takes {str.show_int taken} values`
+	else
+		unify.expect ctx @st pos (ty.arrows (list.drop given ts) t) want ?
+		let cs = arguments infer ctx @st args (list.take given ts) ?
+		let value = Call.Head (ctorValue c.tag taken)
+		Ok ((if args is [] then value else Call.Apply value cs), st)
+
+; The lambdas of a call, those of the calls it is made of first, and the call itself.
+finish : inferred.Infer -> env.Ctx -> state.St -> Call -> inferred.Inferred
+finish infer ctx st match
+	Call.Head c => Ok (c, st)
+	Call.Apply f args =>
+		let fc = finish infer ctx @st f ?
+		let cs = finishArgs infer ctx @st args ?
+		Ok (core.Core.App fc cs, st)
+	Call.Made tag args =>
+		let cs = finishArgs infer ctx @st args ?
+		Ok (core.Core.Ctor tag cs, st)
+
+finishArgs : inferred.Infer -> env.Ctx -> state.St -> [Arg] -> Result ([core.Core], state.St) Str
+finishArgs infer ctx st match
+	[] => Ok ([], st)
+	Arg.Checked c :: more =>
+		let (cs, after) = finishArgs infer ctx st more ?
+		Ok (c :: cs, after)
+	Arg.Later e t :: more =>
+		let c = infer ctx @st e t ?
+		let cs = finishArgs infer ctx @st more ?
+		Ok (c :: cs, st)
+
+; An expression that is a call or builds with a constructor.
+pub checked : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> inferred.Inferred
+checked infer ctx st e want =
+	let (found, after) = called infer ctx st e want ?
+	finish infer ctx after found

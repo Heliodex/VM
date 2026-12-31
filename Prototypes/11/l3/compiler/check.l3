@@ -12,55 +12,45 @@ use check/typedecls
 use check/ty
 use check/unused
 
-uses : env.Ctx -> [ast.Decl] -> Map Str Str -> Result (Map Str Str) Str
-uses ctx ds found =
-	match ds
-		[] => Ok found
-		ast.Decl.Use path prefix pos :: more =>
-			if not (map.has found prefix) then
-				uses ctx more (map.put found prefix path)
-			else
-				env.errAt ctx pos ("two files are used as " .. prefix)
-		_ :: more => uses ctx more found
-
-appendCores : [(core.Core, Int)] -> env.Env -> env.Env
-appendCores codes environment =
-	match codes
-		[] => environment
-		(code, line) :: more => appendCores more (builtins.addCore environment code line)
+; The files that a file uses, by the prefix each is used as.
+uses : env.Ctx -> Map Str Str -> [ast.Decl] -> Result (Map Str Str) Str
+uses ctx found match
+	[] => Ok found
+	ast.Decl.Use path prefix pos :: more =>
+		if map.has found prefix then
+			env.errAt ctx pos ("two files are used as " .. prefix)
+		else
+			uses ctx (map.put found prefix path) more
+	_ :: more => uses ctx found more
 
 unit : env.Env -> ast.Unit -> Int -> Bool -> Result env.Env Str
 unit environment (ast.Unit { path, decls = ds }) file last =
 	let start = env.Ctx { env = environment, mod = path, file, uses = map.empty, locals = map.empty, rigid = map.empty, ret = ty.tInt, outer = map.empty }
-	let prefixes = uses start ds map.empty ?
+	let prefixes = uses start map.empty ds ?
 	let declared = typedecls.declare { start with uses = prefixes } ds ?
 	let aliased = typedecls.aliases declared ds ?
 	let typed = typedecls.types aliased ds ?
 	let built = builtins.add typed.env path
-	let fixed = definitions.constants { typed with env = built } ds last ?
-	let signed = definitions.signatures fixed ds built.count last map.empty ?
-	let codes = definitions.definitions signed ds [] ?
-	let found = properties.tests signed ds built.tests ?
-	Ok ({ appendCores codes signed.env with tests = found })
+	let fixed = definitions.constants { typed with env = built } last ds ?
+	let signed = definitions.signatures fixed built.count last map.empty ds ?
+	let codes = definitions.definitions signed [] ds ?
+	let tests = properties.tests signed built.tests ds ?
+	let added = list.fold (\after (code, line) -> builtins.addCore after code line) signed.env codes
+	Ok ({ added with tests })
 
-units : env.Env -> [ast.Unit] -> Int -> Result env.Env Str
-units environment files file =
-	match files
-		[] => Ok environment
-		one :: more =>
-			let after = unit environment one file (more is []) ?
-			units after more (file + 1)
-
-split : [(core.Core, core.Prop)] -> [core.Core] -> [core.Prop] -> ([core.Core], [core.Prop])
-split tests codes props =
-	match tests
-		[] => (codes, props)
-		(code, prop) :: more => split more (code :: codes) (prop :: props)
+units : env.Env -> Int -> [ast.Unit] -> Result env.Env Str
+units environment file match
+	[] => Ok environment
+	one :: more =>
+		let after = unit environment one file (more is []) ?
+		units after (file + 1) more
 
 pub check : [ast.Unit] -> Result core.Checked Str
 check files =
-	let environment = units env.emptyEnv files 0 ?
-	let (codes, props) = split environment.tests [] []
+	let environment = units env.emptyEnv 0 files ?
+	; The tests are kept the last first.
+	let codes = list.reverse (list.map (\(code, _) -> code) environment.tests)
+	let props = list.reverse (list.map (\(_, prop) -> prop) environment.tests)
 	cycles.check files ?
 	unused.check files (list.map (\(code, _) -> code) environment.cores ++ codes) props ?
 	Ok (core.Checked { cores = list.reverse environment.cores, main = environment.main, tests = codes, props })

@@ -1,0 +1,152 @@
+; The arithmetic operators, by the table of sign types (../../SPEC.md section 4).
+use ast
+use check/env
+use check/inferred
+use check/state
+use check/ty
+use check/unify
+use core
+use list
+use option
+
+; An operand of arithmetic: the number it is if written out, its type's name, and its code.
+type Side = { written : Option Int, name : Str, code : core.Core }
+
+; The operand's type is found, not given, so that the table may be asked. One that nothing gives a type is of the type otherwise.
+side : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> Result (Side, state.St) Str
+side infer ctx st e otherwise =
+	match e
+		ast.Expr.Int n _ => Ok (Side { written = Some n, name = "Int", code = core.Core.Int n }, st)
+		_ =>
+			let (u, fresh) = state.fresh st
+			let (c, after) = infer ctx fresh e u ?
+			match state.prune after u
+				core.T.Var v =>
+					match unify.unify ctx after (core.T.Var v) otherwise
+						Ok bound => Ok (Side { written = None, name = unify.numberName bound otherwise, code = c }, bound)
+						; What the unknown must also be is what a number is not: checking it as an Int says so where it is.
+						Err _ => asInt infer ctx st e
+				core.T.Named name _ => if ty.isNumber name then Ok (Side { written = None, name, code = c }, after) else asInt infer ctx st e
+
+asInt : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> Result (Side, state.St) Str
+asInt infer ctx st e =
+	let c = infer ctx @st e ty.tInt ?
+	Ok (Side { written = None, name = "Int", code = c }, st)
+
+pub arithmetic : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, ast.Expr) -> Int -> core.T -> inferred.Inferred
+arithmetic infer ctx st op operands pos want =
+	let (leftSide, rightSide) = operands
+	let a = env.asWritten ctx leftSide
+	let b = env.asWritten ctx rightSide
+	let dividing = op is "/" | "%"
+	let wanted = unify.numberName st want
+	let left = side infer ctx @st a ty.tInt ?
+	let right = side infer ctx @st b (if dividing then core.T.Named "NonZero" [] else ty.tInt) ?
+	; Whether a number written out may be of a sign type: a sign type is wanted, or is what the other side is. A divisor does not ask it of what it divides.
+	let called = ty.isSign wanted or (signed left and op != "neg") or (signed right and not dividing)
+	divisible ctx op b right pos ?
+	let lefts = if op == "neg" then negatable left called else choices left called
+	let rights = if dividing then divisors right called else (if op == "neg" then choices right (called or signed right) else choices right called)
+	let found = results op lefts rights
+	match found
+		[] =>
+			env.errAt ctx pos (if op == "neg" then `there is no rule for -{right.name}` else `there is no rule for {left.name} {op} {right.name}: int.value makes either side an Int`)
+		first :: _ =>
+			let result = option.or_else first (list.find (\name -> name == wanted) found)
+			unify.expect ctx @st pos (core.T.Named result []) want ?
+			Ok (core.Core.Prim (codeOf op) [left.code, right.code], st)
+
+signed : Side -> Bool
+signed (Side { written, name }) = written is None and ty.isSign name
+
+; The 0 that a negation is taken from is of no account.
+negatable : Side -> Bool -> [Str]
+negatable _ _ = ["0"]
+
+; The types a number written out may be taken as, the most telling first.
+choices : Side -> Bool -> [Str]
+choices (Side { written, name }) called =
+	match written
+		None => [name]
+		Some n =>
+			if not called then
+				["Int"]
+			else if n > 0 then
+				["Positive", "Natural", "NonZero", "Int"]
+			else if n == 0 then
+				["Natural", "Int"]
+			else
+				["NonZero", "Int"]
+
+; A divisor that is written out is never of type Int. Where no sign type is asked for, it is taken so that the result is an Int.
+divisors : Side -> Bool -> [Str]
+divisors (Side { written, name }) called =
+	match written
+		None => [name]
+		Some n => if n < 0 then ["NonZero"] else if called then ["Positive", "NonZero"] else ["NonZero", "Positive"]
+
+divisible : env.Ctx -> Str -> ast.Expr -> Side -> Int -> Result ~ Str
+divisible ctx op e (Side { written, name }) pos =
+	if op is "/" | "%" then
+		let at =
+			match e
+				ast.Expr.Int _ p => p
+				_ => pos
+		match written
+			Some 0 => env.errAt ctx at `{op} by 0 always fails`
+			Some _ => Ok ~
+			None if name is "NonZero" | "Positive" => Ok ~
+			None => env.errAt ctx at `the divisor of {op} must be a NonZero or a Positive, not {name}: int.non_zero and int.positive make one of an Int, as an Option`
+	else
+		Ok ~
+
+; What the table gives for each way the two sides may be taken, in order.
+results : Str -> [Str] -> [Str] -> [Str]
+results op lefts rights =
+	list.fold (\found a -> found ++ list.filter (\r -> r != "") (list.map (\b -> table op a b) rights)) [] lefts
+
+; The sign table (../SPEC.md section 4): what an operator gives on two types, or "" where there is no rule. Each rule is true of every value.
+table : Str -> Str -> Str -> Str
+table op a b =
+	match op
+		"+" =>
+			match (a, b)
+				("Int", "Int") | ("NonZero", "NonZero") => "Int"
+				("Positive", "Positive" | "Natural") | ("Natural", "Positive") => "Positive"
+				("Natural", "Natural") => "Natural"
+				_ => ""
+		"-" =>
+			match (a, b)
+				("Int", "Int") | ("Natural", "Natural") | ("Positive", "Positive") | ("NonZero", "NonZero") => "Int"
+				_ => ""
+		"*" =>
+			match (a, b)
+				("Int", "Int") => "Int"
+				("Positive", "Positive") => "Positive"
+				("Natural", "Natural" | "Positive") | ("Positive", "Natural") => "Natural"
+				("NonZero", "NonZero" | "Positive") | ("Positive", "NonZero") => "NonZero"
+				_ => ""
+		"/" =>
+			match (a, b)
+				("Natural" | "Positive", "Positive") => "Natural"
+				(_, "Positive" | "NonZero") => "Int"
+				_ => ""
+		"%" =>
+			match b
+				"Positive" => "Natural"
+				"NonZero" => "Int"
+				_ => ""
+		"neg" =>
+			match b
+				"Int" | "Natural" => "Int"
+				"NonZero" | "Positive" => "NonZero"
+				_ => ""
+		_ => ""
+
+codeOf : Str -> Int
+codeOf match
+	"+" => 0
+	"*" => 2
+	"/" => 3
+	"%" => 4
+	_ => 1

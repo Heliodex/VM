@@ -11,6 +11,12 @@ use check/state
 use check/ty
 use check/unify
 
+noVariable : Str
+noVariable = "a property's types cannot hold a type variable"
+
+noFunction : Str
+noFunction = "a property's types cannot hold a function"
+
 bareAll : [core.T] -> Result ~ Str
 bareAll match
 	[] => Ok ~
@@ -21,19 +27,14 @@ bareAll match
 ; Refuses a written type that mentions a function or a type variable.
 bare : core.T -> Result ~ Str
 bare match
-	core.T.Var _ => Err "a property's types cannot hold a type variable"
+	core.T.Var _ => Err noVariable
 	core.T.Named name args =>
 		if ty.isRigid name then
-			Err "a property's types cannot hold a type variable"
+			Err noVariable
 		else if name == "->" then
-			Err "a property's types cannot hold a function"
+			Err noFunction
 		else
 			bareAll args
-
-sumCtors : [(Str, [core.T])] -> [(Str, [core.T], [Str])]
-sumCtors match
-	[] => []
-	(name, ts) :: more => (name, ts, []) :: sumCtors more
 
 ; The prefix that a file writes before what the file of the key k declares. A file that does not use that one cannot write it, and is shown the prefix a use of it would give.
 prefixOf : env.Ctx -> Str -> Str
@@ -45,20 +46,19 @@ prefixOf ctx k =
 				None => list.fold (\_ part -> part) path (str.split '/' path)
 		_ => ""
 
-; As sumCtors, with each constructor as the file writes it: a built-in one has no prefix.
-writtenCtors : Str -> [(Str, [core.T], [Str])] -> [(Str, [core.T], [Str])]
+; The constructors of a type, each as the file writes it: a built-in one has no prefix.
+writtenCtors : Str -> [(Str, [core.T])] -> [(Str, [core.T], [Str])]
 writtenCtors prefix ctors =
-	list.map (\(name, ts, names) -> (if str.split '.' name is [_, _] then env.after prefix name else name, ts, names)) ctors
+	list.map (\(name, ts) -> (if str.split '.' name is [_, _] then env.after prefix name else name, ts, [])) ctors
 
 definitionOf : env.Ctx -> Str -> env.TInfo -> core.PDef
 definitionOf ctx k info =
-	match info.def
-		env.TDef.Rec fields =>
-			let ts = list.map (\(_, t) -> t) fields
-			let names = list.map (\(name, _) -> name) fields
-			core.PDef { key = k, params = info.params, record = True, ctors = [(ty.short k, ts, names)] }
-		env.TDef.Sum ctors => core.PDef { key = k, params = info.params, record = False, ctors = writtenCtors (prefixOf ctx k) (sumCtors ctors) }
-		_ => core.PDef { key = k, params = info.params, record = False, ctors = [] }
+	let (record, ctors) =
+		match info.def
+			env.TDef.Rec fields => (True, [(ty.short k, list.map (\(_, t) -> t) fields, list.map (\(name, _) -> name) fields)])
+			env.TDef.Sum ctors => (False, writtenCtors (prefixOf ctx k) ctors)
+			_ => (False, [])
+	core.PDef { key = k, params = info.params, record, ctors }
 
 reachAll : env.Ctx -> state.St -> [core.T] -> [Str] -> [core.PDef] -> Result [core.PDef] Str
 reachAll ctx st ts seen defs =
@@ -72,12 +72,12 @@ reachAll ctx st ts seen defs =
 reach : env.Ctx -> state.St -> core.T -> [Str] -> [core.PDef] -> Result [core.PDef] Str
 reach ctx st t seen defs =
 	match t
-		core.T.Var _ => Err "a property's types cannot hold a type variable"
+		core.T.Var _ => Err noVariable
 		core.T.Named name args =>
 			if ast.builtinArity name is Some 0 then
 				Ok defs
 			else if name == "->" then
-				Err "a property's types cannot hold a function"
+				Err noFunction
 			else if name is "list" | "tup" then
 				reachAll ctx st args seen defs
 			else if name == "Map" then
@@ -88,15 +88,12 @@ reach ctx st t seen defs =
 					[] => Ok defs
 			else
 				match env.typeAt ctx name
-					Some info =>
-						if ty.key ctx.mod (ty.short name) != name and info.vis < 2 then
-							Err `a property cannot make up values of {ty.short name}, which is not pub(all): take other values, and build one with the pub functions of its file`
-						else if list.contains name seen then
-							reachAll ctx st args seen defs
-						else
-							let with_ = if list.any (\(core.PDef { key }) -> key == name) defs then defs else definitionOf ctx name info :: defs
-							reachAll ctx st (unify.fieldTypes (Some info) args) (name :: seen) with_
 					None => Ok defs
+					Some info if ty.key ctx.mod (ty.short name) != name and info.vis < 2 => Err `a property cannot make up values of {ty.short name}, which is not pub(all): take other values, and build one with the pub functions of its file`
+					Some _ if list.contains name seen => reachAll ctx st args seen defs
+					Some info =>
+						let with_ = if list.any (\(core.PDef { key }) -> key == name) defs then defs else definitionOf ctx name info :: defs
+						reachAll ctx st (unify.fieldTypes (Some info) args) (name :: seen) with_
 
 ; A property's variables as they are read: their numbers and types, the last first.
 type Vars = {
@@ -110,40 +107,34 @@ type Vars = {
 noVars : Vars
 noVars = Vars { st = state.start, names = map.empty, locals = map.empty, ids = [], types = [], defs = [] }
 
-variables : env.Ctx -> [(Str, ast.Syn, Int)] -> Vars -> Result Vars Str
-variables ctx written found =
-	match written
-		[] => Ok found
-		(name, syn, pos) :: more =>
-			if map.has found.names name then
-				env.errAt ctx pos (name .. " is declared twice")
-			else
-				env.unused ctx name pos ?
-				let t = resolve.resolve ctx syn [] True [] ?
-				match bare t
-					Err message => env.errAt ctx pos message
-					Ok _ =>
-						match reach ctx found.st t [] found.defs
-							Err message => env.errAt ctx pos message
-							Ok defs =>
-								let (id, st) = state.newId found.st
-								variables ctx more (Vars {
-									st,
-									names = map.put found.names name True,
-									locals = map.put found.locals name (id, t),
-									ids = id :: found.ids,
-									types = (name, t) :: found.types,
-									defs })
+variables : env.Ctx -> Vars -> [(Str, ast.Syn, Int)] -> Result Vars Str
+variables ctx found match
+	[] => Ok found
+	(name, syn, pos) :: more =>
+		if map.has found.names name then
+			env.errAt ctx pos (name .. " is declared twice")
+		else
+			env.unused ctx name pos ?
+			let t = resolve.resolve ctx syn [] True [] ?
+			env.at ctx pos (bare t) ?
+			let defs = env.at ctx pos (reach ctx found.st t [] found.defs) ?
+			let (id, st) = state.newId found.st
+			variables ctx (Vars {
+				st,
+				names = map.put found.names name True,
+				locals = map.put found.locals name (id, t),
+				ids = id :: found.ids,
+				types = (name, t) :: found.types,
+				defs }) more
 
 ; The tests of the file, added to those of the files before it, the last first.
-pub tests : env.Ctx -> [ast.Decl] -> [(core.Core, core.Prop)] -> Result [(core.Core, core.Prop)] Str
-tests ctx ds found =
-	match ds
-		[] => Ok found
-		ast.Decl.Test (ast.TestDecl { vars = written, expr = e, at = pos }) :: more =>
-			let vars = variables ctx written noVars ?
-			let inside = { ctx with ret = ty.tBool, locals = vars.locals }
-			let (c, _) = infer.infer inside vars.st e ty.tBool ?
-			let code = if written is [] then c else core.Core.Lam (list.reverse vars.ids) c (env.lineCode ctx pos)
-			tests ctx more ((code, core.Prop { vars = list.reverse vars.types, defs = vars.defs }) :: found)
-		_ :: more => tests ctx more found
+pub tests : env.Ctx -> [(core.Core, core.Prop)] -> [ast.Decl] -> Result [(core.Core, core.Prop)] Str
+tests ctx found match
+	[] => Ok found
+	ast.Decl.Test (ast.TestDecl { vars = written, expr = e, at = pos }) :: more =>
+		let vars = variables ctx noVars written ?
+		let inside = { ctx with ret = ty.tBool, locals = vars.locals }
+		let (c, _) = infer.infer inside vars.st e ty.tBool ?
+		let code = if written is [] then c else core.Core.Lam (list.reverse vars.ids) c (env.lineCode ctx pos)
+		tests ctx ((code, core.Prop { vars = list.reverse vars.types, defs = vars.defs }) :: found) more
+	_ :: more => tests ctx found more

@@ -18,23 +18,17 @@ ownType ctx k = ty.key ctx.mod (ty.short k) == k
 pub fieldOf : env.Ctx -> core.Core -> state.St -> core.T -> Str -> Int -> core.T -> inferred.Inferred
 fieldOf ctx rec st rt name pos want =
 	match state.prune st rt
+		core.T.Var _ => env.errAt ctx pos ("the record whose field this reads must have a known type here: " .. name)
 		core.T.Named k args =>
 			match env.typeAt ctx k
-				Some info =>
-					match info.def
-						env.TDef.Rec declared =>
-							match env.findField declared name 0
-								None => env.errAt ctx pos `{ty.short k} has no field {name}`
-								Some _ if not (ownType ctx k) and info.vis < 2 => env.errAt ctx pos (env.closed (ty.short k))
-								Some (i, ft) =>
-									unify.expect ctx @st pos (ty.subst (ty.zip info.params args map.empty) ft) want ?
-									Ok (core.Core.Field rec i (list.length declared) k, st)
-						_ => noField ctx st rt name pos
-				None => noField ctx st rt name pos
-		core.T.Var _ => env.errAt ctx pos ("the record whose field this reads must have a known type here: " .. name)
-
-noField : env.Ctx -> state.St -> core.T -> Str -> Int -> Result a Str
-noField ctx st rt name pos = env.errAt ctx pos `{state.render st rt False} is not a record, and has no field {name}`
+				Some (env.TInfo { vis, params, def = env.TDef.Rec declared }) =>
+					match env.findField declared name 0
+						None => env.errAt ctx pos `{ty.short k} has no field {name}`
+						Some _ if not (ownType ctx k) and vis < 2 => env.errAt ctx pos (env.closed (ty.short k))
+						Some (i, t) =>
+							unify.expect ctx @st pos (ty.subst (ty.zip params args map.empty) t) want ?
+							Ok (core.Core.Field rec i (list.length declared) k, st)
+				_ => env.errAt ctx pos `{state.render st rt False} is not a record, and has no field {name}`
 
 given : [(Str, ast.Expr, Int)] -> Str -> Option ast.Expr
 given inits name = option.map (\(_, value, _) -> value) (list.find (\(field, _, _) -> field == name) inits)
@@ -72,22 +66,15 @@ changed infer ctx st c inits pos want =
 		core.T.Var _ => env.errAt ctx pos "the record that with copies must have a known type here"
 		core.T.Named k args =>
 			match env.typeAt ctx k
-				Some info =>
-					match info.def
-						env.TDef.Rec declared =>
-							if not (ownType ctx k) and info.vis < 2 then
-								env.errAt ctx pos (env.closed (ty.short k))
-							else
-								env.checkNames ctx inits declared [] (ty.short k) ?
-								let params = ty.zip info.params args map.empty
-								let old = state.newId @st
-								let cs = copied infer ctx @st declared params inits (old, list.length declared) 0 ?
-								Ok (core.Core.Let old c (core.Core.Tuple cs), st)
-						_ => notRecord ctx st want pos
-				None => notRecord ctx st want pos
-
-notRecord : env.Ctx -> state.St -> core.T -> Int -> Result a Str
-notRecord ctx st want pos = env.errAt ctx pos ("with copies a record, not " .. state.render st want False)
+				Some (env.TInfo { vis, params, def = env.TDef.Rec declared }) =>
+					if not (ownType ctx k) and vis < 2 then
+						env.errAt ctx pos (env.closed (ty.short k))
+					else
+						env.checkNames ctx inits declared [] (ty.short k) ?
+						let old = state.newId @st
+						let cs = copied infer ctx @st declared (ty.zip params args map.empty) inits (old, list.length declared) 0 ?
+						Ok (core.Core.Let old c (core.Core.Tuple cs), st)
+				_ => env.errAt ctx pos ("with copies a record, not " .. state.render st want False)
 
 ; The fields of a copy from the i'th: those given, and the others read from the record that is in the variable old, which has count fields.
 copied : inferred.Infer -> env.Ctx -> state.St -> [(Str, core.T)] -> Map Str core.T -> [(Str, ast.Expr, Int)] -> (Int, Int) -> Int -> inferred.Several

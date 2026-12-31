@@ -35,7 +35,7 @@ resolve ctx syn vars any seen =
 			else
 				named ctx k name ts pos seen
 
-resolveEach : env.Ctx -> [ast.Syn] -> [Str] -> Bool -> [Str] -> Result [core.T] Str
+pub resolveEach : env.Ctx -> [ast.Syn] -> [Str] -> Bool -> [Str] -> Result [core.T] Str
 resolveEach ctx syns vars any seen =
 	match syns
 		[] => Ok []

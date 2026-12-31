@@ -1,12 +1,10 @@
 ; The binary operators and ?.
 use ast
 use core
+use check/arithmetic
+use check/comparisons
 use check/env
 use check/inferred
-use list
-use map
-use option
-use check/rewrite
 use check/state
 use check/ty
 use check/unify
@@ -23,157 +21,13 @@ binary infer ctx st op a b pos want =
 		unify.expect ctx @st pos ty.tBool want ?
 		let ca = infer ctx @st a ty.tBool ?
 		let cb = infer ctx @st b ty.tBool ?
-		(if op == "and" then unranged ctx (lastAnd a) (firstAnd b) else Ok ~)?
-		if op == "and" then
-			Ok (core.Core.If ca cb (core.Core.Int 0), st)
-		else
-			Ok (core.Core.If ca (core.Core.Int 1) cb, st)
+		(if op == "and" then comparisons.unranged ctx (comparisons.lastAnd a) (comparisons.firstAnd b) else Ok ~)?
+		let (yes, no) = if op == "and" then (cb, core.Core.Int 0) else (core.Core.Int 1, cb)
+		Ok (core.Core.If ca yes no, st)
 	else
 		match op
-			"+" | "-" | "*" | "/" | "%" | "neg" => arithmetic infer ctx st op (a, b) pos want
+			"+" | "-" | "*" | "/" | "%" | "neg" => arithmetic.arithmetic infer ctx st op (a, b) pos want
 			_ => other infer ctx st op a b pos want
-
-; An operand of arithmetic: the number it is if written out, its type's name, and its code.
-type Side = { written : Option Int, name : Str, code : core.Core }
-
-; The operand's type is found, not given, so that the table may be asked. One that nothing gives a type is of the type otherwise.
-side : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> Result (Side, state.St) Str
-side infer ctx st e otherwise =
-	match e
-		ast.Expr.Int n _ => Ok (Side { written = Some n, name = "Int", code = core.Core.Int n }, st)
-		_ =>
-			let (u, fresh) = state.fresh st
-			let (c, after) = infer ctx fresh e u ?
-			match state.prune after u
-				core.T.Var v =>
-					match unify.unify ctx after (core.T.Var v) otherwise
-						Ok bound => Ok (Side { written = None, name = unify.numberName bound otherwise, code = c }, bound)
-						; What the unknown must also be is what a number is not: checking it as an Int says so where it is.
-						Err _ => asInt infer ctx st e
-				core.T.Named name _ => if ty.isNumber name then Ok (Side { written = None, name, code = c }, after) else asInt infer ctx st e
-
-asInt : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> Result (Side, state.St) Str
-asInt infer ctx st e =
-	let c = infer ctx @st e ty.tInt ?
-	Ok (Side { written = None, name = "Int", code = c }, st)
-
-arithmetic : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, ast.Expr) -> Int -> core.T -> inferred.Inferred
-arithmetic infer ctx st op operands pos want =
-	let (leftSide, rightSide) = operands
-	let a = env.asWritten ctx leftSide
-	let b = env.asWritten ctx rightSide
-	let dividing = op is "/" | "%"
-	let wanted = unify.numberName st want
-	let left = side infer ctx @st a ty.tInt ?
-	let right = side infer ctx @st b (if dividing then core.T.Named "NonZero" [] else ty.tInt) ?
-	; Whether a number written out may be of a sign type: a sign type is wanted, or is what the other side is. A divisor does not ask it of what it divides.
-	let called = ty.isSign wanted or (signed left and op != "neg") or (signed right and not dividing)
-	divisible ctx op b right pos ?
-	let lefts = if op == "neg" then negatable left called else choices left called
-	let rights = if dividing then divisors right called else (if op == "neg" then choices right (called or signed right) else choices right called)
-	let found = results op lefts rights
-	match found
-		[] =>
-			env.errAt ctx pos (if op == "neg" then `there is no rule for -{right.name}` else `there is no rule for {left.name} {op} {right.name}: int.value makes either side an Int`)
-		first :: _ =>
-			let result = option.or_else first (list.find (\name -> name == wanted) found)
-			unify.expect ctx @st pos (core.T.Named result []) want ?
-			Ok (core.Core.Prim (codeOf op) [left.code, right.code], st)
-
-signed : Side -> Bool
-signed (Side { written, name }) = written is None and ty.isSign name
-
-; The 0 that a negation is taken from is of no account.
-negatable : Side -> Bool -> [Str]
-negatable _ _ = ["0"]
-
-; The types a number written out may be taken as, the most telling first.
-choices : Side -> Bool -> [Str]
-choices (Side { written, name }) called =
-	match written
-		None => [name]
-		Some n =>
-			if not called then
-				["Int"]
-			else if n > 0 then
-				["Positive", "Natural", "NonZero", "Int"]
-			else if n == 0 then
-				["Natural", "Int"]
-			else
-				["NonZero", "Int"]
-
-; A divisor that is written out is never of type Int. Where no sign type is asked for, it is taken so that the result is an Int.
-divisors : Side -> Bool -> [Str]
-divisors (Side { written, name }) called =
-	match written
-		None => [name]
-		Some n => if n < 0 then ["NonZero"] else if called then ["Positive", "NonZero"] else ["NonZero", "Positive"]
-
-divisible : env.Ctx -> Str -> ast.Expr -> Side -> Int -> Result ~ Str
-divisible ctx op e (Side { written, name }) pos =
-	if op is "/" | "%" then
-		let at =
-			match e
-				ast.Expr.Int _ p => p
-				_ => pos
-		match written
-			Some 0 => env.errAt ctx at `{op} by 0 always fails`
-			Some _ => Ok ~
-			None if name is "NonZero" | "Positive" => Ok ~
-			None => env.errAt ctx at `the divisor of {op} must be a NonZero or a Positive, not {name}: int.non_zero and int.positive make one of an Int, as an Option`
-	else
-		Ok ~
-
-; What the table gives for each way the two sides may be taken, in order.
-results : Str -> [Str] -> [Str] -> [Str]
-results op lefts rights =
-	list.fold (\found a -> found ++ list.filter (\r -> r != "") (list.map (\b -> table op a b) rights)) [] lefts
-
-; The sign table (../SPEC.md section 4): what an operator gives on two types, or "" where there is no rule. Each rule is true of every value.
-table : Str -> Str -> Str -> Str
-table op a b =
-	match op
-		"+" =>
-			match (a, b)
-				("Int", "Int") | ("NonZero", "NonZero") => "Int"
-				("Positive", "Positive" | "Natural") | ("Natural", "Positive") => "Positive"
-				("Natural", "Natural") => "Natural"
-				_ => ""
-		"-" =>
-			match (a, b)
-				("Int", "Int") | ("Natural", "Natural") | ("Positive", "Positive") | ("NonZero", "NonZero") => "Int"
-				_ => ""
-		"*" =>
-			match (a, b)
-				("Int", "Int") => "Int"
-				("Positive", "Positive") => "Positive"
-				("Natural", "Natural" | "Positive") | ("Positive", "Natural") => "Natural"
-				("NonZero", "NonZero" | "Positive") | ("Positive", "NonZero") => "NonZero"
-				_ => ""
-		"/" =>
-			match (a, b)
-				("Natural" | "Positive", "Positive") => "Natural"
-				(_, "Positive" | "NonZero") => "Int"
-				_ => ""
-		"%" =>
-			match b
-				"Positive" => "Natural"
-				"NonZero" => "Int"
-				_ => ""
-		"neg" =>
-			match b
-				"Int" | "Natural" => "Int"
-				"NonZero" | "Positive" => "NonZero"
-				_ => ""
-		_ => ""
-
-codeOf : Str -> Int
-codeOf match
-	"+" => 0
-	"*" => 2
-	"/" => 3
-	"%" => 4
-	_ => 1
 
 other : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
 other infer ctx st op a b pos want =
@@ -196,103 +50,7 @@ other infer ctx st op a b pos want =
 			let ca = infer ctx @st a ty.tStr ?
 			let cb = infer ctx @st b ty.tStr ?
 			Ok (core.Core.App (prelude ctx "concat") [ca, cb], st)
-		_ => comparison infer ctx st op a b pos want
-
-; a op1 b op2 c, which is a op1 b and b op2 c with b computed once. The numbers written out are looked at after the others, whose type they take.
-pub chain : inferred.Infer -> env.Ctx -> state.St -> (ast.Expr, ast.Expr, ast.Expr) -> (Str, Str) -> (Int, Int) -> core.T -> inferred.Inferred
-chain infer ctx st sides ops spots want =
-	let (leftSide, middleSide, rightSide) = sides
-	let (first, second) = ops
-	let (firstAt, secondAt) = spots
-	let a = env.asWritten ctx leftSide
-	let b = env.asWritten ctx middleSide
-	let c = env.asWritten ctx rightSide
-	unify.expect ctx @st firstAt ty.tBool want ?
-	let u = state.fresh @st
-	let oa = unwritten infer ctx @st a u ?
-	let ob = unwritten infer ctx @st b u ?
-	let oc = unwritten infer ctx @st c u ?
-	let ca = sideCode infer ctx @st (mirrored first) a oa firstAt u ?
-	let cb = sideCode infer ctx @st first b ob firstAt u ?
-	; A number in the middle is compared with both sides.
-	let _ = sideCode infer ctx st (mirrored second) b ob secondAt u ?
-	let cc = sideCode infer ctx @st second c oc secondAt u ?
-	unify.require ctx @st firstAt u "Ord" ?
-	if copied cb then
-		Ok (both3 first second ca cb cc, st)
-	else
-		let left = state.newId @st
-		let middle = state.newId @st
-		Ok (core.Core.Let left ca (core.Core.Let middle cb (both3 first second (core.Core.Local left) (core.Core.Local middle) cc)), st)
-
-; The code of a side that is no number written out.
-unwritten : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> Result (Option core.Core, state.St) Str
-unwritten infer ctx st e u =
-	match e
-		ast.Expr.Int _ _ => Ok (None, st)
-		_ =>
-			let c = infer ctx @st e u ?
-			Ok (Some c, st)
-
-; The code of a side: what unwritten gave, or else that of the number, compared by x op n.
-sideCode : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> Option core.Core -> Int -> core.T -> inferred.Inferred
-sideCode infer ctx st op e found pos u =
-	match (found, e)
-		(Some c, _) => Ok (c, st)
-		(None, ast.Expr.Int n _) => number infer ctx st op (e, n) pos u
-		(None, _) => infer ctx st e u
-
-; Whether code may be written twice, as it computes nothing.
-copied : core.Core -> Bool
-copied c = c is core.Core.Int _ | core.Core.Local _ | core.Core.Global _ | core.Core.Text _
-
-both3 : Str -> Str -> core.Core -> core.Core -> core.Core -> core.Core
-both3 first second a b c = core.Core.If (compared first a b) (compared second b c) (core.Core.Int 0)
-
-; The last of the conditions that an and joins, and the first.
-lastAnd : ast.Expr -> ast.Expr
-lastAnd e =
-	match e
-		ast.Expr.Bin "and" _ b _ => lastAnd b
-		_ => e
-
-firstAnd : ast.Expr -> ast.Expr
-firstAnd e =
-	match e
-		ast.Expr.Bin "and" a _ _ => firstAnd a
-		_ => e
-
-; A comparison by < or <=, with its sides so that the first is the lower, and where it is.
-type Bound = { low : ast.Expr, op : Str, high : ast.Expr, at : Int }
-
-bounding : ast.Expr -> Option Bound
-bounding match
-	ast.Expr.Bin (("<" | "<=") as op) a b at => Some (Bound { low = a, op, high = b, at })
-	ast.Expr.Bin ((">" | ">=") as op) a b at => Some (Bound { low = b, op = mirrored op, high = a, at })
-	_ => None
-
-; The name an expression is, of a local or of a top-level value, if it is one: a field is not.
-nameOfValue : env.Ctx -> ast.Expr -> Option Str
-nameOfValue ctx match
-	ast.Expr.Name name _ => Some name
-	ast.Expr.Qual prefix name _ if not (map.has ctx.locals prefix) and env.pathOf ctx prefix != "" => Some `{prefix}.{name}`
-	_ => None
-
-; That two conditions beside one another in an and do not bound one name from below and from above, which a chain says.
-unranged : env.Ctx -> ast.Expr -> ast.Expr -> Result ~ Str
-unranged ctx a b =
-	match (bounding a, bounding b)
-		(Some first, Some second) =>
-			apart ctx first second second.at ?
-			apart ctx second first second.at
-		_ => Ok ~
-
-apart : env.Ctx -> Bound -> Bound -> Int -> Result ~ Str
-apart ctx lower upper at =
-	match (nameOfValue ctx lower.high, nameOfValue ctx upper.low)
-		(Some x, Some y) if x == y =>
-			env.errAt ctx at `two comparisons bound {x} from below and from above: write {rewrite.expression lower.low} {lower.op} {x} {upper.op} {rewrite.expression upper.high}`
-		_ => Ok ~
+		_ => comparisons.comparison infer ctx st op a b pos want
 
 strCons : Str
 strCons = ":: is for lists, and a Str is not one: str.of makes a Str of a list of code points, .. joins two Strs, and c :. rest is only a pattern"
@@ -307,92 +65,6 @@ tailOf infer ctx st b want pos =
 			match infer ctx fresh b u
 				Ok (_, after) if unify.isStr after u => env.errAt ctx pos strCons
 				_ => Err message
-
-comparison : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
-comparison infer ctx st op a b pos want =
-	unify.expect ctx @st pos ty.tBool want ?
-	let u = state.fresh @st
-	let (ca, cb) = both infer ctx @st op (a, b) pos u ?
-	unify.require ctx @st pos u (if op is "==" | "!=" then "Eq" else "Ord") ?
-	Ok (compared op ca cb, st)
-
-; Both sides of a comparison, of one type. A number written on one side is looked at after the other, whose type it takes.
-both : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, ast.Expr) -> Int -> core.T -> Result (core.Core, core.Core, state.St) Str
-both infer ctx st op operands pos u =
-	let (leftSide, rightSide) = operands
-	let a = env.asWritten ctx leftSide
-	let b = env.asWritten ctx rightSide
-	match (a, b)
-		(ast.Expr.Int _ _, ast.Expr.Int _ _) =>
-			let ca = infer ctx @st a u ?
-			let cb = infer ctx @st b u ?
-			Ok (ca, cb, st)
-		(ast.Expr.Int n _, _) =>
-			let cb = infer ctx @st b u ?
-			let ca = number infer ctx @st (mirrored op) (a, n) pos u ?
-			Ok (ca, cb, st)
-		(_, ast.Expr.Int n _) =>
-			let ca = infer ctx @st a u ?
-			let cb = number infer ctx @st op (b, n) pos u ?
-			Ok (ca, cb, st)
-		_ =>
-			let ca = infer ctx @st a u ?
-			let cb = infer ctx @st b u ?
-			Ok (ca, cb, st)
-
-; The number n, written as e, that something of type u is compared with: x op n. Against a sign type it may be any number, of the type or not, that does not settle the answer alone.
-number : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, Int) -> Int -> core.T -> inferred.Inferred
-number infer ctx st op written pos u =
-	let (e, n) = written
-	let name = unify.numberName st u
-	if ty.isSign name then
-		match settled name op n
-			Some answer => env.errAt ctx pos `{unify.bound name}, so this is always {if answer then "True" else "False"}`
-			None => Ok (core.Core.Int n, st)
-	else
-		infer ctx st e u
-
-; The operator that says the same with its sides the other way round.
-mirrored : Str -> Str
-mirrored op =
-	match op
-		"<" => ">"
-		">" => "<"
-		"<=" => ">="
-		">=" => "<="
-		_ => op
-
-; The answer of x op n for every x of a sign type, if there is just one. Nothing is known of x but its type.
-settled : Str -> Str -> Int -> Option Bool
-settled name op n =
-	if name == "NonZero" then
-		match op
-			"==" if n == 0 => Some False
-			"!=" if n == 0 => Some True
-			_ => None
-	else
-		let least = if name == "Positive" then 1 else 0
-		match op
-			"==" if n < least => Some False
-			"!=" if n < least => Some True
-			"<" if n <= least => Some False
-			">=" if n <= least => Some True
-			">" if n < least => Some True
-			"<=" if n < least => Some False
-			_ => None
-
-compared : Str -> core.Core -> core.Core -> core.Core
-compared op a b =
-	match op
-		"==" => core.Core.Prim 6 [a, b]
-		"!=" => negated (core.Core.Prim 6 [a, b])
-		"<" => core.Core.Prim 5 [a, b]
-		">" => core.Core.Prim 5 [b, a]
-		">=" => negated (core.Core.Prim 5 [a, b])
-		_ => negated (core.Core.Prim 5 [b, a])
-
-negated : core.Core -> core.Core
-negated c = core.Core.If c (core.Core.Int 0) (core.Core.Int 1)
 
 ; The name of the type that ? is applied to, or returned from, or "".
 nameOf : state.St -> core.T -> Str
@@ -410,18 +82,16 @@ try_ infer ctx st inner pos want =
 			core.T.Named name _ => name
 			core.T.Var _ => nameOf st ctx.ret
 	match kind
-		"prelude:Result" =>
+		"prelude:Result" | "prelude:Option" =>
 			let er = state.fresh @st
-			unify.expect ctx @st pos u (ty.resultOf want er) ?
-			let ok = state.fresh @st
-			match unify.unify ctx st ctx.ret (ty.resultOf ok er)
+			let value = state.fresh @st
+			; The type, of the kind that is taken apart, that holds a value of type a.
+			let holding = \a -> if kind == "prelude:Result" then ty.resultOf a er else ty.optionOf a
+			unify.expect ctx @st pos u (holding want) ?
+			match unify.unify ctx st ctx.ret (holding value)
 				Ok after => Ok (core.Core.Try c, after)
-				Err _ => env.errAt ctx pos `? returns an Err of {state.render st er False} from here, but this returns {state.render st ctx.ret False}`
-		"prelude:Option" =>
-			unify.expect ctx @st pos u (ty.optionOf want) ?
-			let some = state.fresh @st
-			match unify.unify ctx st ctx.ret (ty.optionOf some)
-				Ok after => Ok (core.Core.Try c, after)
-				Err _ => env.errAt ctx pos ("? returns None from here, but this returns " .. state.render st ctx.ret False)
+				Err _ =>
+					let left = if kind == "prelude:Result" then `an Err of {state.render st er False}` else "None"
+					env.errAt ctx pos `? returns {left} from here, but this returns {state.render st ctx.ret False}`
 		"" => env.errAt ctx pos "the type before ? is not known here"
 		_ => env.errAt ctx pos ("? takes a Result or an Option, not " .. state.render st u False)

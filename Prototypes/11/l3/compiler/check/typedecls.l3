@@ -48,15 +48,6 @@ aliases ctx match
 		aliases (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDef.Alias t })) more
 	_ :: more => aliases ctx more
 
-resolveAll : env.Ctx -> [ast.Syn] -> [Str] -> Result [core.T] Str
-resolveAll ctx syns vars =
-	match syns
-		[] => Ok []
-		one :: more =>
-			let t = resolve.resolve ctx one vars False [] ?
-			let ts = resolveAll ctx more vars ?
-			Ok (t :: ts)
-
 ; A constructor of the type of this name as it is written in its own file, with its type's name: but a built-in one, which the prelude declares, alone.
 qualified : env.Ctx -> Str -> Str -> Str
 qualified ctx type_ name = if ctx.mod == "prelude" then name else `{type_}.{name}`
@@ -76,7 +67,7 @@ addCtors ctx ctors shared tag found =
 	match ctors
 		[] => Ok (ctx, list.reverse found)
 		(name, args, pos) :: more =>
-			let ts = resolveAll ctx args shared.vars ?
+			let ts = resolve.resolveEach ctx args shared.vars False [] ?
 			let written = qualified ctx (ty.short shared.owner) name
 			resolve.noLeak ctx (if shared.vis == 2 then ts else []) written pos ?
 			let k = ty.key ctx.mod written

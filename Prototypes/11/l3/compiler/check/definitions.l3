@@ -28,52 +28,54 @@ classes ctx constraints vars =
 runnable : core.T -> Bool
 runnable t = t == ty.arrow ty.tStr ty.tStr or t == ty.arrow ty.tStr (ty.resultOf ty.tStr ty.tStr)
 
+onlyMain : Str
+onlyMain = "p11 runs only a main of type Str -> Str or Str -> Result Str Str"
+
+; That a top-level definition or constant of this name may be declared, where twice says whether the file has declared it already.
+declarable : env.Ctx -> Str -> Bool -> Int -> Result ~ Str
+declarable ctx name twice pos =
+	if twice then
+		env.errAt ctx pos (name .. " is defined twice")
+	else if env.valueAt ctx (ty.key ctx.mod name) is not None then
+		env.errAt ctx pos (name .. " is a built-in of this file")
+	else if name == "not" and ctx.mod != "prelude" then
+		env.shadows ctx name "a built-in value" pos
+	else
+		Ok ~
+
 ; The constants of the file. last is whether it is the file compiled, where a pub main must be a program's.
-pub constants : env.Ctx -> [ast.Decl] -> Bool -> Result env.Ctx Str
-constants ctx ds last =
-	match ds
-		[] => Ok ctx
-		ast.Decl.Const (ast.ConstDecl { vis, name, value, at = pos }) :: more =>
-			let k = ty.key ctx.mod name
-			if env.constAt ctx k is not None then
-				env.errAt ctx pos (name .. " is defined twice")
-			else if env.valueAt ctx k is not None then
-				env.errAt ctx pos (name .. " is a built-in of this file")
-			else if name == "not" and ctx.mod != "prelude" then
-				env.shadows ctx name "a built-in value" pos
-			else if last and name == "main" and vis > 0 then
-				env.errAt ctx pos "p11 runs only a main of type Str -> Str or Str -> Result Str Str"
-			else
-				env.unprefixed ctx name pos ?
-				constants { ctx with env.consts = map.put ctx.env.consts k (value, vis) } more last
-		_ :: more => constants ctx more last
+pub constants : env.Ctx -> Bool -> [ast.Decl] -> Result env.Ctx Str
+constants ctx last match
+	[] => Ok ctx
+	ast.Decl.Const (ast.ConstDecl { vis, name, value, at = pos }) :: more =>
+		let k = ty.key ctx.mod name
+		declarable ctx name (env.constAt ctx k is not None) pos ?
+		if last and name == "main" and vis > 0 then
+			env.errAt ctx pos onlyMain
+		else
+			env.unprefixed ctx name pos ?
+			constants { ctx with env.consts = map.put ctx.env.consts k (value, vis) } last more
+	_ :: more => constants ctx last more
 
 ; Each definition of the file, numbered from n in the order written. last is whether it is the file compiled, whose main is the program's.
-pub signatures : env.Ctx -> [ast.Decl] -> Int -> Bool -> Map Str Bool -> Result env.Ctx Str
-signatures ctx ds n last seen =
-	match ds
-		[] => Ok ctx
-		ast.Decl.Def (ast.Def { vis, name, constraints, signature, at = pos }) :: more =>
-			let k = ty.key ctx.mod name
-			if map.has seen name or env.constAt ctx k is not None then
-				env.errAt ctx pos (name .. " is defined twice")
-			else if env.valueAt ctx k is not None then
-				env.errAt ctx pos (name .. " is a built-in of this file")
-			else if name == "not" and ctx.mod != "prelude" then
-				env.shadows ctx name "a built-in value" pos
-			else
-				env.unprefixed ctx name pos ?
-				let t = resolve.resolve ctx signature [] True [] ?
-				let cs = classes ctx constraints (ty.varsIn t []) ?
-				resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
-				let values = map.put ctx.env.values k (env.GVal { number = n, classes = cs, type_ = t, vis })
-				let main = last and name == "main" and vis > 0
-				let after = { ctx with env.values = values, env.main = (if main then n else ctx.env.main) }
-				if main and not (runnable t) then
-					env.errAt ctx pos "p11 runs only a main of type Str -> Str or Str -> Result Str Str"
-				else
-					signatures after more (n + 1) last (map.put seen name True)
-		_ :: more => signatures ctx more n last seen
+pub signatures : env.Ctx -> Int -> Bool -> Map Str Bool -> [ast.Decl] -> Result env.Ctx Str
+signatures ctx n last seen match
+	[] => Ok ctx
+	ast.Decl.Def (ast.Def { vis, name, constraints, signature, at = pos }) :: more =>
+		let k = ty.key ctx.mod name
+		declarable ctx name (map.has seen name or env.constAt ctx k is not None) pos ?
+		env.unprefixed ctx name pos ?
+		let t = resolve.resolve ctx signature [] True [] ?
+		let cs = classes ctx constraints (ty.varsIn t []) ?
+		resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
+		let values = map.put ctx.env.values k (env.GVal { number = n, classes = cs, type_ = t, vis })
+		let main = last and name == "main" and vis > 0
+		let after = { ctx with env.values = values, env.main = (if main then n else ctx.env.main) }
+		if main and not (runnable t) then
+			env.errAt ctx pos onlyMain
+		else
+			signatures after (n + 1) last (map.put seen name True) more
+	_ :: more => signatures ctx n last seen more
 
 ; The types of the first n arguments of a function type, and what it gives after them, if it takes that many.
 peel : core.T -> Int -> [core.T] -> Option ([core.T], core.T)
@@ -91,9 +93,9 @@ rigids constraints found =
 		[] => found
 		(var, class) :: more => rigids more (map.put found var (class :: option.or_else [] (map.get found var)))
 
-; That a definition which only matches its last parameter ends in match in its place: whose whole body is a match on that name, which no arm reads. The parameter of one that ends so is called match, which no name written is.
-written : env.Ctx -> [ast.Pat] -> ast.Expr -> Result ~ Str
-written ctx pats body =
+; That a definition which only matches its last parameter ends in match in its place: one whose whole body is a match on that name, which no arm reads. The parameter of one that ends so is called match, which no name written is.
+endsInMatch : env.Ctx -> [ast.Pat] -> ast.Expr -> Result ~ Str
+endsInMatch ctx pats body =
 	match (list.reverse pats, body)
 		(ast.Pat.Var n _ :: _, ast.Expr.Match (ast.Expr.Name m _) arms at) if n == m and n != "match" =>
 			if list.contains n (unused.refersTo (ast.Expr.Match (ast.Expr.Ctor "" "~" at) arms at)) then
@@ -122,19 +124,15 @@ definition ctx (ast.Def { name, params = pats, body, at = pos }) =
 		Some (ts, ret) =>
 			let inside = { ctx with ret = ret, rigid = rigids constraints map.empty }
 			let (cps, ids, st, names) = binding.params inside state.start pats ts binding.noNames ?
-			written inside pats body ?
+			endsInMatch inside pats body ?
 			let (b, _) = infer.infer (binding.withNames inside names) st body ret ?
 			let line = env.lineCode ctx pos
-			if pats is [] then
-				Ok (b, line)
-			else
-				Ok (core.Core.Lam ids (binding.unpack cps ids b) line, line)
+			Ok ((if pats is [] then b else core.Core.Lam ids (binding.unpack cps ids b) line), line)
 
-pub definitions : env.Ctx -> [ast.Decl] -> [(core.Core, Int)] -> Result [(core.Core, Int)] Str
-definitions ctx ds found =
-	match ds
-		[] => Ok (list.reverse found)
-		ast.Decl.Def def :: more =>
-			let code = definition ctx def ?
-			definitions ctx more (code :: found)
-		_ :: more => definitions ctx more found
+pub definitions : env.Ctx -> [(core.Core, Int)] -> [ast.Decl] -> Result [(core.Core, Int)] Str
+definitions ctx found match
+	[] => Ok (list.reverse found)
+	ast.Decl.Def def :: more =>
+		let code = definition ctx def ?
+		definitions ctx (code :: found) more
+	_ :: more => definitions ctx found more

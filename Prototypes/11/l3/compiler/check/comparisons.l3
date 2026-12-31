@@ -1,0 +1,192 @@
+; The comparisons, chains of them, and the ranges that must be written as chains.
+use ast
+use check/env
+use check/inferred
+use check/rewrite
+use check/state
+use check/ty
+use check/unify
+use core
+use map
+
+pub comparison : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
+comparison infer ctx st op a b pos want =
+	unify.expect ctx @st pos ty.tBool want ?
+	let u = state.fresh @st
+	let (ca, cb) = both infer ctx @st op (a, b) pos u ?
+	unify.require ctx @st pos u (if op is "==" | "!=" then "Eq" else "Ord") ?
+	Ok (compared op ca cb, st)
+
+; Both sides of a comparison, of one type. A number written on one side is looked at after the other, whose type it takes.
+both : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, ast.Expr) -> Int -> core.T -> Result (core.Core, core.Core, state.St) Str
+both infer ctx st op operands pos u =
+	let (leftSide, rightSide) = operands
+	let a = env.asWritten ctx leftSide
+	let b = env.asWritten ctx rightSide
+	match (a, b)
+		(ast.Expr.Int _ _, ast.Expr.Int _ _) =>
+			let ca = infer ctx @st a u ?
+			let cb = infer ctx @st b u ?
+			Ok (ca, cb, st)
+		(ast.Expr.Int n _, _) =>
+			let cb = infer ctx @st b u ?
+			let ca = number infer ctx @st (mirrored op) (a, n) pos u ?
+			Ok (ca, cb, st)
+		(_, ast.Expr.Int n _) =>
+			let ca = infer ctx @st a u ?
+			let cb = number infer ctx @st op (b, n) pos u ?
+			Ok (ca, cb, st)
+		_ =>
+			let ca = infer ctx @st a u ?
+			let cb = infer ctx @st b u ?
+			Ok (ca, cb, st)
+
+; The number n, written as e, that something of type u is compared with: x op n. Against a sign type it may be any number, of the type or not, that does not settle the answer alone.
+number : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, Int) -> Int -> core.T -> inferred.Inferred
+number infer ctx st op written pos u =
+	let (e, n) = written
+	let name = unify.numberName st u
+	if ty.isSign name then
+		match settled name op n
+			Some answer => env.errAt ctx pos `{unify.bound name}, so this is always {if answer then "True" else "False"}`
+			None => Ok (core.Core.Int n, st)
+	else
+		infer ctx st e u
+
+; The operator that says the same with its sides the other way round.
+mirrored : Str -> Str
+mirrored op =
+	match op
+		"<" => ">"
+		">" => "<"
+		"<=" => ">="
+		">=" => "<="
+		_ => op
+
+; The answer of x op n for every x of a sign type, if there is just one. Nothing is known of x but its type.
+settled : Str -> Str -> Int -> Option Bool
+settled name op n =
+	if name == "NonZero" then
+		match op
+			"==" if n == 0 => Some False
+			"!=" if n == 0 => Some True
+			_ => None
+	else
+		let least = if name == "Positive" then 1 else 0
+		match op
+			"==" if n < least => Some False
+			"!=" if n < least => Some True
+			"<" if n <= least => Some False
+			">=" if n <= least => Some True
+			">" if n < least => Some True
+			"<=" if n < least => Some False
+			_ => None
+
+compared : Str -> core.Core -> core.Core -> core.Core
+compared op a b =
+	match op
+		"==" => core.Core.Prim 6 [a, b]
+		"!=" => negated (core.Core.Prim 6 [a, b])
+		"<" => core.Core.Prim 5 [a, b]
+		">" => core.Core.Prim 5 [b, a]
+		">=" => negated (core.Core.Prim 5 [a, b])
+		_ => negated (core.Core.Prim 5 [b, a])
+
+negated : core.Core -> core.Core
+negated c = core.Core.If c (core.Core.Int 0) (core.Core.Int 1)
+
+; a op1 b op2 c, which is a op1 b and b op2 c with b computed once. The numbers written out are looked at after the others, whose type they take.
+pub chain : inferred.Infer -> env.Ctx -> state.St -> (ast.Expr, ast.Expr, ast.Expr) -> (Str, Str) -> (Int, Int) -> core.T -> inferred.Inferred
+chain infer ctx st sides ops spots want =
+	let (leftSide, middleSide, rightSide) = sides
+	let (first, second) = ops
+	let (firstAt, secondAt) = spots
+	let a = env.asWritten ctx leftSide
+	let b = env.asWritten ctx middleSide
+	let c = env.asWritten ctx rightSide
+	unify.expect ctx @st firstAt ty.tBool want ?
+	let u = state.fresh @st
+	let oa = unwritten infer ctx @st a u ?
+	let ob = unwritten infer ctx @st b u ?
+	let oc = unwritten infer ctx @st c u ?
+	let ca = sideCode infer ctx @st (mirrored first) a oa firstAt u ?
+	let cb = sideCode infer ctx @st first b ob firstAt u ?
+	; A number in the middle is compared with both sides.
+	let _ = sideCode infer ctx st (mirrored second) b ob secondAt u ?
+	let cc = sideCode infer ctx @st second c oc secondAt u ?
+	unify.require ctx @st firstAt u "Ord" ?
+	if copied cb then
+		Ok (both3 first second ca cb cc, st)
+	else
+		let left = state.newId @st
+		let middle = state.newId @st
+		Ok (core.Core.Let left ca (core.Core.Let middle cb (both3 first second (core.Core.Local left) (core.Core.Local middle) cc)), st)
+
+; The code of a side that is no number written out.
+unwritten : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> Result (Option core.Core, state.St) Str
+unwritten infer ctx st e u =
+	match e
+		ast.Expr.Int _ _ => Ok (None, st)
+		_ =>
+			let c = infer ctx @st e u ?
+			Ok (Some c, st)
+
+; The code of a side: what unwritten gave, or else that of the number, compared by x op n.
+sideCode : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> Option core.Core -> Int -> core.T -> inferred.Inferred
+sideCode infer ctx st op e found pos u =
+	match (found, e)
+		(Some c, _) => Ok (c, st)
+		(None, ast.Expr.Int n _) => number infer ctx st op (e, n) pos u
+		(None, _) => infer ctx st e u
+
+; Whether code may be written twice, as it computes nothing.
+copied : core.Core -> Bool
+copied c = c is core.Core.Int _ | core.Core.Local _ | core.Core.Global _ | core.Core.Text _
+
+both3 : Str -> Str -> core.Core -> core.Core -> core.Core -> core.Core
+both3 first second a b c = core.Core.If (compared first a b) (compared second b c) (core.Core.Int 0)
+
+; The last of the conditions that an and joins, and the first.
+pub lastAnd : ast.Expr -> ast.Expr
+lastAnd e =
+	match e
+		ast.Expr.Bin "and" _ b _ => lastAnd b
+		_ => e
+
+pub firstAnd : ast.Expr -> ast.Expr
+firstAnd e =
+	match e
+		ast.Expr.Bin "and" a _ _ => firstAnd a
+		_ => e
+
+; A comparison by < or <=, with its sides so that the first is the lower, and where it is.
+type Bound = { low : ast.Expr, op : Str, high : ast.Expr, at : Int }
+
+bounding : ast.Expr -> Option Bound
+bounding match
+	ast.Expr.Bin (("<" | "<=") as op) a b at => Some (Bound { low = a, op, high = b, at })
+	ast.Expr.Bin ((">" | ">=") as op) a b at => Some (Bound { low = b, op = mirrored op, high = a, at })
+	_ => None
+
+; The name an expression is, of a local or of a top-level value, if it is one: a field is not.
+nameOfValue : env.Ctx -> ast.Expr -> Option Str
+nameOfValue ctx match
+	ast.Expr.Name name _ => Some name
+	ast.Expr.Qual prefix name _ if not (map.has ctx.locals prefix) and env.pathOf ctx prefix != "" => Some `{prefix}.{name}`
+	_ => None
+
+; That two conditions beside one another in an and do not bound one name from below and from above, which a chain says.
+pub unranged : env.Ctx -> ast.Expr -> ast.Expr -> Result ~ Str
+unranged ctx a b =
+	match (bounding a, bounding b)
+		(Some first, Some second) =>
+			apart ctx first second second.at ?
+			apart ctx second first second.at
+		_ => Ok ~
+
+apart : env.Ctx -> Bound -> Bound -> Int -> Result ~ Str
+apart ctx lower upper at =
+	match (nameOfValue ctx lower.high, nameOfValue ctx upper.low)
+		(Some x, Some y) if x == y =>
+			env.errAt ctx at `two comparisons bound {x} from below and from above: write {rewrite.expression lower.low} {lower.op} {x} {upper.op} {rewrite.expression upper.high}`
+		_ => Ok ~
