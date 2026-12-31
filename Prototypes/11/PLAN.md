@@ -77,9 +77,9 @@ The machine's bytes are an immutable run of bytes, held in Go as a `string`, so 
 | at `i` | the byte at `i`, as an integer |
 | slice | the bytes from one position to another |
 | join | the bytes of a list of runs, one after another, in one pass |
-| compare | byte by byte, a shorter beginning first |
 | from a list | the bytes of a list of integers from 0 to 255 |
 
+- **Two comparisons, one order.** The order of keys is also what `lt` follows: integers by value, bytes byte by byte and blocks item by item, a shorter beginning first. So there is no primitive to compare bytes. Maps and functions have no order, and `lt` on one ends the run. `eq` stays a primitive of its own: it covers maps, and can stop sooner, as on a difference of length. L3's `<` takes the same types as before.
 - `eq` and the order of keys take bytes as they are. They are a kind of value of their own, so need no wrapper or reserved tag.
 - A `Str` is bytes that L3 keeps valid UTF-8. Byte order is then code point order, so keys and `<` are right with the machine knowing nothing of it.
 - Decoding and encoding are L3's, in the standard library. The primitives are for the library only.
