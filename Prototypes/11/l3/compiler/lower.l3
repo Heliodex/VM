@@ -138,7 +138,7 @@ low : core.Core -> tree.I
 low c =
 	match c
 		core.KInt n => tree.II n
-		core.KText s => tree.strI s
+		core.KText s => tree.IBytes s
 		core.KNil => tree.INil
 		core.KLocal i => tree.IVar i
 		core.KGlobal g => tree.IGlobal g

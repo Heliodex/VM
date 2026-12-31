@@ -17,6 +17,7 @@ pub(all) type Form =
 	| FField Int Form
 	| FSwitch Form [(Int, Form)] Form
 	| FFall
+	| FBytes Str
 
 ; A definition of the module: its number, its arity, the line of its source and its body.
 pub alias Def = (Int, Int, Int, Form)
@@ -74,7 +75,7 @@ freeAll codes depth =
 freeVars : code.Code -> Int -> [Int]
 freeVars c depth =
 	match c
-		code.QInt _ | code.QNil | code.CFall => []
+		code.QInt _ | code.QNil | code.QBytes _ | code.CFall => []
 		code.CVar i => if i < depth then [] else [i - depth]
 		code.CLam body => freeVars body (depth + 1)
 		code.CApp a b => union (freeVars a depth) (freeVars b depth)
@@ -176,6 +177,7 @@ expression c scope st =
 	match c
 		code.QInt n => (FLit n, st)
 		code.QNil => (FMake [], st)
+		code.QBytes s => (FBytes s, st)
 		code.CVar i => (bindForm (variable scope.env i), st)
 		code.CLam _ => function c scope st
 		code.CApp f x => application f x scope st

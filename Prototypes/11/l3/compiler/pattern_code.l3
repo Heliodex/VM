@@ -50,7 +50,7 @@ matches p at =
 		core.CNum n => When (tree.eq at (tree.II n))
 		; A Natural that is not 0.
 		core.CSucc q => both (When (tree.IIf (tree.eq at (tree.II 0)) (tree.II 0) (tree.II 1))) (matches q at)
-		core.CText s => When (tree.eq at (tree.strI s))
+		core.CText s => When (tree.eq at (tree.IBytes s))
 		core.CBool b => When (if b != 0 then at else tree.IIf at (tree.II 0) (tree.II 1))
 		core.CNil => When (tree.eq at tree.INil)
 		core.CConsP h t =>

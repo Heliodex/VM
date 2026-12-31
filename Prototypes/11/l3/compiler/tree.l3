@@ -3,11 +3,12 @@ use code
 use list
 use map
 use option
-use str
 
 pub(all) type I =
 	| II Int
 	| INil
+	; The bytes of a string literal.
+	| IBytes Str
 	| IVar Int
 	| IGlobal Int
 	| ILam Int I
@@ -20,18 +21,9 @@ pub(all) type I =
 	| IFall
 	| IMark Int I
 
-textI : [Int] -> I
-textI codes =
-	match codes
-		[] => INil
-		c :: more => IMake [II c, textI more]
-
 ; A constructor is the block of its tag and then its values.
 pub ctor : Int -> [I] -> I
 ctor tag values = IMake (II tag :: values)
-
-pub strI : Str -> I
-strI s = ctor 1073741824 [textI (str.chars s)]
 
 ; A tuple or record: the block of its fields, or the value itself when there is one.
 pub product : [I] -> I
@@ -92,6 +84,7 @@ index e scope depth total =
 	match e
 		II n => code.QInt n
 		INil => code.QNil
+		IBytes s => code.QBytes s
 		IVar v => code.CVar (depth - 1 - option.or_else (depth - 1) (map.get scope v))
 		IGlobal g => code.CVar (depth + (total - 1 - g))
 		ILam id body => code.CLam (index body (map.put scope id depth) (depth + 1) total)

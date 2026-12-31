@@ -3,6 +3,7 @@
 pub(all) type Code =
 	| QInt Int
 	| QNil
+	| QBytes Str
 	| CVar Int
 	| CLam Code
 	| CApp Code Code
