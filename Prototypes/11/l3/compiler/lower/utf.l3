@@ -13,7 +13,7 @@ byte at i = tree.I.Prim 11 [at, tree.I.Int i]
 pub below : tree.I -> Int -> tree.I
 below a n = tree.I.Prim 5 [a, tree.I.Int n]
 
-pub plus : tree.I -> tree.I -> tree.I
+plus : tree.I -> tree.I -> tree.I
 plus a b = tree.I.Prim 0 [a, b]
 
 ; The Str from byte n on.

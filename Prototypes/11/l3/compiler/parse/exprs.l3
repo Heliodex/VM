@@ -7,7 +7,7 @@ use parse/patterns
 use parse/stream
 use token as tok
 
-pub expr : [tok.Tok] -> stream.Parsed ast.Expr
+expr : [tok.Tok] -> stream.Parsed ast.Expr
 expr ts =
 	match ts
 		tok.Tok { kind = tok.Kind.Sym "if", at } :: more => conditional more at

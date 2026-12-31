@@ -52,7 +52,7 @@ resultOf a e = core.T.Named "prelude:Result" [a, e]
 pub rigid : Str -> core.T
 rigid name = core.T.Named ("'" .. name) []
 
-pub isRigid : Str -> Bool
+isRigid : Str -> Bool
 isRigid name = name is "'" .. _
 
 ; A file's name of this kind.

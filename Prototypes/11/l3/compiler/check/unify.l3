@@ -70,7 +70,7 @@ needAll ctx st class seen match
 		need ctx @st t class seen ?
 		needAll ctx st class seen more
 
-pub needVar : env.Ctx -> state.St -> Int -> [Str] -> Result state.St Str
+needVar : env.Ctx -> state.St -> Int -> [Str] -> Result state.St Str
 needVar ctx st v match
 	[] => Ok st
 	class :: more =>

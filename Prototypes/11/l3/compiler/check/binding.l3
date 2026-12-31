@@ -174,7 +174,7 @@ constructed ctx st prefix name args pos want names =
 writtenSiblings : Str -> [(Str, Int, Int)] -> [(Str, Int, Int)]
 writtenSiblings prefix siblings = if prefix == "" then siblings else list.map (\(name, tag, arity) -> (env.after prefix name, tag, arity)) siblings
 
-pub isBool : Str -> Str -> Bool
+isBool : Str -> Str -> Bool
 isBool prefix name = prefix == "" and (name is "True" | "False")
 
 ; A value that is part of the language, not a constructor of a type.

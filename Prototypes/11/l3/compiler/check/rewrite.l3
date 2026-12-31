@@ -20,10 +20,10 @@ escaped quote c =
 quoted : Int -> [Int] -> Str
 quoted quote codes = str.join "" (list.map (\c -> escaped quote c) codes)
 
-pub character : Int -> Str
+character : Int -> Str
 character c = `'{quoted '\'' [c]}'`
 
-pub text : Str -> Str
+text : Str -> Str
 text s = `"{quoted '"' (str.chars s)}"`
 
 pub expression : ast.Expr -> Str

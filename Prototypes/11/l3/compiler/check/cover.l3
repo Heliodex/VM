@@ -134,7 +134,7 @@ allHeads : [(Int, Int, Str)] -> [Head] -> Bool
 allHeads all heads = all is not [] and complete heads all
 
 ; Whether some value matches q and none of the rows.
-pub useful : [[core.CPat]] -> [core.CPat] -> Bool
+useful : [[core.CPat]] -> [core.CPat] -> Bool
 useful rows match
 	[] => rows is []
 	p :: rest =>
@@ -158,7 +158,7 @@ pub type Literal =
 	| Str Str
 
 ; A pattern that is a number or a string, as that.
-pub literal : core.CPat -> Option Literal
+literal : core.CPat -> Option Literal
 literal match
 	core.CPat.Num n => Some (Literal.Int n)
 	core.CPat.Text s => Some (Literal.Str s)
