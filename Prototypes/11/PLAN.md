@@ -1,6 +1,6 @@
 # Prototype 11: plan
 
-An L3-only machine and toolchain. Prototype 10 stays as it is. Nothing here is implemented. Figures are from `MEASUREMENTS.md`; "at most" means an upper bound from counts, not a measured speed-up.
+An L3-only machine and toolchain. Prototype 10 stays as it is. The machine is specified in [`SPEC.md`](SPEC.md). Nothing here is implemented. Figures are from `MEASUREMENTS.md`; "at most" means an upper bound from counts, not a measured speed-up.
 
 ## Decided
 
@@ -45,6 +45,8 @@ Where bytes do **not** help:
 
 ## Design
 
+The form that reads a frame slot, `arg`, is renamed `local`: it reads arguments and the values of `let`s alike.
+
 ### Blocks
 
 - A block is a row of values with no tag. Forms `make e1 … en` and `field i e`, in place of `cons`, `head`, `tail`, `con`, `payload` and chains of them.
@@ -86,7 +88,7 @@ The machine's bytes are an immutable run of bytes, held in Go as a `string`, so 
 | join | the bytes of a list of runs, one after another, in one pass |
 | from a list | the bytes of a list of integers from 0 to 255 |
 
-- **Two comparisons, one order.** The order of keys is also what `lt` follows: integers by value, bytes byte by byte and blocks item by item, a shorter beginning first. So there is no primitive to compare bytes. Maps and functions have no order, and `lt` on one ends the run. `eq` stays a primitive of its own: it covers maps, and can stop sooner, as on a difference of length. L3's `<` takes the same types as before.
+- **Two comparisons, one order.** The order of keys is also what `lt` follows: integers, then bytes, then blocks; integers by value, bytes byte by byte and blocks item by item, a shorter beginning first. So there is no primitive to compare bytes. Maps and functions have no order, and `lt` on one ends the run. `eq` stays a primitive of its own: it covers maps, and can stop sooner, as on a difference of length. L3's `<` takes the same types as before.
 - `eq` and the order of keys take bytes as they are. They are a kind of value of their own, so need no wrapper or reserved tag.
 - A `Str` is bytes that L3 keeps valid UTF-8. Byte order is then code point order, so keys and `<` are right with the machine knowing nothing of it.
 - Decoding and encoding are L3's, in the standard library. The primitives are for the library only.
@@ -140,7 +142,9 @@ Prototype 11 starts as a copy of Prototype 10, seed included, and changes in ste
 3. `P10_SEED_WRITE=1` (renamed) rebuilds the seed to its fixed point;
 4. the old form is removed.
 
-Two places need care:
+Three places need care:
+
+- **Numbering.** The program format of `SPEC.md` numbers its tags and primitives densely from 0, unlike the old seed, and is done at step 13, when no primitive or form is left to remove. Until then new ones take unused numbers. The two formats differ in their first byte. In that step the reader takes both, the writer writes only the new, and the compiler's sources get the new primitive numbers. The primitive numbers in what a seed compiles are its own, so the linker reads them by the format its seed was in. The first generation is read by the old numbers and written in the new format, the second is the fixed point, and then the old reader goes.
 
 - **Strings.** The old seed builds literals as lists under the tag 2^30 and reads them with `payload`. While it is in use, let that `con` give bytes and that `payload` give the list back. The Go code that reads strings out of the compiler's output, names among them, takes bytes.
 - **The patterns** are new syntax, so the compiler's own sources and the library can use them only once the seed compiles them: first the compiler learns them without using them, the seed is rebuilt, and then they are used.
@@ -160,10 +164,11 @@ Each step ends with `go test ./...` passing, the seed a fixed point, the recorde
 8. Bytes and their primitives in the machine, under the old seed's forms.
 9. `Str` as bytes: the decoding and encoding in the library.
 10. String literals as constants.
-11. Patterns on a `Str`: the machine's forms, then the parser, types, coverage and lowering. Outcomes change only where new cases are added.
+11. Patterns on a `Str`, with the forms and primitives there are: the parser, types, coverage and lowering. Outcomes change only where new cases are added.
 12. The library, `ty.short`, `ty.isRigid` and whatever else in the compiler reads a string through `str.chars`, on the patterns or the primitives.
-13. Maps: the lookup form first, then unwrap the values.
-14. Measure again; write `SPEC.md`, `DESIGN.md` and the README.
+13. Renumber the program format as in `SPEC.md`.
+14. Maps: the lookup form first, then unwrap the values.
+15. Measure again; bring `SPEC.md` up to date, and write `DESIGN.md` and the README.
 
 `str.of` returning `Option Str` is done in Prototype 10, so it comes with the copy of step 1.
 
