@@ -176,11 +176,12 @@ codeOf op =
 other : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
 other infer ctx st op a b pos want =
 	match op
+		"::" if unify.isStr st want => env.errAt ctx pos strCons
 		"::" =>
 			let u = state.fresh @st
 			unify.expect ctx @st pos (ty.listOf u) want ?
 			let ca = infer ctx @st a u ?
-			let cb = infer ctx @st b (ty.listOf u) ?
+			let cb = tailOf infer ctx @st b (ty.listOf u) pos ?
 			Ok (core.KCell ca cb, st)
 		"++" =>
 			let u = state.fresh @st
@@ -194,6 +195,20 @@ other infer ctx st op a b pos want =
 			let cb = infer ctx @st b ty.tStr ?
 			Ok (core.KApp (prelude ctx "concat") [ca, cb], st)
 		_ => comparison infer ctx st op a b pos want
+
+strCons : Str
+strCons = ":: is for lists, and a Str is not one: str.of makes a Str of a list of code points, .. joins two Strs, and c :. rest is only a pattern"
+
+; What follows ::. A Str there is told apart from other mistakes, by looking again at what was not a list.
+tailOf : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> Int -> inferred.Inferred
+tailOf infer ctx st b want pos =
+	match infer ctx st b want
+		Ok found => Ok found
+		Err message =>
+			let (u, fresh) = state.fresh st
+			match infer ctx fresh b u
+				Ok (_, after) if unify.isStr after u => env.errAt ctx pos strCons
+				_ => Err message
 
 comparison : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
 comparison infer ctx st op a b pos want =

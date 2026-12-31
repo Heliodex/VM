@@ -32,7 +32,7 @@ named p ts =
 		stream.unexpected after "a name"
 	else
 		let later = stream.pastLayout rest
-		if stream.isSymbol rest "::" or stream.isSymbol later "|" then
+		if stream.isSymbol rest "::" or stream.isSymbol rest ":." or stream.isSymbol later "|" then
 			stream.errorAt (stream.position later) stream.asMessage
 		else
 			Ok (ast.PAs p name at, rest)
@@ -66,6 +66,9 @@ cons ts =
 		tok.Tok { kind = tok.KdSym "::", at } :: more =>
 			let (q, _, left) = cons more ?
 			Ok (ast.PConsP p q at, False, left)
+		tok.Tok { kind = tok.KdSym ":.", at } :: more =>
+			let (q, _, left) = cons more ?
+			Ok (ast.PStrCons p q at, False, left)
 		tok.Tok { kind = tok.KdSym "..", at } :: more => prefixed p at more
 		_ => Ok (p, bare, rest)
 

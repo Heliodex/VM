@@ -95,6 +95,7 @@ symbol : [Int] -> Option (Str, [Int], Int)
 symbol text =
 	match text
 		':' :: ':' :: rest => Some ("::", rest, 2)
+		':' :: '.' :: rest => Some (":.", rest, 2)
 		'+' :: '+' :: rest => Some ("++", rest, 2)
 		'.' :: '.' :: rest => Some ("..", rest, 2)
 		'=' :: '=' :: rest => Some ("==", rest, 2)

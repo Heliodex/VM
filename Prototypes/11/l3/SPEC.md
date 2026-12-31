@@ -243,6 +243,7 @@ From tightest to loosest:
 | `* / %` | | left |
 | `+ -` | | left |
 | `::` `++` `..` | cons, join lists, join strings | right |
+| `:.` | in a pattern only: the front of a `Str` (section 6) | right |
 | `\|>` | `x \|> f` is `f x` | left |
 | `== != < <= > >=` `is` | give `Bool`; `is` takes a pattern on its right | do not chain |
 | `and` | stops early | right |
@@ -250,7 +251,7 @@ From tightest to loosest:
 
 `|>` is between the joins and the comparisons, so `xs |> list.sum == 3` compares the sum, and `x :: rest |> list.reverse` reverses the whole list.
 
-`++` is `[a] -> [a] -> [a]`, and `..` is `Str -> Str -> Str`.
+`::` is `a -> [a] -> [a]`: it is for lists, and nothing of it is for a `Str`. `++` is `[a] -> [a] -> [a]`, and `..` is `Str -> Str -> Str`. `:.` is no operator of expressions, only of patterns, where it groups as `::` does.
 
 `not` is a function. There are no user-defined operators.
 
@@ -271,7 +272,7 @@ if token is Name _ | Number _ then ... else ...
 
 ### Spaces
 
-The **binary operators** are `*` `/` `%` `+` `-` `::` `++` `..` `|>` `==` `!=` `<` `<=` `>` `>=` `and` `or` `is`. Each must have space on both sides. A line break counts, so a line may start `+ x`. `(a)+(b)`, `a-b`, `1..2` and `s..t` are errors. The `/` in the path of a `use` is not an operator. Nothing here applies to `.`, `?`, `,`, `->`, `=>`, `=`, `:`, `|` or `\`.
+The **binary operators** are `*` `/` `%` `+` `-` `::` `:.` `++` `..` `|>` `==` `!=` `<` `<=` `>` `>=` `and` `or` `is`. Each must have space on both sides. A line break counts, so a line may start `+ x`. `(a)+(b)`, `a-b`, `1..2` and `s..t` are errors. The `/` in the path of a `use` is not an operator. Nothing here applies to `.`, `?`, `,`, `->`, `=>`, `=`, `:`, `|` or `\`.
 
 A `,` must have no space before it, and a space or a line break after it, wherever it is written: in a list, a tuple, a record, the constraints of a signature, the variables of a property. A `,` in a string, a character literal or a comment is not a `,` of the language. A line may start with a `,`, since what is before it is indentation.
 
@@ -471,16 +472,16 @@ match c
 match s
 	"" => done
 	"--" .. comment => skip comment
-	'(' :: rest => open rest
-	c :: rest if is_letter c => name c rest
-	_ :: rest => other rest
+	'(' :. rest => open rest
+	c :. rest if is_letter c => name c rest
+	_ :. rest => other rest
 ```
 
-  - `c :: rest` matches a `Str` that is not `""`: `c` is its first code point, an `Int`, and `rest` the `Str` after it. The head may be any pattern of an `Int`, such as `'(' | '['`, and after `::` comes any `Str` pattern, so `'a' :: 'b' :: rest` and `c :: ""` work. A head that asks for a number that is no code point, such as `-1`, is an error.
-  - `::` is a `Str`'s where what is matched is known to be a `Str`, and else a list's. `[]` and `[a, b]` are always a list's.
-  - `"ab" .. rest` matches a `Str` that begins so, and `rest` is what follows. Only a name or `_` may follow `..`, and only a string that is not `""` may come before it: a name before the string, and matching an end, are not patterns. Like `::`, it needs brackets as a constructor's value and before `as`.
-  - For covering and reachability a `Str` is the list of its code points, and `"ab"` is `'a' :: 'b' :: ""`. So `""` and `c :: rest` cover every `Str`, and `"->" .. _` after `"-" .. _` is never reached.
-- `pattern as name` binds what the pattern matched, whole, as well as what the pattern binds. It goes wherever a pattern does: in arms, `let`s, parameters and the parts of another pattern. To keep it plain what the name is for, `as` may only follow a pattern that needs no brackets as a constructor's value (a name, `_`, `~`, a number, a string, a constructor without values, a record, a list in `[…]`, or anything in brackets), and no `::` or `|` may follow its name:
+  - `c :. rest` matches a `Str` that is not `""`: `c` is its first code point, an `Int`, and `rest` the `Str` after it. The head may be any pattern of an `Int`, such as `'(' | '['`, and after `:.` comes any `Str` pattern, so `'a' :. 'b' :. rest` and `c :. ""` work. A head that asks for a number that is no code point, such as `-1`, is an error.
+  - `:.` is a `Str`'s and `::` a list's, and so are `[]` and `[a, b]`. Either of the two on the other is an error that names the right one. `:.` also says that what it matches is a `Str` where nothing else does yet.
+  - `"ab" .. rest` matches a `Str` that begins so, and `rest` is what follows. Only a name or `_` may follow `..`, and only a string that is not `""` may come before it: a name before the string, and matching an end, are not patterns. Like `:.`, it needs brackets as a constructor's value and before `as`.
+  - For covering and reachability a `Str` is the list of its code points, and `"ab"` is `'a' :. 'b' :. ""`. So `""` and `c :. rest` cover every `Str`, and `"->" .. _` after `"-" .. _` is never reached.
+- `pattern as name` binds what the pattern matched, whole, as well as what the pattern binds. It goes wherever a pattern does: in arms, `let`s, parameters and the parts of another pattern. To keep it plain what the name is for, `as` may only follow a pattern that needs no brackets as a constructor's value (a name, `_`, `~`, a number, a string, a constructor without values, a record, a list in `[…]`, or anything in brackets), and no `::`, `:.` or `|` may follow its name:
 
 ```
 match xs

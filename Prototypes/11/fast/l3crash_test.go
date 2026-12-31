@@ -184,7 +184,7 @@ func TestL3AnyTokens(t *testing.T) {
 
 		return listItems(v)
 	}
-	pool := lex("f : Int\nuse as type alias pub test if then else match let and or with x y X 1 \"s\" fuel for Ord Int ( ) [ ] { }, . : ? \\ | -> => = + - * / % :: ++ .. == != < <= > >= |> -x\n\ty\n\t\tz\n")
+	pool := lex("f : Int\nuse as type alias pub test if then else match let and or with x y X 1 \"s\" fuel for Ord Int ( ) [ ] { }, . : ? \\ | -> => = + - * / % :: :. ++ .. == != < <= > >= |> -x\n\ty\n\t\tz\n")
 
 	if len(pool) == 0 {
 		t.Fatal("the pool of tokens has no tokens")

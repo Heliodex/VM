@@ -43,7 +43,7 @@ pub(all) type CPat =
 	| CAs CPat Int
 	; A Natural above 0; the part is for one less, and is CAny or CBind.
 	| CSucc CPat
-	; :: on a Str: the first code point, and the Str after it.
+	; :. : the first code point, and the Str after it.
 	| CStrCons CPat CPat
 	; A Str that begins with these code points, of which there is one at least, and what matches the Str after them.
 	| CPrefix Str CPat

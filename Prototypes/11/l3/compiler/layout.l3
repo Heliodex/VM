@@ -40,7 +40,7 @@ continues kind =
 
 pub isBinary : Str -> Bool
 isBinary s =
-	(s is "*" | "/" | "%" | "+" | "-" | "::" | "++" | ".." | "=="
+	(s is "*" | "/" | "%" | "+" | "-" | "::" | ":." | "++" | ".." | "=="
 		| "!=" | "<" | "<=" | ">" | ">=" | "|>" | "and" | "or" | "is")
 
 ; The tokens that a line's start puts before its first token, which is kind, indented by indent tabs.

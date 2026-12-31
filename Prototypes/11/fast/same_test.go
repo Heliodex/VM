@@ -9,9 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	p10 "proto10/fast"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -41,7 +39,7 @@ type (
 
 // Prototype 10 is the second implementation: the same L3 programs are compiled and run on both, and must give the same refusals, the same results of their tests, the same output of main and the same error messages. Steps and memory are not compared. Where the two are meant to differ, what differs is named here, left out, and counted: a test or a run of main that fuel stopped on Prototype 10, or time on this one, as only one of them has each, or that either stopped for its depth, which they bound differently. P11_SAME_FULL=1 takes every recorded case and many more generated ones.
 //
-// A :: pattern of a Str is Prototype 11's alone, and is left out where a generated program has one (strPattern).
+// A Str's cons has a symbol of its own here, :., and a :: given a Str has a message of its own. A generated program with either is left out (strSymbol).
 //
 // It cannot check what only Prototype 11 has, and a mistake that both share passes.
 
@@ -50,8 +48,6 @@ const (
 	sameFuel = 100_000_000
 	sameLimit = 2 * time.Second
 )
-
-var sameRefusal = regexp.MustCompile(`^refused: (.*): line (\d+), column (\d+): expected Str, but this is \[`)
 
 // sameMain is what main gave, as text.
 func sameMain(status, message, output string, failed bool, at []string) string {
@@ -233,30 +229,11 @@ func same11(load Loader, path string, inputs []string, cache *Cache) (r sameRun)
 	return r
 }
 
-// strPattern is whether Prototype 10 refused a :: pattern of a Str, which Prototype 11 has and it has not: its refusal is at a ::, where it wanted a Str.
-func strPattern(load Loader, path, refused string) bool {
-	at := sameRefusal.FindStringSubmatch(refused)
-	if at == nil || at[1] != path {
-		return false
-	}
-
+// strSymbol is whether the two differ for the symbol of a Str's cons, which Prototype 11 has and Prototype 10 has not: the source has a :., which it reads as one symbol, or it refused a :: for being given a Str.
+func strSymbol(load Loader, path, refused string) bool {
 	text, ok := load(path)
-	if !ok {
-		return false
-	}
 
-	line, _ := strconv.Atoi(at[2])
-	column, _ := strconv.Atoi(at[3])
-	lines := strings.Split(text, "\n")
-
-	if line < 1 || line > len(lines) {
-		return false
-	}
-
-	// A column counts characters.
-	written := []rune(lines[line-1])
-
-	return column >= 1 && column < len(written) && string(written[column-1:column+1]) == "::"
+	return ok && strings.Contains(text, ":.") || strings.Contains(refused, ":: is for lists")
 }
 
 func (s *sameness) compare(name string, load Loader, path string, inputs []string) {
@@ -275,7 +252,7 @@ func (s *sameness) compare(name string, load Loader, path string, inputs []strin
 
 		s.apart += len(stopped)
 
-		if was != is && strPattern(load, path, a.refused) {
+		if was != is && strSymbol(load, path, b.refused) {
 			s.apart++
 
 			return
@@ -398,7 +375,7 @@ func TestSameAsPrototype10(t *testing.T) {
 	}
 
 	s.workers.wait()
-	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth or a pattern on a Str set apart", s.compared, s.accepted, s.apart)
+	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth or the cons of a Str set apart", s.compared, s.accepted, s.apart)
 
 	if s.accepted < generated/3 {
 		t.Errorf("only %d accepted programs are compared", s.accepted)

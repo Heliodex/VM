@@ -86,7 +86,7 @@ render st t inner =
 		core.TC name args =>
 			if ty.isRigid name then
 				match name
-					_ :: rest => rest
+					_ :. rest => rest
 					"" => name
 			else
 				match args

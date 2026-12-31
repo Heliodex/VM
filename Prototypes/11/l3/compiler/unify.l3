@@ -62,7 +62,7 @@ need ctx st t class seen =
 					Ok st
 				else
 					match name
-						_ :: v => Err `this needs {class} {v} in the signature`
+						_ :. v => Err `this needs {class} {v} in the signature`
 						"" => refused st t class
 			else if class == "Ord" or name == "->" then
 				refused st t class
@@ -143,6 +143,9 @@ numberName st t =
 ; Whether t is known to be Str.
 pub isStr : state.St -> core.T -> Bool
 isStr st t = state.prune st t is core.TC "Str" _
+
+pub isList : state.St -> core.T -> Bool
+isList st t = state.prune st t is core.TC "list" _
 
 ; How one number is made into another, which is never done by itself.
 conversion : state.St -> core.T -> core.T -> Str

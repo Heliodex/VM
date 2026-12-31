@@ -24,7 +24,7 @@ listHeads = [(0, 0, "[]"), (1, 2, "::")]
 
 ; To the check a Str is the list of its code points, so that "" and c :: rest are every Str, and a string is its characters and then "".
 strHeads : [(Int, Int, Str)]
-strHeads = [(0, 0, "\"\""), (1, 2, "::")]
+strHeads = [(0, 0, "\"\""), (1, 2, ":.")]
 
 ctorHeads : [(Str, Int, Int)] -> [(Int, Int, Str)]
 ctorHeads ctors =
@@ -56,7 +56,7 @@ prefixCover : Str -> core.CPat -> Cover
 prefixCover s after =
 	match s
 		"" => coverOf after
-		c :: more => Headed (HCon 1) [core.CNum c, if more == "" then after else core.CPrefix more after] strHeads
+		c :. more => Headed (HCon 1) [core.CNum c, if more == "" then after else core.CPrefix more after] strHeads
 
 wilds : Int -> [core.CPat] -> [core.CPat]
 wilds n rest = if n < 1 then rest else core.CAny :: wilds (n - 1) rest
@@ -180,8 +180,8 @@ witness name args =
 	match args
 		[] => name
 		_ =>
-			if name == "::" then
-				"(" .. str.join " :: " args .. ")"
+			if name == "::" or name == ":." then
+				"(" .. str.join ` {name} ` args .. ")"
 			else if name == "()" then
 				"(" .. str.join ", " args .. ")"
 			else
@@ -206,7 +206,7 @@ missing rows n =
 	else
 		gap (list.map (\row -> list.map asNumbers row) rows) n
 
-; Whether a pattern has :: or .. on a Str in it.
+; Whether a pattern has :. or .. on a Str in it.
 looksInto : core.CPat -> Bool
 looksInto p =
 	match p

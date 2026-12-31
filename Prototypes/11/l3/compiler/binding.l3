@@ -74,8 +74,9 @@ check ctx st p want names =
 			let u = state.fresh @st
 			unify.expect ctx @st pos (ty.listOf u) want ?
 			checkList ctx st items u names
-		; :: is a Str's where one is known to be matched, and else a list's.
-		ast.PConsP h t _ if unify.isStr st want =>
+		ast.PStrCons _ _ pos if unify.isList st want => env.errAt ctx pos ":. is for a Str: the head and tail of a list are h :: t"
+		ast.PStrCons h t pos =>
+			unify.expect ctx @st pos ty.tStr want ?
 			let a = check ctx @st h ty.tInt @names ?
 			let _ = someCode ctx (noCode a) (position h) ?
 			let b = check ctx @st t ty.tStr @names ?
@@ -84,6 +85,7 @@ check ctx st p want names =
 			unify.expect ctx @st pos ty.tStr want ?
 			let c = check ctx @st after ty.tStr @names ?
 			Ok (core.CPrefix s c, st, names)
+		ast.PConsP _ _ pos if unify.isStr st want => env.errAt ctx pos ":: is for lists: the first code point of a Str and what follows it are c :. rest"
 		ast.PConsP h t pos =>
 			let u = state.fresh @st
 			unify.expect ctx @st pos (ty.listOf u) want ?
@@ -227,7 +229,7 @@ position p =
 	match p
 		ast.PAny at => at
 		ast.PVar _ at | ast.PNum _ at | ast.PChar _ at | ast.PText _ at | ast.PTuple _ at | ast.PList _ at | ast.PAlt _ at => at
-		ast.PConsP _ _ at | ast.PAs _ _ at => at
+		ast.PConsP _ _ at | ast.PStrCons _ _ at | ast.PAs _ _ at => at
 		ast.PCtor _ _ _ at | ast.PRecord _ _ _ at => at
 		ast.PSucc _ at | ast.PPrefix _ _ at => at
 
@@ -239,7 +241,7 @@ binders p =
 		ast.PAs inner name pos => binders inner ++ [(name, pos)]
 		ast.PSucc inner _ | ast.PPrefix _ inner _ => binders inner
 		ast.PTuple items _ | ast.PList items _ | ast.PAlt items _ => bindersOf items
-		ast.PConsP h t _ => bindersOf [h, t]
+		ast.PConsP h t _ | ast.PStrCons h t _ => bindersOf [h, t]
 		ast.PCtor _ _ args _ => bindersOf args
 		ast.PRecord _ _ fields _ => bindersOf (list.map (\(_, one, _) -> one) fields)
 		_ => []

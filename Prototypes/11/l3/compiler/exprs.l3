@@ -210,6 +210,7 @@ join : [tok.Tok] -> stream.Parsed ast.Expr
 join ts =
 	let (a, rest) = sum ts ?
 	match rest
+		tok.Tok { kind = tok.KdSym ":.", at } :: _ => stream.errorAt at ":. is only a pattern, of a Str: a list is built with ::"
 		tok.Tok { kind = tok.KdSym (("::" | "++" | "..") as op), at } :: more =>
 			let (b, left) = join more ?
 			Ok (ast.XBin op a b at, left)

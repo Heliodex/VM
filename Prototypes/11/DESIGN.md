@@ -20,7 +20,7 @@ Five stages written in L3, run from a seed (`fast/testdata/l3seed.p11`) that com
 - A tuple or record is the block of its fields, and a constructor the block of its tag and then its values.
 - A run of `match` arms that start with constructors, of two tags or more, is a `switch` on item 0, with what follows the run as its default.
 - A `Str` is bytes of UTF-8. The library decodes and encodes it (`fast/std/str.l3`), and string literals are constants. `length`, `split` and `parse_int` walk the bytes. `chars` builds the list.
-- The patterns `c :: rest` and `"--" .. rest` on a `Str` are compiled to reads of bytes, with a slice only for a `rest` that is used.
+- The patterns `c :. rest` and `"--" .. rest` on a `Str` are compiled to reads of bytes, with a slice only for a `rest` that is used.
 - The lexer walks the list of `str.chars` of the source. Walking the `Str` by patterns was tried and was slower: each step allocates a slice.
 - `map.get` and `map.has` are built in on `lookup`. A `match` of `map.get` with arms for `Some` and `None`, where the `Some`'s pattern matches every value, and `option.or_else d (map.get m k)`, are lowered to `lookup` and build no `Option` (`l3/compiler/lower.l3`).
 

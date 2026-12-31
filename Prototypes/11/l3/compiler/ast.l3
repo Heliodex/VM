@@ -24,6 +24,8 @@ pub(all) type Pat =
 	| PSucc Pat Int
 	; "ab" .. rest: a Str that begins so, and what follows, which is PVar or PAny.
 	| PPrefix Str Pat Int
+	; c :. rest: the first code point of a Str, and the Str after it.
+	| PStrCons Pat Pat Int
 
 pub(all) type Expr =
 	| XInt Int Int

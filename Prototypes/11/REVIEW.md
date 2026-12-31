@@ -158,14 +158,14 @@ On the same sources, the step costs the self-compile 0.9% of its allocations and
 
 | Decision | Why | Other option | To change |
 | --- | --- | --- | --- |
-| A match that names only whole strings says it misses `_`, as before, not `""` or `(_ :: _)`. One with `::` or `..` on a `Str` says what it misses. | The plan says outcomes change only where cases are added, and three recorded or compared ones changed. The new messages say more. | Always the list view, and record the three again. | Remove `asNumbers` in `cover.l3` |
-| `::` is a `Str`'s only when the type is known where the pattern is checked. A lambda's parameter whose type is found later gets a list's, and then a type error. | The plan: where the type is not known, `::` is a list's. | Defer the choice until the definition is checked. | `binding.l3` |
+| A match that names only whole strings says it misses `_`, as before, not `""` or `(_ :. _)`. One with `:.` or `..` on a `Str` says what it misses. | The plan says outcomes change only where cases are added, and three recorded or compared ones changed. The new messages say more. | Always the list view, and record the three again. | Remove `asNumbers` in `cover.l3` |
+| ~~`::` is a `Str`'s only where the type is known.~~ Changed after review: a `Str` has its own symbol, `:.` (below). | | | |
 | A head that is no code point is looked for through `as` and `or`, and reported at the head. | An alternative that never matches is refused too. | | `noCode` in `binding.l3` |
 | `'a' \| 'b'` as a head is checked for dead alternatives like any or-pattern. | It is one. | | |
 | A literal beginning of up to 8 bytes is compared byte by byte; a longer one takes a slice. | A slice is an allocation at every test. | Always one or the other; a primitive that compares in place. | `prefixed` in `pattern_code.l3` |
 | The first code point is decoded by forms written in place, not by a call to the library. | It needs nothing new between checker and lowering, and ASCII is one comparison. It makes code larger at each use. | Private functions in the prelude. | `first` in `pattern_code.l3` |
 | Code worked out from a part of a value holds it in variable 999998. | Like 999999 for a match's value. | Number them. | `held` in `pattern_code.l3` |
-| The comparison with Prototype 10 leaves out a program that it refuses at a `::` for wanting a `Str`. | A generated program had one. | | `strPattern` in `same_test.go` |
+| The comparison with Prototype 10 leaves out a program with `:.`, or whose `::` is refused for a `Str`. | Only Prototype 11 has the one, and it words the other differently. | | `strSymbol` in `same_test.go` |
 
 ## Reading strings without `str.chars` (step 12)
 
@@ -256,6 +256,19 @@ json is still behind what it was before bytes: 0.55 s and 29 MB at step 1.
 | **The runs are kept, though they cost time on one input.** Against the same code encoding a reversed list, they save 16% of json's memory and 22 to 26% on the last two rows above, at the same time on json, but take 4% more on the third row and 9% more on the fourth. | The 5% rule is about the measured programs, and json's memory is what was lost. | Encode from a reversed list: simpler, 4 million steps fewer on json, and faster on mostly ASCII text. | `runs`, `encoded` and `of` in `std/str.l3` |
 | `valid` says what a code point is in place, as `isCode` did. | A call at each costs what the change saves. | | `std/str.l3` |
 | No primitive was added for text. | Nothing generic was found that would gain much. About half of what `chars` still allocates on ASCII is the position, an integer past 255 boxed at each step: a table of small boxed integers in the machine would save it, and has not been measured for this. | | |
+
+## `:.` for a `Str` (after review)
+
+The user decided that `::` is for lists only, in patterns and expressions, and that the first code point of a `Str` and the rest are `c :. rest`, a pattern only, grouping as `::` does. The choice by type is gone.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| `:.` where the type is not yet known makes it a `Str`. `::` there stays a list's. | The symbol says which. | | `binding.l3` |
+| `:.` is a token everywhere, spaced like the other binary operators, so that a line may start with it. | As `::`. | A token in patterns only. | `token_reader.l3`, `layout.l3` |
+| An expression with `::` where a `Str` is wanted, or with a `Str` after it, says that `::` is for lists and names `str.of`, `..` and the pattern `:.`. A `Str` after it is found by checking it again once it was not a list. | No expression form of `:.` can be named. | The general type error. | `tailOf` in `operators.l3` |
+| A missing case of a `Str` is written `(_ :. _)`. | It is what would be written. | | `cover.l3` |
+
+The seed took two generations: first the compiler learnt `:.` while `::` still went by type, then its sources took it and the choice was removed.
 
 ## Where to go next
 

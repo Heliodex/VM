@@ -14,7 +14,7 @@ An L3-only machine and toolchain. Prototype 10 stays as it is. The machine is sp
 8. Tests are bounded by time, not steps. A test that runs out of time fails with a clear message, and that result is never cached. The limit is per test, 10 seconds by default, and a flag changes it. Property shrinking keeps its deterministic cap on the number of runs and also stops at the time bound. So a result can depend on the machine and on its load. Step counts remain only as a measurement tool.
 9. The depth of recursion is bounded by a memory limit, 1 GB by default and adjustable. Going over it ends the run with a clear message.
 10. A value that needs itself is a compile error. Done in Prototype 10.
-11. Patterns on the front of a `Str`: `""`; `c :: rest`, where `c` is an `Int` code point and `rest` a `Str`, and the head may be a character literal, as in `'(' :: rest`; and `"--" .. rest`, a literal beginning. Only the end may be a name or `_`: a name before the literal, or matching a suffix, is refused. `""` with `c :: rest` is exhaustive. An arm that is never reached is refused, and the patterns work with `as`, or-patterns and `is`. See "Patterns on a `Str`".
+11. Patterns on the front of a `Str`: `""`; `c :. rest`, where `c` is an `Int` code point and `rest` a `Str`, and the head may be a character literal, as in `'(' :. rest`; and `"--" .. rest`, a literal beginning. Only the end may be a name or `_`: a name before the literal, or matching a suffix, is refused. `""` with `c :. rest` is exhaustive. An arm that is never reached is refused, and the patterns work with `as`, or-patterns and `is`. See "Patterns on a `Str`".
 
 **What may be in the machine:** an operation belongs to it only if it can be described without naming a language or an outside standard. What matters for speed is an ordinary part of the machine's specification, which every runtime provides: there are no jets and no hints from a language.
 
@@ -100,11 +100,11 @@ The machine's bytes are an immutable run of bytes, held in Go as a `string`, so 
 
 ### Patterns on a `Str`
 
-- **Which `::` it is** depends on the type of what is matched, as `name + 1` does on a `Natural`. Where the type is not known, `::` is a list's, as today. `[]` and `[a, b]` stay patterns of lists only.
-- **Coverage.** To the checker a `Str` is a list of code points: `""` is the empty one, `c :: rest` a longer one, a literal `"ab"` is `'a' :: 'b' :: ""` and `"ab" .. rest` is `'a' :: 'b' :: rest`. So the check of lists gives both answers exactly: `""` with `c :: rest` is exhaustive, and `"->" .. _` after `"-" .. _` is never reached. The literal patterns of today, which the checker takes as opaque values of a type with no end of them, become part of this.
-- **`as`, or-patterns and `is`** follow the rules of other patterns: `as` only after a pattern in brackets or one that needs none, as in `(c :: rest) as whole`; the alternatives of an or-pattern bind the same names; after `is` no names are bound, as in `s is "--" .. _`.
+- **Each cons has its symbol** (decided after the plan was carried out; it first said `::` for both, by the type of what is matched). `:.` is a `Str`'s and only a pattern; `::` is a list's, in patterns and expressions. `[]` and `[a, b]` stay patterns of lists only.
+- **Coverage.** To the checker a `Str` is a list of code points: `""` is the empty one, `c :. rest` a longer one, a literal `"ab"` is `'a' :. 'b' :. ""` and `"ab" .. rest` is `'a' :. 'b' :. rest`. So the check of lists gives both answers exactly: `""` with `c :. rest` is exhaustive, and `"->" .. _` after `"-" .. _` is never reached. The literal patterns of today, which the checker takes as opaque values of a type with no end of them, become part of this.
+- **`as`, or-patterns and `is`** follow the rules of other patterns: `as` only after a pattern in brackets or one that needs none, as in `(c :. rest) as whole`; the alternatives of an or-pattern bind the same names; after `is` no names are bound, as in `s is "--" .. _`.
 - **Code.** A match asks the length, reads bytes to decode the first code point and its width, and compares a literal's bytes with the beginning. It takes a slice only for a `rest` that is used, which shares the bytes.
-- **Decided:** after `::`, any `Str` pattern, so `'a' :: 'b' :: rest` and `c :: ""` work; after `..`, only a name or `_`, so `"ab" .. ""` is refused in favour of `"ab"`; `"" .. rest` is refused, as it says nothing; a head that no code point can be, such as `-1`, is refused as never matching.
+- **Decided:** after `:.`, any `Str` pattern, so `'a' :. 'b' :. rest` and `c :. ""` work; after `..`, only a name or `_`, so `"ab" .. ""` is refused in favour of `"ab"`; `"" .. rest` is refused, as it says nothing; a head that no code point can be, such as `-1`, is refused as never matching.
 
 ### Switch
 
