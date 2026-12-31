@@ -5,7 +5,7 @@ An L3-only machine and toolchain. Prototype 10 stays as it is. Nothing here is i
 ## Decided
 
 1. L3 only: L2 is left behind.
-2. Records, tuples and constructors are flat blocks with direct field access. Lists stay pairs. Tags are the compiler's: a constructor is a block with its tag as the first item, and the machine has no constructors of its own.
+2. Records, tuples and constructors are flat blocks with direct field access. The empty list and pairs are blocks too, of none and of two, so the machine's values are integers, bytes, blocks, maps and functions. Tags are the compiler's: a constructor is a block with its tag as the first item, and the machine has no constructors of its own.
 3. The machine has a type of **bytes** and no strings. `Str` is L3's: bytes that it keeps valid UTF-8. The machine knows nothing of text or Unicode. The language still counts code points.
 4. A map's values are not wrapped in `Some`.
 5. A switch on an integer, used for a constructor's tag, with the compiler grouping arms.
@@ -47,8 +47,9 @@ Where bytes do **not** help:
 
 ### Blocks
 
-- A block is a row of values with no tag. Forms `make e1 … en` and `field i e`, in place of `con` and of chains of `head` and `tail`.
-- A tuple or record is the block of its fields; `~` stays nil, and a tuple or record of one is still the value itself. A constructor is always a block, of its tag and then its fields, so one with no fields is `[tag]`, a shared constant. A bare integer would sort before every block, against the order of declaration.
+- A block is a row of values with no tag. Forms `make e1 … en` and `field i e`, in place of `cons`, `head`, `tail`, `con`, `payload` and chains of them.
+- **One compound value.** `[]` is the block of none, which `~` is too, and `h :: t` the block `[h, t]`. A test for the empty list compares with it. Go may keep a type of its own for blocks of two, so that lists take no more memory, which a program cannot see.
+- A tuple or record is the block of its fields; `~` is the block of none, and a tuple or record of one is still the value itself. A constructor is always a block, of its tag and then its fields, so one with no fields is `[tag]`, a shared constant. A bare integer would sort before every block, against the order of declaration.
 - One Go type, `Block{Fields []Value}`, whatever the size. For the small sizes (up to 4 or so), build it as a struct that embeds the `Block` with a fixed array beside it, and point `Fields` at that array: one allocation, at the cost of the slice header. Larger ones may take two.
 - Keys order blocks item by item, so constructors go by tag and then by fields, which is the order L3 gives now.
 - The machine cannot tell a constructor from a tuple. The Go code that shows values goes by their types.
@@ -137,7 +138,7 @@ Each step ends with `go test ./...` passing, the seed a fixed point, the recorde
 4. Own stack, with the 1 GB limit. Go only. Go or no-go by the measure above. If it is not kept, how to meet the limit on Go's stack has to be worked out, as going over Go's own limit cannot be recovered from.
 5. Constants for constructors with no value, and no tuple for a matched tuple.
 6. Switch and `fall`.
-7. Blocks, with the tag as the first item: machine and Go readers, then the lowering, then remove the old layout and the switch's use of `con`.
+7. Blocks, with the tag as the first item, pairs and the empty list among them: machine and Go readers, then the lowering, then remove the old layout and the switch's use of `con`.
 8. Bytes and their primitives in the machine, under the old seed's forms.
 9. `Str` as bytes: the decoding and encoding in the library.
 10. String literals as constants.
