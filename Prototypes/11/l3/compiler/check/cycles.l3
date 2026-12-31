@@ -1,4 +1,4 @@
-; A value, which is a definition with no parameters, may not need itself (../SPEC.md, "Values"): nothing it refers to may lead back to it, in a lambda or not. Files cannot use one another in a circle, so such a chain stays in one file.
+; A value, which is a definition with no parameters, may not need itself (../../SPEC.md, "Values"): nothing it refers to may lead back to it, in a lambda or not. Files cannot use one another in a circle, so such a chain stays in one file.
 use ast
 use check/env
 use list

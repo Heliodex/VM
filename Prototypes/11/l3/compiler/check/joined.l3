@@ -1,4 +1,4 @@
-; Alternatives of an or-pattern that differ in only one part, which are one pattern with the alternatives in that part (../SPEC.md, "Alternatives that differ in one part").
+; Alternatives of an or-pattern that differ in only one part, which are one pattern with the alternatives in that part (../../SPEC.md, "Alternatives that differ in one part").
 use ast
 use list
 use option

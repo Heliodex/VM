@@ -39,6 +39,15 @@ The machine exports the values and how to make and read blocks and lists; a `Pro
 | `lower.l3` | that | the desugarer's code |
 | `lift.l3` | that | the module |
 
+Those five files are at the top of the folder, with what passes between the stages (`token.l3`, `ast.l3`, `core.l3`, `code.l3`) and `marks.l3`, which the parser and the checker both ask. The rest of each stage is in a folder of its name:
+
+| Folder | What is in it |
+| --- | --- |
+| `lex/` | classes of characters, the reader of one token, layout |
+| `parse/` | expressions, the braces of records, patterns, types, and what they share (`stream.l3`) |
+| `check/` | names and scope (`env.l3`, `constructors.l3`), declarations (`typedecls.l3`, `resolve.l3`, `definitions.l3`, `builtins.l3`), expressions (`infer.l3`, which the files of calls, operators, records, `let` and `match`, and marks are passed to), unification, patterns and their coverage, and the checks of the whole program (`cycles.l3`, `unused.l3` with `references.l3` and `phantoms.l3`, `properties.l3`) |
+| `lower/` | what patterns compile to, the tree before de Bruijn indices, and the forms that read a `Str` (`utf.l3`) |
+
 `files.go` finds the files a program uses, `compile.go` runs the stages from their seed, `testdata/l3seed.p11`, and `link.go` makes a program of what `lift` gives. `shape.go` reads the compiler's values, and refuses one of another shape.
 
 - All the files of a program are compiled together into one module.

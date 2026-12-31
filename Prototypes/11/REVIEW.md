@@ -374,6 +374,20 @@ Medians of 7 alternating runs, before → after the split, 4 cores with a load o
 | It is reported after "this alternative is never reached", so `(1, _) \| (1, 2)` gets that. | The merged pattern would be refused for it. | First. | `live` |
 | The comparison with Prototype 10 leaves out a program with such alternatives; `TestStrPatternsRandom` counts them. | Only Prototype 11 refuses them. | | `unjoinedApart` in `same_test.go` |
 
+## The L3 code tidied
+
+A pass over all the L3 code: the compiler, the library and two of the example programs, with the language, the messages and the machine unchanged. The compiler's files are now in a folder for each stage (`fast/README.md`). Files and names in the sections above are as they were then: `token_reader.l3` is `lex/reader.l3`, `ctorFind` is `find` in `check/constructors.l3`, `written` in `definitions.l3` is `endsInMatch`, and `operators.l3` has `check/arithmetic.l3` and `check/comparisons.l3` beside it.
+
+The new compiler was compared with the one before: it compiles the old compiler's sources, and each program of `l3/programs`, to the same bytes.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| Folders by stage. | Splitting the large files gave about 50, too many to find one's way in. | One folder. | `git mv` and the `use` lines |
+| A walker matches its last parameter where no arm reads it, but for the checker's own entry points, which take the context, the state, what is checked and the type it must have, in that order, and the parser's, which take the tokens first. | One order for all of a kind reads better than the shorter form. | Reorder them too. | |
+| The behaviour programs, and `core`, `edges`, `layout`, `props` and `count`, are as they were. | They are what the tests run, written to go through constructs, and `count` is the example of the specification. | Tidy them too, and record again. | |
+| `testdata/l3expect/programs.jsonl` was recorded again for `words.l3` and `json.l3`. | Their tests moved to other lines; nothing else changed. | | |
+| The `Str` forms of the lowering still decode and encode UTF-8 apart from the library. | What the library encodes with is private to it, and making it `pub` would add to what every program can use. | A `pub` `str.bytes`. | `lower/utf.l3` |
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:
@@ -388,4 +402,4 @@ Speed, roughly by what there is to gain:
 Simplicity:
 
 1. `quick` and `run` in `machine/` say each form twice.
-2. The `Str` pattern lowering decodes UTF-8 in forms written out in `pattern_code.l3`, apart from the library's decoding: one of them could use the other.
+2. The `Str` pattern lowering decodes and encodes UTF-8 itself (`lower/utf.l3`), apart from the library's (`std/str.l3`): one of them could use the other.

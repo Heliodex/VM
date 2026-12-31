@@ -1,4 +1,4 @@
-; The arithmetic operators, by the table of sign types (../../SPEC.md section 4).
+; The arithmetic operators, by the table of sign types (../../SPEC.md section 5, "Sign types").
 use ast
 use check/env
 use check/inferred
@@ -105,7 +105,7 @@ results : Str -> [Str] -> [Str] -> [Str]
 results op lefts rights =
 	list.fold (\found a -> found ++ list.filter (\r -> r != "") (list.map (\b -> table op a b) rights)) [] lefts
 
-; The sign table (../SPEC.md section 4): what an operator gives on two types, or "" where there is no rule. Each rule is true of every value.
+; The sign table (../../SPEC.md section 5): what an operator gives on two types, or "" where there is no rule. Each rule is true of every value.
 table : Str -> Str -> Str -> Str
 table op a b =
 	match op
