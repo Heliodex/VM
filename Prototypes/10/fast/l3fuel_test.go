@@ -35,7 +35,7 @@ func TestL3Fuel(t *testing.T) {
 		{"test \"a\" == \"a\" fuel 10\n", "line 1, column 17: " + hint},
 		{"test for n : Int\n\tn == n fuel 10\n", "line 2, column 9: " + hint},
 		{"test for n : Int\n\tn == n\n\tfuel 10\n", "line 3, column 2: a block is any number of lets and then one expression"},
-		{fuel + "test 1 == fuel 5\n", "expected Int, but this is Bool"},
+		{fuel + "test 1 == fuel 5\n", "expected Bool, but this is Int"},
 		{"test fuel 10: \n", "expected"},
 		{"test\n\tfuel 10: True\n", "line 2, column"},
 		{"test fuel x: True\n", "line 1, column"},

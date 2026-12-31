@@ -11,6 +11,7 @@ pub(all) type Pat =
 	| PAny Int
 	| PVar Str Int
 	| PNum Int Int
+	| PChar Int Int
 	| PText Str Int
 	| PTuple [Pat] Int
 	| PList [Pat] Int
@@ -22,6 +23,8 @@ pub(all) type Pat =
 
 pub(all) type Expr =
 	| XInt Int Int
+	; A character literal: an Int whatever is expected.
+	| XChar Int Int
 	| XStr Str Int
 	| XName Str Int
 	| XQual Str Str Int

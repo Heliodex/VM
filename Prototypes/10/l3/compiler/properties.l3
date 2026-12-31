@@ -62,7 +62,7 @@ reach ctx st t seen defs =
 	match t
 		core.TV _ => Err "a property's types cannot hold a type variable"
 		core.TC name args =>
-			if name is "Int" | "Str" | "Bool" | "~" then
+			if name is "Int" | "Str" | "Bool" | "~" | "NonZero" | "Natural" | "Positive" then
 				Ok defs
 			else if name == "->" then
 				Err "a property's types cannot hold a function"

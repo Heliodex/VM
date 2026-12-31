@@ -65,12 +65,12 @@ test for s : Str
 awkward : [Int] -> Str
 awkward picks =
 	let alphabet = "aB' -.1_é’\n"
-	let size = str.length alphabet
-	let pick = \n ->
-		match int.abs n % size
-			Ok i => option.or_else ' ' (list.nth i (str.chars alphabet))
-			Err _ => ' '
-	str.of (list.map pick picks)
+	; The alphabet is not empty, so None is never met.
+	match int.positive (str.length alphabet)
+		None => ""
+		Some size =>
+			let pick = \n -> option.or_else ' ' (list.nth (int.value (int.abs n % size)) (str.chars alphabet))
+			str.of (list.map pick picks)
 
 test for picks : [Int], more : [Int]
 	let s = awkward (picks ++ more)

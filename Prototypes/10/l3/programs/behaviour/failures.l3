@@ -1,4 +1,5 @@
 ; ? on Result and Option, and a main that writes its Err to the standard error. Each line of the input is "a op b".
+use int
 use list
 use option
 use result
@@ -18,8 +19,8 @@ apply line op a b =
 		"+" => Ok (a + b)
 		"-" => Ok (a - b)
 		"*" => Ok (a * b)
-		"/" => result.map_err (\_ -> Zero line) (a / b)
-		"%" => result.map_err (\_ -> Zero line) (a % b)
+		"/" => option.ok_or (Zero line) (option.map (\d -> a / d) (int.non_zero b))
+		"%" => option.ok_or (Zero line) (option.map (\d -> a % d) (int.non_zero b))
 		_ => Err (Unknown op)
 
 eval : Int -> Str -> Result Int Error

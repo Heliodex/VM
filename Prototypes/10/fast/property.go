@@ -12,7 +12,7 @@ import (
 // Properties (../l3/SPEC.md section 7). The checker gives, with each property, the types of its variables and the definitions of the types they reach. Values are made up, shrunk and written here, as values of the machine, by those types.
 
 type (
-	// genType is a type to make values of: "Int", "Str", "Bool", "~", "list", "tup", "Map", or the key of a definition, applied to types. A name that starts with ' is a parameter of a definition.
+	// genType is a type to make values of: "Int", "NonZero", "Natural", "Positive", "Str", "Bool", "~", "list", "tup", "Map", or the key of a definition, applied to types. A name that starts with ' is a parameter of a definition.
 	genType struct {
 		name string
 		args []*genType
@@ -212,7 +212,7 @@ func (p *property) ctors(t *genType) []genCtor {
 // can is whether the type has a value no deeper than depth. A constructor is one level; an empty list or map is none.
 func (p *property) can(t *genType, depth int) bool {
 	switch t.name {
-	case "Int", "Str", "Bool", "~", "list", "Map":
+	case "Int", "NonZero", "Natural", "Positive", "Str", "Bool", "~", "list", "Map":
 		return true
 	}
 
@@ -456,6 +456,8 @@ func (g *generator) fresh(t *genType, depth int) (Value, int) {
 	switch t.name {
 	case "Int":
 		return g.int(), 1
+	case "NonZero", "Natural", "Positive":
+		return signed(g.int(), t.name), 1
 	case "~":
 		return NIL, 1
 	case "Bool":
@@ -559,8 +561,10 @@ func (p *property) build(t *genType, i int, parts []Value) Value {
 // simplest is the simplest value of a type, which has one.
 func (p *property) simplest(t *genType) Value {
 	switch t.name {
-	case "Int", "Bool":
+	case "Int", "Bool", "Natural":
 		return Small(0)
+	case "NonZero", "Positive":
+		return Small(1)
 	case "Str":
 		return strOf(NIL)
 	case "~", "list":
@@ -632,7 +636,7 @@ func weight(v Value) (n int) {
 // within are the values of type want inside v, which is of type t.
 func (p *property) within(v Value, t *genType, want string, out []Value) []Value {
 	switch t.name {
-	case "Int", "Bool", "~", "Str", "Map":
+	case "Int", "NonZero", "Natural", "Positive", "Bool", "~", "Str", "Map":
 		return out
 	}
 
@@ -687,6 +691,41 @@ func smallerInts(v Value) (out []Value) {
 	return out
 }
 
+// signed is a value of a sign type made of an integer: its size, or the integer itself where only 0 is not wanted.
+func signed(v Value, name string) Value {
+	if name != "NonZero" && sign(v) < 0 {
+		n := toBig(v)
+		v = norm(n.Neg(n))
+	}
+
+	if name != "Natural" && sign(v) == 0 {
+		return Small(1)
+	}
+
+	return v
+}
+
+// smallerSigned are the values of a type without 0 that are simpler than v: 1 first, and then those of the integers that the type has.
+func smallerSigned(v Value, name string) (out []Value) {
+	n := toBig(v)
+	if n.CmpAbs(big.NewInt(1)) > 0 {
+		out = append(out, Small(1))
+	}
+
+	for _, w := range smallerInts(v) {
+		if sign(w) != 0 && w != Small(1) && (name == "NonZero" || sign(w) > 0) {
+			out = append(out, w)
+		}
+	}
+
+	// -1 is as near to 0 as 1, which is simpler.
+	if v == Small(-1) && len(out) == 0 {
+		out = append(out, Small(1))
+	}
+
+	return out
+}
+
 // shorter are lists with a run of the items left out, the longest runs first.
 func shorter(items []Value) (out [][]Value) {
 	for n := len(items); n > 0; n /= 2 {
@@ -713,6 +752,11 @@ func (p *property) shrink(v Value, t *genType) (out []Value) {
 		return nil
 	case "Int":
 		return smallerInts(v)
+	case "Natural":
+		// What is below 0 is not tried: it is not a value of the type.
+		return slices.DeleteFunc(smallerInts(v), func(w Value) bool { return sign(w) < 0 })
+	case "NonZero", "Positive":
+		return smallerSigned(v, t.name)
 	case "Bool":
 		if v == Small(1) {
 			return {Small(0)}
@@ -855,7 +899,7 @@ func (p *property) write(v Value, t *genType, atom bool) string {
 	}
 
 	switch t.name {
-	case "Int":
+	case "Int", "NonZero", "Natural", "Positive":
 		if n, ok := v.(Small); ok {
 			return strconv.FormatInt(int64(n), 10)
 		}

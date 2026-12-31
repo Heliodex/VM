@@ -174,7 +174,7 @@ testBody vars ts fuel at stale =
 builtinArity : Str -> Option Int
 builtinArity name =
 	match name
-		"Int" | "Str" | "Bool" => Some 0
+		"Int" | "Str" | "Bool" | "NonZero" | "Natural" | "Positive" => Some 0
 		"Option" => Some 1
 		"Map" | "Result" => Some 2
 		_ => None

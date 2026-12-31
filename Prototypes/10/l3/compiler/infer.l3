@@ -147,6 +147,9 @@ pub infer : env.Ctx -> state.St -> ast.Expr -> core.T -> inferred.Inferred
 infer ctx st e want =
 	match e
 		ast.XInt n pos =>
+			unify.literal ctx @st n pos want ?
+			Ok (core.KInt n, st)
+		ast.XChar n pos =>
 			unify.expect ctx @st pos ty.tInt want ?
 			Ok (core.KInt n, st)
 		ast.XStr s pos =>

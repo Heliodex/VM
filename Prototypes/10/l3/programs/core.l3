@@ -33,8 +33,6 @@ test 3 == [1] ++ [2] |> list.sum
 test 0 :: [1, 2] |> list.length == 3
 test "a" .. "b" |> str.length == 2 and 1 + 1 |> int.abs == 2
 test 7 / 2 == 3 and 7 % 2 == 1
-test 1 / (1 - 1) == Err "division by zero"
-test 1 % (1 - 1) == Err "remainder by zero"
 test -7 / 2 == -4
 
 diverge : Int -> Bool
@@ -225,9 +223,14 @@ test sumTwo [49] == Err (0, "the end")
 test sumTwo [120] == Err (120, "not a digit")
 
 ; ? from a branch that is not the result, and from an argument.
+divisor : Int -> Result NonZero Str
+divisor n = option.ok_or "division by zero" (int.non_zero n)
+
+test divisor 0 == Err "division by zero"
+
 deep : Int -> Int -> Result Int Str
 deep a b =
-	let x = 1 + (if a > 0 then (100 / b)? else 0)
+	let x = 1 + (if a > 0 then 100 / (divisor b)? else 0)
 	let y = match x > 50
 		True => 1
 		False => 2
@@ -239,8 +242,8 @@ test deep 1 0 == Err "division by zero"
 
 average : [Int] -> Result Int Str
 average xs =
-	let mean = (list.sum xs / list.length xs)?
-	Ok mean
+	let size = divisor (list.length xs) ?
+	Ok (list.sum xs / size)
 
 test average [1, 2, 3] == Ok 2
 test average [] == Err "division by zero"
@@ -259,7 +262,7 @@ test twoHeads [1] [] == None
 
 ; ? in a lambda leaves the lambda.
 each : [Int] -> [Result Int Str]
-each xs = list.map (\x -> Ok ((10 / x)? + 1)) xs
+each xs = list.map (\x -> Ok (10 / (divisor x)? + 1)) xs
 
 test each [1, 0] == [Ok 11, Err "division by zero"]
 

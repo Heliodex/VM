@@ -7,6 +7,13 @@ use str
 pub tInt : core.T
 tInt = core.TC "Int" []
 
+; The integers of one sign: not 0, at least 0, above 0.
+pub isSign : Str -> Bool
+isSign name = name is "NonZero" | "Natural" | "Positive"
+
+pub isNumber : Str -> Bool
+isNumber name = name == "Int" or isSign name
+
 pub tStr : core.T
 tStr = core.TC "Str" []
 

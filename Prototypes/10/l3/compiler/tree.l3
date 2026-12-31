@@ -66,21 +66,10 @@ lets binds body =
 		[] => body
 		(id, value) :: more => letI id value (lets more body)
 
-division : Int -> Str -> I -> I -> I
-division op message a b =
-	let ok = ICon 0 (IPrim op [IVar 999990, IVar 999991])
-	let zero = IIf (eq (IVar 999991) (II 0)) (ICon 1 (strI message)) ok
-	IApp (IApp (ILam 999990 (ILam 999991 zero)) a) b
-
 pub prim : Int -> [I] -> I
 prim op args =
 	match (op, args)
 		(20, a :: []) => ICon 1073741824 a
-		(21, [a, b]) => division 3 "division by zero" a b
-		(22, [a, b]) => division 4 "remainder by zero" a b
-		; The divisor is a number that is not 0.
-		(23, [a, b]) => IPrim 3 [a, b]
-		(24, [a, b]) => IPrim 4 [a, b]
 		_ => IPrim op args
 
 pub applyAll : I -> [I] -> I

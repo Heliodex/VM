@@ -47,6 +47,9 @@ check ctx st p want names =
 			let id = bindName ctx @st @names name pos want ?
 			Ok (core.CBind id, st, names)
 		ast.PNum n pos =>
+			unify.literal ctx @st n pos want ?
+			Ok (core.CNum n, st, names)
+		ast.PChar n pos =>
 			unify.expect ctx @st pos ty.tInt want ?
 			Ok (core.CNum n, st, names)
 		ast.PText s pos =>
@@ -179,7 +182,7 @@ pub position : ast.Pat -> Int
 position p =
 	match p
 		ast.PAny at => at
-		ast.PVar _ at | ast.PNum _ at | ast.PText _ at | ast.PTuple _ at | ast.PList _ at | ast.PAlt _ at => at
+		ast.PVar _ at | ast.PNum _ at | ast.PChar _ at | ast.PText _ at | ast.PTuple _ at | ast.PList _ at | ast.PAlt _ at => at
 		ast.PConsP _ _ at | ast.PAs _ _ at => at
 		ast.PCtor _ _ _ at | ast.PRecord _ _ _ at => at
 

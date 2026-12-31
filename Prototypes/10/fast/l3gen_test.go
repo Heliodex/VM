@@ -384,8 +384,8 @@ var l3Records = map[string]string{
 // The values of each constructor of the types of ast.l3, in order: i is an Int, s a Str, a name of a type, [x] a list and (x y) a tuple; o is an Option, which is carried as it is.
 var l3Syntax = map[string][]string{
 	"Syn": {"s i", "s s [Syn] i", "Syn i", "[Syn] i", "Syn Syn i"},
-	"Pat": {"i", "s i", "i i", "s i", "[Pat] i", "[Pat] i", "Pat Pat i", "s s [Pat] i", "s s [(s Pat i)] i", "[Pat] i", "Pat s i"},
-	"Expr": {"i i", "s i", "s i", "s s i", "s s i", "[Expr] i", "[Expr] i", "Expr [Expr] i", "s Expr Expr i", "Expr i", "Expr s i", "s s [(s Expr i)] i", "Expr [(s Expr i)] i", "[Pat] Expr i", "Pat Expr Expr i", "Expr Expr Expr i", "Expr [Arm] i", "Expr Pat i", "s i", "Expr i", "Expr Expr i", "[Expr] i", "[(s Expr i)] i"},
+	"Pat": {"i", "s i", "i i", "i i", "s i", "[Pat] i", "[Pat] i", "Pat Pat i", "s s [Pat] i", "s s [(s Pat i)] i", "[Pat] i", "Pat s i"},
+	"Expr": {"i i", "i i", "s i", "s i", "s s i", "s s i", "[Expr] i", "[Expr] i", "Expr [Expr] i", "s Expr Expr i", "Expr i", "Expr s i", "s s [(s Expr i)] i", "Expr [(s Expr i)] i", "[Pat] Expr i", "Pat Expr Expr i", "Expr Expr Expr i", "Expr [Arm] i", "Expr Pat i", "s i", "Expr i", "Expr Expr i", "[Expr] i", "[(s Expr i)] i"},
 	"TBody": {"[(s [Syn] i)]", "[(s Syn i)]"},
 	"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i i o"},
 }
@@ -593,7 +593,8 @@ func (p l3Pool) change(r *rand.Rand, decls *l3Node) {
 }
 
 // The declarations that every generated program starts with.
-const l3GenPreamble = `use list
+const l3GenPreamble = `use int
+use list
 use map
 use option
 use str
@@ -622,9 +623,21 @@ tick k n = (n, n + k)
 pub even : Int -> Int -> Result Int Str
 even k n = if n % 2 == 0 then Ok (n + k) else Err "odd"
 
+pub one : Positive
+one = 1
+
+pub seven : Positive
+seven = 7
+
+pub zero : Natural
+zero = 0
+
+pub minus : NonZero
+minus = -1
+
 `
 
-var l3GenTypes = []string{"Int", "Str", "Bool", "[Int]", "Shape", "P Int", "(Int, Str)", "Option Int", "Result Int Str", "Int -> Int", "Items", "[[Str]]", "Map Str Int", "~", "Result ~ Str"}
+var l3GenTypes = []string{"Int", "Str", "Bool", "[Int]", "Shape", "P Int", "(Int, Str)", "Option Int", "Result Int Str", "Int -> Int", "Items", "[[Str]]", "Map Str Int", "~", "Result ~ Str", "Positive", "Natural", "NonZero"}
 
 type l3Typed struct {
 	r *rand.Rand
@@ -732,7 +745,13 @@ func (g *l3Typed) leaf(t string) string {
 	case "Option Int":
 		return g.pick("None", "(Some 1)")
 	case "Result Int Str":
-		return g.pick("(Ok 1)", `(Err "no")`, "(1 / (1 - 1))")
+		return g.pick("(Ok 1)", `(Err "no")`, "(Ok (1 / 1))")
+	case "Positive":
+		return g.pick("one", "seven")
+	case "Natural":
+		return "zero"
+	case "NonZero":
+		return "minus"
 	case "Int -> Int":
 		return g.pick(`(\n -> n)`, `(pick True (\n -> n + 1) (\n -> n))`)
 	default:
@@ -785,16 +804,38 @@ func (g *l3Typed) expr(t string, depth int) string {
 	}
 
 	switch g.canon(t) {
-	case "Result Int Str":
-		if g.r.IntN(5) == 0 {
-			return "(" + next("Int") + g.pick(" / ", " % ") + "(" + next("Int") + " + 0))"
+	case "Positive":
+		switch g.r.IntN(4) {
+		case 0:
+			return "(" + next("Positive") + g.pick(" + ", " * ") + next("Positive") + ")"
+		case 1:
+			return "(" + next("Natural") + " + " + next("Positive") + ")"
+		}
+	case "Natural":
+		switch g.r.IntN(5) {
+		case 0:
+			return "(" + next("Natural") + g.pick(" + ", " * ") + next("Natural") + ")"
+		case 1:
+			return "(" + next("Int") + " % " + g.pick("seven", "7") + ")"
+		case 2:
+			return "(int.as_natural " + next("Positive") + ")"
+		}
+	case "NonZero":
+		switch g.r.IntN(4) {
+		case 0:
+			return "(" + next("NonZero") + " * " + next("NonZero") + ")"
+		case 1:
+			return "(-" + next("Positive") + ")"
 		}
 	case "Int":
 		switch g.r.IntN(6) {
 		case 0:
 			return "(" + next("Int") + g.pick(" + ", " - ", " * ") + next("Int") + ")"
 		case 4:
-			return "(" + next("Int") + g.pick(" / ", " % ") + g.pick("2", "-3", "100") + ")"
+			return "(" + next("Int") + g.pick(" / ", " % ") + g.pick("2", "-3", "100", "(int.as_non_zero 3)") + ")"
+		case 5:
+			// What int.value is given must say its own type: a number would be an Int.
+			return "(int.value (int." + g.pick("as_natural", "as_non_zero") + " " + next("Positive") + "))"
 		case 1:
 			return "(" + next("P Int") + ").y"
 		case 2:
@@ -1187,7 +1228,7 @@ func (g *l3Typed) program() string {
 	// Only the files that are named are used.
 	preamble := l3GenPreamble
 
-	for _, file := range []string{"list", "map", "option", "str"} {
+	for _, file := range []string{"int", "list", "map", "option", "str"} {
 		if !regexp.MustCompile(`\b` + file + `\.`).MatchString(preamble + out) {
 			preamble = strings.Replace(preamble, "use "+file+"\n", "\n", 1)
 		}

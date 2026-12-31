@@ -290,17 +290,13 @@ A **character literal** such as `'a'` is an `Int`, its code point: `'a' == 97`. 
 
 `Bool` is a type, `True` or `False`. A condition must be a `Bool`.
 
-`/` and `%` by a number give an `Int`: `n / 10`, `n % -2`. By anything else they give a `Result Int Str`, which is `Err` for a zero divisor, so the zero case has to be handled. `/` rounds down, towards negative infinity, and `%` has the sign of the divisor: `-7 / 2` is `-4` and `-7 % 2` is `1`, `7 / -2` is `-4` and `7 % -2` is `-1`.
-
-- A **number** is an integer literal written as the divisor itself, with or without its `-`: `2`, `-2`.
-- A divisor of `0` or `-0` is a compile error.
-- Anything else gives a result, even if it is plain what it is: a name, also of a constant; a character literal, `n / 'a'`; anything in brackets, `n / (2)`, also `n / (0)`; `n / -(2)`; `n / (1 + 1)`.
+`/` rounds down, towards negative infinity, and `%` has the sign of the divisor: `-7 / 2` is `-4` and `-7 % 2` is `1`, `7 / -2` is `-4` and `7 % -2` is `-1`. The divisor of either is a `NonZero` or a `Positive` (section 5, Sign types), so there is no division by zero when run, and they give a plain value. An `Int` divisor is an error: make it a sign type first. A number written as the divisor is one if it is not `0`; `0` and `-0` are compile errors.
 
 ```
-average : [Int] -> Result Int Str
+average : [Int] -> Option Int
 average xs =
-	let mean = (list.sum xs / list.length xs)?
-	Ok mean
+	let count = int.positive (list.length xs) ?
+	Some (list.sum xs / count)
 ```
 
 **Why:** `(+ h (sum t))` is hard to read at any length, and truth was 0 and 1.
@@ -363,6 +359,53 @@ let p = Point { x = 1, y = 2 }
 `head`, `tail`, `fst`, `snd` and `@` are gone: use `match` or a pattern.
 
 **Why:** one value per constructor meant trees built from nested pairs, read with chains of `fst` and `snd`. `⟨ ⟩` is hard to type. `head` and `tail` duplicated `match`.
+
+### Sign types
+
+Three built-in types of integers: `NonZero` (not 0), `Natural` (0 or more) and `Positive` (more than 0). They are not subtypes of `Int` or of each other: nothing changes type by itself. When run they are `Int`s, so arithmetic on them costs what it does on `Int`s.
+
+**A number written out** has whatever type is expected, if its value allows: with `size : Positive`, `size = 5` is one, and `0` there is an error. Where nothing calls for a sign type it is an `Int`. Brackets do not matter. A character literal, `'a'`, is always an `Int`.
+
+**Operators.** This is the whole table. Where there is no rule, it is an error: make one side into what has a rule, or both into `Int`s. Each rule is true of every value.
+
+| Operator | Sides | Gives |
+| --- | --- | --- |
+| `+` | `Int`, `Int` | `Int` |
+| | `NonZero`, `NonZero` | `Int` |
+| | `Natural`, `Natural` | `Natural` |
+| | `Positive`, `Positive`; `Positive`, `Natural`; `Natural`, `Positive` | `Positive` |
+| `-` | `Int`, `Int`; `NonZero`, `NonZero`; `Natural`, `Natural`; `Positive`, `Positive` | `Int` |
+| `*` | `Int`, `Int` | `Int` |
+| | `Positive`, `Positive` | `Positive` |
+| | `Natural`, `Natural`; `Natural`, `Positive`; `Positive`, `Natural` | `Natural` |
+| | `NonZero`, `NonZero`; `NonZero`, `Positive`; `Positive`, `NonZero` | `NonZero` |
+| `/` | `Natural` or `Positive`, then `Positive` | `Natural` |
+| | any other, then `Positive`; any, then `NonZero` | `Int` |
+| `%` | any, then `Positive` | `Natural` |
+| | any, then `NonZero` | `Int` |
+| `-x` | `Int`, `Natural` | `Int` |
+| | `NonZero`, `Positive` | `NonZero` |
+
+A number written beside an operator may be taken as any type that its value allows. The one is chosen that gives what is expected; if nothing is, the most telling: with `n : Natural`, `n + 1` is a `Positive`, or a `Natural` where one is wanted, and `n - 1` is an `Int`. A number takes a sign type only if one is expected, or the other side has one (for `/` and `%`, the left side): `i % 10` of an `Int` `i` is an `Int`, and a `Natural` where that is wanted.
+
+**What the checker knows.** It reads an expression left to right, and a type it has not found yet it takes to be `Int`, or `NonZero` for a divisor. So the parameters of a lambda that is given before the list it works on are `Int`s: `list.map (\x -> x * 2) sizes` is refused for `sizes : [Positive]`; give the function a signature. A number on the left of a comparison is read after the right side. Elsewhere it is not: `[p, 0]` is a `[Positive]`, but `[0, p]` is an error.
+
+**Comparisons, patterns and keys.** `==`, `<` and the like take two of one type, never an `Int` and a sign type. A number in a pattern must be a value of the type: `0` cannot be matched in a `Positive`, and `x > 0` or `z != 0` is an error where `0` is not a value of the type. All three can be ordered and be map keys.
+
+**Conversions** are written out (`int`):
+
+```
+non_zero    : Int -> Option NonZero
+natural     : Int -> Option Natural
+positive    : Int -> Option Positive
+value       : NonZero, Natural or Positive -> Int
+as_natural  : Positive -> Natural
+as_non_zero : Positive -> NonZero
+```
+
+`list.length` and `str.length` are still `Int`s.
+
+**Why:** dividing gave a `Result` that nearly every use had to take apart, even where the divisor could not be zero. The type of the divisor now says so, once.
 
 ## 6. Control
 
@@ -454,6 +497,7 @@ test for xs : [Int], n : Int
 - `fuel` bounds each run.
 - To skip values a property is not about, write `if n < 0 then True else …`.
 - A type here may not hold a function or a type variable.
+- A value of a sign type, here or inside another, is always one of the type, also as it is shrunk: the simplest are `1` for `NonZero` and `Positive` and `0` for `Natural`. When run it is the same as an `Int`.
 - A record or constructor is made up field by field, which can produce values that the file's own functions never would. Where a type has rules, make its values through those functions: `for xs : [Int]`, then fold `counter.add` over them.
 
 This is built after the core language: only the test runner is affected.
@@ -549,6 +593,13 @@ map_err : (e -> f) -> Result a e -> Result a f
 min : Int -> Int -> Int
 max : Int -> Int -> Int
 abs : Int -> Int
+; sign types (section 5)
+non_zero    : Int -> Option NonZero
+natural     : Int -> Option Natural
+positive    : Int -> Option Positive
+value       : NonZero, Natural or Positive -> Int
+as_natural  : Positive -> Natural
+as_non_zero : Positive -> NonZero
 ```
 
 **Key order.** `map.entries` gives a map's entries in increasing order of the keys, whatever order they were put in:
@@ -563,8 +614,6 @@ This orders keys only: `<` and `sort` still take only `Int`s and `Str`s.
 ## 10. Left out on purpose
 
 Type classes beyond `Ord`, `Eq` and `Key`, user-defined operators, mutation, effects, exceptions, macros, and a separate character type.
-
-A type of integers that are not zero, so that dividing by a name could give an `Int`, is an idea under discussion. It is not decided, and is not to be implemented.
 
 ### Planned, not decided: integer range patterns
 

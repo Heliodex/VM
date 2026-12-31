@@ -38,6 +38,26 @@ mapFile environment =
 	global @environment "map:put" classes (ty.arrows [m, k, v] m) 1 (lambda [0, 1, 2] put)
 	global environment "map:raw_entries" [] (ty.arrow m (ty.listOf (ty.tupleOf [k, ty.optionOf v]))) 0 (unary 16)
 
+; An Int as it is where the test of it holds: the checked ways into the sign types.
+checked : core.Core -> core.Core
+checked wrong = lambda [0] (core.KIf wrong (core.KCtor 1 []) (core.KCtor 0 [core.KLocal 0]))
+
+; The sign types are Ints when run, so that all but the checked ways in do nothing.
+intFile : env.Env -> env.Env
+intFile environment =
+	let n = core.KLocal 0
+	let zero = core.KInt 0
+	let same = lambda [0] n
+	let nonZero = core.TC "NonZero" []
+	let natural = core.TC "Natural" []
+	let positive = core.TC "Positive" []
+	global @environment "int:non_zero" [] (ty.arrow ty.tInt (ty.optionOf nonZero)) 1 (checked (core.KPrim 6 [n, zero]))
+	global @environment "int:natural" [] (ty.arrow ty.tInt (ty.optionOf natural)) 1 (checked (core.KPrim 5 [n, zero]))
+	global @environment "int:positive" [] (ty.arrow ty.tInt (ty.optionOf positive)) 1 (checked (core.KPrim 5 [n, core.KInt 1]))
+	global @environment "int:value" [("'n", "Sign")] (ty.arrow (ty.rigid "n") ty.tInt) 1 same
+	global @environment "int:as_natural" [] (ty.arrow positive natural) 1 same
+	global environment "int:as_non_zero" [] (ty.arrow positive nonZero) 1 same
+
 pub add : env.Env -> Str -> env.Env
 add environment path =
 	match path
@@ -49,4 +69,5 @@ add environment path =
 			global @environment "str:chars" [] chars 1 (unary 11)
 			global environment "str:of" [] of 1 (unary 20)
 		"map" => mapFile environment
+		"int" => intFile environment
 		_ => environment

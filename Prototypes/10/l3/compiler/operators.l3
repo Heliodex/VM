@@ -3,19 +3,11 @@ use ast
 use core
 use env
 use inferred
+use list
+use option
 use state
 use ty
 use unify
-
-arithmetic : Str -> Option Int
-arithmetic op =
-	match op
-		"+" => Some 0
-		"-" => Some 1
-		"*" => Some 2
-		"/" => Some 21
-		"%" => Some 22
-		_ => None
 
 pub prelude : env.Ctx -> Str -> core.Core
 prelude ctx name =
@@ -34,24 +26,150 @@ binary infer ctx st op a b pos want =
 		else
 			Ok (core.KIf ca (core.KInt 1) cb, st)
 	else
-		match arithmetic op
-			Some code =>
-				match b
-					; A divisor written as a number is known: 0 always fails, and any other never does.
-					ast.XInt 0 at if code > 20 => env.errAt ctx at `{op} by 0 always fails`
-					ast.XInt _ _ if code > 20 => numeric infer ctx st (code + 2) a b pos ty.tInt want
-					_ =>
-						let result = if code < 20 then ty.tInt else ty.resultOf ty.tInt ty.tStr
-						numeric infer ctx st code a b pos result want
-			None => other infer ctx st op a b pos want
+		match op
+			"+" | "-" | "*" | "/" | "%" | "neg" => arithmetic infer ctx st op (a, b) pos want
+			_ => other infer ctx st op a b pos want
 
-; An operator on two Ints, whose value is a result.
-numeric : inferred.Infer -> env.Ctx -> state.St -> Int -> ast.Expr -> ast.Expr -> Int -> core.T -> core.T -> inferred.Inferred
-numeric infer ctx st code a b pos result want =
-	unify.expect ctx @st pos result want ?
-	let ca = infer ctx @st a ty.tInt ?
-	let cb = infer ctx @st b ty.tInt ?
-	Ok (core.KPrim code [ca, cb], st)
+; An operand of arithmetic: the number it is if written out, its type's name, and its code.
+type Side = { written : Option Int, name : Str, code : core.Core }
+
+; The operand's type is found, not given, so that the table may be asked. One that nothing gives a type is of the type otherwise.
+side : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> Result (Side, state.St) Str
+side infer ctx st e otherwise =
+	match e
+		ast.XInt n _ => Ok (Side { written = Some n, name = "Int", code = core.KInt n }, st)
+		_ =>
+			let (u, fresh) = state.fresh st
+			let (c, after) = infer ctx fresh e u ?
+			match state.prune after u
+				core.TV v =>
+					match unify.unify ctx after (core.TV v) otherwise
+						Ok bound => Ok (Side { written = None, name = unify.numberName bound otherwise, code = c }, bound)
+						; What the unknown must also be is what a number is not: checking it as an Int says so where it is.
+						Err _ => asInt infer ctx st e
+				core.TC name _ => if ty.isNumber name then Ok (Side { written = None, name, code = c }, after) else asInt infer ctx st e
+
+asInt : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> Result (Side, state.St) Str
+asInt infer ctx st e =
+	let c = infer ctx @st e ty.tInt ?
+	Ok (Side { written = None, name = "Int", code = c }, st)
+
+arithmetic : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, ast.Expr) -> Int -> core.T -> inferred.Inferred
+arithmetic infer ctx st op operands pos want =
+	let (a, b) = operands
+	let dividing = op is "/" | "%"
+	let wanted = unify.numberName st want
+	let left = side infer ctx @st a ty.tInt ?
+	let right = side infer ctx @st b (if dividing then core.TC "NonZero" [] else ty.tInt) ?
+	; Whether a number written out may be of a sign type: a sign type is wanted, or is what the other side is. A divisor does not ask it of what it divides.
+	let called = ty.isSign wanted or (signed left and op != "neg") or (signed right and not dividing)
+	let _ = divisible ctx op b right pos ?
+	let lefts = if op == "neg" then negatable left called else choices left called
+	let rights = if dividing then divisors right called else (if op == "neg" then choices right (called or signed right) else choices right called)
+	let found = results op lefts rights
+	match found
+		[] =>
+			env.errAt ctx pos (if op == "neg" then `there is no rule for -{right.name}` else `there is no rule for {left.name} {op} {right.name}: int.value makes either side an Int`)
+		first :: _ =>
+			let result = option.or_else first (list.find (\name -> name == wanted) found)
+			unify.expect ctx @st pos (core.TC result []) want ?
+			Ok (core.KPrim (codeOf op) [left.code, right.code], st)
+
+signed : Side -> Bool
+signed (Side { written, name }) = written is None and ty.isSign name
+
+; The 0 that a negation is taken from is of no account.
+negatable : Side -> Bool -> [Str]
+negatable _ _ = ["0"]
+
+; The types a number written out may be taken as, the most telling first.
+choices : Side -> Bool -> [Str]
+choices (Side { written, name }) called =
+	match written
+		None => [name]
+		Some n =>
+			if not called then
+				["Int"]
+			else if n > 0 then
+				["Positive", "Natural", "NonZero", "Int"]
+			else if n == 0 then
+				["Natural", "Int"]
+			else
+				["NonZero", "Int"]
+
+; A divisor that is written out is never of type Int. Where no sign type is asked for, it is taken so that the result is an Int.
+divisors : Side -> Bool -> [Str]
+divisors (Side { written, name }) called =
+	match written
+		None => [name]
+		Some n => if n < 0 then ["NonZero"] else if called then ["Positive", "NonZero"] else ["NonZero", "Positive"]
+
+divisible : env.Ctx -> Str -> ast.Expr -> Side -> Int -> Result ~ Str
+divisible ctx op e (Side { written, name }) pos =
+	if op is "/" | "%" then
+		let at =
+			match e
+				ast.XInt _ p => p
+				_ => pos
+		match written
+			Some 0 => env.errAt ctx at `{op} by 0 always fails`
+			Some _ => Ok ~
+			None if name is "NonZero" | "Positive" => Ok ~
+			None => env.errAt ctx at `the divisor of {op} must be a NonZero or a Positive, not {name}: int.non_zero and int.positive make one of an Int, as an Option`
+	else
+		Ok ~
+
+; What the table gives for each way the two sides may be taken, in order.
+results : Str -> [Str] -> [Str] -> [Str]
+results op lefts rights =
+	list.fold (\found a -> found ++ list.filter (\r -> r != "") (list.map (\b -> table op a b) rights)) [] lefts
+
+; The sign table (../SPEC.md section 4): what an operator gives on two types, or "" where there is no rule. Each rule is true of every value.
+table : Str -> Str -> Str -> Str
+table op a b =
+	match op
+		"+" =>
+			match (a, b)
+				("Int", "Int") | ("NonZero", "NonZero") => "Int"
+				("Positive", "Positive") | ("Positive", "Natural") | ("Natural", "Positive") => "Positive"
+				("Natural", "Natural") => "Natural"
+				_ => ""
+		"-" =>
+			match (a, b)
+				("Int", "Int") | ("Natural", "Natural") | ("Positive", "Positive") | ("NonZero", "NonZero") => "Int"
+				_ => ""
+		"*" =>
+			match (a, b)
+				("Int", "Int") => "Int"
+				("Positive", "Positive") => "Positive"
+				("Natural", "Natural") | ("Natural", "Positive") | ("Positive", "Natural") => "Natural"
+				("NonZero", "NonZero") | ("NonZero", "Positive") | ("Positive", "NonZero") => "NonZero"
+				_ => ""
+		"/" =>
+			match (a, b)
+				("Natural" | "Positive", "Positive") => "Natural"
+				(_, "Positive" | "NonZero") => "Int"
+				_ => ""
+		"%" =>
+			match b
+				"Positive" => "Natural"
+				"NonZero" => "Int"
+				_ => ""
+		"neg" =>
+			match b
+				"Int" | "Natural" => "Int"
+				"NonZero" | "Positive" => "NonZero"
+				_ => ""
+		_ => ""
+
+codeOf : Str -> Int
+codeOf op =
+	match op
+		"+" => 0
+		"*" => 2
+		"/" => 3
+		"%" => 4
+		_ => 1
 
 other : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
 other infer ctx st op a b pos want =
@@ -79,10 +197,21 @@ comparison : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Exp
 comparison infer ctx st op a b pos want =
 	unify.expect ctx @st pos ty.tBool want ?
 	let u = state.fresh @st
-	let ca = infer ctx @st a u ?
-	let cb = infer ctx @st b u ?
+	let (ca, cb) = both infer ctx @st a b u ?
 	unify.require ctx @st pos u (if op is "==" | "!=" then "Eq" else "Ord") ?
 	Ok (compared op ca cb, st)
+
+; Both sides of a comparison, of one type. A number written on the left is looked at after the right, whose type it takes.
+both : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> ast.Expr -> core.T -> Result (core.Core, core.Core, state.St) Str
+both infer ctx st a b u =
+	if a is ast.XInt _ _ and not (b is ast.XInt _ _) then
+		let cb = infer ctx @st b u ?
+		let ca = infer ctx @st a u ?
+		Ok (ca, cb, st)
+	else
+		let ca = infer ctx @st a u ?
+		let cb = infer ctx @st b u ?
+		Ok (ca, cb, st)
 
 compared : Str -> core.Core -> core.Core -> core.Core
 compared op a b =

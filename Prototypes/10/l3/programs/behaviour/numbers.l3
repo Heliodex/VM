@@ -13,15 +13,11 @@ test 7 / -2 == -4 and 7 % -2 == -1
 test -7 / -2 == 3 and -7 % -2 == -1
 test 6 / -2 == -3 and 6 % -2 == 0 and 0 / 5 == 0
 
-; By anything else they give a result.
-two : Int
+; By a name it is a NonZero or a Positive.
+two : Positive
 two = 2
 
-none : Int
-none = 0
-
-test 7 / two == Ok 3 and -7 % two == Ok 1 and 7 / (2) == Ok 3 and 97 / 'a' == Ok 1
-test 0 / none == Err "division by zero" and 0 % none == Err "remainder by zero"
+test 7 / two == 3 and -7 % two == 1 and 7 / (2) == 3 and 97 / two == 48
 test 9223372036854775807 + 1 == 9223372036854775808
 test -9223372036854775808 - 1 == -9223372036854775809
 test 4294967296 * 4294967296 == 18446744073709551616

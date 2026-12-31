@@ -131,7 +131,7 @@ walkExpr refs e =
 		ast.XIf c yes no _ => walkExpr (walkExpr (walkExpr refs c) yes) no
 		ast.XMatch value written _ => walkExpr (list.fold walkArm refs written) value
 		ast.XIs value pat _ => walkPat (walkExpr refs value) pat
-		ast.XInt _ _ | ast.XStr _ _ => refs
+		ast.XInt _ _ | ast.XChar _ _ | ast.XStr _ _ => refs
 
 ; A declaration: its key among those of its file ("" for a test), whether it is used whatever refers to it, where it is, what to say when it is not used, and what it refers to.
 type Item = { key : Str, root : Bool, at : Int, message : Str, refs : Refs }

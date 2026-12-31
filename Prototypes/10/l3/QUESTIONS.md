@@ -121,6 +121,20 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 ## Division
 
-49. **`/` and `%` by a number.** *Resolved:* the user decided that with a non-zero integer literal as the divisor, negated or not, they give `Int`; a literal zero is an error; any other divisor gives `Result Int Str` (SPEC.md section 4). *Chosen* at the edges, the most restrictive way: a character literal is not an integer literal; a literal in brackets is not one, so `n / (0)` is not an error but an `Err` when run; nor is `-(2)` or a computation. There are no partial forms of an operator, so none to decide.
+49. **`/` and `%` by a number.** *Replaced* by 51: the divisor is a sign type, and there is no `Result`.
 
-50. **A type of non-zero integers.** *Open:* an idea under discussion. Not decided, and not to be implemented.
+50. **A type of non-zero integers.** *Resolved:* the user decided on the built-in sign types (51).
+
+## Sign types
+
+51. **The types.** *Resolved:* the user decided on built-in `NonZero`, `Natural` and `Positive`, with no subtyping; `/` and `%` requiring a `NonZero` or `Positive` divisor and giving a plain value; numbers fitting the expected type; `list.length` and `str.length` staying `Int` (to be looked at again); a fixed, sound table; conversions written out; and the same representation as `Int` (SPEC.md section 5).
+
+52. **The table.** *Chosen:* as in SPEC.md, the rules listed and no others. In particular `Int` mixes with a sign type only as what is divided, and `Natural - Positive`, `Natural * NonZero` and `NonZero + Positive` are errors rather than `Int`.
+
+53. **Numbers.** *Chosen:* a character literal is an `Int` and never of a sign type. A number beside an operator takes a sign type only where one is expected or the other operand has one, and for `/` and `%` only the left operand counts, so that `i % 10` and `100 / p` stay usable as `Int`s. So `x > 0` is an error for `x : Positive`.
+
+54. **What is not known yet.** *Chosen:* an operand whose type is not found when it is reached is an `Int`, or a `NonZero` if it is a divisor. No second pass over lambda arguments.
+
+55. **Names.** *Chosen:* `int.non_zero`, `int.natural`, `int.positive`, `int.value`, `int.as_natural`, `int.as_non_zero`. `int.value` takes any sign type by a class of the checker's own, which no signature can name; it does not take an `Int`.
+
+56. **Properties.** *Chosen:* the values of a sign type are those of `Int` with what is not of the type taken out: negatives are turned round and `0` becomes `1`.

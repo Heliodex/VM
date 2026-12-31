@@ -1,0 +1,44 @@
+; The sign types are Ints when run. main reads a number and shows what the checked ways in make of it.
+use int
+use option
+use map
+use str
+
+size : Positive
+size = 5
+
+wrap : Int -> Natural
+wrap n = n % size
+
+succ : Natural -> Positive
+succ n = n + 1
+
+count : Natural -> Natural -> Natural
+count n acc = if n == 0 then acc else count (lower n) (acc + 1)
+
+lower : Natural -> Natural
+lower n = option.or_else 0 (int.natural (n - 1))
+
+signs : Int -> Str
+signs n =
+	let non = if int.non_zero n is None then "0" else "n"
+	let nat = if int.natural n is None then "-" else "N"
+	let pos = if int.positive n is None then "-" else "P"
+	non .. nat .. pos
+
+test signs 0 == "0N-" and signs 3 == "nNP" and signs -3 == "n--"
+test int.positive 1 == Some 1 and int.natural 0 == Some 0 and int.non_zero -1 == Some -1
+test int.value (wrap -1) == 4 and int.value (succ 0) == 1
+test count 10 0 == 10
+test int.value (int.as_natural size) == 5 and int.value (int.as_non_zero size) == 5
+test -7 / int.as_non_zero size == -2 and -7 % size == 3 and 7 % -2 == -1
+; Map keys and order.
+test map.get (map.put map.empty size "five") 5 == Some "five"
+test size > 4 and size < 6 and size == 5
+test for a : Natural, b : Positive, c : NonZero
+	a >= 0 and int.value b > 0 and int.value c != 0 and int.value (b + a) > int.value a
+
+pub main : Str -> Result Str Str
+main text =
+	let n = str.parse_int (str.join "" (str.lines text)) ?
+	Ok `{signs n} {str.show_int (int.value (wrap n))}`
