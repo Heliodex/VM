@@ -7,70 +7,6 @@ use map
 use pattern_code as pc
 use tree
 
-; The numbers of map.get and option.or_else, or -1: what takes their Option apart where it is made is lowered to a lookup, and builds none.
-type Short = { get : Int, orElse : Int }
-
-; map.get is the built-in, which no other function can be.
-isGet : core.Core -> Bool
-isGet c =
-	match c
-		core.KLam _ (core.KLookup _ _ x (core.KCtor 0 [core.KLocal y]) (core.KCtor 1 [])) _ => x == y
-		_ => False
-
-; Any function of this code gives what option.or_else does, so it may be taken for it.
-isOrElse : core.Core -> Bool
-isOrElse c =
-	match c
-		core.KLam [d, o] (core.KMatch (core.KLocal of) [core.CArm { pattern = core.CTag 0 _ [core.CBind x], guard = [], body = core.KLocal a }, core.CArm { pattern = core.CTag 1 _ [], guard = [], body = core.KLocal b }]) _ =>
-			of == o and a == x and b == d
-		_ => False
-
-; The number of the first definition that is wanted, or -1.
-numbered : (core.Core -> Bool) -> [(core.Core, Int)] -> Int -> Int
-numbered wanted defs n =
-	match defs
-		[] => -1
-		(c, _) :: more => if wanted c then n else numbered wanted more (n + 1)
-
-; option.or_else d (map.get m k). d is evaluated first, as an argument is.
-orElsed : Short -> tree.I -> tree.I
-orElsed short e =
-	match e
-		tree.IApp (tree.IApp (tree.IGlobal o) d) (tree.IApp (tree.IApp (tree.IGlobal g) m) k) if o == short.orElse and g == short.get =>
-			let found = tree.IVar 999996
-			match d
-				tree.II _ | tree.INil | tree.IBytes _ | tree.IVar _ => tree.ILookup m k 999996 found d
-				_ => tree.letI 999997 d (tree.ILookup m k 999996 found (tree.IVar 999997))
-		_ => e
-
-; Of a match on an Option with one arm for Some and one for the rest: the pattern of the Some's value, its body and the other's.
-split : [core.CArm] -> Option (core.CPat, core.Core, core.Core)
-split written =
-	match written
-		[core.CArm { pattern = core.CTag 0 _ [p], guard = [], body = some }, core.CArm { pattern = core.CTag 1 _ [] | core.CAny, guard = [], body = none }]
-		| [core.CArm { pattern = core.CTag 1 _ [], guard = [], body = none }, core.CArm { pattern = core.CTag 0 _ [p], guard = [], body = some }] => Some (p, some, none)
-		[core.CArm { pattern = core.CTag 1 _ [], guard = [], body = none }, core.CArm { pattern = core.CAny, guard = [], body = some }] => Some (core.CAny, some, none)
-		_ => None
-
-; match map.get m k, with arms for Some and None, as a lookup, when every value matches what the Some holds.
-looked : Short -> tree.I -> [core.CArm] -> (core.Core -> tree.I) -> Option tree.I
-looked short value written body =
-	match value
-		tree.IApp (tree.IApp (tree.IGlobal g) m) k if g == short.get =>
-			match split written
-				Some (p, some, none) =>
-					let found =
-						match p
-							core.CBind v => v
-							_ => 999996
-					let at = tree.IVar found
-					if pc.matches p at is pc.Always then
-						Some (tree.ILookup m k found (tree.lets (pc.binds p at) (body some)) (body none))
-					else
-						None
-				None => None
-		_ => None
-
 ; What follows an expression that has a ?: it takes the value and the next free temporary.
 alias K = tree.I -> Int -> tree.I
 
@@ -86,15 +22,15 @@ children c =
 		core.KField record _ _ _ => [record]
 		_ => []
 
-build : Short -> core.Core -> [tree.I] -> tree.I
-build short c vs =
+build : core.Core -> [tree.I] -> tree.I
+build c vs =
 	match c
 		core.KCell _ _ => tree.IMake vs
 		core.KCtor tag _ => tree.ctor tag vs
 		core.KTup _ => tree.product vs
 		core.KApp _ _ =>
 			match vs
-				f :: args => orElsed short (tree.applyAll f args)
+				f :: args => tree.applyAll f args
 				[] => tree.INil
 		core.KPrim op _ => tree.IPrim op vs
 		core.KField _ i count _ =>
@@ -191,78 +127,75 @@ chain left at body ends next =
 			tried arm (pc.past p at) at body (ends and more is []) follows
 
 ; A match of a variable reads it where it is; any other value is held in variable 999999.
-matched : Short -> tree.I -> [core.CArm] -> (core.Core -> tree.I) -> tree.I
-matched short value written body =
-	match looked short value written body
-		Some lowered => lowered
-		None =>
-			match value
-				tree.IVar _ => arms written value body
-				_ => tree.letI 999999 value (arms written (tree.IVar 999999) body)
+matched : tree.I -> [core.CArm] -> (core.Core -> tree.I) -> tree.I
+matched value written body =
+	match value
+		tree.IVar _ => arms written value body
+		_ => tree.letI 999999 value (arms written (tree.IVar 999999) body)
 
 ; A core without a ?.
-low : Short -> core.Core -> tree.I
-low short c =
+low : core.Core -> tree.I
+low c =
 	match c
 		core.KInt n => tree.II n
 		core.KText s => tree.IBytes s
 		core.KNil => tree.INil
 		core.KLocal i => tree.IVar i
 		core.KGlobal g => tree.IGlobal g
-		core.KLam ids body line => tree.lams ids (tree.IMark line (whole short body))
-		core.KLet id v b => tree.letI id (low short v) (low short b)
-		core.KIf a b d => tree.branch (low short a) (low short b) (low short d)
-		core.KMatch value written => matched short (low short value) written (low short)
-		core.KLookup m k id found missing => tree.ILookup (low short m) (low short k) id (low short found) (low short missing)
-		_ => build short c (list.map (low short) (children c))
+		core.KLam ids body line => tree.lams ids (tree.IMark line (whole body))
+		core.KLet id v b => tree.letI id (low v) (low b)
+		core.KIf a b d => tree.branch (low a) (low b) (low d)
+		core.KMatch value written => matched (low value) written (low)
+		core.KLookup m k id found missing => tree.ILookup (low m) (low k) id (low found) (low missing)
+		_ => build c (list.map (low) (children c))
 
 ; The body of a function: a ? in it leaves it.
-whole : Short -> core.Core -> tree.I
-whole short c = tailPos short c 1000000
+whole : core.Core -> tree.I
+whole c = tailPos c 1000000
 
 ; c in tail position: its value is what the function returns. The branches of an if or a match stay there, so that their calls are tail calls; a join would take each branch's value as an argument.
-tailPos : Short -> core.Core -> Int -> tree.I
-tailPos short c n =
+tailPos : core.Core -> Int -> tree.I
+tailPos c n =
 	if hasTry c then
 		match c
-			core.KLet id v b => cps short v n (\vv m -> tree.letI id vv (tailPos short b m))
-			core.KIf a b d => cps short a n (\av m -> tree.branch av (tailPos short b m) (tailPos short d m))
+			core.KLet id v b => cps v n (\vv m -> tree.letI id vv (tailPos b m))
+			core.KIf a b d => cps a n (\av m -> tree.branch av (tailPos b m) (tailPos d m))
 			; A match of one arm is bound and its body follows, by the same rule.
-			core.KMatch value written => cps short value n (\sv m -> matched short sv written (\x -> tailPos short x m))
-			_ => cps short c n (\v _ -> v)
+			core.KMatch value written => cps value n (\sv m -> matched sv written (\x -> tailPos x m))
+			_ => cps c n (\v _ -> v)
 	else
-		low short c
+		low c
 
 ; c followed by k.
-cps : Short -> core.Core -> Int -> K -> tree.I
-cps short c n k = if hasTry c then cpsTry short c n k else k (low short c) n
+cps : core.Core -> Int -> K -> tree.I
+cps c n k = if hasTry c then cpsTry c n k else k (low c) n
 
-cpsTry : Short -> core.Core -> Int -> K -> tree.I
-cpsTry short c n k =
+cpsTry : core.Core -> Int -> K -> tree.I
+cpsTry c n k =
 	match c
 		core.KTry e =>
-			cps short e n (\v m ->
+			cps e n (\v m ->
 				let x = tree.IVar m
 				tree.letI m v (tree.IIf (tree.IField 0 x) x (k (tree.IField 1 x) (m + 1))))
-		core.KLet id v b => cps short v n (\vv m -> tree.letI id vv (cps short b m k))
-		core.KIf a b d => cps short a n (\av m -> join m (\free j -> tree.branch av (cps short b free j) (cps short d free j)) k)
+		core.KLet id v b => cps v n (\vv m -> tree.letI id vv (cps b m k))
+		core.KIf a b d => cps a n (\av m -> join m (\free j -> tree.branch av (cps b free j) (cps d free j)) k)
 		; A match of one arm, as a let's pattern is, needs no function for what follows.
-		core.KMatch value ([_] as written) => cps short value n (\sv m -> cpsArm short written sv m k)
-		core.KMatch value written => cpsMatch short value written n k
-		_ => cpsList short (children c) n (\vs m -> k (build short c vs) m)
+		core.KMatch value ([_] as written) => cps value n (\sv m -> cpsArm written sv m k)
+		core.KMatch value written => cpsMatch value written n k
+		_ => cpsList (children c) n (\vs m -> k (build c vs) m)
 
-cpsArm : Short -> [core.CArm] -> tree.I -> Int -> K -> tree.I
-cpsArm short written sv m k =
+cpsArm : [core.CArm] -> tree.I -> Int -> K -> tree.I
+cpsArm written sv m k =
 	match written
 		core.CArm { pattern = pat, body = b } :: _ =>
 			match sv
-				tree.IVar _ => tree.lets (pc.binds pat sv) (cps short b m k)
-				_ => tree.letI 999999 sv (tree.lets (pc.binds pat (tree.IVar 999999)) (cps short b m k))
+				tree.IVar _ => tree.lets (pc.binds pat sv) (cps b m k)
+				_ => tree.letI 999999 sv (tree.lets (pc.binds pat (tree.IVar 999999)) (cps b m k))
 		[] => tree.INil
 
-cpsMatch : Short -> core.Core -> [core.CArm] -> Int -> K -> tree.I
-cpsMatch short value written n k =
-	cps short value n (\sv m -> join m (\free j -> matched short sv written (\x -> cps short x free j)) k)
+cpsMatch : core.Core -> [core.CArm] -> Int -> K -> tree.I
+cpsMatch value written n k =
+	cps value n (\sv m -> join m (\free j -> matched sv written (\x -> cps x free j)) k)
 
 ; k is written once, as a function that each branch calls.
 join : Int -> (Int -> K -> tree.I) -> K -> tree.I
@@ -271,11 +204,11 @@ join m branches k =
 	let rest = tree.ILam (m + 1) (k (tree.IVar (m + 1)) (m + 2))
 	tree.letI m rest (branches (m + 2) j)
 
-cpsList : Short -> [core.Core] -> Int -> ([tree.I] -> Int -> tree.I) -> tree.I
-cpsList short cs n k =
+cpsList : [core.Core] -> Int -> ([tree.I] -> Int -> tree.I) -> tree.I
+cpsList cs n k =
 	match cs
 		[] => k [] n
-		c :: more => cps short c n (\v m -> tree.letI m v (cpsList short more (m + 1) (\vs o -> k (tree.IVar m :: vs) o)))
+		c :: more => cps c n (\v m -> tree.letI m v (cpsList more (m + 1) (\vs o -> k (tree.IVar m :: vs) o)))
 
 dispatch : Int -> Int -> Int -> tree.I
 dispatch i first count =
@@ -285,13 +218,13 @@ dispatch i first count =
 	else
 		tree.II 0
 
-definition : Short -> (core.Core, Int) -> Int -> code.Code
-definition short d total =
+definition : (core.Core, Int) -> Int -> code.Code
+definition d total =
 	let (c, line) = d
 	let body =
 		match c
-			core.KLam _ _ _ => low short c
-			_ => tree.IMark line (whole short c)
+			core.KLam _ _ _ => low c
+			_ => tree.IMark line (whole c)
 	tree.index body map.empty 0 total
 
 pub lower : core.Checked -> code.Code
@@ -300,10 +233,9 @@ lower checked =
 	let ndefs = list.length defs
 	let ntests = list.length tests
 	let total = ndefs + ntests + 1
-	let short = Short { get = numbered isGet defs 0, orElse = numbered isOrElse defs 0 }
 	let run = tree.IApp (tree.IGlobal main) (tree.IField 1 (tree.IVar 1))
 	let isMain = tree.eq (tree.IField 0 (tree.IVar 1)) (tree.II -1)
 	let other = dispatch 0 ndefs ntests
 	let entry = tree.ILam 1 (if main < 0 then other else tree.IIf isMain run other)
-	let members = list.map (\d -> definition short d total) defs ++ list.map (\t -> tree.index (whole short t) map.empty 0 total) tests ++ [tree.index entry map.empty 0 total]
+	let members = list.map (\d -> definition d total) defs ++ list.map (\t -> tree.index (whole t) map.empty 0 total) tests ++ [tree.index entry map.empty 0 total]
 	code.CMutual members (code.CVar 0)

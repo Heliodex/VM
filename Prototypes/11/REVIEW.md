@@ -199,13 +199,20 @@ The measure the plan asked for: before `lookup` was used (commit dfbf2e7) and af
 | words | 1.12 → 1.08 | 66.5 → 65.2 | 3.07 → 3.00 | 98 → 95 |
 | json (no maps) | the same | | | |
 
-A small gain, under the 5% that would decide it, had the rule applied. The seed took the generations of the plan, and only the fixed point is committed. 15 recorded `obs` lines of `generated.jsonl` were recorded again: a map now shows its values without `Some`.
+A small gain, under the 5% that would decide it, had the rule applied.
+
+**The two shortcuts were measured on their own after review, and removed.** A `match` of `map.get`, and `option.or_else` of it, were lowered straight to `lookup`, each recognised by the shape of its code. The same code without and with them, medians of 7 alternating runs, steps counted once:
+
+| | time, s | steps, millions | allocations, millions | MB allocated |
+| --- | --- | --- | --- | --- |
+| self-compile, without → with | 2.88 → 2.86 | 173.25 → 172.40 | 6.73 → 6.69 | 273 → 272 |
+| words | 1.11 → 1.08 | 65.42 → 64.33 | 2.65 → 2.59 | 94 → 92 |
+| json | 0.65 → 0.66 | 53.37 | 1.41 | 42 |
+
+Under 5% everywhere, as the user had agreed. To bring them back: revert the commit that removed them, and rebuild the seed. The seed took the generations of the plan, and only the fixed point is committed. 15 recorded `obs` lines of `generated.jsonl` were recorded again: a map now shows its values without `Some`.
 
 | Decision | Why | Other option | To change |
 | --- | --- | --- | --- |
-| The lowering knows `map.get` and `option.or_else` by their code. A function written like `or_else` is taken for it, which changes nothing that a program can see. | The checked program keeps its layout, which the Go code reads. | The checker gives their numbers. **If `or_else` in the library is written differently, the shortcut silently stops**; `TestLookupShortcuts` then fails. | `isGet`, `isOrElse` in `lower.l3` |
-| A `match` is a `lookup` only with one arm for `Some`, without guard and with a pattern that every value matches, and one for `None` or `_`. | It is what the plan says, and other arms need the `Option`. | Test the value in the `found` branch and fall back. | `split`, `looked` in `lower.l3` |
-| Neither shortcut applies where the arguments themselves have a `?`. | They are bound to variables first. | Look through the variables. | |
 | `map.has` is built in beside `get`, and `std/map.l3` is only a comment. | The plan puts both in the library's file of built-ins. | `has` in L3 on `get`, which builds a `Some`. | `builtins.l3` |
 
 ## The program format (step 14)
@@ -277,7 +284,7 @@ Speed, roughly by what there is to gain:
 1. **`str.chars` and `str.of`** are still most of what json lost (above).
 2. **Slices without an allocation.** `Bytes` as a Go `string` is boxed at every slice made at run time. A representation that is not, or a form that reads a code point at an offset, would make patterns on a `Str` cheap enough for the lexer, and for programs that walk text.
 3. **The lexer** then walks the source without the list, and takes its names and numbers as slices rather than lists reversed and packed.
-4. **`Some` built to be taken apart** elsewhere: `match` on `list.find`, `list.nth` and the programs' own functions. Putting small functions in place would cover the `map.get` shortcuts too, and make them needless.
+4. **`Some` built to be taken apart** elsewhere: `match` on `list.find`, `list.nth` and the programs' own functions. Putting small functions in place would cover `map.get` too.
 5. **Matched tuples** (`match (a, b)`) were dropped by the 5% rule; a program that matches them in loops would gain.
 6. **A decision tree** for arms inside a tag and for tuples of constructors.
 

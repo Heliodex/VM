@@ -26,7 +26,7 @@ An L3-only machine and toolchain, made from a copy of Prototype 10 in the steps 
 - Compiled files are cached in the user's cache folder, under `p11`: each file's declarations, each program's module, and what each file's tests gave (`../../10/DESIGN.md`, Caching). A run with nothing changed takes about 10 ms, and one after an edit 130 to 200 ms and the tests of the files that the edit reaches. `-nocache` turns it off. Nothing is ever removed from the folder; it is safe to delete.
 - A `?` is compiled by writing the function it is in as continuations, only where there is one.
 - A pattern compiles to a test that is true or false, so no arm's code is written twice. Arms are tried in order; a run of arms that start with constructors is a switch on the tag. The last arm is not tested.
-- `map.get` and `map.has` are built in on the machine's `lookup`. A `match` of `map.get`, and `option.or_else` of it, are lowered to `lookup` themselves, and build no `Option`.
+- `map.get` and `map.has` are built in on the machine's `lookup`. Nothing else is lowered to it.
 - A property (`test for`) is compiled as a function of its variables. The checker also gives the types of the variables and the definitions they reach, which are kept with the program's module, and `property.go` makes up, shrinks and writes the values. There are 100 runs from a fixed seed. See `../l3/QUESTIONS.md` 24 to 32 for the choices and limits.
 - `std/` is the library. The map's primitives and those on the bytes of a `Str` are built into the checker for the files that use them. A `Str` is bytes of UTF-8, which the library encodes and decodes.
 
