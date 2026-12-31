@@ -31,7 +31,7 @@ An L3-only machine and toolchain. Prototype 10 stays as it is. The machine is sp
 | Own stack | no speed | Lifts a real limit: recursion over 100,000 items, or `..` on a string that long, fails today. |
 | No fuel | little or nothing | A step count stays, for measuring only. |
 
-Two cheap changes not on the list:
+Two cheap changes not on the first list, both to be made (the 5% rule still applies):
 
 - **Constructors with no value as constants.** 3% of the self-compile's allocations, 20% of words'.
 - **Not building a matched tuple** (`match (a, b)`). About 14% of words' allocations. Not counted for the compiler.
@@ -201,7 +201,7 @@ Each step ends with `go test ./...` passing, the seed a fixed point, the recorde
 
 1. **Decided:** `str.of` gives `Option Str`, `None` for a list with a number that is no code point (negative, above 0x10FFFF, or a surrogate), so a `Str` holds only code points. Done in Prototype 10. For Prototype 11 this keeps its bytes valid UTF-8.
 2. **Resolved:** faster reading of strings. A program walks a `Str` without building a list by the patterns of decision 11.
-3. Take the two cheap changes of step 6? Suggested: yes.
+3. **Decided:** the two cheap changes of step 6 are made.
 4. **Decided:** `lookup` is built and replaces `get`, and is measured later.
 5. **Resolved:** a small slice may keep a large run alive until measuring shows a need to copy.
 6. **Resolved:** the 5% rule does not apply to bytes, which the patterns need.
