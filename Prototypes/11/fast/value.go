@@ -114,11 +114,17 @@ func letDepth(n *Node) int {
 }
 
 // setBody gives a definition its body.
-func (d *Def) setBody(body *Node) {
+func (d *Def) setBody(body *Node) error {
+	if err := resolve(body, d.Arity, nil, 0); err != nil {
+		return err
+	}
+
 	d.Body = body
 	d.Slots = d.Arity + letDepth(body)
 
 	mark(body)
+
+	return nil
 }
 
 // mark sets simple on the nodes that may be evaluated by Go's recursion: those that call nothing, compute no top-level value and are at most maxHeight tall. It gives the height of n, or more than maxHeight when n is not simple.
@@ -129,7 +135,8 @@ func mark(n *Node) int {
 		height = max(height, mark(k)+1)
 	}
 
-	if n.Op == OpCall || n.Op == OpGlobal && n.Def.Arity == 0 {
+	// A fall goes to a part of the tree that is not under it, which quick does not follow.
+	if n.Op == OpCall || n.Op == OpFall || n.Op == OpGlobal && n.Def.Arity == 0 {
 		height = maxHeight + 1
 	}
 

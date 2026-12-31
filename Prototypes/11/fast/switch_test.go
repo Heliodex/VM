@@ -1,0 +1,90 @@
+package fast
+
+import (
+	"strings"
+	"testing"
+)
+
+// The example of SPEC.md section 6, a fall through two switches, and what is no program.
+func TestSwitch(t *testing.T) {
+	t.Parallel()
+
+	field := func(i int) *Node {
+		return {
+			Op:    OpField,
+			Index: i,
+			Kids:  {arg(0)},
+		}
+	}
+	fall := func() *Node {
+		return {
+			Op: OpFall,
+		}
+	}
+	// A new tree each time: what a fall leads to is written into it.
+	spec := func() *Node {
+		return switchOn(field(0), []int{1, 0}, []*Node{
+			op(0, field(1), field(2)),
+			{
+				Op:   OpIf,
+				Kids: {op(primLess, field(1), lit(Small(10))), field(1), fall()},
+			},
+		}, lit(Small(-1)))
+	}
+	list := func(items ...Value) Value {
+		return block(items)
+	}
+
+	run := func(body *Node, in Value) Outcome {
+		d := table(1)
+
+		d[0].Body = body
+
+		return runTable(t, d, in)
+	}
+
+	for _, c := range []struct {
+		in   Value
+		want Value
+	}{
+		{list(Small(0), Small(5)), Small(5)},
+		{list(Small(0), Small(12)), Small(-1)},
+		{list(Small(1), Small(2), Small(3)), Small(5)},
+		{list(Small(2)), Small(-1)},
+		{list(NIL, Small(1)), nil},
+		{list(Small(1 << 40)), Small(-1)},
+		{list(Small(-3)), Small(-1)},
+	} {
+		o := run(spec(), c.in)
+		if c.want == nil && o.Status != "error" || c.want != nil && o.Value != c.want {
+			t.Errorf("%s: %s %v %s, not %v", show(c.in), o.Status, o.Value, o.Message, c.want)
+		}
+	}
+
+	// The inner default falls too, so a fall in the inner case leaves both switches, and the slot added between them.
+	nested := switchOn(field(0), []int{0}, []*Node{
+		{
+			Op: OpLet,
+			Kids: {
+				lit(Small(7)),
+				switchOn(field(1), []int{0}, []*Node{fall()}, fall()),
+			},
+		},
+	}, arg(0))
+
+	for _, in := range []Value{list(Small(0), Small(0)), list(Small(0), Small(1))} {
+		if o := run(nested, in); o.Status != "value" || show(o.Value) != show(in) {
+			t.Error(o.Status, o.Message, o.Value)
+		}
+	}
+
+	for want, body := range map[string]*Node{
+		"not at a fall point": fall(),
+		"all different":       switchOn(arg(0), []int{1, 1}, []*Node{arg(0), arg(0)}, arg(0)),
+		"at a fall point":     switchOn(fall(), nil, nil, arg(0)),
+	} {
+		if err := NewDef(0, 1, nil).setBody(body); err == nil || !strings.Contains(err.Error(), want) {
+			t.Error(want, err)
+		}
+	}
+}

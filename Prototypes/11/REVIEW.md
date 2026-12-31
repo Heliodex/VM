@@ -80,3 +80,31 @@ Medians of 7 alternating runs.
 - **Constants: kept.**
 - **Not building a matched tuple: dropped** by the 5% rule. The plan counted on 14% of words' allocations, from a `match (word, text)` that `words.l3` no longer has. It is committed and then reverted: `git revert` of the revert brings it back (the seed is then rebuilt). The other choice is to keep it, as it is cheap (about 40 lines of L3) and helps programs that match tuples in loops.
 - **Only constructors with no value are constants.** `SPEC.md` lets the machine build any constant `make` once, which would include today's string literals. That is left to steps 8 to 10, which make literals bytes. To change: `mark` in `fast/value.go`.
+
+## Switch and fall (step 7)
+
+**The self-compile's sources grow with a step**, so before and after also differ in what is compiled. For this step both seeds were also timed on the same (step 6) sources; words and json are the same programs either way.
+
+| | time | steps | allocations | allocated |
+| --- | --- | --- | --- | --- |
+| self-compile, same sources | 3.55 → 3.31 s | 188.0 → 176.6 M (−6%) | 11.84 M | 443 → 447 MB |
+| self-compile, its own sources | 3.22 → 3.19 s | 188.0 → 179.4 M | 11.84 → 12.03 M | 443 → 454 MB |
+| words | 1.10 → 1.07 s | 62.1 → 60.2 M (−3%) | 2.33 M | 96 MB |
+| json | 0.45 → 0.43 s | 33.7 → 33.4 M | 0.89 M | 30 MB |
+
+Times in the first, third and fourth rows are medians of 13 alternating pairs on 4 cores with a load of 4 to 7.
+
+**Kept, though it is right at the 5% bar.** The self-compile was faster in 12 of 13 pairs: 4.6% by the median of the paired ratios, 6.8% by the ratio of the medians, and 8% in an earlier set of 7 runs. It is decision 5 and part of `SPEC.md`. The other choice is to drop it under the rule; to reverse, revert the step 7 commit.
+
+It saves half of the 13% of steps that the plan gave as the most it could. Why was not looked into; what the lowering leaves as tests may be some of it (below).
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| A switch is made only for a run of arms with two tags or more. | A run of one tag is one test either way. | Switch always. | `arms` in `l3/compiler/lower.l3` |
+| An or-pattern ends a run, and is tested as before. | Cases of several tags would copy the arm's body. | Copy small bodies, or let cases share one in the machine. | `tagged` in `pattern_code.l3` |
+| Constructors inside a tuple, such as `match (a, b)`, are not switched on. | The plan speaks of arms that start with a constructor. | Switch on the first part. | |
+| Where nothing follows the run, the last tag's arms are the default. | It saves a case. | A default that is never taken. | `switched` |
+| A `fall` is resolved when a program is loaded, to its default and slot count. | It then costs one jump. | Keep a stack of switches. | `fast/switch.go` |
+| A slot that does not exist is still an error of the run, not refused when loading as `SPEC.md` 3.1 says. | Not part of this step. | Check it in `resolve`. | Step 14 or 15 |
+
+The sources of the step 6 comparisons also differ a little; on the same sources the dropped matched-tuple change saves 1.9% of the self-compile's allocations (11.84 → 11.62 M) and 1.6% of memory, so it stays dropped.

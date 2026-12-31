@@ -35,6 +35,8 @@ const (
 	fmPrim
 	fmMake
 	fmField
+	fmSwitch
+	fmFall
 )
 
 func badf(format string, args ...any) {
@@ -134,6 +136,24 @@ func (l *linker) form(v Value) *Node {
 		}
 	case fmGlobal:
 		return l.global(numberOf(valuesOf(v, 1)[0]))
+	case fmSwitch:
+		p := valuesOf(v, 3)
+
+		var (
+			labels []int
+			bodies []*Node
+		)
+
+		for list := p[1]; list != NIL; list = fieldsOf(list, 2)[1] {
+			c := fieldsOf(fieldsOf(list, 2)[0], 2)
+			labels, bodies = append(labels, numberOf(c[0])), append(bodies, l.form(c[1]))
+		}
+
+		return switchOn(l.form(p[0]), labels, bodies, l.form(p[2]))
+	case fmFall:
+		return {
+			Op: OpFall,
+		}
 	case fmCall:
 		p := valuesOf(v, 2)
 
@@ -211,15 +231,19 @@ func Link(m *Module) (p *Program, err error) {
 	}
 
 	for i, d := range m.defs {
-		l.defs[i].setBody(l.form(d.body))
+		if err := l.defs[i].setBody(l.form(d.body)); err != nil {
+			return nil, err
+		}
 	}
 
 	export := l.global(m.Export)
 	entry := NewDef(len(l.defs), 1, nil)
 
-	entry.setBody(callOf(export, &Node{
+	if err := entry.setBody(callOf(export, &Node{
 		Op: OpArg,
-	}))
+	})); err != nil {
+		return nil, err
+	}
 
 	l.defs = append(l.defs, entry)
 

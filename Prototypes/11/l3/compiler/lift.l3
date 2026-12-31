@@ -15,6 +15,8 @@ pub(all) type Form =
 	| FPrim Int [Form]
 	| FMake [Form]
 	| FField Int Form
+	| FSwitch Form [(Int, Form)] Form
+	| FFall
 
 ; A definition of the module: its number, its arity, the line of its source and its body.
 pub alias Def = (Int, Int, Int, Form)
@@ -72,11 +74,14 @@ freeAll codes depth =
 freeVars : code.Code -> Int -> [Int]
 freeVars c depth =
 	match c
-		code.QInt _ | code.QNil => []
+		code.QInt _ | code.QNil | code.CFall => []
 		code.CVar i => if i < depth then [] else [i - depth]
 		code.CLam body => freeVars body (depth + 1)
 		code.CApp a b => union (freeVars a depth) (freeVars b depth)
 		code.CIf a b d => union (freeVars a depth) (union (freeVars b depth) (freeVars d depth))
+		code.CSwitch a cases d =>
+			let bodies = list.map (\(_, b) -> b) cases
+			union (freeVars a depth) (union (freeAll bodies depth) (freeVars d depth))
 		code.CPrimN _ args | code.CMake args => freeAll args depth
 		code.CMutual members body =>
 			let inner = depth + list.length members
@@ -193,6 +198,12 @@ expression c scope st =
 		code.CMake items =>
 			let forms = expressions items scope @st
 			(FMake forms, st)
+		code.CSwitch a arms d =>
+			let aForm = expression a scope @st
+			let armForms = caseForms arms scope @st
+			let dForm = expression d scope @st
+			(FSwitch aForm armForms dForm, st)
+		code.CFall => (FFall, st)
 		code.CField i of =>
 			let ofForm = expression of scope @st
 			(FField i ofForm, st)
@@ -205,6 +216,15 @@ expressions codes scope st =
 			let form = expression c scope @st
 			let forms = expressions more scope @st
 			(form :: forms, st)
+
+caseForms : [(Int, code.Code)] -> Scope -> St -> ([(Int, Form)], St)
+caseForms arms scope st =
+	match arms
+		[] => ([], st)
+		(label, c) :: more =>
+			let form = expression c scope @st
+			let forms = caseForms more scope @st
+			((label, form) :: forms, st)
 
 groupCaptures : [code.Code] -> Env -> [Int]
 groupCaptures members env = captured env (freeVars (code.CMutual members code.QNil) 0)

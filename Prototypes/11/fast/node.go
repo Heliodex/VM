@@ -15,12 +15,18 @@ type (
 	//	prim:    Tag, Kids = the arguments
 	//	make:    Kids = the items, and Lit the block when it is a constant (mark)
 	//	field:   Index, Kids = e
+	//	switch:  Kids = e, b1 … bn, d, with Labels = the labels of b1 … bn (switch.go)
+	//	fall:    Fall = what is evaluated instead, Index = the slots there are there
 	Node struct {
 		Op         Op
 		Lit        Value
 		Def        *Def
 		Index, Tag int
 		Kids       []*Node
+		// Labels and Table are a switch's, and Fall a fall's.
+		Labels []int
+		Table  []*Node
+		Fall   *Node
 		// simple is set on a node that eval.go may evaluate by Go's recursion (mark).
 		simple bool
 	}
@@ -36,6 +42,8 @@ const (
 	OpPrim
 	OpMake
 	OpField
+	OpSwitch
+	OpFall
 )
 
 const (

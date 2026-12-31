@@ -2,6 +2,7 @@ package fast
 
 import (
 	"fmt"
+	"slices"
 	"sync/atomic"
 	"unsafe"
 )
@@ -50,7 +51,7 @@ type (
 )
 
 const (
-	// The kinds of cont: an if, let or field waiting for its first part; a call or primitive waiting for one of its parts; a body being evaluated; a call that was given more arguments than the function takes; a top-level value being computed.
+	// The kinds of cont: an if, let, field or switch waiting for its first part; a call or primitive waiting for one of its parts; a body being evaluated; a call that was given more arguments than the function takes; a top-level value being computed.
 	kFirst uint8 = iota
 	kParts
 	kBody
@@ -280,6 +281,8 @@ func (r *runState) quick(node *Node, env []Value) Value {
 		}
 
 		return r.quick(node.Kids[2], env)
+	case OpSwitch:
+		return r.quick(r.choose(node, r.quick(node.Kids[0], env)), env)
 	case OpLet:
 		v := r.quick(node.Kids[0], env)
 
@@ -326,6 +329,30 @@ func (r *runState) field(v Value, i int) Value {
 	}
 
 	return out
+}
+
+// choose is the case of a switch for the subject's value, or its default.
+func (r *runState) choose(node *Node, v Value) *Node {
+	other := node.Kids[len(node.Kids)-1]
+
+	x, ok := v.(Small)
+	if !ok {
+		if !isInt(v) {
+			r.fail("switch needs an integer")
+		}
+
+		return other
+	}
+
+	if node.Table != nil {
+		if x >= 0 && x < Small(len(node.Table)) && node.Table[x] != nil {
+			return node.Table[x]
+		}
+	} else if i, found := slices.BinarySearch(node.Labels, int(x)); found {
+		return node.Kids[i+1]
+	}
+
+	return other
 }
 
 // test is whether the condition of an if holds.
@@ -377,7 +404,7 @@ descend:
 	case OpCall, OpPrim, OpMake:
 		i = 0
 		goto parts
-	case OpIf, OpLet, OpField:
+	case OpIf, OpLet, OpField, OpSwitch:
 		if first := node.Kids[0]; first.simple {
 			v = r.quick(first, env)
 			goto first
@@ -428,6 +455,12 @@ descend:
 		node = def.Body
 
 		goto descend
+	case OpFall:
+		// Nothing of the case it gives up is left to do: a fall is the last thing its case does.
+		env = env[:node.Index]
+		node = node.Fall
+
+		goto descend
 	case OpLit:
 		v = node.Lit
 		goto ascend
@@ -439,7 +472,7 @@ descend:
 	panic("the form is not one the machine knows")
 
 first:
-	// v is the first part of the if, let or field node.
+	// v is the first part of the if, let, field or switch node.
 	switch node.Op {
 	case OpIf:
 		if r.test(v) {
@@ -450,6 +483,8 @@ first:
 	case OpLet:
 		env = append(env, v)
 		node = node.Kids[1]
+	case OpSwitch:
+		node = r.choose(node, v)
 	default:
 		v = r.field(v, node.Index)
 

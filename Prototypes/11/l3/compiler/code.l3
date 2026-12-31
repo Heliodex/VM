@@ -12,3 +12,6 @@ pub(all) type Code =
 	| CMutual [Code] Code
 	| CMake [Code]
 	| CField Int Code
+	; A switch on an integer, its cases by their labels and its default, and what gives up on a case and takes the default.
+	| CSwitch Code [(Int, Code)] Code
+	| CFall

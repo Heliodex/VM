@@ -58,11 +58,30 @@ matches p at =
 			both pair (both (matches h (tree.IField 0 at)) (matches t (tree.IField 1 at)))
 		core.CProd ps => fields ps at 0 (list.length ps)
 		core.CTag tag siblings ps =>
-			; The values are after the tag.
-			let inner = fields ps at 1 (list.length ps + 1)
+			let inner = values ps at
 			if list.length siblings < 2 then inner else both (When (tree.eq (tree.IField 0 at) (tree.II tag))) inner
 		core.CAs inner _ => matches inner at
 		core.COr alts _ => alternatives alts at
+
+; The test of a constructor's values, which are after its tag.
+values : [core.CPat] -> tree.I -> Test
+values ps at = fields ps at 1 (list.length ps + 1)
+
+; The tag of a pattern that is one constructor of a type with others, which a switch on the tag can choose.
+pub tagged : core.CPat -> Option Int
+tagged p =
+	match p
+		core.CTag tag (_ :: _ :: _) _ => Some tag
+		core.CAs inner _ => tagged inner
+		_ => None
+
+; The test of such a pattern once the tag is known.
+pub past : core.CPat -> tree.I -> Test
+past p at =
+	match p
+		core.CTag _ _ ps => values ps at
+		core.CAs inner _ => past inner at
+		_ => matches p at
 
 lookup : [(Int, tree.I)] -> Int -> tree.I
 lookup found id =

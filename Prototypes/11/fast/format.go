@@ -44,6 +44,8 @@ const (
 	fPrim         = 0x1a
 	fMake         = 0x18
 	fField        = 0x19
+	fSwitch       = 0x1c
+	fFall         = 0x1d
 	// maxPos is 2^53 - 1: the largest position a reader accepts (../../10/SPEC.md section 12.2).
 	maxPos = 1<<53 - 1
 )
@@ -428,6 +430,30 @@ func (w *writer) form(n *Node) error {
 		}
 
 		return nil
+	case OpSwitch:
+		w.buf = append(w.buf, fSwitch)
+
+		if err := w.form(n.Kids[0]); err != nil {
+			return err
+		}
+
+		w.mag(uint64(len(n.Labels)))
+
+		for i, label := range n.Labels {
+			if err := w.pos(label); err != nil {
+				return err
+			}
+
+			if err := w.form(n.Kids[i+1]); err != nil {
+				return err
+			}
+		}
+
+		return w.form(n.Kids[len(n.Kids)-1])
+	case OpFall:
+		w.buf = append(w.buf, fFall)
+
+		return nil
 	case OpField:
 		w.buf = append(w.buf, fField)
 
@@ -567,6 +593,53 @@ func (r *reader) form() (*Node, error) {
 			Op:   OpMake,
 			Kids: kids,
 		}), nil
+	case fSwitch:
+		subject, err := r.form()
+		if err != nil {
+			return nil, err
+		}
+
+		n, err := r.pos("a count")
+		if err != nil {
+			return nil, err
+		}
+
+		kids := []*Node{subject}
+
+		var labels []int
+
+		for range n {
+			label, err := r.pos("a label")
+			if err != nil {
+				return nil, err
+			}
+
+			if len(labels) > 0 && label <= labels[len(labels)-1] {
+				return nil, errors.New("binary: a switch's labels are in increasing order")
+			}
+
+			body, err := r.form()
+			if err != nil {
+				return nil, err
+			}
+
+			labels, kids = append(labels, label), append(kids, body)
+		}
+
+		other, err := r.form()
+		if err != nil {
+			return nil, err
+		}
+
+		return r.node({
+			Op:     OpSwitch,
+			Labels: labels,
+			Kids:   append(kids, other),
+		}), nil
+	case fFall:
+		return r.node({
+			Op: OpFall,
+		}), nil
 	case fField:
 		i, err := r.pos("an item")
 		if err != nil {
@@ -676,7 +749,9 @@ func DecodeProgram(s []byte) (*Program, error) {
 			return nil, err
 		}
 
-		d.setBody(body)
+		if err := d.setBody(body); err != nil {
+			return nil, fmt.Errorf("binary: %w", err)
+		}
 	}
 
 	entry, err := r.pos("a definition")

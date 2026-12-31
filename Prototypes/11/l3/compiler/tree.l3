@@ -16,6 +16,8 @@ pub(all) type I =
 	| IPrim Int [I]
 	| IMake [I]
 	| IField Int I
+	| ISwitch I [(Int, I)] I
+	| IFall
 	| IMark Int I
 
 textI : [Int] -> I
@@ -102,6 +104,10 @@ index e scope depth total =
 		IGlobal g => code.CVar (depth + (total - 1 - g))
 		ILam id body => code.CLam (index body (map.put scope id depth) (depth + 1) total)
 		IApp f a => code.CApp (index f scope depth total) (index a scope depth total)
+		ISwitch at cases other =>
+			let found = list.map (\(label, c) -> (label, index c scope depth total)) cases
+			code.CSwitch (index at scope depth total) found (index other scope depth total)
+		IFall => code.CFall
 		IIf c a b => code.CIf (index c scope depth total) (index a scope depth total) (index b scope depth total)
 		IPrim op args => code.CPrimN op (indexAll args scope depth total)
 		IMake items => code.CMake (indexAll items scope depth total)

@@ -49,26 +49,82 @@ hasTry e =
 		core.KLam _ _ _ => False
 		_ => list.any hasTry (children e)
 
-; The arms of a match on the value at at. body lowers an arm's body or a guard.
+; The arms of a match on the value at at. body lowers an arm's body or a guard. A run of arms that each start with a constructor, of two tags or more, is a switch on the tag, and what follows the run is its default.
 arms : [core.CArm] -> tree.I -> (core.Core -> tree.I) -> tree.I
 arms left at body =
 	match left
 		[] => tree.II 0
-		core.CArm { pattern = p, guard, body = b } :: more =>
-			let t = pc.matches p at
-			let names = pc.binds p at
-			let inside = tree.lets names (body b)
-			let sure =
-				match guard
-					[] => t
-					g :: _ => pc.both t (pc.When (tree.lets names (body g)))
-			; The arms cover every value, and each is reachable, so the last has no guard and needs no test.
-			if more is [] then
-				inside
-			else
-				match sure
-					pc.Always => inside
-					pc.When x => tree.branch x inside (arms more at body)
+		arm :: more =>
+			let (run, rest) = tagRun left []
+			match run
+				(tag, _) :: others if list.any (\(other, _) -> other != tag) others => switched run rest at body
+				_ =>
+					let core.CArm { pattern = p } = arm
+					tried arm (pc.matches p at) at body (more is []) (if more is [] then tree.II 0 else arms more at body)
+
+; An arm whose pattern's test is t, and what follows when it does not match. The arms cover every value, and each is reachable, so the last of all has no guard and needs no test.
+tried : core.CArm -> pc.Test -> tree.I -> (core.Core -> tree.I) -> Bool -> tree.I -> tree.I
+tried (core.CArm { pattern = p, guard, body = b }) t at body last next =
+	let names = pc.binds p at
+	let inside = tree.lets names (body b)
+	let sure =
+		match guard
+			[] => t
+			g :: _ => pc.both t (pc.When (tree.lets names (body g)))
+	if last and guard is [] then
+		inside
+	else
+		match sure
+			pc.Always => inside
+			pc.When x => tree.branch x inside next
+
+; The arms at the front that a switch can take, each with its tag, and the arms after them.
+tagRun : [core.CArm] -> [(Int, core.CArm)] -> ([(Int, core.CArm)], [core.CArm])
+tagRun left found =
+	match left
+		[] => (list.reverse found, left)
+		(core.CArm { pattern } as arm) :: more =>
+			match pc.tagged pattern
+				Some tag => tagRun more ((tag, arm) :: found)
+				None => (list.reverse found, left)
+
+; Arms of different tags are apart, so those of one tag are tried in their order and no others. When nothing follows the run, the last tag's arms are the default, as every other value has been matched.
+switched : [(Int, core.CArm)] -> [core.CArm] -> tree.I -> (core.Core -> tree.I) -> tree.I
+switched run rest at body =
+	let tags = distinct (list.map (\(tag, _) -> tag) run) []
+	let ends = rest is []
+	let next = if ends then tree.II 0 else tree.IFall
+	let cases = list.map (\tag -> (tag, chain (ofTag tag run) at body ends next)) tags
+	let subject = tree.IField 0 at
+	if ends then
+		match list.reverse cases
+			(_, other) :: before => tree.ISwitch subject (list.reverse before) other
+			[] => tree.II 0
+	else
+		tree.ISwitch subject cases (arms rest at body)
+
+distinct : [Int] -> [Int] -> [Int]
+distinct tags found =
+	match tags
+		[] => list.reverse found
+		tag :: more => distinct more (if list.contains tag found then found else tag :: found)
+
+ofTag : Int -> [(Int, core.CArm)] -> [core.CArm]
+ofTag tag run =
+	match run
+		[] => []
+		(other, arm) :: more if other == tag => arm :: ofTag tag more
+		_ :: more => ofTag tag more
+
+; The arms of one tag, within its case. next is what follows when none matches.
+chain : [core.CArm] -> tree.I -> (core.Core -> tree.I) -> Bool -> tree.I -> tree.I
+chain left at body ends next =
+	match left
+		[] => next
+		arm :: more =>
+			let core.CArm { pattern = p } = arm
+			let follows = chain more at body ends next
+			tried arm (pc.past p at) at body (ends and more is []) follows
 
 ; A match of a variable reads it where it is; any other value is held in variable 999999.
 matched : tree.I -> [core.CArm] -> (core.Core -> tree.I) -> tree.I
