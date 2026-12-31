@@ -22,7 +22,7 @@ fieldOf ctx rec st rt name pos want =
 		core.T.Named k args =>
 			match env.typeAt ctx k
 				Some (env.TInfo { vis, params, def = env.TDef.Rec declared }) =>
-					match env.findField declared name 0
+					match env.findField name 0 declared
 						None => env.errAt ctx pos `{ty.short k} has no field {name}`
 						Some _ if not (ownType ctx k) and vis < 2 => env.errAt ctx pos (env.closed (ty.short k))
 						Some (i, t) =>
@@ -36,23 +36,22 @@ given inits name = option.map (\(_, value, _) -> value) (list.find (\(field, _, 
 pub record : inferred.Infer -> env.Ctx -> state.St -> Str -> Str -> [(Str, ast.Expr, Int)] -> Int -> core.T -> inferred.Inferred
 record infer ctx st prefix name inits pos want =
 	let (k, params, declared) = env.recordFind ctx prefix name pos ?
-	env.checkNames ctx inits declared [] name ?
+	env.checkNames ctx declared [] name inits ?
 	let us = state.freshN @st (list.length params)
 	unify.expect ctx @st pos (core.T.Named k us) want ?
-	let cs = fields infer ctx @st declared (ty.zip params us map.empty) name inits pos ?
+	let cs = fields infer ctx @st (ty.zip params us map.empty) name inits pos declared ?
 	Ok (core.Core.Tuple cs, st)
 
-fields : inferred.Infer -> env.Ctx -> state.St -> [(Str, core.T)] -> Map Str core.T -> Str -> [(Str, ast.Expr, Int)] -> Int -> inferred.Several
-fields infer ctx st declared params name inits pos =
-	match declared
-		[] => Ok ([], st)
-		(field, t) :: more =>
-			match given inits field
-				None => env.errAt ctx pos `{name} needs the field {field}`
-				Some value =>
-					let c = infer ctx @st value (ty.subst params t) ?
-					let cs = fields infer ctx @st more params name inits pos ?
-					Ok (c :: cs, st)
+fields : inferred.Infer -> env.Ctx -> state.St -> Map Str core.T -> Str -> [(Str, ast.Expr, Int)] -> Int -> [(Str, core.T)] -> inferred.Several
+fields infer ctx st params name inits pos match
+	[] => Ok ([], st)
+	(field, t) :: more =>
+		match given inits field
+			None => env.errAt ctx pos `{name} needs the field {field}`
+			Some value =>
+				let c = infer ctx @st value (ty.subst params t) ?
+				let cs = fields infer ctx @st params name inits pos more ?
+				Ok (c :: cs, st)
 
 pub update : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> [(Str, ast.Expr, Int)] -> Int -> core.T -> inferred.Inferred
 update infer ctx st base inits pos want =
@@ -70,27 +69,26 @@ changed infer ctx st c inits pos want =
 					if not (ownType ctx k) and vis < 2 then
 						env.errAt ctx pos (env.closed (ty.short k))
 					else
-						env.checkNames ctx inits declared [] (ty.short k) ?
+						env.checkNames ctx declared [] (ty.short k) inits ?
 						let old = state.newId @st
-						let cs = copied infer ctx @st declared (ty.zip params args map.empty) inits (old, list.length declared) 0 ?
+						let cs = copied infer ctx @st (ty.zip params args map.empty) inits (old, list.length declared) 0 declared ?
 						Ok (core.Core.Let old c (core.Core.Tuple cs), st)
 				_ => env.errAt ctx pos ("with copies a record, not " .. state.render st want False)
 
 ; The fields of a copy from the i'th: those given, and the others read from the record that is in the variable old, which has count fields.
-copied : inferred.Infer -> env.Ctx -> state.St -> [(Str, core.T)] -> Map Str core.T -> [(Str, ast.Expr, Int)] -> (Int, Int) -> Int -> inferred.Several
-copied infer ctx st declared params inits (old, count) i =
-	match declared
-		[] => Ok ([], st)
-		(field, t) :: more =>
-			match given inits field
-				None =>
-					let cs = copied infer ctx @st more params inits (old, count) (i + 1) ?
-					Ok (core.Core.Field (core.Core.Local old) i count "" :: cs, st)
-				Some value =>
-					let type_ = ty.subst params t
-					let v = newValue infer ctx @st value (old, count, i) type_ ?
-					let cs = copied infer ctx @st more params inits (old, count) (i + 1) ?
-					Ok (v :: cs, st)
+copied : inferred.Infer -> env.Ctx -> state.St -> Map Str core.T -> [(Str, ast.Expr, Int)] -> (Int, Int) -> Int -> [(Str, core.T)] -> inferred.Several
+copied infer ctx st params inits (old, count) i match
+	[] => Ok ([], st)
+	(field, t) :: more =>
+		match given inits field
+			None =>
+				let cs = copied infer ctx @st params inits (old, count) (i + 1) more ?
+				Ok (core.Core.Field (core.Core.Local old) i count "" :: cs, st)
+			Some value =>
+				let type_ = ty.subst params t
+				let v = newValue infer ctx @st value (old, count, i) type_ ?
+				let cs = copied infer ctx @st params inits (old, count) (i + 1) more ?
+				Ok (v :: cs, st)
 
 ; The value of a field that is changed. at is the variable of the record that is being copied, its number of fields, and the field's index.
 newValue : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> (Int, Int, Int) -> core.T -> inferred.Inferred

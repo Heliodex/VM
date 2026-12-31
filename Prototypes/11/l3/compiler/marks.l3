@@ -77,7 +77,7 @@ placed e ending =
 			placed no ending
 		ast.Expr.Match value arms _ =>
 			placed value False ?
-			armsPlaced arms ending
+			armsPlaced ending arms
 		ast.Expr.Lam _ body _ => placed body True
 		ast.Expr.Brackets inner _ => placed inner ending
 		_ =>
@@ -100,14 +100,13 @@ valuePlaced value ending =
 				_ => allPlaced (parts (unbracketed found.call))
 		None => placed value False
 
-armsPlaced : [ast.Arm] -> Bool -> Result ~ (Int, Str)
-armsPlaced arms ending =
-	match arms
-		[] => Ok ~
-		ast.Arm { guard, body } :: more =>
-			allPlaced guard ?
-			placed body ending ?
-			armsPlaced more ending
+armsPlaced : Bool -> [ast.Arm] -> Result ~ (Int, Str)
+armsPlaced ending match
+	[] => Ok ~
+	ast.Arm { guard, body } :: more =>
+		allPlaced guard ?
+		placed body ending ?
+		armsPlaced ending more
 
 ; Each of these is followed by other code of the function.
 allPlaced : [ast.Expr] -> Result ~ (Int, Str)

@@ -22,20 +22,19 @@ flat : [tok.Tok] -> [tok.Tok]
 flat ts = list.filter (\t -> not (isLayout t)) ts
 
 ; The tokens cut at each new line in the first column. piece is the one being read, the last token first.
-pieces : [tok.Tok] -> Int -> [tok.Tok] -> [[tok.Tok]] -> [[tok.Tok]]
-pieces ts depth piece found =
-	match ts
-		[] => list.reverse found
-		t :: rest =>
-			match t
-				tok.Tok { kind = tok.Kind.Eof } =>
-					match piece
-						[] => list.reverse found
-						_ => list.reverse (list.reverse (t :: piece) :: found)
-				tok.Tok { kind = tok.Kind.NL, at } if depth == 0 => pieces rest 0 [] (list.reverse (tok.Tok { kind = tok.Kind.Eof, at, spaced = True } :: piece) :: found)
-				tok.Tok { kind = tok.Kind.In } => pieces rest (depth + 1) (t :: piece) found
-				tok.Tok { kind = tok.Kind.De } => pieces rest (depth - 1) (t :: piece) found
-				_ => pieces rest depth (t :: piece) found
+pieces : Int -> [tok.Tok] -> [[tok.Tok]] -> [tok.Tok] -> [[tok.Tok]]
+pieces depth piece found match
+	[] => list.reverse found
+	t :: rest =>
+		match t
+			tok.Tok { kind = tok.Kind.Eof } =>
+				match piece
+					[] => list.reverse found
+					_ => list.reverse (list.reverse (t :: piece) :: found)
+			tok.Tok { kind = tok.Kind.NL, at } if depth == 0 => pieces 0 [] (list.reverse (tok.Tok { kind = tok.Kind.Eof, at, spaced = True } :: piece) :: found) rest
+			tok.Tok { kind = tok.Kind.In } => pieces (depth + 1) (t :: piece) found rest
+			tok.Tok { kind = tok.Kind.De } => pieces (depth - 1) (t :: piece) found rest
+			_ => pieces depth (t :: piece) found rest
 
 pathParts : [tok.Tok] -> Str -> Str -> Result (Str, Str, [tok.Tok]) Str
 pathParts ts path last =
@@ -231,24 +230,22 @@ varType ts =
 		_ => types.type_ ts
 
 ; The position of the first type variable given to a named type. It is what a body on the same line looks like after a type such as Color, and no property may have one.
-argumentVar : ast.Syn -> Bool -> Option Int
-argumentVar t given =
-	match t
-		ast.Syn.Var _ at if given => Some at
-		ast.Syn.Var _ _ => None
-		ast.Syn.Named _ _ args _ => firstVar args True
-		ast.Syn.List a _ => argumentVar a False
-		ast.Syn.Tuple items _ => firstVar items False
-		ast.Syn.Fun a b _ => firstVar [a, b] False
+argumentVar : Bool -> ast.Syn -> Option Int
+argumentVar given match
+	ast.Syn.Var _ at if given => Some at
+	ast.Syn.Var _ _ => None
+	ast.Syn.Named _ _ args _ => firstVar True args
+	ast.Syn.List a _ => argumentVar False a
+	ast.Syn.Tuple items _ => firstVar False items
+	ast.Syn.Fun a b _ => firstVar False [a, b]
 
-firstVar : [ast.Syn] -> Bool -> Option Int
-firstVar ts given =
-	match ts
-		[] => None
-		one :: more =>
-			match argumentVar one given
-				None => firstVar more given
-				found => found
+firstVar : Bool -> [ast.Syn] -> Option Int
+firstVar given match
+	[] => None
+	one :: more =>
+		match argumentVar given one
+			None => firstVar given more
+			found => found
 
 ; The variables of a property, name : Type, between commas, and what follows them.
 forVars : [tok.Tok] -> [(Str, ast.Syn, Int)] -> stream.Parsed [(Str, ast.Syn, Int)]
@@ -258,7 +255,7 @@ forVars ts found =
 	let afterColon = stream.expect rest ":" ?
 	let (t, left) = varType afterColon ?
 	let all = (name, t, at) :: found
-	match argumentVar t False
+	match argumentVar False t
 		Some var => stream.errorAt var "a property's types cannot hold a type variable; if the body starts here, put it on the line below, indented"
 		None =>
 			match left
@@ -336,7 +333,7 @@ declarations found match
 		declarations (d :: found) (if d is ast.Decl.Def _ then list.drop 1 more else more)
 
 pub parse : [tok.Tok] -> Result [ast.Decl] Str
-parse ts = declarations [] (pieces ts 0 [] [])
+parse ts = declarations [] (pieces 0 [] [] ts)
 
 test parse [tok.Tok { kind = tok.Kind.Eof, at = 100001, spaced = True }] == Ok []
 test parse [tok.Tok { kind = tok.Kind.Name "f", at = 100001, spaced = True }, tok.Tok { kind = tok.Kind.Eof, at = 100002, spaced = True }] == Err "line 1, column 1: f has no signature directly above it"

@@ -66,14 +66,13 @@ qualified ctx st prefix name pos want =
 			(None, Some (n, _)) => infer ctx st (ast.Expr.Int n pos) want
 			(None, None) => env.errAt ctx pos `{path} has no value {name}`
 
-elements : env.Ctx -> state.St -> [ast.Expr] -> core.T -> inferred.Inferred
-elements ctx st items u =
-	match items
-		[] => Ok (core.Core.Nil, st)
-		one :: more =>
-			let c = infer ctx @st one u ?
-			let rest = elements ctx @st more u ?
-			Ok (core.Core.Cell c rest, st)
+elements : env.Ctx -> state.St -> core.T -> [ast.Expr] -> inferred.Inferred
+elements ctx st u match
+	[] => Ok (core.Core.Nil, st)
+	one :: more =>
+		let c = infer ctx @st one u ?
+		let rest = elements ctx @st u more ?
+		Ok (core.Core.Cell c rest, st)
 
 lambda : env.Ctx -> state.St -> [ast.Pat] -> ast.Expr -> Int -> core.T -> inferred.Inferred
 lambda ctx st pats body pos want =
@@ -125,7 +124,7 @@ infer ctx st e want =
 		ast.Expr.List items pos =>
 			let u = state.fresh @st
 			unify.expect ctx @st pos (ty.listOf u) want ?
-			elements ctx st items u
+			elements ctx st u items
 		ast.Expr.App _ _ _ => calls.checked infer ctx st e want
 		ast.Expr.Bin op a b pos => operators.binary infer ctx st op a b pos want
 		ast.Expr.Chain a first b second c firstAt secondAt => comparisons.chain infer ctx st (a, b, c) (first, second) (firstAt, secondAt) want

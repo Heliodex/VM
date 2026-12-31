@@ -16,16 +16,15 @@ why class what =
 		_ => what .. " cannot be a map key: it holds a function or a map"
 
 ; The types of the values that a type's values are made of.
-pub fieldTypes : Option env.TInfo -> [core.T] -> [core.T]
-fieldTypes found args =
-	match found
-		Some info =>
-			let names = ty.zip info.params args map.empty
-			match info.def
-				env.TDef.Sum ctors => ctorFields names ctors
-				env.TDef.Rec fields => recordTypes names fields
-				_ => []
-		None => []
+pub fieldTypes : [core.T] -> Option env.TInfo -> [core.T]
+fieldTypes args match
+	Some info =>
+		let names = ty.zip info.params args map.empty
+		match info.def
+			env.TDef.Sum ctors => ctorFields names ctors
+			env.TDef.Rec fields => recordTypes names fields
+			_ => []
+	None => []
 
 ctorFields : Map Str core.T -> [(Str, [core.T])] -> [core.T]
 ctorFields names match
@@ -67,19 +66,18 @@ need ctx st t class seen =
 			else if name is "Bool" | "~" then
 				Ok st
 			else if name == "Map" then
-				if class == "Key" then refused st t class else needAll ctx st args class seen
+				if class == "Key" then refused st t class else needAll ctx st class seen args
 			else if (name is "list" | "tup") or list.contains name seen then
-				needAll ctx st args class seen
+				needAll ctx st class seen args
 			else
-				needAll ctx st (fieldTypes (env.typeAt ctx name) args) class (name :: seen)
+				needAll ctx st class (name :: seen) (fieldTypes args (env.typeAt ctx name))
 
-needAll : env.Ctx -> state.St -> [core.T] -> Str -> [Str] -> Result state.St Str
-needAll ctx st ts class seen =
-	match ts
-		[] => Ok st
-		t :: more =>
-			need ctx @st t class seen ?
-			needAll ctx st more class seen
+needAll : env.Ctx -> state.St -> Str -> [Str] -> [core.T] -> Result state.St Str
+needAll ctx st class seen match
+	[] => Ok st
+	t :: more =>
+		need ctx @st t class seen ?
+		needAll ctx st class seen more
 
 pub needVar : env.Ctx -> state.St -> Int -> [Str] -> Result state.St Str
 needVar ctx st v match
@@ -192,24 +190,22 @@ pub require : env.Ctx -> state.St -> Int -> core.T -> Str -> Result state.St Str
 require ctx st pos t class = env.at ctx pos (need ctx st t class [])
 
 ; The classes that these constraints, (variable, class), give a variable.
-classesFor : [(Str, Str)] -> Str -> [Str]
-classesFor constraints name =
-	match constraints
-		[] => []
-		(var, class) :: more => if var == name then class :: classesFor more name else classesFor more name
+classesFor : Str -> [(Str, Str)] -> [Str]
+classesFor name match
+	[] => []
+	(var, class) :: more => if var == name then class :: classesFor name more else classesFor name more
 
-freshVars : env.Ctx -> state.St -> [(Str, Str)] -> [Str] -> Map Str core.T -> Result (Map Str core.T, state.St) Str
-freshVars ctx st constraints vars found =
-	match vars
-		[] => Ok (found, st)
-		v :: more =>
-			let n = state.newId @st
-			state.bind @st n (state.Bind.Open [])
-			needVar ctx @st n (classesFor constraints v) ?
-			freshVars ctx st constraints more (map.put found v (core.T.Var n))
+freshVars : env.Ctx -> state.St -> [(Str, Str)] -> Map Str core.T -> [Str] -> Result (Map Str core.T, state.St) Str
+freshVars ctx st constraints found match
+	[] => Ok (found, st)
+	v :: more =>
+		let n = state.newId @st
+		state.bind @st n (state.Bind.Open [])
+		needVar ctx @st n (classesFor v constraints) ?
+		freshVars ctx st constraints (map.put found v (core.T.Var n)) more
 
 ; The type of a use of a top-level value: each of its variables a new unknown.
 pub instantiate : env.Ctx -> state.St -> env.GVal -> Result (core.T, state.St) Str
 instantiate ctx st value =
-	let names = freshVars ctx @st value.classes (ty.varsIn value.type_ []) map.empty ?
+	let names = freshVars ctx @st value.classes map.empty (ty.varsIn [] value.type_) ?
 	Ok (ty.subst names value.type_, st)

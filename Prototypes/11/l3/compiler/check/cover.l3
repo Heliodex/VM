@@ -66,11 +66,10 @@ front match
 	[] => core.CPat.Any
 
 ; The rows that can match a value with this head, its parts in front.
-special : [[core.CPat]] -> Head -> Int -> [[core.CPat]] -> [[core.CPat]]
-special rows head n found =
-	match rows
-		[] => found
-		row :: more => special more head n (specialRow (front row) (list.drop 1 row) head n found)
+special : Head -> Int -> [[core.CPat]] -> [[core.CPat]] -> [[core.CPat]]
+special head n found match
+	[] => found
+	row :: more => special head n (specialRow (front row) (list.drop 1 row) head n found) more
 
 specialRow : core.CPat -> [core.CPat] -> Head -> Int -> [[core.CPat]] -> [[core.CPat]]
 specialRow p rest head n found =
@@ -88,10 +87,9 @@ covers row head =
 
 ; The rows that match any value in front, without it.
 defaults : [[core.CPat]] -> [[core.CPat]] -> [[core.CPat]]
-defaults rows found =
-	match rows
-		[] => found
-		row :: more => defaults more (defaultRow (front row) (list.drop 1 row) found)
+defaults found match
+	[] => found
+	row :: more => defaults (defaultRow (front row) (list.drop 1 row) found) more
 
 defaultRow : core.CPat -> [core.CPat] -> [[core.CPat]] -> [[core.CPat]]
 defaultRow p rest found =
@@ -101,42 +99,39 @@ defaultRow p rest found =
 		Cover.Headed _ _ _ => found
 
 ; The heads at the front of the rows, and every head of their type.
-column : [[core.CPat]] -> [Head] -> [(Int, Int, Str)] -> ([Head], [(Int, Int, Str)])
-column rows heads all =
-	match rows
-		[] => (heads, all)
-		row :: more =>
-			let (h, a) = columnRow (front row) heads all
-			column more h a
+column : [Head] -> [(Int, Int, Str)] -> [[core.CPat]] -> ([Head], [(Int, Int, Str)])
+column heads all match
+	[] => (heads, all)
+	row :: more =>
+		let (h, a) = columnRow (front row) heads all
+		column h a more
 
 columnRow : core.CPat -> [Head] -> [(Int, Int, Str)] -> ([Head], [(Int, Int, Str)])
 columnRow p heads all =
 	match coverOf p
 		Cover.Wild => (heads, all)
-		Cover.Alts alts => columnAlts alts heads all
+		Cover.Alts alts => columnAlts heads all alts
 		; Which heads there are only matters where a type can have them all, and there can be any number of numbers and strings.
 		; A column with a successor in it is of Naturals: 0 or one.
 		Cover.Headed Head.Succ _ _ => (if list.contains Head.Succ heads then heads else Head.Succ :: heads, [])
 		Cover.Headed _ _ [] => (heads, [])
 		Cover.Headed h _ every => (if list.contains h heads then heads else h :: heads, every)
 
-columnAlts : [core.CPat] -> [Head] -> [(Int, Int, Str)] -> ([Head], [(Int, Int, Str)])
-columnAlts alts heads all =
-	match alts
-		[] => (heads, all)
-		alt :: more =>
-			let (h, a) = columnRow alt heads all
-			columnAlts more h a
+columnAlts : [Head] -> [(Int, Int, Str)] -> [core.CPat] -> ([Head], [(Int, Int, Str)])
+columnAlts heads all match
+	[] => (heads, all)
+	alt :: more =>
+		let (h, a) = columnRow alt heads all
+		columnAlts h a more
 
-complete : [(Int, Int, Str)] -> [Head] -> Bool
-complete all heads =
-	match all
-		[] => True
-		(id, _, _) :: more => list.contains (Head.Con id) heads and complete more heads
+complete : [Head] -> [(Int, Int, Str)] -> Bool
+complete heads match
+	[] => True
+	(id, _, _) :: more => list.contains (Head.Con id) heads and complete heads more
 
 ; Whether there are heads to list, and the rows have all of them.
 allHeads : [(Int, Int, Str)] -> [Head] -> Bool
-allHeads all heads = all is not [] and complete all heads
+allHeads all heads = all is not [] and complete heads all
 
 ; Whether some value matches q and none of the rows.
 pub useful : [[core.CPat]] -> [core.CPat] -> Bool
@@ -145,18 +140,18 @@ useful rows match
 	p :: rest =>
 		match coverOf p
 			Cover.Alts alts => list.any (\alt -> useful rows (alt :: rest)) alts
-			Cover.Headed head args _ => useful (special rows head (list.length args) []) (args ++ rest)
+			Cover.Headed head args _ => useful (special head (list.length args) [] rows) (args ++ rest)
 			Cover.Wild =>
-				let (heads, all) = column rows [] []
+				let (heads, all) = column [] [] rows
 				if list.contains Head.Succ heads then
-					useful (special rows (Head.Int 0) 0 []) rest or useful (special rows Head.Succ 0 []) rest
+					useful (special (Head.Int 0) 0 [] rows) rest or useful (special Head.Succ 0 [] rows) rest
 				else if allHeads all heads then
 					list.any (\head -> usefulHead rows head rest) all
 				else
-					useful (defaults rows []) rest
+					useful (defaults [] rows) rest
 
 usefulHead : [[core.CPat]] -> (Int, Int, Str) -> [core.CPat] -> Bool
-usefulHead rows (id, arity, _) rest = useful (special rows (Head.Con id) arity []) (wilds arity rest)
+usefulHead rows (id, arity, _) rest = useful (special (Head.Con id) arity [] rows) (wilds arity rest)
 
 pub type Literal =
 	| Int Int
@@ -187,11 +182,10 @@ blanks : Int -> [Str]
 blanks n = if n < 1 then [] else "_" :: blanks (n - 1)
 
 ; The first head the rows do not have, or _ when they have none.
-absent : [(Int, Int, Str)] -> [Head] -> Str
-absent all heads =
-	match all
-		[] => "_"
-		(id, arity, name) :: more => if list.contains (Head.Con id) heads then absent more heads else witness name (blanks arity)
+absent : [Head] -> [(Int, Int, Str)] -> Str
+absent heads match
+	[] => "_"
+	(id, arity, name) :: more => if list.contains (Head.Con id) heads then absent heads more else witness name (blanks arity)
 
 ; A value no row matches, written as n patterns, or None when there is none.
 pub missing : [[core.CPat]] -> Int -> Option [Str]
@@ -228,25 +222,24 @@ gap rows n =
 	if n < 1 then
 		(if rows is [] then Some [] else None)
 	else
-		let (heads, all) = column rows [] []
+		let (heads, all) = column [] [] rows
 		if list.contains Head.Succ heads then
-			match gap (special rows (Head.Int 0) 0 []) (n - 1)
+			match gap (special (Head.Int 0) 0 [] rows) (n - 1)
 				Some w => Some ("0" :: w)
-				None => option.map (\w -> "(_ + 1)" :: w) (gap (special rows Head.Succ 0 []) (n - 1))
+				None => option.map (\w -> "(_ + 1)" :: w) (gap (special Head.Succ 0 [] rows) (n - 1))
 		else if allHeads all heads then
-			gapHead rows all n
+			gapHead rows n all
 		else
-			let w = gap (defaults rows []) (n - 1) ?
-			Some ((if heads is [] then "_" else absent all heads) :: w)
+			let w = gap (defaults [] rows) (n - 1) ?
+			Some ((if heads is [] then "_" else absent heads all) :: w)
 
-gapHead : [[core.CPat]] -> [(Int, Int, Str)] -> Int -> Option [Str]
-gapHead rows all n =
-	match all
-		[] => None
-		(id, arity, name) :: more =>
-			match gap (special rows (Head.Con id) arity []) (arity + (n - 1))
-				Some w => Some (witness name (list.take arity w) :: list.drop arity w)
-				None => gapHead rows more n
+gapHead : [[core.CPat]] -> Int -> [(Int, Int, Str)] -> Option [Str]
+gapHead rows n match
+	[] => None
+	(id, arity, name) :: more =>
+		match gap (special (Head.Con id) arity [] rows) (arity + (n - 1))
+			Some w => Some (witness name (list.take arity w) :: list.drop arity w)
+			None => gapHead rows n more
 
 pub irrefutable : core.CPat -> Bool
 irrefutable p = missing [[p]] 1 is None

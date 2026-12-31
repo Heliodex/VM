@@ -79,28 +79,26 @@ newLine kind state indent at =
 		[] => Ok state
 
 ; The blocks of the levels end, all but the outermost.
-ends : [Int] -> tok.Place -> [tok.Tok] -> [tok.Tok]
-ends levels at done =
-	match levels
-		_ :: (next :: outer) => ends (next :: outer) at (tok.layout tok.Kind.De at :: done)
-		_ => done
+ends : tok.Place -> [tok.Tok] -> [Int] -> [tok.Tok]
+ends at done match
+	_ :: (next :: outer) => ends at (tok.layout tok.Kind.De at :: done) (next :: outer)
+	_ => done
 
 ; A closing bracket ends the blocks of the lambdas inside its bracket, and then the bracket.
 pub close : State -> tok.Place -> Result State Str
 close state at =
 	match state.frames
 		Frame { levels = [] } :: more => Ok (State { frames = more, done = state.done })
-		frame :: _ :: more => Ok (State { frames = more, done = ends frame.levels at state.done })
+		frame :: _ :: more => Ok (State { frames = more, done = ends at state.done frame.levels })
 		_ => tok.error at "a bracket closes that none opened"
 
 pub open : [Frame] -> [Frame]
 open frames = Frame { levels = [], waiting = False } :: frames
 
-pub setWaiting : [Frame] -> Bool -> [Frame]
-setWaiting frames waiting =
-	match frames
-		frame :: more => { frame with waiting } :: more
-		[] => []
+pub setWaiting : Bool -> [Frame] -> [Frame]
+setWaiting waiting match
+	frame :: more => { frame with waiting } :: more
+	[] => []
 
 ; The frames after a lambda's ->. One that ends its line inside a bracket opens a block, whose lines are indented more than that line.
 pub arrow : [Frame] -> Bool -> Int -> [Frame]

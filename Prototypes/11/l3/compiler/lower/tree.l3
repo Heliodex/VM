@@ -84,28 +84,27 @@ branch c yes no =
 		_ => I.If c yes no
 
 indexAll : [I] -> Map Int Int -> Int -> Int -> [code.Code]
-indexAll es scope depth total = list.map (\e -> index e scope depth total) es
+indexAll es scope depth total = list.map (\e -> index scope depth total e) es
 
 ; scope is the depth at which each variable in scope was bound, and depth how many there are. total is the number of members: global g is total - 1 - g variables beyond the locals.
-pub index : I -> Map Int Int -> Int -> Int -> code.Code
-index e scope depth total =
-	match e
-		I.Int n => code.Code.Int n
-		I.Nil => code.Code.Nil
-		I.Bytes s => code.Code.Bytes s
-		I.Var v => code.Code.Var (depth - 1 - option.or_else (depth - 1) (map.get scope v))
-		I.Global g => code.Code.Var (depth + (total - 1 - g))
-		I.Lam id body => code.Code.Lam (index body (map.put scope id depth) (depth + 1) total)
-		I.App f a => code.Code.App (index f scope depth total) (index a scope depth total)
-		I.Switch at cases other =>
-			let found = list.map (\(label, c) -> (label, index c scope depth total)) cases
-			code.Code.Switch (index at scope depth total) found (index other scope depth total)
-		I.Fall => code.Code.Fall
-		I.If c a b => code.Code.If (index c scope depth total) (index a scope depth total) (index b scope depth total)
-		I.Prim op args => code.Code.Prim op (indexAll args scope depth total)
-		I.Make items => code.Code.Make (indexAll items scope depth total)
-		I.Field i a => code.Code.Field i (index a scope depth total)
-		I.Mark line a => code.Code.Mark line (index a scope depth total)
-		I.Lookup m k id found missing =>
-			let inside = index found (map.put scope id depth) (depth + 1) total
-			code.Code.Lookup (index m scope depth total) (index k scope depth total) inside (index missing scope depth total)
+pub index : Map Int Int -> Int -> Int -> I -> code.Code
+index scope depth total match
+	I.Int n => code.Code.Int n
+	I.Nil => code.Code.Nil
+	I.Bytes s => code.Code.Bytes s
+	I.Var v => code.Code.Var (depth - 1 - option.or_else (depth - 1) (map.get scope v))
+	I.Global g => code.Code.Var (depth + (total - 1 - g))
+	I.Lam id body => code.Code.Lam (index (map.put scope id depth) (depth + 1) total body)
+	I.App f a => code.Code.App (index scope depth total f) (index scope depth total a)
+	I.Switch at cases other =>
+		let found = list.map (\(label, c) -> (label, index scope depth total c)) cases
+		code.Code.Switch (index scope depth total at) found (index scope depth total other)
+	I.Fall => code.Code.Fall
+	I.If c a b => code.Code.If (index scope depth total c) (index scope depth total a) (index scope depth total b)
+	I.Prim op args => code.Code.Prim op (indexAll args scope depth total)
+	I.Make items => code.Code.Make (indexAll items scope depth total)
+	I.Field i a => code.Code.Field i (index scope depth total a)
+	I.Mark line a => code.Code.Mark line (index scope depth total a)
+	I.Lookup m k id found missing =>
+		let inside = index (map.put scope id depth) (depth + 1) total found
+		code.Code.Lookup (index scope depth total m) (index scope depth total k) inside (index scope depth total missing)

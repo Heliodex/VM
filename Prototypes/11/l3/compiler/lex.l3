@@ -120,7 +120,7 @@ after : tok.Kind -> [layout.Frame] -> [Int] -> Int -> [layout.Frame]
 after kind frames rest indent =
 	match kind
 		tok.Kind.Sym s if opens s => layout.open frames
-		tok.Kind.Sym "\\" => layout.setWaiting frames True
+		tok.Kind.Sym "\\" => layout.setWaiting True frames
 		tok.Kind.Sym "->" => layout.arrow frames (chars.restBlank rest) indent
 		_ => frames
 
@@ -186,14 +186,13 @@ braces text cursor depth at =
 				Ok (rest, closed)
 		_ =>
 			let (rest, next) = one text cursor ?
-			braces rest next (deeper text depth) at
+			braces rest next (deeper depth text) at
 
-deeper : [Int] -> Int -> Int
-deeper text depth =
-	match text
-		'{' :: _ => depth + 1
-		'}' :: _ => depth - 1
-		_ => depth
+deeper : Int -> [Int] -> Int
+deeper depth match
+	'{' :: _ => depth + 1
+	'}' :: _ => depth - 1
+	_ => depth
 
 pub lex : Str -> Result [tok.Tok] Str
 lex source =

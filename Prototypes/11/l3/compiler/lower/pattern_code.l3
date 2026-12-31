@@ -24,11 +24,10 @@ code match
 	Test.When x => x
 
 ; The tests of the parts of a product of count, from part i.
-fields : [core.CPat] -> tree.I -> Int -> Int -> Test
-fields ps base i count =
-	match ps
-		[] => Test.Always
-		q :: more => both (matches q (tree.part base i count)) (fields more base (i + 1) count)
+fields : tree.I -> Int -> Int -> [core.CPat] -> Test
+fields base i count match
+	[] => Test.Always
+	q :: more => both (matches q (tree.part base i count)) (fields base (i + 1) count more)
 
 ; The test that either of two holds.
 either : Test -> Test -> Test
@@ -37,12 +36,11 @@ either a b =
 		(Test.Always, _) | (_, Test.Always) => Test.Always
 		(Test.When x, Test.When y) => Test.When (tree.I.If x (tree.I.Int 1) y)
 
-alternatives : [core.CPat] -> tree.I -> Test
-alternatives alts at =
-	match alts
-		[] => Test.When (tree.I.Int 0)
-		[a] => matches a at
-		a :: more => either (matches a at) (alternatives more at)
+alternatives : tree.I -> [core.CPat] -> Test
+alternatives at match
+	[] => Test.When (tree.I.Int 0)
+	[a] => matches a at
+	a :: more => either (matches a at) (alternatives at more)
 
 ; A test that holds where this one does not: c is 1 or 0.
 unless : tree.I -> Test
@@ -79,12 +77,12 @@ matches p at =
 		core.CPat.Cons h t =>
 			let pair = unless (tree.eq at tree.I.Nil)
 			both pair (both (matches h (tree.I.Field 0 at)) (matches t (tree.I.Field 1 at)))
-		core.CPat.Prod ps => fields ps at 0 (list.length ps)
+		core.CPat.Prod ps => fields at 0 (list.length ps) ps
 		core.CPat.Tag tag siblings ps =>
 			let inner = values ps at
 			if list.length siblings < 2 then inner else both (Test.When (tree.eq (tree.I.Field 0 at) (tree.I.Int tag))) inner
 		core.CPat.As inner _ => matches inner at
-		core.CPat.Or alts _ => alternatives alts at
+		core.CPat.Or alts _ => alternatives at alts
 
 ; The test of h :. t on a Str, where h is not a code point written out.
 uncons : core.CPat -> core.CPat -> tree.I -> Test
@@ -97,7 +95,7 @@ uncons h t at =
 
 ; The test of a constructor's values, which are after its tag.
 values : [core.CPat] -> tree.I -> Test
-values ps at = fields ps at 1 (list.length ps + 1)
+values ps at = fields at 1 (list.length ps + 1) ps
 
 ; The tag of a pattern that is one constructor of a type with others, which a switch on the tag can choose.
 pub tagged : core.CPat -> Option Int
@@ -120,27 +118,24 @@ lookup found id =
 		Some (_, way) => way
 		None => tree.I.Nil
 
-fieldBinds : [core.CPat] -> tree.I -> Int -> Int -> [(Int, tree.I)]
-fieldBinds ps base i count =
-	match ps
-		[] => []
-		q :: more => binds q (tree.part base i count) ++ fieldBinds more base (i + 1) count
+fieldBinds : tree.I -> Int -> Int -> [core.CPat] -> [(Int, tree.I)]
+fieldBinds base i count match
+	[] => []
+	q :: more => binds q (tree.part base i count) ++ fieldBinds base (i + 1) count more
 
 ; An alternative's test and the names it binds.
 alias Alternative = (Test, [(Int, tree.I)])
 
-choose : [Alternative] -> Int -> tree.I
-choose all id =
-	match all
-		[] => tree.I.Nil
-		[(_, found)] => lookup found id
-		(t, found) :: more => tree.I.If (code t) (lookup found id) (choose more id)
+choose : Int -> [Alternative] -> tree.I
+choose id match
+	[] => tree.I.Nil
+	[(_, found)] => lookup found id
+	(t, found) :: more => tree.I.If (code t) (lookup found id) (choose id more)
 
-alike : [Alternative] -> Int -> tree.I -> Bool
-alike all id way =
-	match all
-		[] => True
-		(_, found) :: more => lookup found id == way and alike more id way
+alike : Int -> tree.I -> [Alternative] -> Bool
+alike id way match
+	[] => True
+	(_, found) :: more => lookup found id == way and alike id way more
 
 ; A name every alternative finds in the same place needs no test to say which matched.
 same : [Alternative] -> Int -> tree.I
@@ -149,7 +144,7 @@ same all id =
 		[] => tree.I.Nil
 		(_, found) :: _ =>
 			let way = lookup found id
-			if alike all id way then way else choose all id
+			if alike id way all then way else choose id all
 
 ; The names a pattern binds, each with the way to its value.
 pub binds : core.CPat -> tree.I -> [(Int, tree.I)]
@@ -168,8 +163,8 @@ binds p at =
 			let (codes, end) = lead p
 			binds end (utf.dropped at (list.length (utf.encoded codes)))
 		core.CPat.Cons h t => binds h (tree.I.Field 0 at) ++ binds t (tree.I.Field 1 at)
-		core.CPat.Prod ps => fieldBinds ps at 0 (list.length ps)
-		core.CPat.Tag _ _ ps => fieldBinds ps at 1 (list.length ps + 1)
+		core.CPat.Prod ps => fieldBinds at 0 (list.length ps) ps
+		core.CPat.Tag _ _ ps => fieldBinds at 1 (list.length ps + 1) ps
 		core.CPat.Or alts _ =>
 			match alts
 				[] => []
@@ -200,13 +195,12 @@ prefixed codes end at =
 			let n = list.length bytes
 			heldTest at (\v ->
 				; A few bytes are read one by one, which builds nothing.
-				let equal = if n > 8 then tree.eq (tree.I.Prim 12 [v, tree.I.Int 0, tree.I.Int n]) (tree.I.Bytes (chars.str_of codes)) else bytesAt v bytes 0
+				let equal = if n > 8 then tree.eq (tree.I.Prim 12 [v, tree.I.Int 0, tree.I.Int n]) (tree.I.Bytes (chars.str_of codes)) else bytesAt v 0 bytes
 				let long = Test.When (tree.I.If (utf.below (utf.size v) n) (tree.I.Int 0) equal)
 				both long (heldTest (utf.dropped v n) (\r -> matches end r)))
 
-bytesAt : tree.I -> [Int] -> Int -> tree.I
-bytesAt v bytes i =
-	match bytes
-		[] => tree.I.Int 1
-		[b] => tree.eq (utf.byte v i) (tree.I.Int b)
-		b :: more => tree.I.If (tree.eq (utf.byte v i) (tree.I.Int b)) (bytesAt v more (i + 1)) (tree.I.Int 0)
+bytesAt : tree.I -> Int -> [Int] -> tree.I
+bytesAt v i match
+	[] => tree.I.Int 1
+	[b] => tree.eq (utf.byte v i) (tree.I.Int b)
+	b :: more => tree.I.If (tree.eq (utf.byte v i) (tree.I.Int b)) (bytesAt v (i + 1) more) (tree.I.Int 0)

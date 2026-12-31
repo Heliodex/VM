@@ -24,46 +24,43 @@ holding own held found match
 	ast.Syn.Var v _ => map.put found v True
 	ast.Syn.Named prefix n args _ =>
 		if prefix == "" and map.has own n then
-			holdingAt own held found n args 0
+			holdingAt own held found n 0 args
 		else
-			list.fold (\before one -> holding own held before one) found args
+			list.fold (holding own held) found args
 	ast.Syn.List a _ => holding own held found a
-	ast.Syn.Tuple parts _ => list.fold (\before one -> holding own held before one) found parts
+	ast.Syn.Tuple parts _ => list.fold (holding own held) found parts
 	ast.Syn.Fun a b _ => holding own held (holding own held found a) b
 
 ; As holding, for what is given to a type of the file, from its i'th parameter.
-holdingAt : Map Str Bool -> Map Str Bool -> Map Str Bool -> Str -> [ast.Syn] -> Int -> Map Str Bool
-holdingAt own held found n args i =
-	match args
-		[] => found
-		one :: more =>
-			let after = if map.has held (placeOf n i) then holding own held found one else found
-			holdingAt own held after n more (i + 1)
+holdingAt : Map Str Bool -> Map Str Bool -> Map Str Bool -> Str -> Int -> [ast.Syn] -> Map Str Bool
+holdingAt own held found n i match
+	[] => found
+	one :: more =>
+		let after = if map.has held (placeOf n i) then holding own held found one else found
+		holdingAt own held after n (i + 1) more
 
 ; Marks as held each parameter that the type's parts hold, from the i'th.
-marking : Str -> [Str] -> Int -> Map Str Bool -> Map Str Bool -> Map Str Bool
-marking name vars i found held =
-	match vars
-		[] => held
-		v :: more =>
-			let after = if map.has found v then map.put held (placeOf name i) True else held
-			marking name more (i + 1) found after
+marking : Str -> Int -> Map Str Bool -> Map Str Bool -> [Str] -> Map Str Bool
+marking name i found held match
+	[] => held
+	v :: more =>
+		let after = if map.has found v then map.put held (placeOf name i) True else held
+		marking name (i + 1) found after more
 
 ; The parameters that are held: the least that the types' parts give, found by going round until nothing is added.
 heldIn : [Shape] -> Map Str Bool -> Map Str Bool -> Map Str Bool
 heldIn all own held =
 	let after = list.fold (\before (Shape { name, vars, parts }) ->
-		let found = list.fold (\seen one -> holding own before seen one) map.empty parts
-		marking name vars 0 found before) held all
+		let found = list.fold (holding own before) map.empty parts
+		marking name 0 found before vars) held all
 	if list.length (map.entries after) == list.length (map.entries held) then held else heldIn all own after
 
-idleAt : Str -> Int -> [Str] -> Int -> Map Str Bool -> [(Int, Str)] -> [(Int, Str)]
-idleAt name at vars i held found =
-	match vars
-		[] => found
-		v :: more =>
-			let after = if map.has held (placeOf name i) then found else (at, `the parameter {v} of {name} is never used: no value of {name} holds one`) :: found
-			idleAt name at more (i + 1) held after
+idleAt : Str -> Int -> Int -> Map Str Bool -> [(Int, Str)] -> [Str] -> [(Int, Str)]
+idleAt name at i held found match
+	[] => found
+	v :: more =>
+		let after = if map.has held (placeOf name i) then found else (at, `the parameter {v} of {name} is never used: no value of {name} holds one`) :: found
+		idleAt name at (i + 1) held after more
 
 ; The parameters of types and aliases of which no value holds one.
 pub find : [ast.Decl] -> [(Int, Str)]
@@ -71,4 +68,4 @@ find ds =
 	let all = shapes ds
 	let own = list.fold (\found (Shape { name }) -> map.put found name True) map.empty all
 	let held = heldIn all own map.empty
-	list.fold (\found (Shape { name, at, vars }) -> idleAt name at vars 0 held found) [] all
+	list.fold (\found (Shape { name, at, vars }) -> idleAt name at 0 held found vars) [] all

@@ -69,30 +69,28 @@ union a b =
 			else
 				x :: union moreA moreB
 
-freeAll : [code.Code] -> Int -> [Int]
-freeAll codes depth =
-	match codes
-		[] => []
-		c :: more => union (freeVars c depth) (freeAll more depth)
+freeAll : Int -> [code.Code] -> [Int]
+freeAll depth match
+	[] => []
+	c :: more => union (freeVars depth c) (freeAll depth more)
 
 ; The variables that c reads of those outside it, where depth are bound inside what is asked about.
-freeVars : code.Code -> Int -> [Int]
-freeVars c depth =
-	match c
-		code.Code.Int _ | code.Code.Nil | code.Code.Bytes _ | code.Code.Fall => []
-		code.Code.Var i => if i < depth then [] else [i - depth]
-		code.Code.Lam body => freeVars body (depth + 1)
-		code.Code.App a b => union (freeVars a depth) (freeVars b depth)
-		code.Code.If a b d => union (freeVars a depth) (union (freeVars b depth) (freeVars d depth))
-		code.Code.Switch a cases d =>
-			let bodies = list.map (\(_, b) -> b) cases
-			union (freeVars a depth) (union (freeAll bodies depth) (freeVars d depth))
-		code.Code.Prim _ args | code.Code.Make args => freeAll args depth
-		code.Code.Mutual members body =>
-			let inner = depth + list.length members
-			union (freeAll members inner) (freeVars body inner)
-		code.Code.Mark _ a | code.Code.Field _ a => freeVars a depth
-		code.Code.Lookup m k found missing => union (freeVars m depth) (union (freeVars k depth) (union (freeVars found (depth + 1)) (freeVars missing depth)))
+freeVars : Int -> code.Code -> [Int]
+freeVars depth match
+	code.Code.Int _ | code.Code.Nil | code.Code.Bytes _ | code.Code.Fall => []
+	code.Code.Var i => if i < depth then [] else [i - depth]
+	code.Code.Lam body => freeVars (depth + 1) body
+	code.Code.App a b => union (freeVars depth a) (freeVars depth b)
+	code.Code.If a b d => union (freeVars depth a) (union (freeVars depth b) (freeVars depth d))
+	code.Code.Switch a cases d =>
+		let bodies = list.map (\(_, b) -> b) cases
+		union (freeVars depth a) (union (freeAll depth bodies) (freeVars depth d))
+	code.Code.Prim _ args | code.Code.Make args => freeAll depth args
+	code.Code.Mutual members body =>
+		let inner = depth + list.length members
+		union (freeAll inner members) (freeVars inner body)
+	code.Code.Mark _ a | code.Code.Field _ a => freeVars depth a
+	code.Code.Lookup m k found missing => union (freeVars depth m) (union (freeVars depth k) (union (freeVars (depth + 1) found) (freeVars depth missing)))
 
 ; Those of the free variables that are not definitions, and so have to be passed.
 captured : Env -> [Int] -> [Int]
@@ -119,13 +117,12 @@ capturedForms : Env -> [Int] -> [Form]
 capturedForms env caps = list.map (\i -> bindForm (variable env i)) caps
 
 ; The variables as a definition that captures caps sees them: those are its first slots. What it does not capture it does not read.
-passed : Env -> [Int] -> Int -> Env
-passed env caps slot =
-	match caps
-		[] => env
-		i :: more =>
-			let binds = map.put env.binds (env.depth - 1 - i) (Bind.Slot slot)
-			passed ({ env with binds }) more (slot + 1)
+passed : Env -> Int -> [Int] -> Env
+passed env slot match
+	[] => env
+	i :: more =>
+		let binds = map.put env.binds (env.depth - 1 - i) (Bind.Slot slot)
+		passed ({ env with binds }) (slot + 1) more
 
 ; The parameters of a function, the last innermost, in the slots after what it captures.
 parameters : Env -> Int -> Int -> Env
@@ -189,7 +186,7 @@ expression c scope st =
 			let dForm = expression d scope @st
 			(Form.If aForm bForm dForm, st)
 		code.Code.Prim op args =>
-			let forms = expressions args scope @st
+			let forms = expressions scope @st args
 			(Form.Prim op forms, st)
 		code.Code.Mark at marked => expression marked ({ scope with line = at }) st
 		code.Code.Mutual members body =>
@@ -200,11 +197,11 @@ expression c scope st =
 			let env = bindGroup 0 (list.length members) d (\i -> Bind.Closure i forms) scope.env
 			expression body ({ scope with env }) st
 		code.Code.Make items =>
-			let forms = expressions items scope @st
+			let forms = expressions scope @st items
 			(Form.Make forms, st)
 		code.Code.Switch a arms d =>
 			let aForm = expression a scope @st
-			let armForms = caseForms arms scope @st
+			let armForms = caseForms scope @st arms
 			let dForm = expression d scope @st
 			(Form.Switch aForm armForms dForm, st)
 		code.Code.Fall => (Form.Fall, st)
@@ -218,26 +215,24 @@ expression c scope st =
 			let ofForm = expression of scope @st
 			(Form.Field i ofForm, st)
 
-expressions : [code.Code] -> Scope -> St -> ([Form], St)
-expressions codes scope st =
-	match codes
-		[] => ([], st)
-		c :: more =>
-			let form = expression c scope @st
-			let forms = expressions more scope @st
-			(form :: forms, st)
+expressions : Scope -> St -> [code.Code] -> ([Form], St)
+expressions scope st match
+	[] => ([], st)
+	c :: more =>
+		let form = expression c scope @st
+		let forms = expressions scope @st more
+		(form :: forms, st)
 
-caseForms : [(Int, code.Code)] -> Scope -> St -> ([(Int, Form)], St)
-caseForms arms scope st =
-	match arms
-		[] => ([], st)
-		(label, c) :: more =>
-			let form = expression c scope @st
-			let forms = caseForms more scope @st
-			((label, form) :: forms, st)
+caseForms : Scope -> St -> [(Int, code.Code)] -> ([(Int, Form)], St)
+caseForms scope st match
+	[] => ([], st)
+	(label, c) :: more =>
+		let form = expression c scope @st
+		let forms = caseForms scope @st more
+		((label, form) :: forms, st)
 
 groupCaptures : [code.Code] -> Env -> [Int]
-groupCaptures members env = captured env (freeVars (code.Code.Mutual members code.Code.Nil) 0)
+groupCaptures members env = captured env (freeVars 0 (code.Code.Mutual members code.Code.Nil))
 
 ; The definitions of a group's members, which all take the same captured values first.
 group : [code.Code] -> Env -> [Int] -> Int -> St -> St
@@ -245,28 +240,27 @@ group codes env caps line st =
 	let m = list.length codes
 	let c = list.length caps
 	let (d, defs) = st
-	let below = bindGroup 0 m d (\i -> Bind.Self i c) (passed env caps 0)
-	groupMembers codes below c d line (d + m, defs)
+	let below = bindGroup 0 m d (\i -> Bind.Self i c) (passed env 0 caps)
+	groupMembers below c d line (d + m, defs) codes
 
-groupMembers : [code.Code] -> Env -> Int -> Int -> Int -> St -> St
-groupMembers codes below c d line st =
-	match codes
-		[] => st
-		one :: more =>
-			let n = lambdas one
-			let (body, at) = unmarked (underLambdas one) line
-			let scope = Scope { env = parameters below c (c + n), next = c + n, line = at }
-			let form = expression body scope @st
-			groupMembers more below c (d + 1) line (define st d (c + n) at form)
+groupMembers : Env -> Int -> Int -> Int -> St -> [code.Code] -> St
+groupMembers below c d line st match
+	[] => st
+	one :: more =>
+		let n = lambdas one
+		let (body, at) = unmarked (underLambdas one) line
+		let scope = Scope { env = parameters below c (c + n), next = c + n, line = at }
+		let form = expression body scope @st
+		groupMembers below c (d + 1) line (define st d (c + n) at form) more
 
 function : code.Code -> Scope -> St -> (Form, St)
 function lambda scope st =
 	let n = lambdas lambda
 	let (body, at) = unmarked (underLambdas lambda) scope.line
-	let caps = captured scope.env (freeVars body n)
+	let caps = captured scope.env (freeVars n body)
 	let c = list.length caps
 	let (d, _) = st
-	let below = passed scope.env caps 0
+	let below = passed scope.env 0 caps
 	let inside = Scope { env = parameters below c (c + n), next = c + n, line = at }
 	reserve @st
 	let form = expression body inside @st

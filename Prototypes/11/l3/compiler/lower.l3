@@ -69,10 +69,10 @@ tagRun left found =
 ; Arms of different tags are apart, so those of one tag are tried in their order and no others. When nothing follows the run, the last tag's arms are the default, as every other value has been matched.
 switched : [(Int, core.CArm)] -> [core.CArm] -> tree.I -> (core.Core -> tree.I) -> tree.I
 switched run rest at body =
-	let tags = distinct (list.map (\(tag, _) -> tag) run) []
+	let tags = distinct [] (list.map (\(tag, _) -> tag) run)
 	let ends = rest is []
 	let next = if ends then tree.I.Int 0 else tree.I.Fall
-	let cases = list.map (\tag -> (tag, chain (ofTag tag run) at body ends next)) tags
+	let cases = list.map (\tag -> (tag, chain at body ends next (ofTag tag run))) tags
 	let subject = tree.I.Field 0 at
 	if ends then
 		match list.reverse cases
@@ -82,10 +82,9 @@ switched run rest at body =
 		tree.I.Switch subject cases (arms rest at body)
 
 distinct : [Int] -> [Int] -> [Int]
-distinct tags found =
-	match tags
-		[] => list.reverse found
-		tag :: more => distinct more (if list.contains tag found then found else tag :: found)
+distinct found match
+	[] => list.reverse found
+	tag :: more => distinct (if list.contains tag found then found else tag :: found) more
 
 ofTag : Int -> [(Int, core.CArm)] -> [core.CArm]
 ofTag tag match
@@ -94,14 +93,13 @@ ofTag tag match
 	_ :: more => ofTag tag more
 
 ; The arms of one tag, within its case. next is what follows when none matches.
-chain : [core.CArm] -> tree.I -> (core.Core -> tree.I) -> Bool -> tree.I -> tree.I
-chain left at body ends next =
-	match left
-		[] => next
-		arm :: more =>
-			let core.CArm { pattern = p } = arm
-			let follows = chain more at body ends next
-			tried arm (pc.past p at) at body (ends and more is []) follows
+chain : tree.I -> (core.Core -> tree.I) -> Bool -> tree.I -> [core.CArm] -> tree.I
+chain at body ends next match
+	[] => next
+	arm :: more =>
+		let core.CArm { pattern = p } = arm
+		let follows = chain at body ends next more
+		tried arm (pc.past p at) at body (ends and more is []) follows
 
 ; The variable that holds a value that is matched and is not already in one.
 const matching = 999999
@@ -156,15 +154,14 @@ cpsTry c n k =
 		core.Core.Let id v b => cps v n (\vv m -> tree.letI id vv (cps b m k))
 		core.Core.If a b d => cps a n (\av m -> join m (\free j -> tree.branch av (cps b free j) (cps d free j)) k)
 		; A match of one arm, as a let's pattern is, needs no function for what follows.
-		core.Core.Match value ([_] as written) => cps value n (\sv m -> cpsArm written sv m k)
+		core.Core.Match value ([_] as written) => cps value n (\sv m -> cpsArm sv m k written)
 		core.Core.Match value written => cpsMatch value written n k
-		_ => cpsList (core.children c) n (\vs m -> k (build c vs) m)
+		_ => cpsList n (\vs m -> k (build c vs) m) (core.children c)
 
-cpsArm : [core.CArm] -> tree.I -> Int -> K -> tree.I
-cpsArm written sv m k =
-	match written
-		core.CArm { pattern = pat, body = b } :: _ => tree.held matching sv (\at -> tree.lets (pc.binds pat at) (cps b m k))
-		[] => tree.I.Nil
+cpsArm : tree.I -> Int -> K -> [core.CArm] -> tree.I
+cpsArm sv m k match
+	core.CArm { pattern = pat, body = b } :: _ => tree.held matching sv (\at -> tree.lets (pc.binds pat at) (cps b m k))
+	[] => tree.I.Nil
 
 cpsMatch : core.Core -> [core.CArm] -> Int -> K -> tree.I
 cpsMatch value written n k =
@@ -177,11 +174,10 @@ join m branches k =
 	let rest = tree.I.Lam (m + 1) (k (tree.I.Var (m + 1)) (m + 2))
 	tree.letI m rest (branches (m + 2) j)
 
-cpsList : [core.Core] -> Int -> ([tree.I] -> Int -> tree.I) -> tree.I
-cpsList cs n k =
-	match cs
-		[] => k [] n
-		c :: more => cps c n (\v m -> tree.letI m v (cpsList more (m + 1) (\vs o -> k (tree.I.Var m :: vs) o)))
+cpsList : Int -> ([tree.I] -> Int -> tree.I) -> [core.Core] -> tree.I
+cpsList n k match
+	[] => k [] n
+	c :: more => cps c n (\v m -> tree.letI m v (cpsList (m + 1) (\vs o -> k (tree.I.Var m :: vs) o) more))
 
 dispatch : Int -> Int -> Int -> tree.I
 dispatch i first count =
@@ -198,7 +194,7 @@ definition d total =
 		match c
 			core.Core.Lam _ _ _ => low c
 			_ => tree.I.Mark line (whole c)
-	tree.index body map.empty 0 total
+	tree.index map.empty 0 total body
 
 pub lower : core.Checked -> code.Code
 lower checked =
@@ -210,5 +206,5 @@ lower checked =
 	let isMain = tree.eq (tree.I.Field 0 (tree.I.Var 1)) (tree.I.Int -1)
 	let other = dispatch 0 ndefs ntests
 	let entry = tree.I.Lam 1 (if main < 0 then other else tree.I.If isMain run other)
-	let members = list.map (\d -> definition d total) defs ++ list.map (\t -> tree.index (whole t) map.empty 0 total) tests ++ [tree.index entry map.empty 0 total]
+	let members = list.map (\d -> definition d total) defs ++ list.map (\t -> tree.index map.empty 0 total (whole t)) tests ++ [tree.index map.empty 0 total entry]
 	code.Code.Mutual members (code.Code.Var 0)

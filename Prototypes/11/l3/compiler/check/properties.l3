@@ -60,40 +60,38 @@ definitionOf ctx k info =
 			_ => (False, [])
 	core.PDef { key = k, params = info.params, record, ctors }
 
-reachAll : env.Ctx -> state.St -> [core.T] -> [Str] -> [core.PDef] -> Result [core.PDef] Str
-reachAll ctx st ts seen defs =
-	match ts
-		[] => Ok defs
-		one :: more =>
-			let next = reach ctx st one seen defs ?
-			reachAll ctx st more seen next
+reachAll : env.Ctx -> state.St -> [Str] -> [core.PDef] -> [core.T] -> Result [core.PDef] Str
+reachAll ctx st seen defs match
+	[] => Ok defs
+	one :: more =>
+		let next = reach ctx st seen defs one ?
+		reachAll ctx st seen next more
 
 ; Adds to defs the types whose values the values of t are made of. A type of another file that is not pub(all) is refused: only its file knows what its values may be.
-reach : env.Ctx -> state.St -> core.T -> [Str] -> [core.PDef] -> Result [core.PDef] Str
-reach ctx st t seen defs =
-	match t
-		core.T.Var _ => Err noVariable
-		core.T.Named name args =>
-			if ast.builtinArity name is Some 0 then
-				Ok defs
-			else if name == "->" then
-				Err noFunction
-			else if name is "list" | "tup" then
-				reachAll ctx st args seen defs
-			else if name == "Map" then
-				match args
-					k :: _ =>
-						let _ = unify.need ctx st k "Key" [] ?
-						reachAll ctx st args seen defs
-					[] => Ok defs
-			else
-				match env.typeAt ctx name
-					None => Ok defs
-					Some info if ty.key ctx.mod (ty.short name) != name and info.vis < 2 => Err `a property cannot make up values of {ty.short name}, which is not pub(all): take other values, and build one with the pub functions of its file`
-					Some _ if list.contains name seen => reachAll ctx st args seen defs
-					Some info =>
-						let with_ = if list.any (\(core.PDef { key }) -> key == name) defs then defs else definitionOf ctx name info :: defs
-						reachAll ctx st (unify.fieldTypes (Some info) args) (name :: seen) with_
+reach : env.Ctx -> state.St -> [Str] -> [core.PDef] -> core.T -> Result [core.PDef] Str
+reach ctx st seen defs match
+	core.T.Var _ => Err noVariable
+	core.T.Named name args =>
+		if ast.builtinArity name is Some 0 then
+			Ok defs
+		else if name == "->" then
+			Err noFunction
+		else if name is "list" | "tup" then
+			reachAll ctx st seen defs args
+		else if name == "Map" then
+			match args
+				k :: _ =>
+					let _ = unify.need ctx st k "Key" [] ?
+					reachAll ctx st seen defs args
+				[] => Ok defs
+		else
+			match env.typeAt ctx name
+				None => Ok defs
+				Some info if ty.key ctx.mod (ty.short name) != name and info.vis < 2 => Err `a property cannot make up values of {ty.short name}, which is not pub(all): take other values, and build one with the pub functions of its file`
+				Some _ if list.contains name seen => reachAll ctx st seen defs args
+				Some info =>
+					let with_ = if list.any (\(core.PDef { key }) -> key == name) defs then defs else definitionOf ctx name info :: defs
+					reachAll ctx st (name :: seen) with_ (unify.fieldTypes args (Some info))
 
 ; A property's variables as they are read: their numbers and types, the last first.
 type Vars = {
@@ -115,9 +113,9 @@ variables ctx found match
 			env.errAt ctx pos (name .. " is declared twice")
 		else
 			env.unused ctx name pos ?
-			let t = resolve.resolve ctx syn [] True [] ?
+			let t = resolve.resolve ctx [] True [] syn ?
 			env.at ctx pos (bare t) ?
-			let defs = env.at ctx pos (reach ctx found.st t [] found.defs) ?
+			let defs = env.at ctx pos (reach ctx found.st [] found.defs t) ?
 			let (id, st) = state.newId found.st
 			variables ctx (Vars {
 				st,

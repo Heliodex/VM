@@ -8,41 +8,39 @@ use str
 use check/ty
 
 ; vars is the variables allowed, or any when any holds. seen is the aliases being expanded.
-pub resolve : env.Ctx -> ast.Syn -> [Str] -> Bool -> [Str] -> Result core.T Str
-resolve ctx syn vars any seen =
-	match syn
-		ast.Syn.Var name pos =>
-			if any or list.contains name vars then
-				Ok (ty.rigid name)
-			else
-				env.errAt ctx pos (name .. " is not a parameter of this type")
-		ast.Syn.List item _ =>
-			let t = resolve ctx item vars any seen ?
-			Ok (ty.listOf t)
-		ast.Syn.Tuple items _ =>
-			let ts = resolveEach ctx items vars any seen ?
-			Ok (ty.tupleOf ts)
-		ast.Syn.Fun a b _ =>
-			let x = resolve ctx a vars any seen ?
-			let y = resolve ctx b vars any seen ?
-			Ok (ty.arrow x y)
-		ast.Syn.Named prefix name args pos =>
-			let k = env.typeKey ctx prefix name pos ?
-			let ts = resolveEach ctx args vars any seen ?
-			let want = env.arityOf ctx k
-			if want != list.length ts then
-				env.errAt ctx pos `{name} takes {str.show_int want} types`
-			else
-				named ctx k name ts pos seen
+pub resolve : env.Ctx -> [Str] -> Bool -> [Str] -> ast.Syn -> Result core.T Str
+resolve ctx vars any seen match
+	ast.Syn.Var name pos =>
+		if any or list.contains name vars then
+			Ok (ty.rigid name)
+		else
+			env.errAt ctx pos (name .. " is not a parameter of this type")
+	ast.Syn.List item _ =>
+		let t = resolve ctx vars any seen item ?
+		Ok (ty.listOf t)
+	ast.Syn.Tuple items _ =>
+		let ts = resolveEach ctx vars any seen items ?
+		Ok (ty.tupleOf ts)
+	ast.Syn.Fun a b _ =>
+		let x = resolve ctx vars any seen a ?
+		let y = resolve ctx vars any seen b ?
+		Ok (ty.arrow x y)
+	ast.Syn.Named prefix name args pos =>
+		let k = env.typeKey ctx prefix name pos ?
+		let ts = resolveEach ctx vars any seen args ?
+		let want = env.arityOf ctx k
+		if want != list.length ts then
+			env.errAt ctx pos `{name} takes {str.show_int want} types`
+		else
+			named ctx k name ts pos seen
 
-pub resolveEach : env.Ctx -> [ast.Syn] -> [Str] -> Bool -> [Str] -> Result [core.T] Str
-resolveEach ctx syns vars any seen =
-	match syns
-		[] => Ok []
-		one :: more =>
-			let t = resolve ctx one vars any seen ?
-			let ts = resolveEach ctx more vars any seen ?
-			Ok (t :: ts)
+pub resolveEach : env.Ctx -> [Str] -> Bool -> [Str] -> [ast.Syn] -> Result [core.T] Str
+resolveEach ctx vars any seen match
+	[] => Ok []
+	one :: more =>
+		let t = resolve ctx vars any seen one ?
+		let ts = resolveEach ctx vars any seen more ?
+		Ok (t :: ts)
 
 ; The type of the key k, given ts: an alias stands for what it names.
 named : env.Ctx -> Str -> Str -> [core.T] -> Int -> [Str] -> Result core.T Str
@@ -55,7 +53,7 @@ named ctx k name ts pos seen =
 					if list.contains k seen then
 						env.errAt ctx pos `the alias {name} refers to itself`
 					else
-						let t = resolve ctx syn info.params False (k :: seen) ?
+						let t = resolve ctx info.params False (k :: seen) syn ?
 						Ok (ty.subst (ty.zip info.params ts map.empty) t)
 				_ => Ok (core.T.Named k ts)
 		None => Ok (core.T.Named k ts)
@@ -78,11 +76,10 @@ firstHidden ctx match
 			found => found
 
 ; That what is pub, named name, mentions no private type.
-pub noLeak : env.Ctx -> [core.T] -> Str -> Int -> Result ~ Str
-noLeak ctx ts name pos =
-	match ts
-		[] => Ok ~
-		t :: more =>
-			match hidden ctx t
-				None => noLeak ctx more name pos
-				Some h => env.errAt ctx pos `{name} is pub, but mentions the type {h}, which is not`
+pub noLeak : env.Ctx -> Str -> Int -> [core.T] -> Result ~ Str
+noLeak ctx name pos match
+	[] => Ok ~
+	t :: more =>
+		match hidden ctx t
+			None => noLeak ctx name pos more
+			Some h => env.errAt ctx pos `{name} is pub, but mentions the type {h}, which is not`

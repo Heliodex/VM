@@ -53,22 +53,21 @@ line ts =
 				Some found => lastLine found.names
 				None => Ok (e, left)
 		tok.Tok { kind = tok.Kind.NL } :: next if not (stream.isSymbol next "|") =>
-			if marks.of e is not None or e is ast.Expr.Try _ _ and asks ts (stream.position rest) then
+			if marks.of e is not None or e is ast.Expr.Try _ _ and asks (stream.position rest) ts then
 				let (following, left) = block next ?
 				Ok (ast.Expr.Line e following at, left)
-			else if e is not ast.Expr.If _ _ _ _ | ast.Expr.Match _ _ _ | ast.Expr.Lam _ _ _ and hasMark ts (stream.position rest) then
+			else if e is not ast.Expr.If _ _ _ _ | ast.Expr.Match _ _ _ | ast.Expr.Lam _ _ _ and hasMark (stream.position rest) ts then
 				stream.errorAt at "a line without let is followed by others only when it is a call with @ on its own arguments"
 			else
 				stream.errorAt (stream.position next) "a block is any number of lets and then one expression"
 		_ => stream.unexpected rest "the end of the line"
 
 ; Whether the line that ends at the position end does so with ?, which makes a check of it.
-asks : [tok.Tok] -> Int -> Bool
-asks ts end =
-	match ts
-		tok.Tok { kind = tok.Kind.Sym "?" } :: tok.Tok { at } :: _ if at == end => True
-		tok.Tok { at } :: more if at < end => asks more end
-		_ => False
+asks : Int -> [tok.Tok] -> Bool
+asks end match
+	tok.Tok { kind = tok.Kind.Sym "?" } :: tok.Tok { at } :: _ if at == end => True
+	tok.Tok { at } :: more if at < end => asks end more
+	_ => False
 
 ; That a let is not written as a definition that ends in match, after its names.
 noMatch : [tok.Tok] -> Result ~ Str
@@ -83,11 +82,10 @@ lastLine match
 	[] => Err ""
 
 ; Whether there is an @ before the position end.
-hasMark : [tok.Tok] -> Int -> Bool
-hasMark ts end =
-	match ts
-		tok.Tok { kind, at } :: more if at < end => kind is tok.Kind.Sym "@" or hasMark more end
-		_ => False
+hasMark : Int -> [tok.Tok] -> Bool
+hasMark end match
+	tok.Tok { kind, at } :: more if at < end => kind is tok.Kind.Sym "@" or hasMark end more
+	_ => False
 
 conditional : [tok.Tok] -> Int -> stream.Parsed ast.Expr
 conditional ts at =

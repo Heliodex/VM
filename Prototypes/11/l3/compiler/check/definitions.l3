@@ -13,17 +13,16 @@ use check/ty
 use check/references
 
 ; A signature's classes, as (variable, class).
-classes : env.Ctx -> [(Str, Str, Int)] -> [Str] -> Result [(Str, Str)] Str
-classes ctx constraints vars =
-	match constraints
-		[] => Ok []
-		(class, var, pos) :: more =>
-			let name = "'" .. var
-			if list.contains name vars then
-				let rest = classes ctx more vars ?
-				Ok ((name, class) :: rest)
-			else
-				env.errAt ctx pos (var .. " is not in the signature")
+classes : env.Ctx -> [Str] -> [(Str, Str, Int)] -> Result [(Str, Str)] Str
+classes ctx vars match
+	[] => Ok []
+	(class, var, pos) :: more =>
+		let name = "'" .. var
+		if list.contains name vars then
+			let rest = classes ctx vars more ?
+			Ok ((name, class) :: rest)
+		else
+			env.errAt ctx pos (var .. " is not in the signature")
 
 runnable : core.T -> Bool
 runnable t = t == ty.arrow ty.tStr ty.tStr or t == ty.arrow ty.tStr (ty.resultOf ty.tStr ty.tStr)
@@ -65,9 +64,9 @@ signatures ctx n last seen match
 		let k = ty.key ctx.mod name
 		declarable ctx name (map.has seen name or env.constAt ctx k is not None) pos ?
 		env.unprefixed ctx name pos ?
-		let t = resolve.resolve ctx signature [] True [] ?
-		let cs = classes ctx constraints (ty.varsIn t []) ?
-		resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
+		let t = resolve.resolve ctx [] True [] signature ?
+		let cs = classes ctx (ty.varsIn [] t) constraints ?
+		resolve.noLeak ctx name pos (if vis > 0 then [t] else []) ?
 		let values = map.put ctx.env.values k (env.GVal { number = n, classes = cs, type_ = t, vis })
 		let main = last and name == "main" and vis > 0
 		let after = { ctx with env.values = values, env.main = (if main then n else ctx.env.main) }
@@ -87,11 +86,10 @@ peel t n found =
 			core.T.Named "->" [a, b] => peel b (n - 1) (a :: found)
 			_ => None
 
-rigids : [(Str, Str)] -> Map Str [Str] -> Map Str [Str]
-rigids constraints found =
-	match constraints
-		[] => found
-		(var, class) :: more => rigids more (map.put found var (class :: option.or_else [] (map.get found var)))
+rigids : Map Str [Str] -> [(Str, Str)] -> Map Str [Str]
+rigids found match
+	[] => found
+	(var, class) :: more => rigids (map.put found var (class :: option.or_else [] (map.get found var))) more
 
 ; That a definition which only matches its last parameter ends in match in its place: one whose whole body is a match on that name, which no arm reads. The parameter of one that ends so is called match, which no name written is.
 endsInMatch : env.Ctx -> [ast.Pat] -> ast.Expr -> Result ~ Str
@@ -122,7 +120,7 @@ definition ctx (ast.Def { name, params = pats, body, at = pos }) =
 	match peel t (list.length pats) []
 		None => env.errAt ctx pos (name .. arrows pats)
 		Some (ts, ret) =>
-			let inside = { ctx with ret = ret, rigid = rigids constraints map.empty }
+			let inside = { ctx with ret = ret, rigid = rigids map.empty constraints }
 			let (cps, ids, st, names) = binding.params inside state.start pats ts binding.noNames ?
 			endsInMatch inside pats body ?
 			let (b, _) = infer.infer (binding.withNames inside names) st body ret ?

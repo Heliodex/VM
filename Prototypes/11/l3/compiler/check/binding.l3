@@ -115,7 +115,7 @@ check ctx st p want names =
 				[] => Ok (core.CPat.Any, st, names)
 				one :: more =>
 					let (c, st2, first) = check ctx st one want names ?
-					others ctx st2 more want pos names first [c] (list.map ast.position alts)
+					others ctx st2 want pos names first [c] (list.map ast.position alts) more
 
 ; A number that a pattern of the first code point of a Str asks for and that is no code point, if there is one.
 noCode : core.CPat -> Option Int
@@ -194,7 +194,7 @@ builtType ctx st k =
 record : env.Ctx -> state.St -> Str -> Str -> [(Str, ast.Pat, Int)] -> Int -> core.T -> Names -> Bound
 record ctx st prefix name fields pos want names =
 	let (k, vars, declared) = env.recordFind ctx prefix name pos ?
-	env.checkNames ctx fields declared [] name ?
+	env.checkNames ctx declared [] name fields ?
 	let us = state.freshN @st (list.length vars)
 	unify.expect ctx @st pos (core.T.Named k us) want ?
 	let types = list.map (\(_, t) -> ty.subst (ty.zip vars us map.empty) t) declared
@@ -209,16 +209,15 @@ written fields name pos =
 		None => ast.Pat.Any pos
 
 ; The alternatives after the first, each of which binds the names it did. before is what was bound ahead of the or-pattern, and pos is where it is.
-others : env.Ctx -> state.St -> [ast.Pat] -> core.T -> Int -> Names -> Names -> [core.CPat] -> [Int] -> Bound
-others ctx st alts want pos before first found spots =
-	match alts
-		[] => Ok (core.CPat.Or (list.reverse found) spots, st, first)
-		alt :: more =>
-			let (c, after, got) = check ctx st alt want (Names { cur = before.cur, count = before.count, later = True, first = first.cur }) ?
-			if got.count == first.count then
-				others ctx after more want pos before first (c :: found) spots
-			else
-				env.errAt ctx pos "every alternative must bind the same names"
+others : env.Ctx -> state.St -> core.T -> Int -> Names -> Names -> [core.CPat] -> [Int] -> [ast.Pat] -> Bound
+others ctx st want pos before first found spots match
+	[] => Ok (core.CPat.Or (list.reverse found) spots, st, first)
+	alt :: more =>
+		let (c, after, got) = check ctx st alt want (Names { cur = before.cur, count = before.count, later = True, first = first.cur }) ?
+		if got.count == first.count then
+			others ctx after want pos before first (c :: found) spots more
+		else
+			env.errAt ctx pos "every alternative must bind the same names"
 
 ; The variable that receives a parameter or a let's value: the name's own when the pattern is a name, so that nothing is copied.
 pub holder : core.CPat -> state.St -> (Int, state.St)

@@ -57,20 +57,19 @@ walkField refs field one =
 	else
 		walkPat ({ refs with reads = map.put refs.reads field True }) one
 
-unusedOnes : Refs -> [(Str, Int)] -> (Str -> Str) -> [(Int, Str)] -> [(Int, Str)]
-unusedOnes refs binders message found =
-	match binders
-		[] => found
-		(n, at) :: more =>
-			if map.get refs.names n is Some True then
-				unusedOnes refs more message found
-			else
-				unusedOnes refs more message ((at, message n) :: found)
+unusedOnes : Refs -> (Str -> Str) -> [(Int, Str)] -> [(Str, Int)] -> [(Int, Str)]
+unusedOnes refs message found match
+	[] => found
+	(n, at) :: more =>
+		if map.get refs.names n is Some True then
+			unusedOnes refs message found more
+		else
+			unusedOnes refs message ((at, message n) :: found) more
 
 ; Leaves the scope of these names, which has been walked into refs: each must be in it.
 pub close : Refs -> [(Str, Int)] -> (Str -> Str) -> Refs
 close refs binders message =
-	let found = unusedOnes refs binders message refs.found
+	let found = unusedOnes refs message refs.found binders
 	let names = list.fold (\left (n, _) -> map.put left n False) refs.names binders
 	{ refs with names, found }
 

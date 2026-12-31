@@ -77,7 +77,7 @@ oneApart x y before =
 			if same a b then
 				oneApart more rest (a :: before)
 			else if allSame more rest then
-				Some (list.reverse before ++ alternatives (merged (distinct (flattened [a, b]) [])) :: more)
+				Some (list.reverse before ++ alternatives (merged (distinct [] (flattened [a, b]))) :: more)
 			else
 				None
 		_ => None
@@ -102,27 +102,25 @@ flattened match
 	one :: more => one :: flattened more
 
 distinct : [ast.Pat] -> [ast.Pat] -> [ast.Pat]
-distinct alts found =
-	match alts
-		[] => list.reverse found
-		one :: more => distinct more (if list.any (\other -> same one other) found then found else one :: found)
+distinct found match
+	[] => list.reverse found
+	one :: more => distinct (if list.any (\other -> same one other) found then found else one :: found) more
 
 ; one and the first of left that it is one pattern with, the others, and which that was.
 absorbed : ast.Pat -> [ast.Pat] -> [ast.Pat] -> Option (ast.Pat, [ast.Pat], ast.Pat)
-absorbed one left before =
-	match left
-		[] => None
-		other :: more =>
-			match combined one other
-				Some both => Some (both, list.reverse before ++ more, other)
-				None => absorbed one more (other :: before)
+absorbed one before match
+	[] => None
+	other :: more =>
+		match combined one other
+			Some both => Some (both, list.reverse before ++ more, other)
+			None => absorbed one (other :: before) more
 
 ; The alternatives with the first two that can be made one, and the second of those.
 joinedOnce : [ast.Pat] -> Option ([ast.Pat], ast.Pat)
 joinedOnce match
 	[] => None
 	one :: more =>
-		match absorbed one more []
+		match absorbed one [] more
 			Some (both, rest, second) => Some (both :: rest, second)
 			None =>
 				let (rest, second) = joinedOnce more ?

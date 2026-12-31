@@ -43,8 +43,8 @@ aliases ctx match
 	[] => Ok ctx
 	ast.Decl.Alias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
 		let k = ty.key ctx.mod name
-		let t = resolve.resolve ctx syn vars False [k] ?
-		resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
+		let t = resolve.resolve ctx vars False [k] syn ?
+		resolve.noLeak ctx name pos (if vis > 0 then [t] else []) ?
 		aliases (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDef.Alias t })) more
 	_ :: more => aliases ctx more
 
@@ -53,44 +53,41 @@ qualified : env.Ctx -> Str -> Str -> Str
 qualified ctx type_ name = if ctx.mod == "prelude" then name else `{type_}.{name}`
 
 ; The constructors of a type as (name, tag, arity), from tag.
-siblings : env.Ctx -> Str -> [(Str, [ast.Syn], Int)] -> Int -> [(Str, Int, Int)]
-siblings ctx type_ ctors tag =
-	match ctors
-		[] => []
-		(name, args, _) :: more => (qualified ctx type_ name, tag, list.length args) :: siblings ctx type_ more (tag + 1)
+siblings : env.Ctx -> Str -> Int -> [(Str, [ast.Syn], Int)] -> [(Str, Int, Int)]
+siblings ctx type_ tag match
+	[] => []
+	(name, args, _) :: more => (qualified ctx type_ name, tag, list.length args) :: siblings ctx type_ (tag + 1) more
 
 ; What a type's constructors are shared: the key and variables of the type, its visibility and the constructors' tags and arities.
 type Shared = { owner : Str, vars : [Str], vis : Int, siblings : [(Str, Int, Int)] }
 
-addCtors : env.Ctx -> [(Str, [ast.Syn], Int)] -> Shared -> Int -> [(Str, [core.T])] -> Result (env.Ctx, [(Str, [core.T])]) Str
-addCtors ctx ctors shared tag found =
-	match ctors
-		[] => Ok (ctx, list.reverse found)
-		(name, args, pos) :: more =>
-			let ts = resolve.resolveEach ctx args shared.vars False [] ?
-			let written = qualified ctx (ty.short shared.owner) name
-			resolve.noLeak ctx (if shared.vis == 2 then ts else []) written pos ?
-			let k = ty.key ctx.mod written
-			match env.ctorAt ctx k
-				Some _ => env.errAt ctx pos `the constructor {written} is declared twice`
-				None if constructors.builtin name and ctx.mod != "prelude" => env.errAt ctx pos (name .. " is a built-in constructor")
-				None =>
-					let info = env.CInfo { owner = shared.owner, tag, vis = shared.vis, fields = ts, siblings = shared.siblings }
-					let after = { ctx with env.ctors = map.put ctx.env.ctors k info }
-					addCtors after more shared (tag + 1) ((written, ts) :: found)
+addCtors : env.Ctx -> Shared -> Int -> [(Str, [core.T])] -> [(Str, [ast.Syn], Int)] -> Result (env.Ctx, [(Str, [core.T])]) Str
+addCtors ctx shared tag found match
+	[] => Ok (ctx, list.reverse found)
+	(name, args, pos) :: more =>
+		let ts = resolve.resolveEach ctx shared.vars False [] args ?
+		let written = qualified ctx (ty.short shared.owner) name
+		resolve.noLeak ctx written pos (if shared.vis == 2 then ts else []) ?
+		let k = ty.key ctx.mod written
+		match env.ctorAt ctx k
+			Some _ => env.errAt ctx pos `the constructor {written} is declared twice`
+			None if constructors.builtin name and ctx.mod != "prelude" => env.errAt ctx pos (name .. " is a built-in constructor")
+			None =>
+				let info = env.CInfo { owner = shared.owner, tag, vis = shared.vis, fields = ts, siblings = shared.siblings }
+				let after = { ctx with env.ctors = map.put ctx.env.ctors k info }
+				addCtors after shared (tag + 1) ((written, ts) :: found) more
 
-recordFields : env.Ctx -> [(Str, ast.Syn, Int)] -> [Str] -> Int -> [Str] -> Result [(Str, core.T)] Str
-recordFields ctx fields vars vis seen =
-	match fields
-		[] => Ok []
-		(name, syn, pos) :: more =>
-			if list.contains name seen then
-				env.errAt ctx pos (name .. " is declared twice")
-			else
-				let t = resolve.resolve ctx syn vars False [] ?
-				resolve.noLeak ctx (if vis == 2 then [t] else []) name pos ?
-				let rest = recordFields ctx more vars vis (name :: seen) ?
-				Ok ((name, t) :: rest)
+recordFields : env.Ctx -> [Str] -> Int -> [Str] -> [(Str, ast.Syn, Int)] -> Result [(Str, core.T)] Str
+recordFields ctx vars vis seen match
+	[] => Ok []
+	(name, syn, pos) :: more =>
+		if list.contains name seen then
+			env.errAt ctx pos (name .. " is declared twice")
+		else
+			let t = resolve.resolve ctx vars False [] syn ?
+			resolve.noLeak ctx name pos (if vis == 2 then [t] else []) ?
+			let rest = recordFields ctx vars vis (name :: seen) more ?
+			Ok ((name, t) :: rest)
 
 ; The constructors and fields of each type.
 pub types : env.Ctx -> [ast.Decl] -> Result env.Ctx Str
@@ -100,10 +97,10 @@ types ctx match
 		let k = ty.key ctx.mod name
 		match body
 			ast.TBody.Sum ctors =>
-				let shared = Shared { owner = k, vars, vis, siblings = siblings ctx name ctors 0 }
-				let (after, found) = addCtors ctx ctors shared 0 [] ?
+				let shared = Shared { owner = k, vars, vis, siblings = siblings ctx name 0 ctors }
+				let (after, found) = addCtors ctx shared 0 [] ctors ?
 				types (env.setType after k (env.TInfo { vis, params = vars, def = env.TDef.Sum found })) more
 			ast.TBody.Rec written =>
-				let fields = recordFields ctx written vars vis [] ?
+				let fields = recordFields ctx vars vis [] written ?
 				types (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDef.Rec fields })) more
 	_ :: more => types ctx more
