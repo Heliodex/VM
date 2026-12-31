@@ -136,7 +136,7 @@ table op a b =
 		"+" =>
 			match (a, b)
 				("Int", "Int") | ("NonZero", "NonZero") => "Int"
-				("Positive", "Positive") | ("Positive", "Natural") | ("Natural", "Positive") => "Positive"
+				("Positive", "Positive" | "Natural") | ("Natural", "Positive") => "Positive"
 				("Natural", "Natural") => "Natural"
 				_ => ""
 		"-" =>
@@ -147,8 +147,8 @@ table op a b =
 			match (a, b)
 				("Int", "Int") => "Int"
 				("Positive", "Positive") => "Positive"
-				("Natural", "Natural") | ("Natural", "Positive") | ("Positive", "Natural") => "Natural"
-				("NonZero", "NonZero") | ("NonZero", "Positive") | ("Positive", "NonZero") => "NonZero"
+				("Natural", "Natural" | "Positive") | ("Positive", "Natural") => "Natural"
+				("NonZero", "NonZero" | "Positive") | ("Positive", "NonZero") => "NonZero"
 				_ => ""
 		"/" =>
 			match (a, b)

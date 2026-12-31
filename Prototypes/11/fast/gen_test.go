@@ -1168,6 +1168,8 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 
 			if a.binds != nil && !g.used[n] {
 				pattern = regexp.MustCompile(`\b`+n+`\b`).ReplaceAllString(strings.TrimSuffix(pattern, " as "+n), "_")
+				// Without the name, the two alternatives differ in one part, and are written as one.
+				pattern = strings.Replace(pattern, "Shape.Rect 0 _ | Shape.Rect _ _", "Shape.Rect (0 | _) _", 1)
 			}
 
 			fmt.Fprintf(&b, "%s\t%s%s =>\n%s", tabs, pattern, guard, body)

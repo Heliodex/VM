@@ -37,7 +37,7 @@ toLineEnd text =
 ; Whether nothing is left on the line.
 pub restBlank : [Int] -> Bool
 restBlank match
-	' ' :: rest | '\t' :: rest | '\r' :: rest => restBlank rest
+	(' ' | '\t' | '\r') :: rest => restBlank rest
 	[] | '\n' :: _ => True
 	_ => False
 

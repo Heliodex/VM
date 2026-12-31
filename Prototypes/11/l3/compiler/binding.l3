@@ -3,8 +3,10 @@ use ast
 use core
 use cover
 use env
+use joined
 use list
 use map
+use rewrite
 use state
 use str
 use ty
@@ -268,12 +270,15 @@ unpack pats ids body =
 				_ => core.Core.Match (core.Core.Local id) [core.CArm { pattern = p, guard = [], body = unpack ps more body }]
 		_ => body
 
-; That every alternative of p's or-patterns can be reached, after what has been seen.
-pub live : env.Ctx -> cover.Seen -> core.CPat -> Result ~ Str
-live ctx seen p =
+; That every alternative of p's or-patterns can be reached, after what has been seen, and then that none of them differ in only one part. written is p as it is written.
+pub live : env.Ctx -> cover.Seen -> ast.Pat -> core.CPat -> Result ~ Str
+live ctx seen source p =
 	match cover.dead seen p
 		Some at => env.errAt ctx at "this alternative is never reached"
-		None => Ok ~
+		None =>
+			match joined.unjoined source
+				Some (second, one) => env.errAt ctx (position second) `alternatives that differ in one part are one pattern: write {rewrite.pattern one}`
+				None => Ok ~
 
 ; Parameters of a lambda or a definition, with their types: each a pattern that every value matches. Gives the patterns and the variables that receive them.
 pub params : env.Ctx -> state.St -> [ast.Pat] -> [core.T] -> Names -> Result ([core.CPat], [Int], state.St, Names) Str
@@ -281,7 +286,7 @@ params ctx st pats ts names =
 	match (pats, ts)
 		(p :: more, t :: rest) =>
 			let c = check ctx @st p t @names ?
-			live ctx cover.nothing c ?
+			live ctx cover.nothing p c ?
 			if cover.irrefutable c then
 				let id = holder c @st
 				let (cs, ids) = params ctx @st more rest @names ?

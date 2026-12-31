@@ -118,7 +118,7 @@ stating infer ctx st left found body want =
 	let (states, binds) = rebound @st found.names had
 	let parts = cps ++ binds
 	let p = single parts (core.CPat.Prod parts)
-	binding.live ctx cover.nothing p ?
+	binding.live ctx cover.nothing (ast.Pat.Tuple patterns pos) p ?
 	if cover.irrefutable p then
 		let id = binding.holder p @st
 		let inside = binding.withNames ctx names

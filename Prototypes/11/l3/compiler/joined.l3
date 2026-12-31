@@ -1,0 +1,167 @@
+; Alternatives of an or-pattern that differ in only one part, which are one pattern with the alternatives in that part (../SPEC.md, "Alternatives that differ in one part").
+use ast
+use list
+
+; Two patterns with the same head: the parts of each, in the same order, and what makes a pattern of the head with other parts.
+type Aligned = { left : [ast.Pat], right : [ast.Pat], made : [ast.Pat] -> ast.Pat }
+
+aligned : ast.Pat -> ast.Pat -> Option Aligned
+aligned a b =
+	match (a, b)
+		(ast.Pat.Tuple x at, ast.Pat.Tuple y _) => Some (Aligned { left = x, right = y, made = \ps -> ast.Pat.Tuple ps at })
+		(ast.Pat.List x at, ast.Pat.List y _) if list.length x == list.length y => Some (Aligned { left = x, right = y, made = \ps -> ast.Pat.List ps at })
+		(ast.Pat.Cons h t at, ast.Pat.Cons i u _) => Some (Aligned { left = [h, t], right = [i, u], made = \ps -> paired (\head tail -> ast.Pat.Cons head tail at) a ps })
+		(ast.Pat.StrCons h t at, ast.Pat.StrCons i u _) => Some (Aligned { left = [h, t], right = [i, u], made = \ps -> paired (\head tail -> ast.Pat.StrCons head tail at) a ps })
+		(ast.Pat.Ctor m n x at, ast.Pat.Ctor o p y _) if m == o and n == p => Some (Aligned { left = x, right = y, made = \ps -> ast.Pat.Ctor m n ps at })
+		(ast.Pat.Record m n x at, ast.Pat.Record o p y _) if m == o and n == p =>
+			; A field that one leaves out is _ there.
+			let names = fieldNames x ++ list.filter (\name -> not (list.contains name (fieldNames x))) (fieldNames y)
+			Some (Aligned { left = fieldsAs names x at, right = fieldsAs names y at, made = \ps -> ast.Pat.Record m n (fields names ps at) at })
+		(ast.Pat.As x n at, ast.Pat.As y o _) if n == o => Some (Aligned { left = [x], right = [y], made = \ps -> wrapped (\inner -> ast.Pat.As inner n at) a ps })
+		_ => None
+
+paired : (ast.Pat -> ast.Pat -> ast.Pat) -> ast.Pat -> [ast.Pat] -> ast.Pat
+paired make other match
+	[x, y] => make x y
+	_ => other
+
+wrapped : (ast.Pat -> ast.Pat) -> ast.Pat -> [ast.Pat] -> ast.Pat
+wrapped make other match
+	[x] => make x
+	_ => other
+
+fieldNames : [(Str, ast.Pat, Int)] -> [Str]
+fieldNames fs = list.map (\(name, _, _) -> name) fs
+
+fieldsAs : [Str] -> [(Str, ast.Pat, Int)] -> Int -> [ast.Pat]
+fieldsAs names fs at =
+	list.map (\name ->
+		match list.find (\(field, _, _) -> field == name) fs
+			Some (_, p, _) => p
+			None => ast.Pat.Any at) names
+
+fields : [Str] -> [ast.Pat] -> Int -> [(Str, ast.Pat, Int)]
+fields names ps at =
+	match (names, ps)
+		(name :: more, p :: rest) => (name, p, at) :: fields more rest at
+		_ => []
+
+; Whether two patterns are written alike, wherever they are.
+same : ast.Pat -> ast.Pat -> Bool
+same a b =
+	match (a, b)
+		(ast.Pat.Any _, ast.Pat.Any _) => True
+		(ast.Pat.Var x _, ast.Pat.Var y _) | (ast.Pat.Text x _, ast.Pat.Text y _) => x == y
+		(ast.Pat.Num x _ | ast.Pat.Char x _, ast.Pat.Num y _ | ast.Pat.Char y _) => x == y
+		(ast.Pat.Alt x _, ast.Pat.Alt y _) => allSame x y
+		(ast.Pat.Succ x _, ast.Pat.Succ y _) => same x y
+		(ast.Pat.Prefix s x _, ast.Pat.Prefix t y _) => s == t and same x y
+		_ =>
+			match aligned a b
+				Some (Aligned { left, right }) => allSame left right
+				None => False
+
+allSame : [ast.Pat] -> [ast.Pat] -> Bool
+allSame x y =
+	match (x, y)
+		([], []) => True
+		(a :: more, b :: rest) => same a b and allSame more rest
+		_ => False
+
+; The parts of one side, with the two that differ as alternatives, if only one differs. before is those that are alike, the last first.
+oneApart : [ast.Pat] -> [ast.Pat] -> [ast.Pat] -> Option [ast.Pat]
+oneApart x y before =
+	match (x, y)
+		(a :: more, b :: rest) =>
+			if same a b then
+				oneApart more rest (a :: before)
+			else if allSame more rest then
+				Some (list.reverse before ++ alternatives (merged (distinct (flattened [a, b]) [])) :: more)
+			else
+				None
+		_ => None
+
+; The one pattern that two are, if they differ in only one part.
+combined : ast.Pat -> ast.Pat -> Option ast.Pat
+combined a b =
+	match aligned a b
+		Some (Aligned { left, right, made }) =>
+			match oneApart left right []
+				Some ps => Some (made ps)
+				None => None
+		None => None
+
+alternatives : [ast.Pat] -> ast.Pat
+alternatives match
+	[one] => one
+	all => ast.Pat.Alt all 0
+
+; The alternatives, with those of alternatives among them in their place.
+flattened : [ast.Pat] -> [ast.Pat]
+flattened match
+	[] => []
+	ast.Pat.Alt inner _ :: more => flattened inner ++ flattened more
+	one :: more => one :: flattened more
+
+distinct : [ast.Pat] -> [ast.Pat] -> [ast.Pat]
+distinct alts found =
+	match alts
+		[] => list.reverse found
+		one :: more => distinct more (if list.any (\other -> same one other) found then found else one :: found)
+
+; one and the first of left that it is one pattern with, the others, and which that was.
+absorbed : ast.Pat -> [ast.Pat] -> [ast.Pat] -> Option (ast.Pat, [ast.Pat], ast.Pat)
+absorbed one left before =
+	match left
+		[] => None
+		other :: more =>
+			match combined one other
+				Some both => Some (both, list.reverse before ++ more, other)
+				None => absorbed one more (other :: before)
+
+; The alternatives with the first two that can be made one, and the second of those.
+joinedOnce : [ast.Pat] -> Option ([ast.Pat], ast.Pat)
+joinedOnce match
+	[] => None
+	one :: more =>
+		match absorbed one more []
+			Some (both, rest, second) => Some (both :: rest, second)
+			None =>
+				match joinedOnce more
+					Some (rest, second) => Some (one :: rest, second)
+					None => None
+
+; The alternatives until no two can be made one.
+merged : [ast.Pat] -> [ast.Pat]
+merged alts =
+	match joinedOnce alts
+		Some (next, _) => merged next
+		None => alts
+
+parts : ast.Pat -> [ast.Pat]
+parts match
+	ast.Pat.Tuple items _ | ast.Pat.List items _ | ast.Pat.Alt items _ => items
+	ast.Pat.Cons h t _ | ast.Pat.StrCons h t _ => [h, t]
+	ast.Pat.Ctor _ _ args _ => args
+	ast.Pat.Record _ _ fs _ => list.map (\(_, p, _) -> p) fs
+	ast.Pat.As inner _ _ | ast.Pat.Succ inner _ | ast.Pat.Prefix _ inner _ => [inner]
+	_ => []
+
+; The first or-pattern in p, the outermost first, with alternatives that are to be one: the second of two of them, and what to write for the or-pattern.
+pub unjoined : ast.Pat -> Option (ast.Pat, ast.Pat)
+unjoined p =
+	match p
+		ast.Pat.Alt alts _ =>
+			let all = flattened alts
+			match joinedOnce all
+				Some (next, second) => Some (second, alternatives (merged next))
+				None => foundIn all
+		_ => foundIn (parts p)
+
+foundIn : [ast.Pat] -> Option (ast.Pat, ast.Pat)
+foundIn match
+	[] => None
+	one :: more =>
+		match unjoined one
+			None => foundIn more
+			first => first

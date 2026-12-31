@@ -329,7 +329,7 @@ env.at ctx pos (bare t) ?
 
 ### Alternatives that differ in one part
 
-**Not implemented yet.** Two alternatives of an or-pattern that differ in only one part are written as one pattern, with the alternatives in that part:
+Two alternatives of an or-pattern that differ in only one part are written as one pattern, with the alternatives in that part:
 
 ```
 ' ' :: rest | '\t' :: rest         ; error: write (' ' | '\t') :: rest

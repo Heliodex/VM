@@ -404,7 +404,7 @@ fieldInit ts =
 	let at = stream.position ts
 	let (name, rest) = stream.lowerName ts ?
 	match rest
-		tok.Tok { kind = tok.Kind.Sym "," } :: _ | tok.Tok { kind = tok.Kind.Sym "}" } :: _ => Ok ((name, ast.Expr.Name name at, at), rest)
+		tok.Tok { kind = tok.Kind.Sym ("," | "}") } :: _ => Ok ((name, ast.Expr.Name name at, at), rest)
 		tok.Tok { kind = tok.Kind.Sym ".", at = dot } :: _ => stream.errorAt dot "a path such as a.b = goes only after with: give the whole field a value"
 		_ =>
 			let afterEquals = stream.expect rest "=" ?
@@ -420,7 +420,7 @@ change ts =
 	let (name, rest) = stream.lowerName ts ?
 	let (path, afterPath) = steps rest [(name, at)] ?
 	match afterPath
-		tok.Tok { kind = tok.Kind.Sym "," } :: _ | tok.Tok { kind = tok.Kind.Sym "}" } :: _ =>
+		tok.Tok { kind = tok.Kind.Sym ("," | "}") } :: _ =>
 			match path
 				[_] => Ok (Change { path, value = ast.Expr.Name name at }, afterPath)
 				_ => stream.errorAt at "a path needs = and a value"

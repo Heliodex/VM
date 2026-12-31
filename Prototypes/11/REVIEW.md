@@ -360,6 +360,20 @@ Medians of 7 alternating runs, before → after the split, 4 cores with a load o
 | A line with marks is as before, and so is `let _ = f @st x ?`, also where the value beside the state is `~`: the line `f @st x ?` would give back the state only. | The spec says a line with state marks is as before. | | |
 | The comparison with Prototype 10 gives it a check as `let _ = …`, and leaves out what Prototype 11 refuses in words about a check. | Only Prototype 11 has them. | | `checkLines`, `checksApart` in `same_test.go` |
 
+## Alternatives that differ in one part
+
+`../l3/SPEC.md`, "Alternatives that differ in one part". It is looked for in the syntax (`joined.l3`), after the reachability of the pattern's alternatives (`live` in `binding.l3`).
+
+**The spec is wrong in one case.** Where alternatives bind the same names and overlap, what the error says to write can bind them otherwise: `(1, x, _) | (x, _, 2) | (3, x, _)` is to be `(1 | 3, x, _) | (x, _, 2)`, and `(3, 4, 2)` then gives `x` as 4, not 3. The rule is kept as written, since it asks this of "any two alternatives". To narrow it: only alternatives beside one another (`absorbed` in `joined.l3`).
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| The alternatives of an or-pattern in brackets among others count as of the one or-pattern: `((1, 2) \| (3, 4)) \| (1, 5)` is refused. | The brackets change nothing. | Only those written side by side. | `flattened` |
+| The message writes the whole or-pattern, the outermost first, with each two merged that can be, from the left. There can be other ways to merge them. | One message says all that is to be done. | Only the first two. | `unjoined` |
+| A number and a character of the same value are alike. A list and a `::`, or a string and `:.`, are different heads. A field left out of a record pattern is `_`. | The first says what is matched; the others are other ways to write a pattern, which the spec says nothing of. | Compare what is matched. | `same`, `aligned` |
+| It is reported after "this alternative is never reached", so `(1, _) \| (1, 2)` gets that. | The merged pattern would be refused for it. | First. | `live` |
+| The comparison with Prototype 10 leaves out a program with such alternatives; `TestStrPatternsRandom` counts them. | Only Prototype 11 refuses them. | | `unjoinedApart` in `same_test.go` |
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:

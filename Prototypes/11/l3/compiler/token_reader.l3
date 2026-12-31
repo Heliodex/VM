@@ -72,7 +72,7 @@ quoted text quote back width at =
 pub chunk : [Int] -> [Int] -> Int -> tok.Place -> Result (Str, [Int], Int) Str
 chunk text back width at =
 	match text
-		[] | '\n' :: _ | '{' :: _ | '`' :: _ => Ok (chars.str_of (list.reverse back), text, width)
+		[] | ('\n' | '{' | '`') :: _ => Ok (chars.str_of (list.reverse back), text, width)
 		'}' :: _ => tok.error (tok.Place { line = at.line, col = at.col + width }) "write \\} for a } in a backtick string"
 		'\\' :: e :: rest =>
 			match escape e '`'

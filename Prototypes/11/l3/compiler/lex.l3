@@ -32,7 +32,7 @@ scan text cursor =
 		; A comment takes no columns: only a line break or the end follows it.
 		';' :: _ => scan (chars.toLineEnd text) ({ cursor with spaced = True })
 		'\t' :: _ if cursor.fresh => indentation text cursor 0
-		' ' :: rest | '\r' :: rest | '\t' :: rest => blank text rest cursor
+		(' ' | '\r' | '\t') :: rest => blank text rest cursor
 		'`' :: rest =>
 			let (left, next) = backtick rest cursor ?
 			scan left next
@@ -47,7 +47,7 @@ indentation text cursor tabs =
 skipSpaces : [Int] -> Int -> ([Int], Int)
 skipSpaces text n =
 	match text
-		' ' :: rest | '\r' :: rest => skipSpaces rest (n + 1)
+		(' ' | '\r') :: rest => skipSpaces rest (n + 1)
 		_ => (text, n)
 
 ; Space that is not the tabs a line starts with. A line that layout reads may not start with spaces, unless nothing is on it.
@@ -57,7 +57,7 @@ blank text rest cursor =
 		' ' :: _ if cursor.fresh and layout.readsLayout cursor.state.frames =>
 			let (left, n) = skipSpaces text 0
 			match left
-				[] | '\n' :: _ | ';' :: _ => scan left ({ forward cursor n with spaced = True })
+				[] | ('\n' | ';') :: _ => scan left ({ forward cursor n with spaced = True })
 				_ => tok.error cursor.at "a line is indented with tabs, not spaces"
 		_ => scan rest ({ forward cursor 1 with spaced = True })
 
@@ -177,7 +177,7 @@ braces text cursor depth at =
 		[] | '\n' :: _ => tok.error at "this { is not closed: a backtick string is on one line"
 		';' :: _ => tok.error cursor.at "a comment cannot be inside a backtick string"
 		'`' :: _ => tok.error cursor.at "a backtick string cannot be inside the braces of another"
-		' ' :: rest | '\r' :: rest | '\t' :: rest => braces rest ({ forward cursor 1 with spaced = True }) depth at
+		(' ' | '\r' | '\t') :: rest => braces rest ({ forward cursor 1 with spaced = True }) depth at
 		'}' :: rest if depth == 0 =>
 			if cursor.state.done is tok.Tok { kind = tok.Kind.Sym "{" } :: _ then
 				tok.error at "there is nothing between { and }"

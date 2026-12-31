@@ -346,7 +346,7 @@ func TestStrPatternsRandom(t *testing.T) {
 	// No pattern looks past 4 code points, so 5 are enough to tell any two apart.
 	inputs := strings4(append(slices.Clone(strAlphabet), 'z'), 5)
 
-	var accepted, unreached, uncovered, orAlts int
+	var accepted, unreached, uncovered, unjoined, orAlts int
 
 	for trial := range trials {
 		var (
@@ -492,6 +492,11 @@ func TestStrPatternsRandom(t *testing.T) {
 			unreached++
 
 			continue
+		case err != nil && strings.Contains(err.Error(), "differ in one part"):
+			// Whether it is also a match with a dead arm is not asked: an arm before may have been refused first.
+			unjoined++
+
+			continue
 		case dead:
 			t.Fatalf("trial %d: an arm is never reached, but: %v\n%s", trial, err, src.String())
 		case err != nil && strings.Contains(err.Error(), "does not cover"):
@@ -529,9 +534,9 @@ func TestStrPatternsRandom(t *testing.T) {
 		}
 	}
 
-	t.Logf("%d accepted, %d with an arm never reached, %d not covering", accepted, unreached, uncovered)
+	t.Logf("%d accepted, %d with an arm never reached, %d not covering, %d with alternatives to be one", accepted, unreached, uncovered, unjoined)
 
 	if accepted < trials/5 || unreached < trials/20 || uncovered < trials/20 || orAlts == 0 {
-		t.Errorf("the trials are too alike: %d accepted, %d unreached, %d uncovered", accepted, unreached, uncovered)
+		t.Errorf("the trials are too alike: %d accepted, %d unreached, %d uncovered, %d to be joined", accepted, unreached, uncovered, unjoined)
 	}
 }

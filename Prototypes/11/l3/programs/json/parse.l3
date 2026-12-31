@@ -12,7 +12,7 @@ alias Read = Result (v.Json, [Int]) Error
 ws : [Int] -> [Int]
 ws l =
 	match l
-		' ' :: rest | '\n' :: rest | '\t' :: rest | '\r' :: rest => ws rest
+		(' ' | '\n' | '\t' | '\r') :: rest => ws rest
 		_ => l
 
 isDigit : Int -> Bool

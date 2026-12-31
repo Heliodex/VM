@@ -45,3 +45,42 @@ argument e =
 	match e
 		ast.Expr.Int _ _ | ast.Expr.Char _ _ | ast.Expr.Str _ _ | ast.Expr.Name _ _ | ast.Expr.Qual _ _ _ | ast.Expr.Field _ _ _ => expression e
 		_ => `({expression e})`
+
+; A pattern, where loose is how much it may be: 0 for any, 1 for what :: and | may hold, 2 for a head of ::, 3 for what needs no brackets as a constructor's value.
+bracketed : Int -> Int -> Str -> Str
+bracketed loose most written = if loose > most then `({written})` else written
+
+within : Int -> ast.Pat -> Str
+within loose match
+	ast.Pat.Any _ => "_"
+	ast.Pat.Var name _ => name
+	ast.Pat.Num n _ => str.show_int n
+	ast.Pat.Char c _ => character c
+	ast.Pat.Text s _ => text s
+	ast.Pat.Tuple items _ => `({listed items})`
+	ast.Pat.List items _ => `[{listed items}]`
+	ast.Pat.Alt alts _ => bracketed loose 0 (str.join " | " (list.map (\p -> within 1 p) alts))
+	ast.Pat.As inner name _ => bracketed loose 0 `{within 3 inner} as {name}`
+	ast.Pat.Cons h t _ => bracketed loose 1 `{within 2 h} :: {within 1 t}`
+	ast.Pat.StrCons h t _ => bracketed loose 1 `{within 2 h} :. {within 1 t}`
+	ast.Pat.Prefix s after _ => bracketed loose 1 `{text s} .. {within 3 after}`
+	ast.Pat.Succ inner _ => bracketed loose 2 `{within 3 inner} + 1`
+	ast.Pat.Ctor prefix name args _ =>
+		let written = if prefix == "" then name else `{prefix}.{name}`
+		if args is [] then written else bracketed loose 2 (str.join " " (written :: list.map (\p -> within 3 p) args))
+	ast.Pat.Record prefix name fields _ =>
+		let written = if prefix == "" then name else `{prefix}.{name}`
+		let inside = str.join ", " (list.map field fields)
+		`{written} \{ {inside} \}`
+
+listed : [ast.Pat] -> Str
+listed items = str.join ", " (list.map (\p -> within 0 p) items)
+
+field : (Str, ast.Pat, Int) -> Str
+field (name, p, _) =
+	match p
+		ast.Pat.Var own _ if own == name => name
+		_ => `{name} = {within 0 p}`
+
+pub pattern : ast.Pat -> Str
+pattern p = within 0 p

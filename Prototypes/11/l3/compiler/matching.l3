@@ -17,7 +17,7 @@ letting infer ctx st pat value body want =
 	let v = infer ctx @st value vt ?
 	let names = binding.noNames
 	let p = binding.check ctx @st pat vt @names ?
-	binding.live ctx cover.nothing p ?
+	binding.live ctx cover.nothing pat p ?
 	needsLet ctx st pat value vt ?
 	if cover.irrefutable p then
 		let id = binding.holder p @st
@@ -88,7 +88,7 @@ arms infer ctx st left scrutinee want seen found =
 			let inside = binding.withNames ctx names
 			let g = guarded infer inside @st guard at ?
 			if cover.reached seen p then
-				binding.live ctx seen p ?
+				binding.live ctx seen pat p ?
 				let b = infer inside @st body want ?
 				arms infer ctx st more scrutinee want (if g is [] then cover.covering seen p else seen) (core.CArm { pattern = p, guard = g, body = b } :: found)
 			else
@@ -114,5 +114,5 @@ testing infer ctx st value pat pos want =
 			let vt = state.fresh @st
 			let v = infer ctx @st value vt ?
 			let (p, after, _) = binding.check ctx st pat vt binding.noNames ?
-			binding.live ctx cover.nothing p ?
+			binding.live ctx cover.nothing pat p ?
 			Ok (core.Core.Match v [core.CArm { pattern = p, guard = [], body = core.Core.Int 1 }, core.CArm { pattern = core.CPat.Any, guard = [], body = core.Core.Int 0 }], after)
