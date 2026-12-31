@@ -123,6 +123,24 @@ let describe = \x ->
 - A lambda sees the names around it.
 - A call in tail position uses no stack.
 
+### A function that matches its last parameter
+
+**Not implemented yet.** A function may write `match` in place of its last parameter and of `=`, with the arms below it:
+
+```
+map : (a -> b) -> [a] -> [b]
+map f match
+	[] => []
+	x :: xs => f x :: map f xs
+```
+
+- `name p1 … pn match` takes one parameter more than it names. That last one has no name, and is what the arms match.
+- The arms are those of a `match`, indented by one tab, with the same patterns, guards, coverage and state marks.
+- Only a top-level definition can be written so: not a lambda, a `let` or a test.
+- **It is the only way to write such a function.** A definition whose whole body is a `match` on its last parameter, which no arm reads, is an error that says to write it so. A `match` on anything else, on a parameter that is not the last, on a tuple of them, or after a `let` is written as before, and so is one whose arms read the parameter.
+
+**Why:** functions that only take their last parameter apart are common, and named it just to match it.
+
 ### No shadowing
 
 A name is not bound while it already means something. A local, whether a parameter, a lambda's parameter, a name in a `let` or an arm's pattern (after `as` and from a record's field too) or a test's variable, may not have the name of:
