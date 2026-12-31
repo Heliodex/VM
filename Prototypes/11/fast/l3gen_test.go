@@ -143,6 +143,8 @@ var (
 			"[Pat] i",
 			"Pat s i",
 			"Pat i",
+			"s Pat i",
+			"Pat i",
 		},
 		"Syn":   {"s i", "s s [Syn] i", "Syn i", "[Syn] i", "Syn Syn i"},
 		"TBody": {"[(s [Syn] i)]", "[(s Syn i)]"},

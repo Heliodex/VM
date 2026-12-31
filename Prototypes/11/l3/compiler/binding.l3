@@ -83,7 +83,7 @@ check ctx st p want names =
 		ast.PPrefix s after pos =>
 			unify.expect ctx @st pos ty.tStr want ?
 			let c = check ctx @st after ty.tStr @names ?
-			Ok (core.CPrefix (str.chars s) c, st, names)
+			Ok (core.CPrefix s c, st, names)
 		ast.PConsP h t pos =>
 			let u = state.fresh @st
 			unify.expect ctx @st pos (ty.listOf u) want ?

@@ -1,5 +1,4 @@
 ; Unification and the classes a type must have. An unknown remembers the classes asked of it, and they are asked of what it is bound to.
-use chars
 use core
 use env
 use list
@@ -59,9 +58,9 @@ need ctx st t class seen =
 				if list.contains class have or (class == "Eq" and list.contains "Key" have) then
 					Ok st
 				else
-					match str.chars name
-						_ :: v => Err `this needs {class} {chars.str_of v} in the signature`
-						[] => Err bad
+					match name
+						_ :: v => Err `this needs {class} {v} in the signature`
+						"" => Err bad
 			else if class == "Ord" or name == "->" then
 				Err bad
 			else if name is "Bool" | "~" then

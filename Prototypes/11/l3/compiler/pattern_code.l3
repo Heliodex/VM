@@ -225,7 +225,7 @@ lead p =
 			(c :: more, end)
 		core.CPrefix codes t =>
 			let (more, end) = lead t
-			(codes ++ more, end)
+			(str.chars codes ++ more, end)
 		_ => ([], p)
 
 ; The UTF-8 bytes of code points.

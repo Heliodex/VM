@@ -1,5 +1,4 @@
 ; Types and the names in them. A signature's variables are constants while its body is checked, named with a quote ("'a"), and are replaced by new unknowns where the definition is used.
-use chars
 use core
 use list
 use map
@@ -54,22 +53,21 @@ pub rigid : Str -> core.T
 rigid name = core.TC ("'" .. name) []
 
 pub isRigid : Str -> Bool
-isRigid name = str.chars name is '\'' :: _
+isRigid name = name is "'" .. _
 
 ; A file's name of this kind.
 pub key : Str -> Str -> Str
 key path name = `{path}:{name}`
 
-lastPart : [Int] -> [Int] -> Str
-lastPart cs found =
-	match cs
-		[] => chars.str_of (list.reverse found)
-		':' :: more => lastPart more []
-		c :: more => lastPart more (c :: found)
+lastPart : [Str] -> Str -> Str
+lastPart parts found =
+	match parts
+		[] => found
+		part :: more => lastPart more part
 
 ; The name of a key, without the file's path.
 pub short : Str -> Str
-short name = lastPart (str.chars name) []
+short name = lastPart (str.split ':' name) name
 
 ; Replaces the names of a declaration's or signature's variables.
 pub subst : Map Str core.T -> core.T -> core.T

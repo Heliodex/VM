@@ -1,5 +1,4 @@
 ; The unknowns: how many there are, what each is bound to, and how a type is written with them.
-use chars
 use core
 use list
 use map
@@ -86,9 +85,9 @@ render st t inner =
 				_ => "->"
 		core.TC name args =>
 			if ty.isRigid name then
-				match str.chars name
-					_ :: rest => chars.str_of rest
-					[] => name
+				match name
+					_ :: rest => rest
+					"" => name
 			else
 				match args
 					[] => ty.short name

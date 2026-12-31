@@ -44,7 +44,7 @@ pub(all) type CPat =
 	; :: on a Str: the first code point, and the Str after it.
 	| CStrCons CPat CPat
 	; A Str that begins with these code points, of which there is one at least, and what matches the Str after them.
-	| CPrefix [Int] CPat
+	| CPrefix Str CPat
 
 ; A type a property's values are made from. Each of its constructors has a name, the types of its values and, for a record, the names of its fields.
 pub(all) type PDef = { key : Str, params : [Str], record : Bool, ctors : [(Str, [T], [Str])] }

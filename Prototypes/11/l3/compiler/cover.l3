@@ -50,13 +50,13 @@ coverOf p =
 		core.CTag tag siblings args => Headed (HCon tag) args (ctorHeads siblings)
 
 textCover : Str -> Cover
-textCover s = if s == "" then Headed (HCon 0) [] strHeads else prefixCover (str.chars s) (core.CText "")
+textCover s = if s == "" then Headed (HCon 0) [] strHeads else prefixCover s (core.CText "")
 
-prefixCover : [Int] -> core.CPat -> Cover
-prefixCover codes after =
-	match codes
-		[] => coverOf after
-		c :: more => Headed (HCon 1) [core.CNum c, if more is [] then after else core.CPrefix more after] strHeads
+prefixCover : Str -> core.CPat -> Cover
+prefixCover s after =
+	match s
+		"" => coverOf after
+		c :: more => Headed (HCon 1) [core.CNum c, if more == "" then after else core.CPrefix more after] strHeads
 
 wilds : Int -> [core.CPat] -> [core.CPat]
 wilds n rest = if n < 1 then rest else core.CAny :: wilds (n - 1) rest
