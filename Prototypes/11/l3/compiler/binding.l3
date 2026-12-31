@@ -74,6 +74,16 @@ check ctx st p want names =
 			let u = state.fresh @st
 			unify.expect ctx @st pos (ty.listOf u) want ?
 			checkList ctx st items u names
+		; :: is a Str's where one is known to be matched, and else a list's.
+		ast.PConsP h t _ if unify.isStr st want =>
+			let a = check ctx @st h ty.tInt @names ?
+			let _ = someCode ctx (noCode a) (position h) ?
+			let b = check ctx @st t ty.tStr @names ?
+			Ok (core.CStrCons a b, st, names)
+		ast.PPrefix s after pos =>
+			unify.expect ctx @st pos ty.tStr want ?
+			let c = check ctx @st after ty.tStr @names ?
+			Ok (core.CPrefix (str.chars s) c, st, names)
 		ast.PConsP h t pos =>
 			let u = state.fresh @st
 			unify.expect ctx @st pos (ty.listOf u) want ?
@@ -92,6 +102,30 @@ check ctx st p want names =
 				one :: more =>
 					let (c, st2, first) = check ctx st one want names ?
 					others ctx st2 more want pos names first [c] (list.map position alts)
+
+; A number that a pattern of the first code point of a Str asks for and that is no code point, if there is one.
+noCode : core.CPat -> Option Int
+noCode p =
+	match p
+		core.CNum n if n < 0 or n > 1114111 or n >= 55296 and n < 57344 => Some n
+		core.CAs inner _ => noCode inner
+		core.COr alts _ => noCodeIn alts
+		_ => None
+
+noCodeIn : [core.CPat] -> Option Int
+noCodeIn alts =
+	match alts
+		[] => None
+		one :: more =>
+			match noCode one
+				None => noCodeIn more
+				found => found
+
+someCode : env.Ctx -> Option Int -> Int -> Result ~ Str
+someCode ctx found pos =
+	match found
+		Some n => env.errAt ctx pos `{str.show_int n} is no code point, so this never matches`
+		None => Ok ~
 
 ; Patterns against types, one each.
 pub checkEach : env.Ctx -> state.St -> [ast.Pat] -> [core.T] -> Names -> [core.CPat] -> Result ([core.CPat], state.St, Names) Str
@@ -195,7 +229,7 @@ position p =
 		ast.PVar _ at | ast.PNum _ at | ast.PChar _ at | ast.PText _ at | ast.PTuple _ at | ast.PList _ at | ast.PAlt _ at => at
 		ast.PConsP _ _ at | ast.PAs _ _ at => at
 		ast.PCtor _ _ _ at | ast.PRecord _ _ _ at => at
-		ast.PSucc _ at => at
+		ast.PSucc _ at | ast.PPrefix _ _ at => at
 
 ; The names a pattern binds, and where, in the order they are bound.
 pub binders : ast.Pat -> [(Str, Int)]
@@ -203,7 +237,7 @@ binders p =
 	match p
 		ast.PVar name pos => [(name, pos)]
 		ast.PAs inner name pos => binders inner ++ [(name, pos)]
-		ast.PSucc inner _ => binders inner
+		ast.PSucc inner _ | ast.PPrefix _ inner _ => binders inner
 		ast.PTuple items _ | ast.PList items _ | ast.PAlt items _ => bindersOf items
 		ast.PConsP h t _ => bindersOf [h, t]
 		ast.PCtor _ _ args _ => bindersOf args

@@ -265,7 +265,7 @@ if token is Name _ | Number _ then ... else ...
 - It is one of the comparisons: looser than `|>` and the arithmetic, tighter than `and` and `or`, and it does not chain with another comparison or another `is`.
 - The pattern is a whole pattern, alternatives and all: `x is 1 | 2 and y` is `(x is 1 | 2) and y`. A constructor's values go with it, so `x is Some _` needs no brackets.
 - `value is not pattern` is `not (value is pattern)`. The whole pattern is negated, alternatives and all: `x is not "(" | "["` is `True` when `x` is neither. It binds nothing either, is the same comparison in precedence and in not chaining, and has space on both sides. `not` is no keyword: after `is` it can be nothing else, since no pattern is a name there.
-- The pattern **binds no names**: only `_`, `~`, numbers, `_ + 1`, strings, constructors, lists, tuples, records with such parts, and alternatives of these. A name, or `as`, is an error. To compare with a value, use `==`.
+- The pattern **binds no names**: only `_`, `~`, numbers, `_ + 1`, strings, constructors, lists, tuples, records with such parts, `"--" .. _`, and alternatives of these. A name, or `as`, is an error. To compare with a value, use `==`.
 - As with any comparison, application binds tighter, so `not x is None` would be `(not x) is None`, which is rarely meant. It is an **error**, and so is `not x is not None`: write `x is not None` (or `not (x is None)`) to negate the test, or `(not x) is None` to test what `not` gives.
 - `is` is a keyword, so nothing can be named `is`.
 
@@ -465,6 +465,21 @@ match c
 ```
 
   Such a line is indented exactly as the arm's first line is, and follows it with only blank lines and comments between. The guard and the `=>` come after the last alternative, on its line, and the body follows the `=>` as in any arm. A `|` that ends a line does not continue it, and a line starting with `|` anywhere else is an error (except in a `type` declaration). Inside brackets, such as `Some (1 | 2)`, line breaks already mean nothing.
+- Three patterns match on the front of a `Str`, beside the whole string `"ab"`:
+
+```
+match s
+	"" => done
+	"--" .. comment => skip comment
+	'(' :: rest => open rest
+	c :: rest if is_letter c => name c rest
+	_ :: rest => other rest
+```
+
+  - `c :: rest` matches a `Str` that is not `""`: `c` is its first code point, an `Int`, and `rest` the `Str` after it. The head may be any pattern of an `Int`, such as `'(' | '['`, and after `::` comes any `Str` pattern, so `'a' :: 'b' :: rest` and `c :: ""` work. A head that asks for a number that is no code point, such as `-1`, is an error.
+  - `::` is a `Str`'s where what is matched is known to be a `Str`, and else a list's. `[]` and `[a, b]` are always a list's.
+  - `"ab" .. rest` matches a `Str` that begins so, and `rest` is what follows. Only a name or `_` may follow `..`, and only a string that is not `""` may come before it: a name before the string, and matching an end, are not patterns. Like `::`, it needs brackets as a constructor's value and before `as`.
+  - For covering and reachability a `Str` is the list of its code points, and `"ab"` is `'a' :: 'b' :: ""`. So `""` and `c :: rest` cover every `Str`, and `"->" .. _` after `"-" .. _` is never reached.
 - `pattern as name` binds what the pattern matched, whole, as well as what the pattern binds. It goes wherever a pattern does: in arms, `let`s, parameters and the parts of another pattern. To keep it plain what the name is for, `as` may only follow a pattern that needs no brackets as a constructor's value (a name, `_`, `~`, a number, a string, a constructor without values, a record, a list in `[…]`, or anything in brackets), and no `::` or `|` may follow its name:
 
 ```

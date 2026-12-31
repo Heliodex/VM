@@ -66,7 +66,20 @@ cons ts =
 		tok.Tok { kind = tok.KdSym "::", at } :: more =>
 			let (q, _, left) = cons more ?
 			Ok (ast.PConsP p q at, False, left)
+		tok.Tok { kind = tok.KdSym "..", at } :: more => prefixed p at more
 		_ => Ok (p, bare, rest)
+
+; p .. and what follows: a string that a Str begins with, and the rest of it, which is only named.
+prefixed : ast.Pat -> Int -> [tok.Tok] -> Result (ast.Pat, Bool, [tok.Tok]) Str
+prefixed p at ts =
+	match p
+		ast.PText "" _ => stream.errorAt at "\"\" .. says nothing: write the name or _ alone"
+		ast.PText s start =>
+			let (q, _, rest) = cons ts ?
+			match q
+				ast.PAny _ | ast.PVar _ _ => Ok (ast.PPrefix s q start, False, rest)
+				_ => stream.errorAt at "only a name or _ may follow .. in a pattern: for a whole Str, write it as one string"
+		_ => stream.errorAt at "only a string may come before .. in a pattern: nothing matches the end of a Str"
 
 ; A constructor with its values, or else one that needs no brackets.
 applied : [tok.Tok] -> Result (ast.Pat, Bool, [tok.Tok]) Str

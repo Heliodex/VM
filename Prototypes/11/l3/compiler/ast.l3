@@ -22,6 +22,8 @@ pub(all) type Pat =
 	| PAs Pat Str Int
 	; name + 1 or _ + 1: a Natural above 0, and what is one less.
 	| PSucc Pat Int
+	; "ab" .. rest: a Str that begins so, and what follows, which is PVar or PAny.
+	| PPrefix Str Pat Int
 
 pub(all) type Expr =
 	| XInt Int Int

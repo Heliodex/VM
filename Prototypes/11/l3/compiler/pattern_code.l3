@@ -1,6 +1,8 @@
 ; What a pattern compiles to: a test that the value at some place matches it, and the way from there to each name it binds.
 use core
 use list
+use option
+use str
 use tree
 
 ; A pattern's test: none when everything matches.
@@ -51,6 +53,15 @@ matches p at =
 		; A Natural that is not 0.
 		core.CSucc q => both (When (tree.IIf (tree.eq at (tree.II 0)) (tree.II 0) (tree.II 1))) (matches q at)
 		core.CText s => When (tree.eq at (tree.IBytes s))
+		core.CStrCons h t =>
+			let (codes, end) = lead p
+			if codes is [] then
+				heldTest at (\v -> both (When (tree.IIf (tree.eq (size v) (tree.II 0)) (tree.II 0) (tree.II 1))) (both (heldTest (first v) (\c -> matches h c)) (heldTest (after v) (\r -> matches t r))))
+			else
+				prefixed codes end at
+		core.CPrefix _ _ =>
+			let (codes, end) = lead p
+			prefixed codes end at
 		core.CBool b => When (if b != 0 then at else tree.IIf at (tree.II 0) (tree.II 1))
 		core.CNil => When (tree.eq at tree.INil)
 		core.CConsP h t =>
@@ -127,6 +138,15 @@ binds p at =
 		core.CBind id => [(id, at)]
 		core.CAs inner id => (id, at) :: binds inner at
 		core.CSucc q => binds q (tree.IPrim 1 [at, tree.II 1])
+		core.CStrCons h t =>
+			let (codes, end) = lead p
+			if codes is [] then
+				binds h (first at) ++ binds t (after at)
+			else
+				binds end (dropped at (list.length (utf8 codes)))
+		core.CPrefix _ _ =>
+			let (codes, end) = lead p
+			binds end (dropped at (list.length (utf8 codes)))
 		core.CConsP h t => binds h (tree.IField 0 at) ++ binds t (tree.IField 1 at)
 		core.CProd ps => fieldBinds ps at 0 (list.length ps)
 		core.CTag _ _ ps => fieldBinds ps at 1 (list.length ps + 1)
@@ -137,3 +157,111 @@ binds p at =
 					let all = list.map (\a -> (matches a at, binds a at)) alts
 					list.map (\(id, _) -> (id, same all id)) (binds one at)
 		_ => []
+
+; A Str is bytes of UTF-8, which the tests below read with the machine's length (7), at (8) and slice (9).
+size : tree.I -> tree.I
+size at = tree.IPrim 7 [at]
+
+byte : tree.I -> Int -> tree.I
+byte at i = tree.IPrim 8 [at, tree.II i]
+
+below : tree.I -> Int -> tree.I
+below a n = tree.IPrim 5 [a, tree.II n]
+
+plus : tree.I -> tree.I -> tree.I
+plus a b = tree.IPrim 0 [a, b]
+
+; What build makes of the value at at, which is first held in a variable when it is not in one, so that it is worked out once. The variable is used again within: nothing inside reads the outer one.
+held : tree.I -> (tree.I -> tree.I) -> tree.I
+held at build =
+	match at
+		tree.IVar _ => build at
+		_ => tree.letI 999998 at (build (tree.IVar 999998))
+
+heldTest : tree.I -> (tree.I -> Test) -> Test
+heldTest at build =
+	match at
+		tree.IVar _ => build at
+		_ =>
+			match build (tree.IVar 999998)
+				Always => Always
+				When x => When (tree.letI 999998 at x)
+
+; The Str from byte n on.
+dropped : tree.I -> Int -> tree.I
+dropped at n = held at (\v -> tree.IPrim 9 [v, tree.II n, size v])
+
+; The bytes after the first of a character, added to what its first byte gives: n of them from byte i.
+following : tree.I -> Int -> Int -> tree.I -> tree.I
+following v i n value =
+	if n == 0 then
+		value
+	else
+		let scaled = tree.IPrim 2 [value, tree.II 64]
+		following v (i + 1) (n - 1) (plus scaled (tree.IPrim 1 [byte v i, tree.II 128]))
+
+; The first code point of a Str that is not "". One of one byte is that byte.
+first : tree.I -> tree.I
+first at =
+	held at (\v ->
+		let lead0 = byte v 0
+		let wide = \from n -> following v 1 n (tree.IPrim 1 [lead0, tree.II from])
+		tree.IIf (below lead0 128) lead0 (tree.IIf (below lead0 224) (wide 192 1) (tree.IIf (below lead0 240) (wide 224 2) (wide 240 3))))
+
+; The Str after its first code point.
+after : tree.I -> tree.I
+after at =
+	held at (\v ->
+		let lead0 = byte v 0
+		let width = tree.IIf (below lead0 192) (tree.II 1) (tree.IIf (below lead0 224) (tree.II 2) (tree.IIf (below lead0 240) (tree.II 3) (tree.II 4)))
+		tree.IPrim 9 [v, width, size v])
+
+; The code points that a pattern says a Str begins with, one after another, and the pattern of what follows them.
+lead : core.CPat -> ([Int], core.CPat)
+lead p =
+	match p
+		core.CStrCons (core.CNum c) t =>
+			let (more, end) = lead t
+			(c :: more, end)
+		core.CPrefix codes t =>
+			let (more, end) = lead t
+			(codes ++ more, end)
+		_ => ([], p)
+
+; The UTF-8 bytes of code points.
+utf8 : [Int] -> [Int]
+utf8 codes =
+	match codes
+		[] => []
+		c :: more if c < 128 => c :: utf8 more
+		c :: more if c < 2048 => 192 + c / 64 :: low c :: utf8 more
+		c :: more if c < 65536 => 224 + c / 4096 :: low (c / 64) :: low c :: utf8 more
+		c :: more => 240 + c / 262144 :: low (c / 4096) :: low (c / 64) :: low c :: utf8 more
+
+low : Int -> Int
+low n = 128 + (n - n / 64 * 64)
+
+; The Str of code points that a pattern has, which are all code points.
+textOf : [Int] -> Str
+textOf codes = option.or_else "" (str.of codes)
+
+; The test that the Str at at begins with these code points and goes on as end says, or is them when end is a string.
+prefixed : [Int] -> core.CPat -> tree.I -> Test
+prefixed codes end at =
+	match end
+		core.CText s => When (tree.eq at (tree.IBytes (textOf (codes ++ str.chars s))))
+		_ =>
+			let bytes = utf8 codes
+			let n = list.length bytes
+			heldTest at (\v ->
+				; A few bytes are read one by one, which builds nothing.
+				let equal = if n > 8 then tree.eq (tree.IPrim 9 [v, tree.II 0, tree.II n]) (tree.IBytes (textOf codes)) else bytesAt v bytes 0
+				let test_ = When (tree.IIf (below (size v) n) (tree.II 0) equal)
+				both test_ (heldTest (dropped v n) (\r -> matches end r)))
+
+bytesAt : tree.I -> [Int] -> Int -> tree.I
+bytesAt v bytes i =
+	match bytes
+		[] => tree.II 1
+		[b] => tree.eq (byte v i) (tree.II b)
+		b :: more => tree.IIf (tree.eq (byte v i) (tree.II b)) (bytesAt v more (i + 1)) (tree.II 0)

@@ -138,6 +138,10 @@ numberName st t =
 		core.TC name _ => if ty.isNumber name then name else ""
 		core.TV _ => ""
 
+; Whether t is known to be Str.
+pub isStr : state.St -> core.T -> Bool
+isStr st t = state.prune st t is core.TC "Str" _
+
 ; How one number is made into another, which is never done by itself.
 conversion : state.St -> core.T -> core.T -> Str
 conversion st found want =
