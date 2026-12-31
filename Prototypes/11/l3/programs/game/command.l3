@@ -1,0 +1,51 @@
+; One command per line.
+use str
+use game/world as w
+
+pub(all) type Command =
+	| Go w.Dir
+	| Take
+	| Drop w.Item
+	| Sell w.Item
+	| Buy w.Item
+	| Eat
+	| Feed
+	| Strike
+	| Build
+	| Wait
+	| Look
+
+pub parse : Str -> Result Command Str
+parse line =
+	match str.split ' ' line
+		["n" | "north"] => Ok (Command.Go w.Dir.North)
+		["s" | "south"] => Ok (Command.Go w.Dir.South)
+		["e" | "east"] => Ok (Command.Go w.Dir.East)
+		["w" | "west"] => Ok (Command.Go w.Dir.West)
+		["take"] => Ok Command.Take
+		["eat"] => Ok Command.Eat
+		["feed"] => Ok Command.Feed
+		["strike"] => Ok Command.Strike
+		["build"] => Ok Command.Build
+		["wait"] => Ok Command.Wait
+		["look"] => Ok Command.Look
+		["drop", name] => withItem (\i -> Command.Drop i) name
+		["sell", name] => withItem (\i -> Command.Sell i) name
+		["buy", name] => withItem (\i -> Command.Buy i) name
+		_ => Err `unknown command: {line}`
+
+withItem : (w.Item -> Command) -> Str -> Result Command Str
+withItem make name =
+	match w.parseItem name
+		None => Err `no such thing: {name}`
+		Some item => Ok (make item)
+
+test parse "drop wood" == Ok (Command.Drop w.Item.Wood)
+test parse "dance" == Err "unknown command: dance"
+
+test for n : Int
+	let item = match n % 3
+		0 => w.Item.Wood
+		1 => w.Item.Shell
+		_ => w.Item.Fish
+	parse `sell {w.itemName item}` == Ok (Command.Sell item)

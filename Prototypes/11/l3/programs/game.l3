@@ -1,0 +1,167 @@
+; Salt Hollow: gather, trade and light the beacon before hunger or the crabs get you.
+; The input is a seed line (seed N, optional) and then one command per line.
+use game/actions
+use game/command
+use game/creatures
+use int
+use list
+use map
+use option
+use game/render
+use game/rng as random
+use str
+use game/world as w
+
+loot : [(w.Pos, [w.Item])]
+loot = [
+	(w.Pos { x = 3, y = 4 }, [w.Item.Wood]),
+	(w.Pos { x = 4, y = 4 }, [w.Item.Wood, w.Item.Wood]),
+	(w.Pos { x = 2, y = 3 }, [w.Item.Shell, w.Item.Shell]),
+	(w.Pos { x = 6, y = 4 }, [w.Item.Wood, w.Item.Fish]),
+	(w.Pos { x = 8, y = 4 }, [w.Item.Shell]),
+	(w.Pos { x = 4, y = 6 }, [w.Item.Rope])]
+
+start : Int -> w.World
+start seed = w.World {
+	turn = 0,
+	rng = random.seeded seed,
+	player = w.Player { at = w.Pos { x = 3, y = 3 }, hp = 10, hunger = 0, coins = 0, bag = map.empty },
+	creatures = creatures.cast,
+	ground = list.fold (\m e ->
+		let (p, items) = e
+		map.put m p items) map.empty loot,
+	beacon = False,
+	log = [] }
+
+over : w.World -> Bool
+over world = world.player.hp == 0 or world.beacon
+
+; Hunger rises every turn and hurts past 12; the tide can catch you on the sand.
+tick : w.World -> w.World
+tick world =
+	creatures.act @world
+	let hunger = int.as_natural (world.player.hunger + 1)
+	let turn = int.as_natural (world.turn + 1)
+	let fed = { world with player.hunger = hunger, turn = turn }
+	starve @fed
+	drown fed
+
+starve : w.World -> w.World
+starve world =
+	if world.player.hunger > 12 then
+		creatures.hurt 1 @world
+		w.say "You are starving." world
+	else
+		world
+
+drown : w.World -> w.World
+drown world =
+	if w.dry world.turn world.player.at then
+		world
+	else
+		creatures.hurt 2 @world
+		w.say "The tide swirls around your legs!" world
+
+; One line of input, with the log given back newest first.
+apply : Str -> w.World -> w.World
+apply line world =
+	if over world then
+		world
+	else
+		match command.parse line
+			Err why => w.say why world
+			Ok cmd =>
+				let outcome = actions.perform cmd @world
+				match outcome
+					actions.Outcome.Free => world
+					actions.Outcome.Turn => tick world
+
+; The commands, run one at a time, each followed by what happened.
+run : [Str] -> w.World -> [Str] -> (w.World, [Str])
+run lines world out =
+	match lines
+		[] => (world, list.reverse out)
+		"" :: rest => run rest world out
+		line :: rest =>
+			let next = apply line { world with log = [] }
+			let said = list.reverse next.log
+			run rest next (list.reverse (`> {line}` :: said) ++ out)
+
+seedOf : [Str] -> Result (Int, [Str]) Str
+seedOf match
+	first :: rest =>
+		match str.split ' ' first
+			["seed", n] =>
+				let seed = str.parse_int n ?
+				Ok (seed, rest)
+			_ => Ok (1, first :: rest)
+	[] => Ok (1, [])
+
+ending : w.World -> Str
+ending world =
+	if world.beacon then
+		"You are rescued."
+	else if world.player.hp == 0 then
+		"You did not survive."
+	else
+		"The island waits."
+
+play : Int -> [Str] -> (w.World, Str)
+play seed lines =
+	let (world, out) = run lines (start seed) []
+	(world, str.join "\n" (out ++ ["", render.draw world, ending world, ""]))
+
+pub main : Str -> Result Str Str
+main input =
+	let (seed, lines) = seedOf (str.lines input) ?
+	let (_, text) = play seed lines
+	Ok text
+
+toCommand : Int -> Str
+toCommand n =
+	let all = ["n", "s", "e", "w", "take", "drop wood", "sell shell", "buy fish", "eat", "feed", "strike", "build", "wait", "look", "jump"]
+	option.or_else "wait" (list.nth (n % 15) all)
+
+inBounds : w.Pos -> Bool
+inBounds p = 0 <= p.x < w.width and 0 <= p.y < w.height
+
+; Whatever is typed, everyone stays on the map and hp never rises.
+test for seed : Int, picks : [Int]
+	let (world, _) = play seed (list.map (\n -> toCommand n) picks)
+	inBounds world.player.at and world.player.hp <= 10 and list.fold (\ok c -> ok and inBounds c.at) True world.creatures
+
+; The same seed and commands give the same text.
+test for picks : [Int]
+	let commands = list.map (\n -> toCommand n) picks
+	let (_, a) = play 7 commands
+	let (_, b) = play 7 commands
+	a == b
+
+winning : [Str]
+winning = ["s", "take", "e", "take", "take", "e", "e", "take", "w", "w", "s", "s", "take", "n", "build"]
+
+test
+	let (world, _) = play 5 winning
+	world.beacon and world.player.hp == 3 and ending world == "You are rescued."
+
+test
+	let (world, out) = run ["dance", "look"] (start 1) []
+	world.turn == 0 and out == ["> dance", "unknown command: dance", "> look", "Here: nothing. Nearby: nobody."]
+
+; Shells are on the ground, in the bag or in a gull, unless they are sold.
+shells : w.World -> Int
+shells world =
+	let lying = map.entries world.ground |> list.fold (\total e ->
+		let (_, items) = e
+		total + list.length (list.filter (\i -> i == w.Item.Shell) items)) 0
+	let held = list.length (list.filter (\c -> c.carrying == Some w.Item.Shell) world.creatures)
+	lying + held + int.value (w.count world.player.bag w.Item.Shell)
+
+keeping : Int -> Str
+keeping n =
+	let some = ["n", "s", "e", "w", "take", "wait", "drop shell", "drop wood"]
+	option.or_else "wait" (list.nth (n % 8) some)
+
+test for seed : Int, picks : [Int]
+	let (world, _) = play seed (list.map (\n -> keeping n) picks)
+	shells world == shells (start seed)

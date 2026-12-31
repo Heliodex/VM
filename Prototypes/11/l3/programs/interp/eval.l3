@@ -1,0 +1,202 @@
+; The evaluator. What the program printed and how long it has run are passed along as St.
+use interp/ast
+use interp/builtins
+use int
+use list
+use map
+use interp/value as v
+
+alias Env = Map Str v.Value
+
+; globals are the top-level fns, which all see one another.
+type Ctx = { globals : Env, depth : Int }
+
+; out holds what was printed, the last first.
+type St = { out : [Str], steps : Int }
+
+alias Done a = Result (a, St) ast.Error
+
+const maxDepth = 5000
+const maxSteps = 2000000
+
+; What was printed, then the value of the last statement or the error.
+pub run : [ast.Stmt] -> ([Str], Result v.Value ast.Error)
+run stmts =
+	let ctx = Ctx { globals = globalsOf map.empty stmts, depth = 0 }
+	let start = St { out = [], steps = 0 }
+	match statements ctx map.empty (v.Value.ListOf []) start stmts
+		Ok (x, st) => (list.reverse st.out, Ok x)
+		Err e => ([], Err e)
+
+globalsOf : Env -> [ast.Stmt] -> Env
+globalsOf env match
+	[] => env
+	ast.Stmt.Fun name params body :: rest =>
+		globalsOf (map.put env name (v.Value.Closure name params body map.empty)) rest
+	_ :: rest => globalsOf env rest
+
+; last is the value of the statement before, which an empty rest gives.
+statements : Ctx -> Env -> v.Value -> St -> [ast.Stmt] -> Done v.Value
+statements ctx env last st match
+	[] => Ok (last, st)
+	ast.Stmt.Let name e :: rest =>
+		let x = eval ctx env @st e ?
+		statements ctx (map.put env name x) x st rest
+	ast.Stmt.Fun name params body :: rest =>
+		let f = v.Value.Closure name params body env
+		statements ctx (map.put env name f) f st rest
+	ast.Stmt.Do e :: rest =>
+		let x = eval ctx env @st e ?
+		statements ctx env x st rest
+
+eval : Ctx -> Env -> St -> ast.Expr -> Done v.Value
+eval ctx env st match
+	ast.Expr.Num n => Ok (v.Value.Num n, st)
+	ast.Expr.Text s => Ok (v.Value.Text s, st)
+	ast.Expr.Flag b => Ok (v.Value.Flag b, st)
+	ast.Expr.Var pos name =>
+		let x = lookup ctx env pos name ?
+		Ok (x, st)
+	ast.Expr.ListOf items =>
+		let xs = evalAll ctx env [] @st items ?
+		Ok (v.Value.ListOf xs, st)
+	ast.Expr.Unary pos op e =>
+		let x = eval ctx env @st e ?
+		match (op, x)
+			("-", v.Value.Num n) => Ok (v.Value.Num (-n), st)
+			("not", v.Value.Flag b) => Ok (v.Value.Flag (not b), st)
+			_ => ast.failAt pos `cannot apply {op} to a {v.typeName x}`
+	ast.Expr.Binary pos (("and" | "or") as op) left right =>
+		let a = flag ctx env pos @st left ?
+		if (op == "or") == a then
+			Ok (v.Value.Flag a, st)
+		else
+			let b = flag ctx env pos @st right ?
+			Ok (v.Value.Flag b, st)
+	ast.Expr.Binary pos op left right =>
+		let a = eval ctx env @st left ?
+		let b = eval ctx env @st right ?
+		let x = operate pos op a b ?
+		Ok (x, st)
+	ast.Expr.If pos cond yes no =>
+		let c = flag ctx env pos @st cond ?
+		eval ctx env st (if c then yes else no)
+	ast.Expr.Lambda params body => Ok (v.Value.Closure "" params body env, st)
+	ast.Expr.Call pos callee args =>
+		let f = eval ctx env @st callee ?
+		let xs = evalAll ctx env [] @st args ?
+		apply ctx pos f xs st
+	ast.Expr.Block stmts => statements ctx env (v.Value.ListOf []) st stmts
+
+flag : Ctx -> Env -> ast.Pos -> St -> ast.Expr -> Done Bool
+flag ctx env pos st e =
+	let x = eval ctx env @st e ?
+	match x
+		v.Value.Flag b => Ok (b, st)
+		_ => ast.failAt pos `expected a boolean, found a {v.typeName x}`
+
+evalAll : Ctx -> Env -> [v.Value] -> St -> [ast.Expr] -> Done [v.Value]
+evalAll ctx env done st match
+	[] => Ok (list.reverse done, st)
+	e :: rest =>
+		let x = eval ctx env @st e ?
+		evalAll ctx env (x :: done) st rest
+
+lookup : Ctx -> Env -> ast.Pos -> Str -> Result v.Value ast.Error
+lookup ctx env pos name =
+	match map.get env name
+		Some x => Ok x
+		None =>
+			match map.get ctx.globals name
+				Some x => Ok x
+				None if list.contains name builtins.all => Ok (v.Value.Builtin name)
+				None => ast.failAt pos `unknown name '{name}'`
+
+operate : ast.Pos -> Str -> v.Value -> v.Value -> Result v.Value ast.Error
+operate pos op a b =
+	match (op, a, b)
+		("==", _, _) => Ok (v.Value.Flag (a == b))
+		("!=", _, _) => Ok (v.Value.Flag (a != b))
+		("++", v.Value.Text x, v.Value.Text y) => Ok (v.Value.Text (x .. y))
+		("++", v.Value.ListOf x, v.Value.ListOf y) => Ok (v.Value.ListOf (x ++ y))
+		(_, v.Value.Num x, v.Value.Num y) => arithmetic pos op x y
+		_ => ast.failAt pos `cannot apply {op} to a {v.typeName a} and a {v.typeName b}`
+
+arithmetic : ast.Pos -> Str -> Int -> Int -> Result v.Value ast.Error
+arithmetic pos op x y =
+	match op
+		"+" => Ok (v.Value.Num (x + y))
+		"-" => Ok (v.Value.Num (x - y))
+		"*" => Ok (v.Value.Num (x * y))
+		"<" => Ok (v.Value.Flag (x < y))
+		"<=" => Ok (v.Value.Flag (x <= y))
+		">" => Ok (v.Value.Flag (x > y))
+		">=" => Ok (v.Value.Flag (x >= y))
+		"/" | "%" =>
+			match int.non_zero y
+				None => ast.failAt pos "division by zero"
+				Some d => Ok (v.Value.Num (if op == "/" then x / d else x % d))
+		_ => ast.failAt pos `unknown operator {op}`
+
+apply : Ctx -> ast.Pos -> v.Value -> [v.Value] -> St -> Done v.Value
+apply ctx pos f args st =
+	if st.steps >= maxSteps then
+		ast.failAt pos "too many calls"
+	else if ctx.depth >= maxDepth then
+		ast.failAt pos "calls are nested too deeply"
+	else
+		let counted = { st with steps = st.steps + 1 }
+		let inner = { ctx with depth = ctx.depth + 1 }
+		match f
+			v.Value.Closure self params body env =>
+				let seen = if self == "" then env else map.put env self f
+				let bound = bind pos seen params args ?
+				eval inner bound counted body
+			v.Value.Builtin name => builtin inner pos name args counted
+			_ => ast.failAt pos `a {v.typeName f} cannot be called`
+
+bind : ast.Pos -> Env -> [Str] -> [v.Value] -> Result Env ast.Error
+bind pos env params args =
+	match (params, args)
+		([], []) => Ok env
+		(p :: ps, a :: rest) => bind pos (map.put env p a) ps rest
+		_ => ast.failAt pos "wrong number of arguments"
+
+builtin : Ctx -> ast.Pos -> Str -> [v.Value] -> St -> Done v.Value
+builtin ctx pos name args st =
+	match (name, args)
+		("print", [x]) => Ok (x, { st with out = v.show x :: st.out })
+		("map", [f, v.Value.ListOf items]) =>
+			let ys = mapValues ctx pos f [] @st items ?
+			Ok (v.Value.ListOf ys, st)
+		("filter", [f, v.Value.ListOf items]) =>
+			let ys = filterValues ctx pos f [] @st items ?
+			Ok (v.Value.ListOf ys, st)
+		("fold", [f, start, v.Value.ListOf items]) => foldValues ctx pos f start st items
+		_ =>
+			let x = builtins.run pos name args ?
+			Ok (x, st)
+
+mapValues : Ctx -> ast.Pos -> v.Value -> [v.Value] -> St -> [v.Value] -> Done [v.Value]
+mapValues ctx pos f done st match
+	[] => Ok (list.reverse done, st)
+	x :: rest =>
+		let y = apply ctx pos f [x] @st ?
+		mapValues ctx pos f (y :: done) st rest
+
+filterValues : Ctx -> ast.Pos -> v.Value -> [v.Value] -> St -> [v.Value] -> Done [v.Value]
+filterValues ctx pos f done st match
+	[] => Ok (list.reverse done, st)
+	x :: rest =>
+		let keep = apply ctx pos f [x] @st ?
+		match keep
+			v.Value.Flag True => filterValues ctx pos f (x :: done) st rest
+			v.Value.Flag False => filterValues ctx pos f done st rest
+			_ => ast.failAt pos "filter needs a boolean from its function"
+
+foldValues : Ctx -> ast.Pos -> v.Value -> v.Value -> St -> [v.Value] -> Done v.Value
+foldValues ctx pos f so_far st match
+	[] => Ok (so_far, st)
+	x :: rest =>
+		let y = apply ctx pos f [so_far, x] @st ?
+		foldValues ctx pos f y st rest

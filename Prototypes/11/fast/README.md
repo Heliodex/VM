@@ -27,6 +27,8 @@ The machine exports the values and how to make and read blocks and lists; a `Pro
     go run ./cmd/p11 -stdin ../l3/programs/json.l3 < in.json  # main, on the standard input
     go run ./cmd/p11 ../l3/programs/words.l3 'a b a'          # main, on a text
 
+Beside `words` and `json`, `../l3/programs/` holds three larger trial programs, each a file and a folder of its name: `interp` (an interpreter, `interp/example.toy`), `game` (`game/win.txt` and `game/sample.txt` are commands to run it on) and `markdown` (`markdown/sample.md`). What writing them showed is in `../l3/FRICTION.md`.
+
 ## The L3 compiler
 
 `../l3/compiler/` is written in L3, and is five programs, run one after another:

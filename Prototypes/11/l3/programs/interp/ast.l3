@@ -1,0 +1,33 @@
+; Positions, errors and the syntax tree.
+use str
+
+pub(all) type Pos = { line : Int, col : Int }
+
+pub(all) type Error = { pos : Pos, msg : Str }
+
+pub(all) type Expr =
+	| Num Int
+	| Text Str
+	| Flag Bool
+	| Var Pos Str
+	| ListOf [Expr]
+	| Unary Pos Str Expr
+	| Binary Pos Str Expr Expr
+	| If Pos Expr Expr Expr
+	| Lambda [Str] Expr
+	| Call Pos Expr [Expr]
+	| Block [Stmt]
+
+pub(all) type Stmt =
+	| Let Str Expr
+	| Fun Str [Str] Expr
+	| Do Expr
+
+pub failAt : Pos -> Str -> Result a Error
+failAt pos msg = Err (Error { pos, msg })
+
+pub showError : Error -> Str
+showError (Error { pos = Pos { line, col }, msg }) =
+	`error at {str.show_int line}:{str.show_int col}: {msg}`
+
+test showError (Error { pos = Pos { line = 2, col = 7 }, msg = "boom" }) == "error at 2:7: boom"

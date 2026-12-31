@@ -1,0 +1,16 @@
+seed 5
+s
+take
+e
+take
+take
+e
+e
+take
+w
+w
+s
+s
+take
+n
+build

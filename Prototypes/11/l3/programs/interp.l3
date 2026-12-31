@@ -1,0 +1,39 @@
+; An interpreter for a small language. The input is a program; the output is what it printed and the value of its last statement, or Err of the first mistake and its position.
+use interp/ast
+use interp/eval
+use interp/lexer
+use list
+use interp/parser
+use str
+use interp/value as v
+
+interpret : Str -> Result ([Str], v.Value) ast.Error
+interpret source =
+	let tokens = lexer.lex source ?
+	let stmts = parser.parse tokens ?
+	let (printed, result) = eval.run stmts
+	let value = result ?
+	Ok (printed, value)
+
+pub main : Str -> Result Str Str
+main source =
+	match interpret source
+		Ok (printed, value) => Ok (str.join "" (list.map (\line -> line .. "\n") (printed ++ [v.show value])))
+		Err e => Err (ast.showError e .. "\n")
+
+test main "1 + 2 * 3" == Ok "7\n"
+test main "(1 + 2) * 3 - -4" == Ok "13\n"
+test main "let x = 10; let f = fn(y) => x + y; let x = 100; f(1)" == Ok "11\n"
+test main "fn fact(n) = if n == 0 then 1 else n * fact(n - 1); fact(10)" == Ok "3628800\n"
+test main "fn even(n) = if n == 0 then true else odd(n - 1); fn odd(n) = if n == 0 then false else even(n - 1); even(10)" == Ok "true\n"
+test main "fn adder(a) = fn(b) => a + b; adder(2)(40)" == Ok "42\n"
+test main "{ fn count(n) = if n == 0 then 0 else count(n - 1); count(5) }" == Ok "0\n"
+test main "print(\"hi\"); map(fn(x) => x * x, range(1, 5))" == Ok "hi\n[1, 4, 9, 16]\n"
+test main "fold(fn(a, b) => a + b, 0, filter(fn(x) => x % 2 == 0, range(0, 100)))" == Ok "2450\n"
+test main "false and 1 / 0 == 0" == Ok "false\n"
+test main "1 +\n  y" == Err "error at 2:3: unknown name 'y'\n"
+test main "let a = 1;\n a / 0" == Err "error at 2:4: division by zero\n"
+test main "(1 + 2" == Err "error at 1:7: expected ')', found end of input\n"
+test main "1(2)" == Err "error at 1:2: a number cannot be called\n"
+test main "head([])" == Err "error at 1:5: head of an empty list\n"
+test main "fn f(n) = f(n + 1) + 1; f(0)" == Err "error at 1:12: calls are nested too deeply\n"

@@ -1,0 +1,189 @@
+; The island, what lies on it, and who is on it.
+use int
+use list
+use map
+use option
+use game/rng
+use str
+
+pub const width = 12
+pub const height = 8
+pub const tidePeriod = 8
+pub const beaconWood = 4
+
+; row first, so that keys sort in reading order
+pub(all) type Pos = { y : Int, x : Int }
+
+pub(all) type Tile = | Sea | Sand | Grass | Rock | Stall
+
+pub(all) type Item = | Wood | Shell | Fish | Rope
+
+pub(all) type Kind = | Crab | Gull | Otter
+
+pub(all) type Creature = {
+	name : Str,
+	kind : Kind,
+	at : Pos,
+	hp : Natural,
+	carrying : Option Item,
+	friend : Bool }
+
+pub(all) type Player = {
+	at : Pos,
+	hp : Natural,
+	hunger : Natural,
+	coins : Natural,
+	bag : Map Item Positive }
+
+pub(all) type World = {
+	turn : Natural,
+	rng : rng.Rng,
+	player : Player,
+	creatures : [Creature],
+	ground : Map Pos [Item],
+	beacon : Bool,
+	log : [Str] }
+
+; The map as drawn: ~ sea, . sand, " grass, ^ rock, $ stall.
+chart : [Str]
+chart = [
+	"~~~~~~~~~~~~",
+	"~~..\"\"..^~~~",
+	"~.\"\"\"^^\"..~~",
+	"~.\"$\"\"^\"\"..~",
+	"~.\"\"\"\"\"\"\"..~",
+	"~~..\"\"^\"..~~",
+	"~~~...\"..~~~",
+	"~~~~~~~~~~~~"]
+
+tileOf : Int -> Tile
+tileOf c =
+	if c == '.' then
+		Tile.Sand
+	else if c == '"' then
+		Tile.Grass
+	else if c == '^' then
+		Tile.Rock
+	else if c == '$' then
+		Tile.Stall
+	else
+		Tile.Sea
+
+pub tileAt : Pos -> Tile
+tileAt p =
+	match list.nth p.y chart
+		None => Tile.Sea
+		Some row =>
+			match list.nth p.x (str.chars row)
+				None => Tile.Sea
+				Some c => tileOf c
+
+; The tide is in for the second half of each period.
+pub highTide : Natural -> Bool
+highTide turn = turn % tidePeriod >= 5
+
+; Sand floods at high tide, and Sea is always wet.
+pub dry : Natural -> Pos -> Bool
+dry turn p =
+	match tileAt p
+		Tile.Sea => False
+		Tile.Sand => not (highTide turn)
+		Tile.Grass | Tile.Stall => True
+		Tile.Rock => False
+
+pub itemName : Item -> Str
+itemName match
+	Item.Wood => "wood"
+	Item.Shell => "shell"
+	Item.Fish => "fish"
+	Item.Rope => "rope"
+
+pub parseItem : Str -> Option Item
+parseItem match
+	"wood" => Some Item.Wood
+	"shell" => Some Item.Shell
+	"fish" => Some Item.Fish
+	"rope" => Some Item.Rope
+	_ => None
+
+; a - b, but not below 0
+pub minus : Natural -> Int -> Natural
+minus a b = option.or_else 0 (int.natural (int.value a - b))
+
+pub count : Map Item Positive -> Item -> Natural
+count bag item =
+	match map.get bag item
+		None => 0
+		Some n => int.as_natural n
+
+; There is no map.remove, so the bag is rebuilt without the item.
+without : Item -> Map Item Positive -> Map Item Positive
+without item bag =
+	list.fold (\m entry ->
+		let (k, v) = entry
+		if k == item then m else map.put m k v) map.empty (map.entries bag)
+
+pub add : Item -> Map Item Positive -> Map Item Positive
+add item bag =
+	match map.get bag item
+		None => map.put bag item 1
+		Some n => map.put bag item (n + 1)
+
+; None if there is none of it.
+pub takeOne : Item -> Map Item Positive -> Option (Map Item Positive)
+takeOne item bag =
+	let n = map.get bag item ?
+	match int.positive (int.value n - 1)
+		None => Some (without item bag)
+		Some less => Some (map.put bag item less)
+
+test for items : [Int]
+	let bag = list.fold (\b i -> add (itemOf i) b) map.empty items
+	list.fold (\total e ->
+		let (_, n) = e
+		total + int.value n) 0 (map.entries bag) == list.length items
+
+test for items : [Int], i : Int
+	let bag = list.fold (\b j -> add (itemOf j) b) map.empty items
+	takeOne (itemOf i) (add (itemOf i) bag) == Some bag
+
+itemOf : Int -> Item
+itemOf i =
+	match i % 4
+		0 => Item.Wood
+		1 => Item.Shell
+		2 => Item.Fish
+		_ => Item.Rope
+
+; The generator lives in the world, so these can be called with @world.
+pub roll : Positive -> World -> (Natural, World)
+roll n world =
+	let (k, next) = rng.below n world.rng
+	(k, { world with rng = next })
+
+pub chance : Positive -> World -> (Bool, World)
+chance n world =
+	let k = roll n @world
+	(k == 0, world)
+
+pub say : Str -> World -> World
+say line world = { world with log = line :: world.log }
+
+pub pile : World -> Pos -> [Item]
+pile world p = option.or_else [] (map.get world.ground p)
+
+pub setPile : Pos -> [Item] -> World -> World
+setPile p items world = { world with ground = map.put world.ground p items }
+
+pub near : Pos -> Pos -> Bool
+near a b = int.abs (a.x - b.x) + int.abs (a.y - b.y) <= 1
+
+pub(all) type Dir = | North | South | East | West
+
+pub step : Dir -> Pos -> Pos
+step dir p =
+	match dir
+		Dir.North => { p with y = p.y - 1 }
+		Dir.South => { p with y = p.y + 1 }
+		Dir.East => { p with x = p.x + 1 }
+		Dir.West => { p with x = p.x - 1 }

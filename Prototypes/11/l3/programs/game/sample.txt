@@ -1,0 +1,32 @@
+seed 3
+look
+s
+take
+e
+take
+e
+e
+take
+w
+w
+w
+take
+n
+sell shell
+buy rope
+buy fish
+s
+s
+s
+e
+take
+wait
+drop wood
+take
+w
+n
+feed
+strike
+strike
+build
+dance

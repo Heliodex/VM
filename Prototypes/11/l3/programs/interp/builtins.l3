@@ -1,0 +1,31 @@
+; The functions the language starts with that need no evaluator.
+use interp/ast
+use list
+use str
+use interp/value as v
+
+pub all : [Str]
+all = ["print", "len", "head", "tail", "str", "range", "map", "filter", "fold"]
+
+wrongUse : ast.Pos -> Str -> [v.Value] -> Result a ast.Error
+wrongUse pos name args =
+	let kinds = str.join ", " (list.map v.typeName args)
+	ast.failAt pos `{name} cannot take ({kinds})`
+
+numbers : Int -> Int -> [v.Value] -> [v.Value]
+numbers from to done = if to <= from then done else numbers from (to - 1) (v.Value.Num (to - 1) :: done)
+
+; Every builtin but print, map, filter and fold, which the evaluator does.
+pub run : ast.Pos -> Str -> [v.Value] -> Result v.Value ast.Error
+run pos name args =
+	match (name, args)
+		("len", [v.Value.ListOf items]) => Ok (v.Value.Num (list.length items))
+		("len", [v.Value.Text s]) => Ok (v.Value.Num (str.length s))
+		("head", [v.Value.ListOf (x :: _)]) => Ok x
+		("tail", [v.Value.ListOf (_ :: rest)]) => Ok (v.Value.ListOf rest)
+		("head" | "tail", [v.Value.ListOf []]) => ast.failAt pos `{name} of an empty list`
+		("str", [x]) => Ok (v.Value.Text (v.show x))
+		("range", [v.Value.Num from, v.Value.Num to]) => Ok (v.Value.ListOf (numbers from to []))
+		_ => wrongUse pos name args
+
+test run (ast.Pos { line = 1, col = 1 }) "range" [v.Value.Num 1, v.Value.Num 4] == Ok (v.Value.ListOf [v.Value.Num 1, v.Value.Num 2, v.Value.Num 3])

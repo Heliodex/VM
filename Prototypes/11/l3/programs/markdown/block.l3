@@ -1,0 +1,217 @@
+; Lines to a tree of blocks.
+use list
+use option
+use str
+
+pub(all) type Block =
+	| Heading Int Str
+	| Para Str
+	| Code Str Str
+	| Quote [Block]
+	; ordered, its first number, tight, and the items
+	| Items Bool Int Bool [[Block]]
+
+; The number of leading spaces, a tab going to the next multiple of 4, and the rest.
+indent : Str -> Int -> (Int, Str)
+indent s n =
+	match s
+		' ' :. rest => indent rest (n + 1)
+		'\t' :. rest => indent rest (n + 4 - n % 4)
+		_ => (n, s)
+
+blank : Str -> Bool
+blank match
+	"" => True
+	(' ' | '\t' | '\r') :. rest => blank rest
+	_ => False
+
+trimEnd : Str -> Str
+trimEnd s = str.of (list.reverse (dropSpaces (list.reverse (str.chars s)))) |> option.or_else ""
+
+dropSpaces : [Int] -> [Int]
+dropSpaces match
+	(' ' | '\t' | '\r') :: rest => dropSpaces rest
+	other => other
+
+; The line without n leading columns of blank.
+outdent : Int -> Str -> Str
+outdent n s =
+	if n <= 0 then
+		s
+	else
+		match s
+			' ' :. rest => outdent (n - 1) rest
+			'\t' :. rest => outdent (n - 4) rest
+			_ => s
+
+hashes : Str -> Int -> Option (Int, Str)
+hashes s n =
+	match s
+		'#' :. rest if n < 6 => hashes rest (n + 1)
+		"" if n > 0 => Some (n, "")
+		' ' :. rest if n > 0 => Some (n, trimEnd rest)
+		_ => None
+
+heading : Str -> Option (Int, Str)
+heading line =
+	let (n, s) = indent line 0
+	if n < 4 then hashes s 0 else None
+
+; The language of a line that opens a fence.
+fence : Str -> Option Str
+fence line =
+	let (n, s) = indent line 0
+	match s
+		"```" .. lang if n < 4 => Some (trimEnd lang)
+		_ => None
+
+closes : Str -> Bool
+closes line =
+	match fence line
+		Some "" => True
+		_ => False
+
+; What follows the > of a quoted line.
+quoted : Str -> Option Str
+quoted line =
+	let (n, s) = indent line 0
+	match s
+		"> " .. rest if n < 4 => Some rest
+		'>' :. rest if n < 4 => Some rest
+		_ => None
+
+pub type Marker = { ordered : Bool, number : Int, width : Int, body : Str }
+
+numbered : Str -> Int -> Int -> Int -> Option Marker
+numbered s n digits column =
+	match s
+		c :. rest if '0' <= c <= '9' and digits < 9 => numbered rest (n * 10 + c - '0') (digits + 1) column
+		". " .. body if digits > 0 => Some (Marker { ordered = True, number = n, width = column + digits + 2, body })
+		_ => None
+
+marker : Str -> Option Marker
+marker line =
+	let (n, s) = indent line 0
+	if n >= 4 then
+		None
+	else
+		match s
+			('-' | '*' | '+') :. ' ' :. body => Some (Marker { ordered = False, number = 1, width = n + 2, body })
+			_ => numbered s 0 0 n
+
+; Whether a line ends the paragraph before it.
+interrupts : Str -> Bool
+interrupts line =
+	blank line
+	or heading line is Some _
+	or fence line is Some _
+	or quoted line is Some _
+	or marker line is Some _
+
+; The lines of a fenced block up to its closing line, and what follows.
+fenced : [Str] -> [Str] -> (Str, [Str])
+fenced lines seen =
+	match lines
+		[] => (joinedLines seen, [])
+		line :: rest if closes line => (joinedLines seen, rest)
+		line :: rest => fenced rest (line :: seen)
+
+; Each line with its newline, from the lines the last first.
+joinedLines : [Str] -> Str
+joinedLines seen = str.join "" (list.map (\l -> `{l}\n`) (list.reverse seen))
+
+quoteLines : [Str] -> [Str] -> ([Str], [Str])
+quoteLines lines seen =
+	match lines
+		line :: rest =>
+			match quoted line
+				Some inner => quoteLines rest (inner :: seen)
+				None => (list.reverse seen, lines)
+		[] => (list.reverse seen, [])
+
+paraLines : [Str] -> [Str] -> (Str, [Str])
+paraLines lines seen =
+	match lines
+		line :: rest if not (interrupts line) =>
+			let (_, s) = indent line 0
+			paraLines rest (s :: seen)
+		_ => (trimEnd (str.join "\n" (list.reverse seen)), lines)
+
+skipBlank : [Str] -> [Str]
+skipBlank match
+	line :: rest if blank line => skipBlank rest
+	other => other
+
+; The lines that belong to an item whose text starts at column width: those indented so far, and blank lines that such a line follows.
+itemLines : Int -> [Str] -> [Str] -> ([Str], [Str])
+itemLines width lines seen =
+	match lines
+		[] => (list.reverse seen, [])
+		line :: rest if blank line =>
+			match skipBlank rest
+				next :: _ if deep width next => itemLines width rest ("" :: seen)
+				_ => (list.reverse seen, lines)
+		line :: rest if deep width line => itemLines width rest (outdent width line :: seen)
+		_ => (list.reverse seen, lines)
+
+deep : Int -> Str -> Bool
+deep width line =
+	let (n, _) = indent line 0
+	n >= width
+
+; The items of a list of one kind. loose: whether a blank line has been seen between or inside items.
+items : Bool -> [Str] -> Bool -> [[Block]] -> ([[Block]], Bool, [Str])
+items ordered lines loose done =
+	let ahead = skipBlank lines
+	match ahead
+		line :: rest =>
+			match marker line
+				Some (Marker { ordered = kind, width, body }) if kind == ordered =>
+					let (more, past) = itemLines width rest [body]
+					let gap =
+						match ahead
+							_ if done == [] => False
+							_ => startsBlank lines
+					let inner = list.any blank more
+					items ordered past (loose or gap or inner) (parse more :: done)
+				_ => (list.reverse done, loose, lines)
+		[] => (list.reverse done, loose, lines)
+
+startsBlank : [Str] -> Bool
+startsBlank match
+	line :: _ => blank line
+	[] => False
+
+blocks : [Str] -> [Block] -> [Block]
+blocks lines done =
+	match lines
+		[] => list.reverse done
+		line :: rest if blank line => blocks rest done
+		line :: rest =>
+			match fence line
+				Some lang =>
+					let (code, past) = fenced rest []
+					blocks past (Block.Code lang code :: done)
+				None =>
+					match heading line
+						Some (n, title) => blocks rest (Block.Heading n title :: done)
+						None =>
+							if quoted line is Some _ then
+								let (inner, past) = quoteLines lines []
+								blocks past (Block.Quote (parse inner) :: done)
+							else
+								match marker line
+									Some (Marker { ordered, number }) =>
+										let (found, loose, past) = items ordered lines False []
+										blocks past (Block.Items ordered number (not loose) found :: done)
+									None =>
+										let (_, first) = indent line 0
+										let (body, past) = paraLines rest [first]
+										blocks past (Block.Para body :: done)
+
+pub parse : [Str] -> [Block]
+parse lines = blocks lines []
+
+test parse [] == []
+test parse ["# T", "a", "b"] == [Block.Heading 1 "T", Block.Para "a\nb"]
+test parse ["- a", "- b"] == [Block.Items False 1 True [[Block.Para "a"], [Block.Para "b"]]]

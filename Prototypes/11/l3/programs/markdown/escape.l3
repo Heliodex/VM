@@ -1,0 +1,43 @@
+; HTML escaping. One function serves text and attribute values.
+use list
+use option
+use str
+
+entity : Int -> Str
+entity match
+	'&' => "&amp;"
+	'<' => "&lt;"
+	'>' => "&gt;"
+	'"' => "&quot;"
+	c => option.or_else "" (str.of [c])
+
+pub special : Int -> Bool
+special c = c is '&' | '<' | '>' | '"'
+
+; plain: what needs no escape, the last first. done: finished pieces, the last first.
+go : Str -> [Int] -> [Str] -> Str
+go s plain done =
+	match s
+		"" => str.join "" (list.reverse (flush plain done))
+		c :. rest if special c => go rest [] (entity c :: flush plain done)
+		c :. rest => go rest (c :: plain) done
+
+; Puts the gathered code points, if any, ahead of the pieces.
+pub flush : [Int] -> [Str] -> [Str]
+flush plain done =
+	match plain
+		[] => done
+		_ => text plain :: done
+
+; The Str of code points that are the last first.
+pub text : [Int] -> Str
+text backwards = option.or_else "" (str.of (list.reverse backwards))
+
+pub escape : Str -> Str
+escape s = go s [] []
+
+test escape "a<b> & \"c\" é😀" == "a&lt;b&gt; &amp; &quot;c&quot; é😀"
+test escape "" == ""
+
+test for s : Str
+	list.any (\c -> c is '<' | '>' | '"') (str.chars (escape s)) == False

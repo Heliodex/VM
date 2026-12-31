@@ -1,0 +1,33 @@
+; Runtime values and how they are shown.
+use interp/ast
+use list
+use str
+
+pub(all) type Value =
+	| Num Int
+	| Text Str
+	| Flag Bool
+	| ListOf [Value]
+	; the name it calls itself by ("" for a lambda), parameters, body and what it sees
+	| Closure Str [Str] ast.Expr (Map Str Value)
+	| Builtin Str
+
+pub show : Value -> Str
+show match
+	Value.Num n => str.show_int n
+	Value.Text s => s
+	Value.Flag True => "true"
+	Value.Flag False => "false"
+	Value.ListOf items => `[{str.join ", " (list.map show items)}]`
+	Value.Closure _ params _ _ => `fn({str.join ", " params})`
+	Value.Builtin n => `builtin {n}`
+
+pub typeName : Value -> Str
+typeName match
+	Value.Num _ => "number"
+	Value.Text _ => "string"
+	Value.Flag _ => "boolean"
+	Value.ListOf _ => "list"
+	Value.Closure _ _ _ _ | Value.Builtin _ => "function"
+
+test show (Value.ListOf [Value.Num 1, Value.Flag False]) == "[1, false]"

@@ -77,3 +77,19 @@ The stages were first held to the bytes of the ones in L2, which shaped the code
 2. **One counter for two things.** The checker numbers locals and unknowns from one counter, as `check.l2` did, and passes it through almost every step (the checker, 2), now with `@st`.
 3. **Fixed temporaries.** The lowering holds a matched value in variable 999999, and starts its temporaries at 1000000.
 4. **A constructor nothing makes.** `lift.Form` has `FImport`, so that the others keep the places the machine reads them by. This one stays while the module format does.
+
+## From three trial programs
+
+A small interpreter (`programs/interp.l3`), a game (`programs/game.l3`) and a Markdown converter (`programs/markdown.l3`), written to find friction. No compiler or runtime bug was met. What was awkward, the worst first:
+
+1. **A failed test shows no values,** only its line, and of a test over several lines only the word `test`. This cost the most time.
+2. **The library is thin.** `str` has no find, contains, slice, prefix or trim, so "text up to X" is a loop over code points, and `str.of` then gives an `Option` that cannot be `None`. `map` has no remove, size, fold, keys or values. There is no `list.range`, `filter_map`, `concat_map`, `zip`, or a map or fold that may fail or pass a state, and no clamp or saturating arithmetic.
+3. **Error messages.** `c :. _ as s` gave general examples of brackets rather than the pattern rewritten, and named `::` and `|` but not `:.`. `str is not defined` did not say `use str`. A line that wants to be a conditional update is told only that a block is lets and then one expression. An error in a used file is prefixed with two file names, errors come one at a time, and so do unused `use`s.
+4. **A pipeline typed otherwise than its call:** `int.natural n |> option.or_else 0` was refused where `option.or_else 0 (int.natural n)` is not.
+5. **State.** There is no conditional update in the middle of a function (an `if` with marks must end it), so each is a function of its own. A mark is only on a plain local, not on a field (`@world.rng`), so each part of a state needs a wrapper. Once written, marks read well, also for a parser's tokens.
+6. **Try one rule, else the next** is a staircase of nested `match`es (8 levels in `markdown/block.l3`): a guard cannot bind what it tested.
+7. **Names.** A file's prefix takes the best word (`world`, `rng`). No way to bring another file's constructors into scope: `lexer.` is written 46 times in `interp/parser.l3`. Lambdas cannot take patterns.
+8. **No way to show a value** of one's own type.
+9. **`:.` costs about 2.3 times `::`** a step (8.3 s against 3.6 s for 18 million), not looked into.
+
+What went well: state marks, `?`, paths after `with`, `c :. rest` and `"**" .. rest`, exhaustive matching, structural `==`, properties with little setup, Unicode with no thought, and mutual recursion without ceremony.

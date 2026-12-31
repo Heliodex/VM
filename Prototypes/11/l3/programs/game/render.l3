@@ -1,0 +1,81 @@
+; The final state, drawn as text.
+use int
+use list
+use map
+use str
+use game/world as w
+
+; There is no list.range.
+upTo : Int -> [Int]
+upTo n = if n <= 0 then [] else upTo (n - 1) ++ [n - 1]
+
+test upTo 3 == [0, 1, 2]
+
+glyph : w.World -> w.Pos -> Str
+glyph world p =
+	let creature = list.find (\c -> c.at == p and c.hp != 0) world.creatures
+	match creature
+		_ if world.player.at == p => "@"
+		Some c =>
+			match c.kind
+				w.Kind.Crab => "c"
+				w.Kind.Gull => "g"
+				w.Kind.Otter => "o"
+		None =>
+			match w.pile world p
+				item :: _ => mark item
+				[] => ground world.turn p
+
+mark : w.Item -> Str
+mark match
+	w.Item.Wood => "w"
+	w.Item.Shell => "s"
+	w.Item.Fish => "f"
+	w.Item.Rope => "r"
+
+ground : Natural -> w.Pos -> Str
+ground turn p =
+	match w.tileAt p
+		w.Tile.Sea => "~"
+		w.Tile.Sand => if w.highTide turn then "-" else "."
+		w.Tile.Grass => "\""
+		w.Tile.Rock => "^"
+		w.Tile.Stall => "$"
+
+row : w.World -> Int -> Str
+row world y = upTo w.width |> list.map (\x -> glyph world (w.Pos { x, y })) |> str.join ""
+
+pub draw : w.World -> Str
+draw world =
+	let rows = list.map (\y -> row world y) (upTo w.height)
+	let player = world.player
+	let bag = map.entries player.bag
+		|> list.map (\e ->
+			let (item, n) = e
+			`{w.itemName item} x{str.show_int (int.value n)}`)
+	let carried = if bag is [] then "nothing" else str.join ", " bag
+	let tide = if w.highTide world.turn then "high" else "low"
+	let creatures = list.map (\c -> describe c) world.creatures
+	let status = [
+		`turn {num world.turn}, tide {tide}`,
+		`hp {num player.hp}  hunger {num player.hunger}  coins {num player.coins}`,
+		`bag: {carried}`,
+		if world.beacon then "beacon: lit" else "beacon: dark"]
+	str.join "\n" (rows ++ status ++ creatures)
+
+num : Natural -> Str
+num n = str.show_int (int.value n)
+
+describe : w.Creature -> Str
+describe c =
+	let state =
+		if c.hp == 0 then
+			"beaten"
+		else if c.friend then
+			"friendly"
+		else
+			`hp {num c.hp}`
+	let holds = match c.carrying
+		None => ""
+		Some i => `, holding {w.itemName i}`
+	`{c.name}: {state}{holds}`

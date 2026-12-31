@@ -1,0 +1,6 @@
+let compose = fn(f, g) => fn(x) => f(g(x));
+fn inc(n) = n + 1;
+let twice = compose(inc, inc);
+print(twice(5));
+print(map(twice, [1, 2, 3]));
+"done: " ++ str(fold(fn(a, b) => a + b, 0, range(1, 101)))

@@ -43,6 +43,8 @@ type (
 //
 // A Str's cons has a symbol of its own here, :., and a :: given a Str has a message of its own. A generated program with either is left out (strSymbol).
 //
+// A program whose other file Prototype 10 refuses at a line with a :. is left out too (strSymbolAt).
+//
 // A definition that ends in match, which only Prototype 11 has, is given to Prototype 10 written out on the same line (writtenOut), so that lines are numbered alike. A program that Prototype 11 refuses for this form, or for not using it, is left out (endsInMatch).
 //
 // A chain of < and <= is given to Prototype 10 as the two comparisons it is, joined by and. A program that Prototype 11 refuses for lack of a chain, or one with a chain that it refuses at all, is left out (chainsApart).
@@ -416,6 +418,20 @@ func strSymbol(load Loader, path, refused string) bool {
 	return ok && strings.Contains(text, ":.") || strings.Contains(refused, ":: is for lists")
 }
 
+// strSymbolAt is whether Prototype 10 refused a line that has a :., in whichever file of the program it is.
+func strSymbolAt(load Loader, refused string) bool {
+	m := refusalPlace.FindStringSubmatch(refused)
+	if m == nil {
+		return false
+	}
+
+	text, ok := load(m[1])
+	lines := strings.Split(text, "\n")
+	line, _ := strconv.Atoi(m[2])
+
+	return ok && line >= 1 && line <= len(lines) && strings.Contains(lines[line-1], ":.")
+}
+
 func (s *sameness) compare(name string, load Loader, path string, inputs []string) {
 	s.workers.do(func() {
 		a, b := same10(load, path, inputs, s.old), same11(load, path, inputs, s.new)
@@ -438,7 +454,7 @@ func (s *sameness) compare(name string, load Loader, path string, inputs []strin
 
 		s.apart += len(stopped)
 
-		if was != is && (strSymbol(load, path, b.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused) || checksApart(b.refused) || unjoinedApart(b.refused)) {
+		if was != is && (strSymbol(load, path, b.refused) || strSymbolAt(load, a.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused) || checksApart(b.refused) || unjoinedApart(b.refused)) {
 			s.apart++
 
 			return
@@ -525,6 +541,20 @@ func TestSameAsPrototype10(t *testing.T) {
 	} {
 		s.compare(p.name+" on a long input", FileLoader(l3Programs), p.name+".l3", {string(p.input[:20_000]), string(p.input)})
 	}
+
+	// The game on the commands kept beside it, a game won and a game lost.
+	games := make([]string, 0, 2)
+
+	for _, name := range []string{"win.txt", "sample.txt"} {
+		b, err := os.ReadFile(l3Programs + "game/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		games = append(games, string(b))
+	}
+
+	s.compare("game on its commands", FileLoader(l3Programs), "game.l3", games)
 
 	corpus := l3Corpus(t)
 

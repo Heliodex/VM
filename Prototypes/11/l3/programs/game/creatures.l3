@@ -1,0 +1,175 @@
+; What the creatures do at the end of each turn.
+use int
+use list
+use map
+use option
+use str
+use game/world as w
+
+; The starting creatures.
+pub cast : [w.Creature]
+cast = [
+	made "Pinch" w.Kind.Crab (w.Pos { x = 5, y = 4 }) 3,
+	made "Squall" w.Kind.Gull (w.Pos { x = 8, y = 2 }) 2,
+	made "Moss" w.Kind.Otter (w.Pos { x = 3, y = 5 }) 4]
+
+made : Str -> w.Kind -> w.Pos -> Natural -> w.Creature
+made name kind at hp = w.Creature { name, kind, at, hp, carrying = None, friend = False }
+
+; Every creature still alive acts, in order; the list is rebuilt as they go.
+pub act : w.World -> w.World
+act world = each world.creatures [] world
+
+each : [w.Creature] -> [w.Creature] -> w.World -> w.World
+each pending done world =
+	match pending
+		[] => { world with creatures = list.reverse done }
+		c :: rest if c.hp == 0 => each rest done world
+		c :: rest =>
+			let moved = turnOf c @world
+			each rest (moved :: done) world
+
+turnOf : w.Creature -> w.World -> (w.Creature, w.World)
+turnOf c world =
+	match c.kind
+		w.Kind.Crab => crab c world
+		w.Kind.Gull => gull c world
+		w.Kind.Otter => otter c world
+
+crab : w.Creature -> w.World -> (w.Creature, w.World)
+crab c world =
+	if w.near c.at world.player.at then
+		(c, pinched c world)
+	else
+		wander c world
+
+pinched : w.Creature -> w.World -> w.World
+pinched c world =
+	let hit = w.chance 2 @world
+	if hit then
+		hurt 1 @world
+		w.say `{c.name} pinches you!` world
+	else
+		world
+
+pub hurt : Int -> w.World -> w.World
+hurt n world = { world with player.hp = w.minus world.player.hp n }
+
+directions : [w.Dir]
+directions = [w.Dir.North, w.Dir.South, w.Dir.East, w.Dir.West]
+
+; One step in a random direction, if the ground there can be walked on.
+wander : w.Creature -> w.World -> (w.Creature, w.World)
+wander c world =
+	let i = w.roll 4 @world
+	let dir = option.or_else w.Dir.North (list.nth (int.value i) directions)
+	let p = w.step dir c.at
+	if w.dry world.turn p and p != world.player.at then
+		({ c with at = p }, world)
+	else
+		(c, world)
+
+; One step towards the target, ignoring the ground: gulls fly.
+towards : w.Pos -> w.Pos -> w.Pos
+towards from to =
+	if from.x < to.x then
+		w.step w.Dir.East from
+	else if from.x > to.x then
+		w.step w.Dir.West from
+	else if from.y < to.y then
+		w.step w.Dir.South from
+	else if from.y > to.y then
+		w.step w.Dir.North from
+	else
+		from
+
+gull : w.Creature -> w.World -> (w.Creature, w.World)
+gull c world =
+	match c.carrying
+		Some item => gullDrops c item world
+		None =>
+			match nearestPile c.at world
+				None => wander c world
+				Some target =>
+					let c2 = { c with at = towards c.at target }
+					if c2.at == target then snatch c2 world else (c2, world)
+
+; The first of the closest piles that has a shell, which gulls like.
+nearestPile : w.Pos -> w.World -> Option w.Pos
+nearestPile from world =
+	let shiny = map.entries world.ground
+		|> list.filter (\e ->
+			let (_, items) = e
+			list.contains w.Item.Shell items)
+		|> list.map (\e ->
+			let (p, _) = e
+			p)
+	match list.sort_by (\a b -> distance from a < distance from b) shiny
+		[] => None
+		p :: _ => Some p
+
+distance : w.Pos -> w.Pos -> Int
+distance a b = int.abs (a.x - b.x) + int.abs (a.y - b.y)
+
+snatch : w.Creature -> w.World -> (w.Creature, w.World)
+snatch c world =
+	let items = w.pile world c.at
+	match removeFirst w.Item.Shell items
+		None => (c, world)
+		Some rest =>
+			w.setPile c.at rest @world
+			w.say `{c.name} snatches a shell.` @world
+			({ c with carrying = Some w.Item.Shell }, world)
+
+pub removeFirst : w.Item -> [w.Item] -> Option [w.Item]
+removeFirst item match
+	[] => None
+	x :: rest if x == item => Some rest
+	x :: rest => option.map (\r -> x :: r) (removeFirst item rest)
+
+; Carries what it took for a while, then drops it somewhere.
+gullDrops : w.Creature -> w.Item -> w.World -> (w.Creature, w.World)
+gullDrops c item world =
+	let moved = wander c @world
+	let drop = w.chance 3 @world
+	if drop then
+		w.setPile moved.at (item :: w.pile world moved.at) @world
+		w.say `{c.name} drops a {w.itemName item} at {showPos moved.at}.` @world
+		({ moved with carrying = None }, world)
+	else
+		(moved, world)
+
+pub showPos : w.Pos -> Str
+showPos p = `({str.show_int p.x},{str.show_int p.y})`
+
+otter : w.Creature -> w.World -> (w.Creature, w.World)
+otter c world =
+	if c.friend then
+		fetch c world
+	else if w.near c.at world.player.at and w.count world.player.bag w.Item.Fish > 0 then
+		match w.takeOne w.Item.Fish world.player.bag
+			None => wander c world
+			Some bag =>
+				(c, w.say `{c.name} steals a fish from your bag.` { world with player.bag = bag })
+	else
+		wander c world
+
+; A friendly otter brings a fish now and then, and stays near you.
+fetch : w.Creature -> w.World -> (w.Creature, w.World)
+fetch c world =
+	let lucky = w.chance 4 @world
+	let near = { c with at = towards c.at world.player.at }
+	let moved = if w.dry world.turn near.at then near else c
+	if lucky and w.near moved.at world.player.at then
+		let bag = w.add w.Item.Fish world.player.bag
+		(moved, w.say `{c.name} brings you a fish.` { world with player.bag = bag })
+	else
+		(moved, world)
+
+test removeFirst w.Item.Wood [w.Item.Shell, w.Item.Wood, w.Item.Wood] == Some [w.Item.Shell, w.Item.Wood]
+
+test for a : Int, b : Int
+	let from = w.Pos { x = a % 12, y = b % 8 }
+	let to = w.Pos { x = b % 12, y = a % 8 }
+	let after = towards from to
+	if from == to then after == to else distance after to == distance from to - 1
