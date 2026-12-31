@@ -49,16 +49,14 @@ hasTry e =
 		core.KLam _ _ _ => False
 		_ => list.any hasTry (children e)
 
-; What a pattern tests and binds, where the value matched is.
-alias Against = core.CPat -> (pc.Test, [(Int, tree.I)])
-
-; The arms of a match. body lowers an arm's body or a guard.
-arms : [core.CArm] -> Against -> (core.Core -> tree.I) -> tree.I
-arms left against body =
+; The arms of a match on the value at at. body lowers an arm's body or a guard.
+arms : [core.CArm] -> tree.I -> (core.Core -> tree.I) -> tree.I
+arms left at body =
 	match left
 		[] => tree.II 0
 		core.CArm { pattern = p, guard, body = b } :: more =>
-			let (t, names) = against p
+			let t = pc.matches p at
+			let names = pc.binds p at
 			let inside = tree.lets names (body b)
 			let sure =
 				match guard
@@ -70,36 +68,14 @@ arms left against body =
 			else
 				match sure
 					pc.Always => inside
-					pc.When x => tree.branch x inside (arms more against body)
+					pc.When x => tree.branch x inside (arms more at body)
 
-armsAt : [core.CArm] -> tree.I -> (core.Core -> tree.I) -> tree.I
-armsAt written at body = arms written (\p -> (pc.matches p at, pc.binds p at)) body
-
-; A match of a variable reads it where it is; any other value is held in variable 999999. A tuple that is written to be matched by tuple patterns is not built: its parts are matched where they are.
+; A match of a variable reads it where it is; any other value is held in variable 999999.
 matched : tree.I -> [core.CArm] -> (core.Core -> tree.I) -> tree.I
 matched value written body =
 	match value
-		tree.IVar _ => armsAt written value body
-		tree.IMake parts if ofTuples written => apart parts 999999 [] written body
-		_ => tree.letI 999999 value (armsAt written (tree.IVar 999999) body)
-
-; Whether every arm's pattern is a tuple's or _, and one is a tuple's.
-ofTuples : [core.CArm] -> Bool
-ofTuples written =
-	(not (list.any (\(core.CArm { pattern }) -> not (pattern is core.CProd _ | core.CAny)) written)
-		and list.any (\(core.CArm { pattern }) -> pattern is core.CProd _) written)
-
-; The parts are evaluated in order, each into a variable from id down, but one that reading cannot change the order of: a variable or a number.
-apart : [tree.I] -> Int -> [tree.I] -> [core.CArm] -> (core.Core -> tree.I) -> tree.I
-apart parts id places written body =
-	match parts
-		[] =>
-			let found = list.reverse places
-			arms written (\p -> pc.split p found) body
-		part :: more =>
-			match part
-				tree.IVar _ | tree.II _ => apart more id (part :: places) written body
-				_ => tree.letI id part (apart more (id - 1) (tree.IVar id :: places) written body)
+		tree.IVar _ => arms written value body
+		_ => tree.letI 999999 value (arms written (tree.IVar 999999) body)
 
 ; A core without a ?.
 low : core.Core -> tree.I
