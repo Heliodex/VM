@@ -107,8 +107,8 @@
 {"src":"f = 1\n","out":"refused: a.l3: line 1, column 1: f has no signature directly above it"}
 {"src":"x\n","out":"refused: a.l3: line 1, column 1: x has no signature directly above it"}
 {"src":"1\n","out":"refused: a.l3: line 1, column 1: expected a declaration, but found a number"}
-{"src":"pub use a\n","out":"refused: a.l3: line 1, column 1: pub goes on a signature, a type or an alias"}
-{"src":"pub(all) use a\n","out":"refused: a.l3: line 1, column 1: pub goes on a signature, a type or an alias"}
+{"src":"pub use a\n","out":"refused: a.l3: line 1, column 1: pub goes on a signature, a type, an alias or a const"}
+{"src":"pub(all) use a\n","out":"refused: a.l3: line 1, column 1: pub goes on a signature, a type, an alias or a const"}
 {"src":"pub(all) alias A = Int\n","out":"refused: a.l3: line 1, column 1: pub(all) is for types"}
 {"src":"pub(all) f : Int\nf = 1\n","out":"refused: a.l3: line 1, column 1: pub(all) is for types"}
 {"src":"pub(x) type T = A\n","out":"refused: a.l3: line 1, column 5: expected all, but found x"}

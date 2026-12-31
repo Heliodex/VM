@@ -36,7 +36,8 @@ unit environment (ast.Unit { path, decls = ds }) file last =
 	let aliased = typedecls.aliases declared ds ?
 	let typed = typedecls.types aliased ds ?
 	let built = builtins.add typed.env path
-	let signed = definitions.signatures { typed with env = built } ds built.count last map.empty ?
+	let fixed = definitions.constants { typed with env = built } ds last ?
+	let signed = definitions.signatures fixed ds built.count last map.empty ?
 	let codes = definitions.definitions signed ds [] ?
 	let found = properties.tests signed ds built.tests ?
 	Ok ({ appendCores codes signed.env with tests = found })

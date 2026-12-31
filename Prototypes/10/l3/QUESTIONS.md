@@ -138,3 +138,10 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 55. **Names.** *Chosen:* `int.non_zero`, `int.natural`, `int.positive`, `int.value`, `int.as_natural`, `int.as_non_zero`. `int.value` takes any sign type by a class of the checker's own, which no signature can name; it does not take an `Int`.
 
 56. **Properties.** *Chosen:* the values of a sign type are those of `Int` with what is not of the type taken out: negatives are turned round and `0` becomes `1`.
+
+## Constants
+
+57. **`const`.** *Resolved:* the user decided on `const name = number` and `pub const`, at the top level only, the right side one integer literal, negative or not; each use typed on its own, as if the number were written there; `const` a keyword; no shadowing, unused is an error, and `pub` and file prefixes as for definitions (SPEC.md section 5).
+
+58. **What is left open.** *Chosen:* no brackets or `- 1` with a space, no character literal or other kind; no signature; no local `const`; no `pub(all)`; a constant is not a pattern, as a name there binds; a test's limit stays a written number; a `pub const main` is refused like any other `main` that is not a function; `const` is now a word no value, parameter or field may be called.
+

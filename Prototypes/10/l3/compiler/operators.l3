@@ -56,7 +56,9 @@ asInt infer ctx st e =
 
 arithmetic : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, ast.Expr) -> Int -> core.T -> inferred.Inferred
 arithmetic infer ctx st op operands pos want =
-	let (a, b) = operands
+	let (leftSide, rightSide) = operands
+	let a = env.asWritten ctx leftSide
+	let b = env.asWritten ctx rightSide
 	let dividing = op is "/" | "%"
 	let wanted = unify.numberName st want
 	let left = side infer ctx @st a ty.tInt ?
@@ -203,7 +205,9 @@ comparison infer ctx st op a b pos want =
 
 ; Both sides of a comparison, of one type. A number written on the left is looked at after the right, whose type it takes.
 both : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> ast.Expr -> core.T -> Result (core.Core, core.Core, state.St) Str
-both infer ctx st a b u =
+both infer ctx st leftSide rightSide u =
+	let a = env.asWritten ctx leftSide
+	let b = env.asWritten ctx rightSide
 	if a is ast.XInt _ _ and not (b is ast.XInt _ _) then
 		let cb = infer ctx @st b u ?
 		let ca = infer ctx @st a u ?

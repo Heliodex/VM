@@ -19,7 +19,7 @@ swap (Pair x y) = Pair y x
 test swap (Pair 1 2) == Pair 2 1
 ```
 
-- A declaration is a `use`, a `type`, an `alias`, a definition with its signature, or a `test`. It starts in the first column.
+- A declaration is a `use`, a `type`, an `alias`, a `const`, a definition with its signature, or a `test`. It starts in the first column.
 - `pub` makes a definition, alias or type visible to files that use this one. Nothing else is.
 - A type has three levels:
 
@@ -406,6 +406,21 @@ as_non_zero : Positive -> NonZero
 `list.length` and `str.length` are still `Int`s.
 
 **Why:** dividing gave a `Result` that nearly every use had to take apart, even where the divisor could not be zero. The type of the divisor now says so, once.
+
+### Constants
+
+```
+const size = 100
+pub const lowest = -5
+```
+
+`const name = number` names a number. **Each use is as if the number were written there**: it has whatever type is expected there if its value allows, so one constant may be a `Positive` in one place and an `Int` in another, and `a / size` needs no conversion. `a / nothing`, where `const nothing = 0`, is an error like `a / 0`.
+
+- It is a declaration, with no signature. There are no local constants.
+- What follows `=` is one integer literal, negative or not: no other kind of literal, no brackets, no name and no calculation.
+- The rules of a definition apply: no shadowing, an unused one is an error, `pub` makes it usable from other files, as `file.name`.
+- A name in a pattern always binds, so a constant cannot be matched by its name.
+- `const` is a keyword.
 
 ## 6. Control
 

@@ -33,7 +33,7 @@ word text =
 isKeyword : Str -> Bool
 isKeyword w =
 	(w is "use" | "as" | "type" | "alias" | "pub" | "test" | "if"
-		| "then" | "else" | "match" | "let" | "and" | "or" | "with" | "is")
+		| "then" | "else" | "match" | "let" | "and" | "or" | "with" | "is" | "const")
 
 ; A number. sign is 1, or -1 after a - that negates, which signWidth counts.
 number : [Int] -> Int -> Int -> tok.Place -> Result Read Str

@@ -27,6 +27,26 @@ classes ctx constraints vars =
 runnable : core.T -> Bool
 runnable t = t == ty.arrow ty.tStr ty.tStr or t == ty.arrow ty.tStr (ty.resultOf ty.tStr ty.tStr)
 
+; The constants of the file. last is whether it is the file compiled, where a pub main must be a program's.
+pub constants : env.Ctx -> [ast.Decl] -> Bool -> Result env.Ctx Str
+constants ctx ds last =
+	match ds
+		[] => Ok ctx
+		ast.DConst (ast.ConstDecl { vis, name, value, at = pos }) :: more =>
+			let k = ty.key ctx.mod name
+			if env.constAt ctx k is not None then
+				env.errAt ctx pos (name .. " is defined twice")
+			else if env.valueAt ctx k is not None then
+				env.errAt ctx pos (name .. " is a built-in of this file")
+			else if name == "not" and ctx.mod != "prelude" then
+				env.shadows ctx name "a built-in value" pos
+			else if last and name == "main" and vis > 0 then
+				env.errAt ctx pos "p10 runs only a main of type Str -> Str or Str -> Result Str Str"
+			else
+				let _ = env.unprefixed ctx name pos ?
+				constants { ctx with env.consts = map.put ctx.env.consts k (value, vis) } more last
+		_ :: more => constants ctx more last
+
 ; Each definition of the file, numbered from n in the order written. last is whether it is the file compiled, whose main is the program's.
 pub signatures : env.Ctx -> [ast.Decl] -> Int -> Bool -> Map Str Bool -> Result env.Ctx Str
 signatures ctx ds n last seen =
@@ -34,7 +54,7 @@ signatures ctx ds n last seen =
 		[] => Ok ctx
 		ast.DDef (ast.Def { vis, name, constraints, signature, at = pos }) :: more =>
 			let k = ty.key ctx.mod name
-			if map.has seen name then
+			if map.has seen name or env.constAt ctx k is not None then
 				env.errAt ctx pos (name .. " is defined twice")
 			else if env.valueAt ctx k is not None then
 				env.errAt ctx pos (name .. " is a built-in of this file")

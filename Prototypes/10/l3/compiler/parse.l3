@@ -101,6 +101,15 @@ typeDecl vis ts at =
 	let b = typeBody afterEquals ?
 	Ok (ast.DType (ast.TypeDecl { vis, name, vars, body = b, at }))
 
+; A constant is one integer literal, nothing made of one.
+constDecl : Int -> [tok.Tok] -> Int -> Result ast.Decl Str
+constDecl vis ts at =
+	let (name, rest) = stream.lowerName ts ?
+	let afterEquals = stream.expect rest "=" ?
+	match afterEquals
+		tok.Tok { kind = tok.KdInt value } :: left if stream.kind left is tok.KdEof => Ok (ast.DConst (ast.ConstDecl { vis, name, value, at }))
+		_ => stream.errorAt (stream.position afterEquals) "a const is one integer literal, such as 100 or -1"
+
 aliasDecl : Int -> [tok.Tok] -> Int -> Result ast.Decl Str
 aliasDecl vis ts at =
 	let (name, rest) = stream.upperName ts ?
@@ -316,12 +325,16 @@ declarations rest found =
 				tok.Tok { kind = tok.KdSym "alias" } :: body =>
 					let d = aliasDecl vis (flat body) at ?
 					declarations more (d :: found)
+				tok.Tok { kind = tok.KdSym "const" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
+				tok.Tok { kind = tok.KdSym "const" } :: body =>
+					let d = constDecl vis (flat body) at ?
+					declarations more (d :: found)
 				tok.Tok { kind = tok.KdName _ } :: tok.Tok { kind = tok.KdSym ":" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
 				tok.Tok { kind = tok.KdName name } :: tok.Tok { kind = tok.KdSym ":" } :: body =>
 					let typed = signature (flat body) ?
 					let d = definitionOf vis name at typed more ?
 					declarations (list.drop 1 more) (d :: found)
-				_ if vis != 0 => stream.errorAt at "pub goes on a signature, a type or an alias"
+				_ if vis != 0 => stream.errorAt at "pub goes on a signature, a type, an alias or a const"
 				tok.Tok { kind = tok.KdSym "use" } :: body =>
 					let d = useDecl body at ?
 					declarations more (d :: found)

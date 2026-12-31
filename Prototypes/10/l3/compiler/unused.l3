@@ -163,6 +163,8 @@ itemsOf ds found =
 			let refs = list.fold (\found2 (_, t, _) -> walkSyn found2 t) inside vars
 			itemsOf more (Item { key = "", root = True, at, message = "", refs } :: found)
 		ast.DUse _ _ _ :: more => itemsOf more found
+		ast.DConst (ast.ConstDecl { vis, name, at }) :: more =>
+			itemsOf more (Item { key = "v:" .. name, root = vis > 0, at, message = unreached name, refs = none } :: found)
 
 ; Which type each of the file's constructors and records is of.
 owners : [ast.Decl] -> Map Str Str -> Map Str Str

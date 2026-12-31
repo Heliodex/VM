@@ -42,3 +42,13 @@ pub main : Str -> Result Str Str
 main text =
 	let n = str.parse_int (str.join "" (str.lines text)) ?
 	Ok `{signs n} {str.show_int (int.value (wrap n))}`
+
+; A const is the number it was written as, wherever it is named.
+const step = 3
+const nothing = 0
+
+stepped : Int -> Natural
+stepped n = n % step
+
+test step + nothing == 3 and int.value (succ step) == 4
+test int.value (stepped 10) == 1 and 10 / step == 3 and int.as_natural step == step

@@ -70,7 +70,7 @@ func repoSources(t testing.TB) (sources map[string]string) {
 // Pieces that the random texts are made of: what the tokenizer or the layout treats apart from other characters.
 var lexPieces = []string{
 	" ", " ", " ", "\t", "\t", "\n", "\n", "\n", "\r", ";", "\"", "'", "\\", "(", ")", "[", "]", "{", "}",
-	"\\x ->", "->", "=>", "-", "--", "+", "++", "*", "/", "%", "::", ":", "..", ".", "==", "=", "!=", "!", "<", "<=", ">", ">=", "|>", "|", ",", "?", "#", "@", " @x", " @st", "_",
+	"\\x ->", "const ", "->", "=>", "-", "--", "+", "++", "*", "/", "%", "::", ":", "..", ".", "==", "=", "!=", "!", "<", "<=", ">", ">=", "|>", "|", ",", "?", "#", "@", " @x", " @st", "_",
 	"`", "`{", "}`", "a", "x", "B", "n", "t", "r", "0", "1", "99999999999999999999", "use", "as", "is", " is ", "~", "and", "or", "if", "match", "é", "😀", "\x00",
 }
 
@@ -387,7 +387,7 @@ var l3Syntax = map[string][]string{
 	"Pat": {"i", "s i", "i i", "i i", "s i", "[Pat] i", "[Pat] i", "Pat Pat i", "s s [Pat] i", "s s [(s Pat i)] i", "[Pat] i", "Pat s i"},
 	"Expr": {"i i", "i i", "s i", "s i", "s s i", "s s i", "[Expr] i", "[Expr] i", "Expr [Expr] i", "s Expr Expr i", "Expr i", "Expr s i", "s s [(s Expr i)] i", "Expr [(s Expr i)] i", "[Pat] Expr i", "Pat Expr Expr i", "Expr Expr Expr i", "Expr [Arm] i", "Expr Pat i", "s i", "Expr i", "Expr Expr i", "[Expr] i", "[(s Expr i)] i"},
 	"TBody": {"[(s [Syn] i)]", "[(s Syn i)]"},
-	"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i i o"},
+	"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i i o", "i s i i"},
 }
 
 // l3Fields splits a list of types at the spaces outside brackets.
@@ -635,6 +635,8 @@ zero = 0
 pub minus : NonZero
 minus = -1
 
+pub const eight = 8
+
 `
 
 var l3GenTypes = []string{"Int", "Str", "Bool", "[Int]", "Shape", "P Int", "(Int, Str)", "Option Int", "Result Int Str", "Int -> Int", "Items", "[[Str]]", "Map Str Int", "~", "Result ~ Str", "Positive", "Natural", "NonZero"}
@@ -727,7 +729,7 @@ func (g *l3Typed) leaf(t string) string {
 	case "Result ~ Str":
 		return g.pick("(Ok ~)", `(Err "no")`)
 	case "Int":
-		return g.pick("0", "1", "-2", "'c'", "7")
+		return g.pick("0", "1", "-2", "'c'", "7", "eight")
 	case "Str":
 		return g.pick(`""`, `"a"`)
 	case "Bool":
@@ -747,7 +749,7 @@ func (g *l3Typed) leaf(t string) string {
 	case "Result Int Str":
 		return g.pick("(Ok 1)", `(Err "no")`, "(Ok (1 / 1))")
 	case "Positive":
-		return g.pick("one", "seven")
+		return g.pick("one", "seven", "eight")
 	case "Natural":
 		return "zero"
 	case "NonZero":
