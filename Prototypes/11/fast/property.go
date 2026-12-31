@@ -161,7 +161,7 @@ func listOf(items []Value) Value {
 func mapParts(v Value) (keys, vals []Value) {
 	v.(*Map).Each(func(k, val Value) bool {
 		keys = append(keys, k)
-		vals = append(vals, valuesOf(val, 1)[0])
+		vals = append(vals, val)
 
 		return true
 	})
@@ -290,16 +290,11 @@ func smallerSigned(v Value, name string) (out []Value) {
 	return out
 }
 
-// some is a value as a map holds it: inside Some, the first constructor of Option.
-func some(v Value) Value {
-	return ctor(0, v)
-}
-
 func mapValue(keys, vals []Value) Value {
 	var m *Map
 
 	for i, k := range keys {
-		m = m.Put(k, some(vals[i]))
+		m = m.Put(k, vals[i])
 	}
 
 	return m

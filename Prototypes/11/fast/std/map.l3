@@ -1,17 +1,1 @@
-; empty, get, put and raw_entries are built in. A map holds each value inside a Some, so that get gives an Option as it is.
-use list
-
-unwrap : [(k, Option v)] -> [(k, v)] -> [(k, v)]
-unwrap found done =
-	match found
-		[] => list.reverse done
-		(k, Some v) :: rest => unwrap rest ((k, v) :: done)
-		(_, None) :: rest => unwrap rest done
-
-; In key order.
-pub entries : Map k v -> [(k, v)]
-entries m = unwrap (raw_entries m) []
-
-; Whether the map has a value for the key.
-pub has : Key k. Map k v -> k -> Bool
-has m k = get m k is not None
+; empty, get, has, put and entries are built in (../../l3/compiler/builtins.l3).

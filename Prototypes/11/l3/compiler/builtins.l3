@@ -44,11 +44,16 @@ mapFile environment =
 	let classes = [("'k", "Key")]
 	let m = ty.mapOf k v
 	global @environment "map:empty" [] m 1 (core.KPrim 13 [])
-	let get = core.KPrim 14 [core.KLocal 0, core.KLocal 1, core.KCtor 1 []]
+	; get and has bind what they find as local 2.
+	let get = found (core.KCtor 0 [core.KLocal 2]) (core.KCtor 1 [])
 	global @environment "map:get" classes (ty.arrows [m, k] (ty.optionOf v)) 1 (lambda [0, 1] get)
-	let put = core.KPrim 15 [core.KLocal 0, core.KLocal 1, core.KCtor 0 [core.KLocal 2]]
-	global @environment "map:put" classes (ty.arrows [m, k, v] m) 1 (lambda [0, 1, 2] put)
-	global environment "map:raw_entries" [] (ty.arrow m (ty.listOf (ty.tupleOf [k, ty.optionOf v]))) 0 (unary 16)
+	global @environment "map:has" classes (ty.arrows [m, k] ty.tBool) 1 (lambda [0, 1] (found (core.KInt 1) (core.KInt 0)))
+	global @environment "map:put" classes (ty.arrows [m, k, v] m) 1 (lambda [0, 1, 2] (core.KPrim 15 [core.KLocal 0, core.KLocal 1, core.KLocal 2]))
+	global environment "map:entries" [] (ty.arrow m (ty.listOf (ty.tupleOf [k, v]))) 1 (unary 16)
+
+; The map in local 0 looked up at the key in local 1.
+found : core.Core -> core.Core -> core.Core
+found yes no = core.KLookup (core.KLocal 0) (core.KLocal 1) 2 yes no
 
 ; An Int as it is where the test of it holds: the checked ways into the sign types.
 checked : core.Core -> core.Core
