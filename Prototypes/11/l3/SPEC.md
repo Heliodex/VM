@@ -455,7 +455,7 @@ let p = Point { x = 1, y = 2 }
 - Different records may share field names. A `.` or `with` needs the record's type to be known at that point, or it is an error.
 - `~` is the type with one value, which is also written `~`. It stands for "nothing to give", as in `Result ~ Str`, `Ok ~` or the set `Map Str ~`. As a pattern it matches every value of its type, so `let ~ = check x ?` is a `let`. It can be compared with `==` and `!=` and be a map key; it cannot be ordered. It is not the empty list, which is `[]`.
 - `Str` is text: a sequence of Unicode code points, which are 0 to 0x10FFFF but for the surrogates, 0xD800 to 0xDFFF. When run it is the bytes of its UTF-8, which the library encodes and decodes; a program sees only code points. `str.chars` gives the list of them, `str.of` makes a `Str` of a list, or `None` if it holds any other number, and `str.length` counts them. There is no other way to a `Str` with one: a source file and the input of `main` must be UTF-8, or they are refused, and no escape writes a code point by its number. A `Str` is walked without making the list by the patterns of section 6.
-- `Map k v` is used through `map.empty`, `map.get m k`, which gives `Option v`, `map.has m k`, `map.put m k v` and `map.entries`.
+- `Map k v` is used through `map.empty`, `map.get m k`, which gives `Option v`, `map.has m k`, `map.put m k v`, `map.remove m k` and `map.entries`.
 - `Option a` (`Some a`, `None`) and `Result a e` (`Ok a`, `Err e`) are built in.
 
 `head`, `tail`, `fst`, `snd` and `@` are gone: use `match` or a pattern.
@@ -736,6 +736,8 @@ parse_int : Str -> Result Int Str
 empty   : Map k v
 get     : Key k. Map k v -> k -> Option v
 put     : Key k. Map k v -> k -> v -> Map k v
+; the map without the key; the same map if it has no value for it
+remove  : Key k. Map k v -> k -> Map k v
 ; whether there is a value for the key
 has     : Key k. Map k v -> k -> Bool
 ; in key order (below)

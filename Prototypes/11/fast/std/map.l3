@@ -1,1 +1,1 @@
-; empty, get, has, put and entries are built in (../../l3/compiler/builtins.l3).
+; empty, get, has, put, remove and entries are built in (../../l3/compiler/builtins.l3).

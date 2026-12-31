@@ -49,6 +49,7 @@ mapFile environment =
 	global @environment "map:get" classes (ty.arrows [m, k] (ty.optionOf v)) 1 (lambda [0, 1] get)
 	global @environment "map:has" classes (ty.arrows [m, k] ty.tBool) 1 (lambda [0, 1] (found (core.Core.Int 1) (core.Core.Int 0)))
 	global @environment "map:put" classes (ty.arrows [m, k, v] m) 1 (lambda [0, 1, 2] (core.Core.Prim 8 [core.Core.Local 0, core.Core.Local 1, core.Core.Local 2]))
+	global @environment "map:remove" classes (ty.arrows [m, k] m) 1 (binary 15)
 	global environment "map:entries" [] (ty.arrow m (ty.listOf (ty.tupleOf [k, v]))) 1 (unary 9)
 
 ; The map in local 0 looked up at the key in local 1.

@@ -188,9 +188,10 @@ func unjoinedApart(refused string) bool {
 const standInName = "stand_in"
 
 // The functions that Prototype 10 is given in standIn.
-var stoodInUse = regexp.MustCompile(`\b(str)\.(find|split|strip_prefix|span_end|span)\b|\b(list)\.(range|filter_map|try_map|try_fold)\b`)
+var stoodInUse = regexp.MustCompile(`\b(str)\.(find|split|strip_prefix|span_end|span)\b|\b(list)\.(range|filter_map|try_map|try_fold)\b|\b(map)\.(remove)\b`)
 
 const standIn = `use list
+use map
 use option
 use str
 
@@ -248,6 +249,9 @@ str_span_end fits text =
 	let (end, rest) = passing fits [] (list.reverse (str.chars text))
 	(made (list.reverse rest), made end)
 
+pub map_remove : Key k. Map k v -> k -> Map k v
+map_remove m key = list.fold (\left (k, v) -> if k == key then left else map.put left k v) map.empty (map.entries m)
+
 pub list_range : Int -> Int -> [Int]
 list_range from to = if from >= to then [] else from :: list_range (from + 1) to
 
@@ -287,6 +291,7 @@ func stoodIn(text string) string {
 	kept := map[string]string{
 		"str": "pub stand_in_str : Str -> Int\nstand_in_str = str.length\n",
 		"list": "pub stand_in_list : [Int] -> Int\nstand_in_list = list.sum\n",
+		"map": "pub stand_in_map : Map Int Int -> [(Int, Int)]\nstand_in_map = map.entries\n",
 	}
 	found := map[string]bool{}
 
@@ -299,10 +304,10 @@ func stoodIn(text string) string {
 		}
 
 		for _, m := range stoodInUse.FindAllStringSubmatch(line, -1) {
-			found[m[1]+m[3]] = true
+			found[m[1]+m[3]+m[5]] = true
 		}
 
-		lines[i] = stoodInUse.ReplaceAllString(line, standInName+".${1}${3}_${2}${4}")
+		lines[i] = stoodInUse.ReplaceAllString(line, standInName+".${1}${3}${5}_${2}${4}${6}")
 	}
 
 	if len(found) == 0 {
