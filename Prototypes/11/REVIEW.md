@@ -228,11 +228,40 @@ A small gain, under the 5% that would decide it, had the rule applied. The seed 
 
 **What is left is quadratic:** a type written out against one that is already known (two deep literals compared with each other, or passed as two arguments of one type) is looked through at every binding, by `state.occurs`. 1,000 deep takes 0.8 s for lists and 1.5 s for tuples. It is left, as only source nested hundreds deep feels it. To remove it: not to make a fresh unknown in the checking of a literal whose type is known, or to have `occurs` skip an unknown that has just been made.
 
+## `str.chars` and `str.of`, after the plan
+
+json lost time and memory to bytes (steps 8 to 10). These changes to `std/str.l3` win back part of it; the machine is unchanged, and has no new primitive.
+
+- `of` checks a list that is not ASCII without calling a function at each code point.
+- `of` encodes runs of 255 code points, each by a recursion that is not in tail position, and joins them. So it no longer makes a reversed copy of the list to walk.
+- `chars` walks down by the byte it is at, not the end before it, which was worked out twice at each character.
+
+| Measured programs, one run of `Measure` | before → after |
+| --- | --- |
+| json | 0.70–0.74 → 0.65 s, 54.6 → 53.4 M steps, 1.81 → 1.41 M allocations, 51 → 42 MB |
+| words | 1.05–1.12 → 1.09–1.13 s (noise), 65.2 → 64.3 M steps, 3.00 → 2.59 M, 95 → 92 MB |
+| self-compile | the same: 3.1 s, 6.92 → 6.65 M, 272 → 270 MB |
+
+| A `main` that does only this, best of 9, three rounds | before → after |
+| --- | --- |
+| `chars`, 360,000 characters of ASCII | 144 → 133 ms, 17.6 → 14.8 MB |
+| `chars` and `of`, the same | 232 → 223 ms, 18 → 15 MB |
+| `chars` and `of`, 312,000 characters of 1 to 4 bytes | 556 → 480 ms, 43 → 32 MB |
+| `chars` and `of`, 360,000 of ASCII with one `é` in 30 | 515 → 435 ms, 42 → 29 MB |
+
+json is still behind what it was before bytes: 0.55 s and 29 MB at step 1.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| **The runs are kept, though they cost time on one input.** Against the same code encoding a reversed list, they save 16% of json's memory and 22 to 26% on the last two rows above, at the same time on json, but take 4% more on the third row and 9% more on the fourth. | The 5% rule is about the measured programs, and json's memory is what was lost. | Encode from a reversed list: simpler, 4 million steps fewer on json, and faster on mostly ASCII text. | `runs`, `encoded` and `of` in `std/str.l3` |
+| `valid` says what a code point is in place, as `isCode` did. | A call at each costs what the change saves. | | `std/str.l3` |
+| No primitive was added for text. | Nothing generic was found that would gain much. About half of what `chars` still allocates on ASCII is the position, an integer past 255 boxed at each step: a table of small boxed integers in the machine would save it, and has not been measured for this. | | |
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:
 
-1. **`str.chars` and `str.of`** are what json lost. `of` walks its list up to four times for text that is not ASCII (`ascii`, `any`, `reverse`, `encoded`); one pass that checks and encodes would do. `chars` could decode by fewer calls.
+1. **`str.chars` and `str.of`** are still most of what json lost (above).
 2. **Slices without an allocation.** `Bytes` as a Go `string` is boxed at every slice made at run time. A representation that is not, or a form that reads a code point at an offset, would make patterns on a `Str` cheap enough for the lexer, and for programs that walk text.
 3. **The lexer** then walks the source without the list, and takes its names and numbers as slices rather than lists reversed and packed.
 4. **`Some` built to be taken apart** elsewhere: `match` on `list.find`, `list.nth` and the programs' own functions. Putting small functions in place would cover the `map.get` shortcuts too, and make them needless.

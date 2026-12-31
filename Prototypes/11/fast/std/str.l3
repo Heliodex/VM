@@ -3,18 +3,19 @@ use list
 
 ; The code points, read from the end so that the list is made once.
 pub chars : Str -> [Int]
-chars s = decoded s (byte_count s) []
+chars s = decoded s (byte_count s - 1) []
 
+; The characters up to the byte at i, ahead of done.
 decoded : Str -> Int -> [Int] -> [Int]
-decoded s end done =
-	if end == 0 then
+decoded s i done =
+	if i < 0 then
 		done
 	else
-		let last = byte_at s (end - 1)
+		let last = byte_at s i
 		if last < 128 then
-			decoded s (end - 1) (last :: done)
+			decoded s (i - 1) (last :: done)
 		else
-			wider s (end - 2) (last - 128) 64 done
+			wider s (i - 1) (last - 128) 64 done
 
 ; A character of more than one byte, read from its last: value is what has been read of it, and scale the worth of the byte at i.
 wider : Str -> Int -> Int -> Int -> [Int] -> [Int]
@@ -24,7 +25,7 @@ wider s i value scale done =
 		wider s (i - 1) (value + (b - 128) * scale) (scale * 64) done
 	else
 		let lead = if b < 224 then b - 192 else if b < 240 then b - 224 else b - 240
-		decoded s i (value + lead * scale :: done)
+		decoded s (i - 1) (value + lead * scale :: done)
 
 ; How many code points: the bytes but those that continue one.
 pub length : Str -> Int
@@ -38,10 +39,6 @@ counted s i end found =
 		let b = byte_at s i
 		counted s (i + 1) end (if b >= 128 and b < 192 then found else found + 1)
 
-; Whether a number is a Unicode code point, which a surrogate is not.
-isCode : Int -> Bool
-isCode c = c >= 0 and c < 55296 or c >= 57344 and c <= 1114111
-
 ; Whether every number is a code point of one byte, so that a list of them is its own bytes.
 ascii : [Int] -> Bool
 ascii codes =
@@ -54,23 +51,41 @@ pub of : [Int] -> Option Str
 of codes =
 	if ascii codes then
 		Some (byte_pack codes)
-	else if list.any (\c -> not (isCode c)) codes then
-		None
+	else if valid codes then
+		Some (byte_join (runs codes))
 	else
-		Some (byte_pack (encoded (list.reverse codes) []))
+		None
+
+valid : [Int] -> Bool
+valid codes =
+	match codes
+		[] => True
+		c :: more => (c >= 0 and c < 55296 or c >= 57344 and c <= 1114111) and valid more
+
+runs : [Int] -> [Str]
+runs codes =
+	match codes
+		[] => []
+		_ => byte_pack (encoded codes 255) :: runs (list.drop 255 codes)
 
 test of [65, 1114111, 55295, 57344] is Some _
 test of [-1] is None and of [1114112] is None and of [65, 55296] is None and of [57343] is None
 
-; The UTF-8 bytes of code points, given the last first.
-encoded : [Int] -> [Int] -> [Int]
-encoded back done =
-	match back
-		[] => done
-		c :: more if c < 128 => encoded more (c :: done)
-		c :: more if c < 2048 => encoded more (192 + c / 64 :: low c :: done)
-		c :: more if c < 65536 => encoded more (224 + c / 4096 :: low (c / 64) :: low c :: done)
-		c :: more => encoded more (240 + c / 262144 :: low (c / 4096) :: low (c / 64) :: low c :: done)
+; The UTF-8 bytes of the first n code points.
+encoded : [Int] -> Int -> [Int]
+encoded codes n =
+	match codes
+		c :: more if n != 0 =>
+			let rest = encoded more (n - 1)
+			if c < 128 then
+				c :: rest
+			else if c < 2048 then
+				192 + c / 64 :: low c :: rest
+			else if c < 65536 then
+				224 + c / 4096 :: low (c / 64) :: low c :: rest
+			else
+				240 + c / 262144 :: low (c / 4096) :: low (c / 64) :: low c :: rest
+		_ => []
 
 ; The byte that continues a character with the last six bits of n.
 low : Int -> Int

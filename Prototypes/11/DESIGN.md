@@ -42,6 +42,8 @@ The compiler's seed went from 162 KB to 111 KB.
 
 **json is the cost of bytes.** It makes its input a list with `str.chars`, and its output, which is not all ASCII, with `str.of`: both decode or encode in L3, where Go did it before. On its own (step 8 against step 11), `str.chars` and `str.of` of 390,000 characters of 1 to 4 bytes went from 153 to 661 ms.
 
+Since the table, `str.chars` and `str.of` were made cheaper (`REVIEW.md`): json takes about 10% less time than just before that, and 42 MB, not 51.
+
 ## Where the time could still go
 
 See the list at the end of `REVIEW.md`.
