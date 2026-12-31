@@ -2,8 +2,6 @@
 
 A small strict machine that runs programs. This document is complete: it needs no other. Nothing in it is implemented yet.
 
-A rule marked **[Pn]** is a proposal that has not been approved. All of them are listed in section 10.
-
 ## 1. Values
 
 | Kind | What it is |
@@ -77,9 +75,9 @@ Parts are evaluated in the order written, each wholly before the next. A part th
 
 ### 3.3 `switch` and `fall`
 
-`switch e [k1: b1, …, kn: bn] d` evaluates `e`, which must give an integer, or it is an error **[P1]**. If the integer is the label `ki`, the result is that of `bi`; if it is no label (negative and very large integers included), it is that of `d`. Nothing else is evaluated, except by `fall`. Every switch has a default **[P2]**.
+`switch e [k1: b1, …, kn: bn] d` evaluates `e`, which must give an integer, or it is an error. If the integer is the label `ki`, the result is that of `bi`; if it is no label (negative and very large integers included), it is that of `d`. Nothing else is evaluated, except by `fall`. Every switch has a default.
 
-`fall` gives up on a case and takes the default instead. It may stand only at a **fall point** of a switch **[P3]**:
+`fall` gives up on a case and takes the default instead. It may stand only at a **fall point** of a switch:
 
 - each case body of a switch is a fall point of that switch;
 - if an `if` is at a fall point, so are its `t` and `e`;
@@ -135,11 +133,9 @@ The arguments are evaluated before the primitive looks at any of them. An argume
 | 10 | `entries` | map `m` | the list of the blocks `[key, value]` of `m`, one for each key, keys in increasing order |
 | 11 | `length` | bytes `s` | how many bytes `s` has |
 | 12 | `at` | bytes `s`, integer `i` | byte `i` of `s`, as an integer. Error unless `0 ≤ i < length s` |
-| 13 | `slice` | bytes `s`, integers `i j` | bytes `i` up to but not including `j`. Error unless `0 ≤ i ≤ j ≤ length s` **[P4]** |
+| 13 | `slice` | bytes `s`, integers `i j` | bytes `i` up to but not including `j`. Error unless `0 ≤ i ≤ j ≤ length s` |
 | 14 | `join` | a list `l` of bytes | the bytes of all of them, one after another. `[]` gives `<>`. Error if `l` is not a list or an item is not bytes |
-| 15 | `bytes` | a list `l` of integers | the bytes with those numbers. Error if `l` is not a list or an item is not an integer from 0 to 255 |
-
-The names of 11 to 15 are **[P5]**.
+| 15 | `pack` | a list `l` of integers | the bytes with those numbers. Error if `l` is not a list or an item is not an integer from 0 to 255 |
 
 So `div(-7, 2)` is -4 and `mod(-7, 2)` is 1; `div(7, -2)` is -4 and `mod(7, -2)` is -1. `slice(<61 62 63>, 1, 3)` is `<62 63>`, and `slice(s, i, i)` is `<>`.
 
@@ -151,7 +147,7 @@ One order serves `lt`, map keys and `entries`. It compares `a` with `b` so:
 2. If their kinds differ: integers come first, then bytes, then blocks.
 3. Integers go by value. Bytes go byte by byte from the first, and blocks item by item from the first, by these rules; the first difference decides. If there is none, the shorter comes first.
 
-The comparison stops at the first difference. A function or map after it is not reached, and is no error **[P6]**.
+The comparison stops at the first difference. A function or map after it is not reached, and is no error.
 
 So `[] < [0] < [0, 0] < [1]`, `5 < <> < []` and `<01 ff> < <02>`.
 
@@ -223,13 +219,13 @@ With the input `[1, [2, [3, []]]]` it gives 6. With the input 4 it is an error: 
 
 The number of steps a run takes is not limited, and not part of its meaning.
 
-A run uses a **stack** for work that waits: calls not in tail position, parts whose values wait for the others, extra arguments, top-level values being computed. How deep a program may recurse is bounded only by the memory the stack may use. The limit is 1 GB by default and can be set **[P7]**. What is counted towards it is for the implementation to say. Going over it ends the run with a resource limit, and a message that gives the limit and how to set it. No depth or nesting of values or forms may crash an implementation: comparing, checking keys and reading a program are under the same rule.
+A run uses a **stack** for work that waits: calls not in tail position, parts whose values wait for the others, extra arguments, top-level values being computed. How deep a program may recurse is bounded only by the memory the stack may use. The limit is 1 GB by default and can be set. What is counted towards it is for the implementation to say. Going over it ends the run with a resource limit, and a message that gives the limit and how to set it. No depth or nesting of values or forms may crash an implementation: comparing, checking keys and reading a program are under the same rule.
 
 Whoever starts a run may also give it a time limit. A run over it ends with a resource limit. An implementation may end a run the same way if it runs out of any other resource, such as memory for values.
 
 ## 8. Planned: looking up a key
 
-This form is planned but not certain: it is to be kept only if it is measured to gain enough. It is **[P8]** and no part of the machine until then. `get` stays in either case.
+This form is planned but not certain: it is to be kept only if it is measured to gain enough. It is no part of the machine until then. `get` stays in either case.
 
 `lookup m k found missing` evaluates `m`, then `k`, and checks them as `get` does. If `m` has `k`, it evaluates `found` with one more slot holding the value, as in `let`. If not, it evaluates `missing`, with no more slot. In tail position both are in tail position; at a fall point both are fall points.
 
@@ -249,7 +245,7 @@ A program is:
 
     00  count  (arity body) × count  entry
 
-`00` marks a program **[P9]**. `count`, each `arity` and `entry` are positions; each `body` is a form. Nothing follows.
+`00` marks a program. `count`, each `arity` and `entry` are positions; each `body` is a form. Nothing follows.
 
 A form is a tag byte and its parts, in this order:
 
@@ -307,20 +303,6 @@ A program that doubles item 1 of its input when item 0 is 0, and gives 0 otherwi
     00
 
 With the input `[0, 21]` it gives 42.
-
-## 10. Proposals to decide
-
-| | Proposal | Other choice |
-| --- | --- | --- |
-| P1 | A switch on something that is not an integer is an error. | It takes the default. |
-| P2 | A switch always has a default. | It may have none, and an unmatched integer is an error. |
-| P3 | `fall` only at a fall point, refused elsewhere before the run. | `fall` anywhere inside a case, abandoning work half done; or an error only when run. |
-| P4 | `slice` takes a start and an end, the end not included, and out of range is an error. | A start and a length; or clamping. |
-| P5 | The byte primitives are named `length`, `at`, `slice`, `join`, `bytes`. | Other names. |
-| P6 | `lt` and `eq` report a function or map only when they reach it. | Look through both values first: stricter, and slower. |
-| P7 | The stack limit is 1 GB by default, and a time limit is the caller's to give. | Fix more, or leave all limits to the implementation. |
-| P8 | The `lookup` form. | No such form. |
-| P9 | A program starts with the byte `00`. | Another byte, or none. |
 
 ## Appendix: moving values in and out
 

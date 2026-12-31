@@ -11,7 +11,7 @@ An L3-only machine and toolchain. Prototype 10 stays as it is. The machine is sp
 5. A switch on an integer, used for a constructor's tag, with the compiler grouping arms.
 6. The machine keeps its own stack, if that is not a major cost in complexity.
 7. No fuel in the language, `test fuel n:` included.
-8. Tests are bounded by time, not steps. A test that runs out of time fails with a clear message, and that result is never cached. The limit is per test, 10 seconds by default (a proposed number), and a flag changes it. Property shrinking keeps its deterministic cap on the number of runs and also stops at the time bound. So a result can depend on the machine and on its load. Step counts remain only as a measurement tool.
+8. Tests are bounded by time, not steps. A test that runs out of time fails with a clear message, and that result is never cached. The limit is per test, 10 seconds by default, and a flag changes it. Property shrinking keeps its deterministic cap on the number of runs and also stops at the time bound. So a result can depend on the machine and on its load. Step counts remain only as a measurement tool.
 9. The depth of recursion is bounded by a memory limit, 1 GB by default and adjustable. Going over it ends the run with a clear message.
 10. A value that needs itself is a compile error. Done in Prototype 10.
 11. Patterns on the front of a `Str`: `""`; `c :: rest`, where `c` is an `Int` code point and `rest` a `Str`, and the head may be a character literal, as in `'(' :: rest`; and `"--" .. rest`, a literal beginning. Only the end may be a name or `_`: a name before the literal, or matching a suffix, is refused. `""` with `c :: rest` is exhaustive. An arm that is never reached is refused, and the patterns work with `as`, or-patterns and `is`. See "Patterns on a `Str`".
@@ -86,7 +86,7 @@ The machine's bytes are an immutable run of bytes, held in Go as a `string`, so 
 | at `i` | the byte at `i`, as an integer |
 | slice | the bytes from one position to another |
 | join | the bytes of a list of runs, one after another, in one pass |
-| from a list | the bytes of a list of integers from 0 to 255 |
+| pack | the bytes of a list of integers from 0 to 255 |
 
 - **Two comparisons, one order.** The order of keys is also what `lt` follows: integers, then bytes, then blocks; integers by value, bytes byte by byte and blocks item by item, a shorter beginning first. So there is no primitive to compare bytes. Maps and functions have no order, and `lt` on one ends the run. `eq` stays a primitive of its own: it covers maps, and can stop sooner, as on a difference of length. L3's `<` takes the same types as before.
 - `eq` and the order of keys take bytes as they are. They are a kind of value of their own, so need no wrapper or reserved tag.
