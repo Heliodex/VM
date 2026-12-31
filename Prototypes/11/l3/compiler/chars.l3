@@ -23,25 +23,25 @@ pub isGap : Int -> Bool
 isGap c = c is ' ' | '\t' | '\r' | '\n' | ';'
 
 ; Whether there is no name character here to run into what came before.
-pub startsName : Str -> Bool
+pub startsName : [Int] -> Bool
 startsName text =
 	match text
-		c :. _ => isName c
-		"" => False
+		c :: _ => isName c
+		[] => False
 
-pub toLineEnd : Str -> Str
+pub toLineEnd : [Int] -> [Int]
 toLineEnd text =
 	match text
-		"" | '\n' :. _ => text
-		_ :. rest => toLineEnd rest
+		[] | '\n' :: _ => text
+		_ :: rest => toLineEnd rest
 
 ; Whether nothing is left on the line.
-pub restBlank : Str -> Bool
+pub restBlank : [Int] -> Bool
 restBlank text =
 	match text
-		' ' :. rest | '\t' :. rest | '\r' :. rest => restBlank rest
-		"" | '\n' :. _ => True
+		' ' :: rest | '\t' :: rest | '\r' :: rest => restBlank rest
+		[] | '\n' :: _ => True
 		_ => False
 
 test isName '_' and isName 'Z' and not (isName '-')
-test restBlank " \t" and not (restBlank " x")
+test restBlank [' ', '\t'] and not (restBlank [' ', 'x'])

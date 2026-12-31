@@ -1,6 +1,7 @@
 ; The tokenizer and layout of L3, the first stage of the compiler: the source to Ok of the tokens, or Err of a message.
 use chars
 use layout
+use str
 use token as tok
 use token_reader as reader
 
@@ -17,46 +18,46 @@ nextLine cursor =
 	let at = tok.Place { line = cursor.at.line + 1, col = 1 }
 	{ cursor with at, fresh = True, indent = 0, spaced = True }
 
-scan : Str -> Cursor -> Result [tok.Tok] Str
+scan : [Int] -> Cursor -> Result [tok.Tok] Str
 scan text cursor =
 	match text
-		"" =>
+		[] =>
 			if layout.isNested cursor.state.frames then
 				tok.error cursor.at "a bracket is never closed"
 			else
 				Ok (layout.finish cursor.state cursor.at)
-		'\n' :. rest => scan rest (nextLine cursor)
+		'\n' :: rest => scan rest (nextLine cursor)
 		; A comment has a line of its own: no token is before it.
-		';' :. _ if not cursor.fresh => tok.error cursor.at "a comment goes on a line of its own: only indentation may be before it"
+		';' :: _ if not cursor.fresh => tok.error cursor.at "a comment goes on a line of its own: only indentation may be before it"
 		; A comment takes no columns: only a line break or the end follows it.
-		';' :. _ => scan (chars.toLineEnd text) ({ cursor with spaced = True })
-		'\t' :. _ if cursor.fresh => indentation text cursor 0
-		' ' :. rest | '\r' :. rest | '\t' :. rest => blank text rest cursor
-		'`' :. rest =>
+		';' :: _ => scan (chars.toLineEnd text) ({ cursor with spaced = True })
+		'\t' :: _ if cursor.fresh => indentation text cursor 0
+		' ' :: rest | '\r' :: rest | '\t' :: rest => blank text rest cursor
+		'`' :: rest =>
 			let (left, next) = backtick rest cursor ?
 			scan left next
 		_ => token text cursor
 
-indentation : Str -> Cursor -> Int -> Result [tok.Tok] Str
+indentation : [Int] -> Cursor -> Int -> Result [tok.Tok] Str
 indentation text cursor tabs =
 	match text
-		'\t' :. rest => indentation rest cursor (tabs + 1)
+		'\t' :: rest => indentation rest cursor (tabs + 1)
 		_ => scan text ({ forward cursor tabs with indent = tabs, spaced = True })
 
-skipSpaces : Str -> Int -> (Str, Int)
+skipSpaces : [Int] -> Int -> ([Int], Int)
 skipSpaces text n =
 	match text
-		' ' :. rest | '\r' :. rest => skipSpaces rest (n + 1)
+		' ' :: rest | '\r' :: rest => skipSpaces rest (n + 1)
 		_ => (text, n)
 
 ; Space that is not the tabs a line starts with. A line that layout reads may not start with spaces, unless nothing is on it.
-blank : Str -> Str -> Cursor -> Result [tok.Tok] Str
+blank : [Int] -> [Int] -> Cursor -> Result [tok.Tok] Str
 blank text rest cursor =
 	match text
-		' ' :. _ if cursor.fresh and layout.readsLayout cursor.state.frames =>
+		' ' :: _ if cursor.fresh and layout.readsLayout cursor.state.frames =>
 			let (left, n) = skipSpaces text 0
 			match left
-				"" | '\n' :. _ | ';' :. _ => scan left ({ forward cursor n with spaced = True })
+				[] | '\n' :: _ | ';' :: _ => scan left ({ forward cursor n with spaced = True })
 				_ => tok.error cursor.at "a line is indented with tabs, not spaces"
 		_ => scan rest ({ forward cursor 1 with spaced = True })
 
@@ -80,8 +81,8 @@ inUse done =
 		_ => False
 
 ; A comma has space or a line break after it, and no space before it on its line.
-startsBlank : Str -> Bool
-startsBlank text = text is (' ' | '\t' | '\r' | '\n') :. _
+startsBlank : [Int] -> Bool
+startsBlank text = text is (' ' | '\t' | '\r' | '\n') :: _
 
 ; A binary operator has space on both sides. The first token of all, when it is one, is left to the parser, which has a better thing to say.
 spacing : reader.Read -> Cursor -> Result ~ Str
@@ -102,11 +103,11 @@ spacing read cursor =
 		_ => Ok ~
 
 ; The end of the text counts as space.
-startsGap : Str -> Bool
+startsGap : [Int] -> Bool
 startsGap text =
 	match text
-		c :. _ => chars.isGap c
-		"" => True
+		c :: _ => chars.isGap c
+		[] => True
 
 ; The layout that comes before a token.
 before : tok.Kind -> Cursor -> Result layout.State Str
@@ -117,7 +118,7 @@ before kind cursor =
 		_ => Ok cursor.state
 
 ; The frames after a token.
-after : tok.Kind -> [layout.Frame] -> Str -> Int -> [layout.Frame]
+after : tok.Kind -> [layout.Frame] -> [Int] -> Int -> [layout.Frame]
 after kind frames rest indent =
 	match kind
 		tok.KdSym s if opens s => layout.open frames
@@ -125,13 +126,13 @@ after kind frames rest indent =
 		tok.KdSym "->" => layout.arrow frames (chars.restBlank rest) indent
 		_ => frames
 
-token : Str -> Cursor -> Result [tok.Tok] Str
+token : [Int] -> Cursor -> Result [tok.Tok] Str
 token text cursor =
 	let (rest, next) = one text cursor ?
 	scan rest next
 
 ; The one token at the start of the text, and where the reading is after it.
-one : Str -> Cursor -> Result (Str, Cursor) Str
+one : [Int] -> Cursor -> Result ([Int], Cursor) Str
 one text cursor =
 	let mayNegate = cursor.spaced or atStart cursor.state.done
 	let read = reader.read text mayNegate cursor.at ?
@@ -140,7 +141,7 @@ one text cursor =
 	Ok (read.rest, next)
 
 ; Adds a token that takes width characters, before rest.
-emit : tok.Kind -> Str -> Int -> Cursor -> Result Cursor Str
+emit : tok.Kind -> [Int] -> Int -> Cursor -> Result Cursor Str
 emit kind rest width cursor =
 	let state = before kind cursor ?
 	let done = tok.Tok { kind, at = tok.position cursor.at, spaced = cursor.spaced } :: state.done
@@ -148,22 +149,22 @@ emit kind rest width cursor =
 	Ok ({ forward cursor width with state = layout.State { frames, done }, fresh = False, spaced = False })
 
 ; A backtick string, after its first `. Its tokens are that `, then each piece of text, followed by the tokens of a pair of braces or by the closing `.
-backtick : Str -> Cursor -> Result (Str, Cursor) Str
+backtick : [Int] -> Cursor -> Result ([Int], Cursor) Str
 backtick text cursor =
 	let opened = emit (tok.KdSym "`") text 1 cursor ?
 	pieces text opened cursor.at False
 
 ; From a piece of text on. start is where the string starts, and held whether there have been braces.
-pieces : Str -> Cursor -> tok.Place -> Bool -> Result (Str, Cursor) Str
+pieces : [Int] -> Cursor -> tok.Place -> Bool -> Result ([Int], Cursor) Str
 pieces text cursor start held =
 	let (chunk, rest, width) = reader.chunk text [] 0 cursor.at ?
 	let given = emit (tok.KdStr chunk) rest width cursor ?
 	match rest
-		'{' :. code =>
+		'{' :: code =>
 			let opened = emit (tok.KdSym "{") code 1 given ?
 			let (more, closed) = braces code opened 0 given.at ?
 			pieces more closed start True
-		'`' :. more =>
+		'`' :: more =>
 			if held then
 				let closed = emit (tok.KdSym "`") more 1 given ?
 				Ok (more, closed)
@@ -172,14 +173,14 @@ pieces text cursor start held =
 		_ => tok.error start "a backtick string is never closed: it is on one line"
 
 ; The tokens inside braces, up to the } that closes them. depth counts the braces open inside, and at is the {.
-braces : Str -> Cursor -> Int -> tok.Place -> Result (Str, Cursor) Str
+braces : [Int] -> Cursor -> Int -> tok.Place -> Result ([Int], Cursor) Str
 braces text cursor depth at =
 	match text
-		"" | '\n' :. _ => tok.error at "this { is not closed: a backtick string is on one line"
-		';' :. _ => tok.error cursor.at "a comment cannot be inside a backtick string"
-		'`' :. _ => tok.error cursor.at "a backtick string cannot be inside the braces of another"
-		' ' :. rest | '\r' :. rest | '\t' :. rest => braces rest ({ forward cursor 1 with spaced = True }) depth at
-		'}' :. rest if depth == 0 =>
+		[] | '\n' :: _ => tok.error at "this { is not closed: a backtick string is on one line"
+		';' :: _ => tok.error cursor.at "a comment cannot be inside a backtick string"
+		'`' :: _ => tok.error cursor.at "a backtick string cannot be inside the braces of another"
+		' ' :: rest | '\r' :: rest | '\t' :: rest => braces rest ({ forward cursor 1 with spaced = True }) depth at
+		'}' :: rest if depth == 0 =>
 			if cursor.state.done is tok.Tok { kind = tok.KdSym "{" } :: _ then
 				tok.error at "there is nothing between { and }"
 			else
@@ -189,11 +190,11 @@ braces text cursor depth at =
 			let (rest, next) = one text cursor ?
 			braces rest next (deeper text depth) at
 
-deeper : Str -> Int -> Int
+deeper : [Int] -> Int -> Int
 deeper text depth =
 	match text
-		'{' :. _ => depth + 1
-		'}' :. _ => depth - 1
+		'{' :: _ => depth + 1
+		'}' :: _ => depth - 1
 		_ => depth
 
 pub lex : Str -> Result [tok.Tok] Str
@@ -205,7 +206,7 @@ lex source =
 		indent = 0,
 		spaced = False
 	}
-	scan source start
+	scan (str.chars source) start
 
 test lex "" == Ok [tok.Tok { kind = tok.KdEof, at = 100001, spaced = True }]
 test lex "a ;" == Err "line 1, column 3: a comment goes on a line of its own: only indentation may be before it"

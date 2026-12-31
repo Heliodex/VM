@@ -603,8 +603,6 @@ sort_by  : (a -> a -> Bool) -> [a] -> [a]
 chars     : Str -> [Int]
 of        : [Int] -> Option Str
 length    : Str -> Int
-; what s has before rest, its end: upTo s rest. Of any other rest, some beginning of s
-upTo      : Str -> Str -> Str
 join      : Str -> [Str] -> Str
 split     : Int -> Str -> [Str]
 lines     : Str -> [Str]
