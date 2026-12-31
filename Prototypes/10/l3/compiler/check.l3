@@ -9,6 +9,7 @@ use map
 use properties
 use typedecls
 use ty
+use unused
 
 uses : env.Ctx -> [ast.Decl] -> Map Str Str -> Result (Map Str Str) Str
 uses ctx ds found =
@@ -58,4 +59,5 @@ pub check : [ast.Unit] -> Result core.Checked Str
 check files =
 	let environment = units env.emptyEnv files 0 ?
 	let (codes, props) = split environment.tests [] []
+	let _ = unused.check files (list.map (\(code, _) -> code) environment.cores ++ codes) props ?
 	Ok (core.Checked { cores = list.reverse environment.cores, main = environment.main, tests = codes, props })

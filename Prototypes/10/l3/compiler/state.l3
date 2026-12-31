@@ -2,7 +2,6 @@
 use core
 use list
 use map
-use option
 use str
 use ty
 

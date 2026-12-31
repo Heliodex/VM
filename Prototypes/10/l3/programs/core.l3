@@ -313,7 +313,7 @@ test list.map kept [Square 1, Circle 2, Circle 0, Rect 2 4, Rect 4 5] == [2, 14,
 nestedAs : Int -> (Int, (Int, Int), (Int, Int), (Int, (Int, Int)))
 nestedAs n =
 	let (a, (b, _) as c) as d = (n, (n, 1))
-	let keep = \((x, y) as z) w -> (x, z, w)
+	let keep = \((x, _) as z) w -> (x, z, w)
 	let (m, q, r) = keep (a, b) c
 	(m, q, r, d)
 

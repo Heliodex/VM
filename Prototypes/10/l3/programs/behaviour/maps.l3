@@ -23,6 +23,7 @@ test ordered [[2], [1, 2], [], [1]] == [[], [1], [1, 2], [2]]
 test ordered [Blue, Red, Green, Red] == [Red, Green, Blue]
 test ordered [~, ~] == [~]
 test ordered [Id { group = 2, name = "a" }, Id { group = 1, name = "z" }] == [Id { group = 1, name = "z" }, Id { group = 2, name = "a" }]
+test list.map (\(Id { group, name }) -> (group, name)) (ordered [Id { group = 2, name = "a" }]) == [(2, "a")]
 test map.entries (map.put (map.put map.empty 1 "a") 1 "b") == [(1, "b")]
 test map.get (map.put map.empty "k" 1) "k" == Some 1 and map.get (map.put map.empty "k" 1) "K" == None
 

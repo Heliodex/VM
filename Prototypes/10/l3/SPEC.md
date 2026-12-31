@@ -212,6 +212,26 @@ list.map (\x ->
 
 **Why:** in L2 a bracketed expression had to fit on one line.
 
+### Unused things
+
+What is written and not used is an error, with its line and column. These are unused:
+
+- a `use` of a file of which nothing is named;
+- a private definition, type or alias that nothing `pub` and no test leads to. A group that only refers to itself is unused. A `main` that is not `pub` is not the program's, so it is no exception;
+- a local, a parameter, a lambda's parameter, a name that a pattern binds (after `as` and from a record's field too) or a test's variable, that is never read. Write `_`, or leave the field or the variable out. A name that starts with `_` is a name like any other;
+- the new value that `@name` binds, if nothing reads it. Write the call without `@`, with `_` for that value;
+- a constructor that is never built, or a record that is never built;
+- a record field that is never read. A field is read by `record.field`, and by a record pattern that has anything but `_` for it, punned fields included. `==`, ordering, the keys of a map and `with`, which copies, do not read it;
+- a parameter of a `type` or an `alias` of which no value holds one: it is in no constructor's values, field or aliased type, or is only passed on to a type that holds none of it, itself included. So `type T a = | Nil | More (T a)` is an error. `Map k v` is built in and unaffected.
+
+A use by a test counts. So does a property making up values: it builds every constructor of the types its variables are made of.
+
+Constructors and fields are looked at for private and `pub` types, whose values and fields only their own file can see. Those of `pub(all)` types and of the standard library are not reported.
+
+These are reported after every other mistake in the program, the first of the first file that has one. In a file, unused constructors and fields come after the rest.
+
+**Why:** what is not used is often a mistake, and always something to read for nothing.
+
 ## 4. Operators
 
 From tightest to loosest:

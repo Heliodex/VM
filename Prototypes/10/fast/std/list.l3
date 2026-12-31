@@ -98,7 +98,7 @@ merge before left right back =
 	match (left, right)
 		([], _) => reverseOnto back right
 		(_, []) => reverseOnto back left
-		(x :: xs, y :: ys) if before y x => merge before left ys (y :: back)
+		(x :: _, y :: ys) if before y x => merge before left ys (y :: back)
 		(x :: xs, _) => merge before xs right (x :: back)
 
 mergePairs : (a -> a -> Bool) -> [[a]] -> [[a]] -> [[a]]

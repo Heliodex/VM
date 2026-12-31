@@ -1,10 +1,8 @@
 ; The standard library at its edges.
 use int
 use list
-use map
 use option
 use result
-use str
 
 test list.length [] == 0 and list.reverse [] == [] and list.map (\x -> x + 1) [] == []
 test list.filter (\x -> x > 0) [-1, 1, -2, 2] == [1, 2] and list.filter (\_ -> False) [1] == []

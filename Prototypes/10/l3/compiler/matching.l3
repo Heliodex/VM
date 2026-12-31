@@ -39,7 +39,7 @@ hasTry e =
 		core.KLet _ a b => hasTry a or hasTry b
 		core.KIf a b c => hasTry a or hasTry b or hasTry c
 		core.KMatch value branches => hasTry value or list.any armHasTry branches
-		core.KField record _ _ => hasTry record
+		core.KField record _ _ _ => hasTry record
 		_ => False
 
 armHasTry : core.CArm -> Bool
@@ -92,7 +92,6 @@ testing infer ctx st value pat pos want =
 			unify.expect ctx @st pos ty.tBool want ?
 			let vt = state.fresh @st
 			let v = infer ctx @st value vt ?
-			let names = binding.noNames
-			let p = binding.check ctx @st pat vt @names ?
+			let (p, after, _) = binding.check ctx st pat vt binding.noNames ?
 			let _ = binding.live ctx cover.nothing p ?
-			Ok (core.KMatch v [core.CArm { pattern = p, guard = [], body = core.KInt 1 }, core.CArm { pattern = core.CAny, guard = [], body = core.KInt 0 }], st)
+			Ok (core.KMatch v [core.CArm { pattern = p, guard = [], body = core.KInt 1 }, core.CArm { pattern = core.CAny, guard = [], body = core.KInt 0 }], after)

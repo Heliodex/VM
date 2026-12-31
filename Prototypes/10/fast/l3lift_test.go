@@ -204,11 +204,11 @@ func TestL3LiftInL3(t *testing.T) {
 
 	for _, n := range sizes {
 		for name, text := range map[string]string{
-			"a long sum": "f : Int\nf = 1" + strings.Repeat(" + 1", n) + "\n",
-			"a long list": "f : [Int]\nf = [" + strings.Repeat("1, ", n) + "1]\n",
-			"many lets": "f : Int\nf =\n" + numbered("\tlet x%d = 1\n", n) + fmt.Sprintf("\tx%d\n", n),
-			"many ?": "f : Result Int Str -> Result Int Str\nf r =\n" + numbered("\tlet x%d = r?\n", n) + fmt.Sprintf("\tOk x%d\n", n),
-			"many arms": "f : Int -> Int\nf n =\n\tmatch n\n" + strings.Repeat("\t\t1 if n > 0 => 1\n", n) + "\t\t_ => 0\n",
+			"a long sum": "pub f : Int\nf = 1" + strings.Repeat(" + 1", n) + "\n",
+			"a long list": "pub f : [Int]\nf = [" + strings.Repeat("1, ", n) + "1]\n",
+			"many lets": "pub f : Int\nf =\n" + numbered("\tlet x%d = 1\n", n) + fmt.Sprintf("\tx%d\n", n),
+			"many ?": "pub f : Result Int Str -> Result Int Str\nf r =\n" + numbered("\tlet x%d = r?\n", n) + fmt.Sprintf("\tOk x%d\n", n),
+			"many arms": "pub f : Int -> Int\nf n =\n\tmatch n\n" + strings.Repeat("\t\t1 if n > 0 => 1\n", n) + "\t\t_ => 0\n",
 		} {
 			source(fmt.Sprintf("%s of %d", name, n), text)
 		}

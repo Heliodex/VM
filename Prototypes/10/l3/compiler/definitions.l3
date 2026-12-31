@@ -1,7 +1,6 @@
 ; The top-level values of a file: every signature first, then each body on its own.
 use ast
 use binding
-use builtins
 use core
 use env
 use infer
@@ -10,7 +9,6 @@ use map
 use option
 use resolve
 use state
-use str
 use ty
 
 ; A signature's classes, as (variable, class).

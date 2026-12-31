@@ -8,7 +8,7 @@ import (
 func TestOperatorSpacing(t *testing.T) {
 	t.Parallel()
 
-	const header = "type P = { x : Int }\nf : Int -> Int\nf m = m + 10\nr : P\nr = P { x = 3 }\nn : Int\nn = 7\n"
+	const header = "pub(all) type P = { x : Int }\npub f : Int -> Int\nf m = m + 10\npub r : P\nr = P { x = 3 }\npub n : Int\nn = 7\n"
 
 	// Each is a test on line 8 that passes, or a part of the error.
 	passes := []string{

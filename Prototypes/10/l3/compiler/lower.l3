@@ -19,7 +19,7 @@ children c =
 		core.KTup parts => parts
 		core.KApp f args => f :: args
 		core.KPrim _ args => args
-		core.KField record _ _ => [record]
+		core.KField record _ _ _ => [record]
 		_ => []
 
 build : core.Core -> [tree.I] -> tree.I
@@ -33,7 +33,7 @@ build c vs =
 				f :: args => tree.applyAll f args
 				[] => tree.INil
 		core.KPrim op _ => tree.prim op vs
-		core.KField _ i count =>
+		core.KField _ i count _ =>
 			match vs
 				v :: _ => tree.part v i count
 				[] => tree.INil

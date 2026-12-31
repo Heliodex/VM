@@ -57,7 +57,7 @@ threaded n st =
 		Ok (str.join "," (list.reverse st.log) .. " " .. str.show_int w, st)
 
 asUnit : St -> Int -> Result (~, St) Str
-asUnit st n = Ok (~, note "unit" st)
+asUnit st _ = Ok (~, note "unit" st)
 
 counted : St -> Int -> Result (Int, St) Str
 counted st n = Ok (n, note "counted" st)
@@ -97,7 +97,7 @@ inLambda n =
 		let a = fresh @st
 		let other = St { next = a * 100, log = [] }
 		let b = fresh @other
-		let c = fresh @st
+		let (c, _) = fresh st
 		a + b + c + other.next
 	go (St { next = n, log = [] })
 
@@ -105,7 +105,7 @@ values : Int -> (((Int, Int), [Int], [(Str, Int)]), ([Int], Int), (Int, Int, Int
 values zero =
 	let seen = []
 	let counts = map.empty
-	let (a, b) as ab = push (zero + 4) @seen @counts
+	let (a, b) = push (zero + 4) @seen @counts
 	let whole = push 7 @seen @counts
 	let items = each [0, 0, 0] (St { next = 5, log = [] })
 	let (found, st) = items

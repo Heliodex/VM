@@ -5,7 +5,6 @@ use cover
 use env
 use list
 use map
-use option
 use state
 use str
 use ty

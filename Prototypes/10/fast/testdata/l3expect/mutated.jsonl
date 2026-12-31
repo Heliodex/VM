@@ -38,7 +38,7 @@
 {"src":"f : Int\nf =\n\tlet x = 1 ","out":"refused: a.l3: line 3, column 2: a block ends in an expression, not a let"}
 {"src":"f : Int -> Int\nf n =\n\tmatch n\n\t\t2 as mé => 1\n\t\t3 => 1\nB\t\t_ => 1\n\t\t_ => 0\n","out":"refused: a.l3: line 4, column 9: unexpected character é"}
 {"src":"test for other : other.Color c != !=.Red","out":"refused: a.l3: line 1, column 35: put a space on both sides of !="}
-{"src":"f : Int -> Bool\nf n = n is 1","out":"accepted"}
+{"src":"pub f : Int -> Bool\nf n = n is 1","out":"accepted"}
 {"src":"type T A | B (Option Int) T\nf : T -> T -> Int\nf s t =\n\tmatch (s, t)\n\t\t(A, _) => 1\n\t\t(_, A) => 1\n\t\t(B None _, B _ _or) => 1\n\t\t(B (Some _) A, _) => 1\n","out":"refused: a.l3: line 1, column 8: expected =, but found A"}
 {"src":"f : 1\nf = match a\n\t1 as y\n\t| 2 => 1\n","out":"refused: a.l3: line 1, column 5: expected a type, but found a number"}
 {"src":"f : Str -> Int\nf n =\r\n\tmatch n\n\t\tm if 1 > 0 => 1\n\t\t(\"\") as m => 1\n\t\t\"a\" => 1\n\t\t\"\" as m => 1\n","out":"refused: a.l3: line 7, column 3: this arm is never reached"}
@@ -56,7 +56,7 @@
 {"src":"use dee\u0000p/shapes\nf : Int\nf = !=u(mp\n","out":"refused: a.l3: line 1, column 8: unexpected character \u0000"}
 {"src":"test for x : Int\nTr","out":"refused: a.l3: line 2, column 1: the body of a property goes on the line below its variables, indented"}
 {"src":"use d->eep/shapes\nf : shapes.Co..unter -> Int\nf (shape=>Counter n) =\n","out":"refused: a.l3: line 1, column 11: put a space on both sides of /"}
-{"src":"use list\n","out":"accepted"}
+{"src":";\n","out":"accepted"}
 {"src":"use deep/shapes\nuse list\nuse map\ntype R a = { x : a, y : [R a] }\ntype T = L | N T Int (Option T) (R Str)\ntest for t : T, m : Map (Int, Str) [Bool], b : shapes.Tree Int, p : shapes.Pair shapes.Point, r : R (Option (Result Int Str))\n\tTrue\nf : shapes.Tree a -> Int\nf t =\n\tmatch t\n\t\tshapes.Leaf => 0\n\t\tshapes.Node l _ r => f l + f r\ng : shapes.Point -> shapes.Point\ng p = { p with x = p.y }\nh : Int ->99999999999999999999apes.Point\nh x =\n\tlet y = x\n\tshapes.Point { x, y }\npub asmain : Str -> Result Str Str\nmain s = Ok s\ntest (list.map 1hapes.Pair 1) [1] |> list.length) == 1\ntest map.entries (map.put map.empty 1) == [(1, 2)] fuel 100\n","out":"refused: a.l3: line 15, column 11: a number runs into a name"}
 {"src":"test (\\x -> { p with x }) 9 == P { x = test, y = 2 }","out":"refused: a.l3: line 1, column 40: expected a value, but found test"}
 {"src":"g : In","out":"refused: a.l3: line 1, column 1: g has a signature but no definition directly below it"}
@@ -71,7 +71,7 @@
 {"src":"f : Int -is> Int\nf n =\n\tmatch n\n\t\t3 if 1 > 0 => 1\n\t\t97 if 1 > 0 => 1\n\t\t'a' if 1 > 0 => 1\n\t\t'a' if 1 > 0 => 1\n\t\t1 => 1\n\t\t97 1\n\t\t_ => 0\n","out":"refused: a.l3: line 1, column 10: put a space on both sides of is"}
 {"src":"f : Str -> Int\nf n =\n\tmatch n\n\t\t\"b\" => 1\n\t\t\"a\" => 1\n\t\t\"\" => 1\n\t\t\"ab\" =1 1\n\t\t\"b\" => 1\n\t\t\"\" => 1\n\t\t_ => 0\n","out":"refused: a.l3: line 7, column 8: expected =>, but found ="}
 {"src":"pub main : Int -","out":"refused: a.l3: line 1, column 16: expected the end of the declaration, but found -"}
-{"src":"f : Result Int Str -> Result Int Str -> Result Int Str\nf a b =\n\tlet x = a?\n\tlet y = if x > 0 then b? + x else (a? - b?)\n\tlet z =\n\t\tmatch y\n\t\t\t1 | 2 => a?\n\t\t\tn if n <= 3 => b? * n\n\t\t\t_ => 0\n\tlet (p, q) = (a\n?, b?)\n\tOk (z + p + q + ([a?, b?, 3] |> g))\ng : [Int] -> Int\ng x = 1\n","out":"accepted"}
+{"src":"pub f : Result Int Str -> Result Int Str -> Result Int Str\nf a b =\n\tlet x = a?\n\tlet y = if x > 0 then b? + x else (a? - b?)\n\tlet z =\n\t\tmatch y\n\t\t\t1 | 2 => a?\n\t\t\tn if n <= 3 => b? * n\n\t\t\t_ => 0\n\tlet (p, q) = (a\n?, b?)\n\tOk (z + p + q + ([a?, b?, 3] |> g))\ng : [Int] -> Int\ng _ = 1\n","out":"accepted"}
 {"src":"\u0000test for r : Result Int Str\n\tr == O=>k 0","out":"refused: a.l3: line 1, column 1: unexpected character \u0000"}
 {"src":"f : Int -> Int\nf n =\n\tmatch n\n\t\t2 => 1\n\t\t-1 if 1 > 0 => 1\n\t\t97 as m if 1 > 0 => 1\n\t\t1 => 1\n\t\t3 => ","out":"refused: a.l3: line 8, column 8: expected a value, but found the end of the block"}
 {"src":"type T = A Int\nf : T -> \nf t =\n\tm==atch t\n\t\tA x y => 1\n","out":"refused: a.l3: line 4, column 3: put a space on both sides of =="}
@@ -122,7 +122,7 @@
 {"src":"use deep/sh\rapes\nf : Int\nf = shapes.read (shapes.Counte~)","out":"refused: a.l3: line 1, column 13: expected the end of the declaration, but found apes"}
 {"src":"pub mai : Int -!=> Int\nma>=in x =","out":"refused: a.l3: line 1, column 16: put a space on both sides of !="}
 {"src":"f : Int\nf = shapes.shapes\n","out":"refused: a.l3: line 2, column 5: shapes is not defined"}
-{"src":"type P = { x : Int }\nf : Int -> Int\nf n = n + 10\nr : P\nr = P { x = 3 }","out":"accepted"}
+{"src":"pub(all) type P = { x : Int }\npub f : Int -> Int\nf n = n + 10\npub r : P\nr = P { x = 3 }","out":"accepted"}
 {"src":"asf :, Int\nf= [1 )\n","out":"refused: a.l3: line 1, column 6: expected a type, but found ,"}
 {"src":"test for{ x : Map (Map <t ==I++nt) Int\n\tTrue","out":"refused: a.l3: line 1, column 24: put a space on both sides of <"}
 {"src":"f : Int -> Int\nf n =\n\tmatch n\n\t\t_ => n\n\t\t0 => 2\n","out":"refused: a.l3: line 5, column 3: this arm is never reached"}
@@ -157,7 +157,7 @@
 {"src":"f : Int -> |>Int\nf n =\n\tlet a as _ = n\n\ta\n","out":"refused: a.l3: line 1, column 12: put a space on both sides of |>"}
 {"src":"test for o : Option Option\n\to == None","out":"refused: a.l3: line 1, column 21: Option takes 1 types"}
 {"src":"use list\nuse str\nuse other\ntype Tree = Leaf | Node Tree Int Tree\ntype P = { name : Str, n : Int }\nalias Pair a = (a, a)\ntype Nest a = Stop a | Deeper (Nest [a])\ntype Rose = Rose [Rose]\n\nsize ","out":"refused: a.l3: line 10, column 1: size has no signature directly above it"}
-{"src":"fN: Int\nfN = 1\n","out":"accepted"}
+{"src":"pub fN: Int\nfN = 1\n","out":"accepted"}
 {"src":"f : m -> Int\nf n =\n\tmatch n\n\t\t\"\" => 1\n\t\t\"\" => 1\n\t\t\"ab\" => 1\n\t\t\"ab\" if 1 > 0 => 1\n\t\t(\"ab\") as m => 1\n\t\t\"b\" if 1 > 0 => 1\n\t\t\"b\" => 1\n\t\t_ => 0\n","out":"refused: a.l3: line 4, column 3: expected m, but this is Str"}
 {"src":"-> Int ->Bnt\nf n =\n\tmatch n\n\t\t1 as m | 2 => \n\t::\t_ => 0\n","out":"refused: a.l3: line 1, column 1: expected a declaration, but found ->"}
 {"src":"f: Str -> Int\nf|> n =\n\tmatch n\n\t\t\"b> 1\n\t\t\"\" => 1\n\t\tm => 1\n\t\t\"a\" => 1\n\t\t\"ab\" => 1\n\t\t\"ab\" => 1\n\t\t>\") as m => 1\n","out":"refused: a.l3: line 2, column 2: put a space on both sides of |>"}
@@ -174,7 +174,7 @@
 {"src":"\nt (n\n- n) ==\t","out":"refused: a.l3: line 2, column 1: t has no signature directly above it"}
 {"src":"f : Str -> Int\nf n =\n\tmatch n\n\t\t\"b\" => 1\n\t\t0\"a\" => 1\n\t\t\"\" => 1\n\t\t\"\" => 1\n\t\t\"b\" => 1\n\t\t\"\" => 1\n\t\t_ => 0\n","out":"refused: a.l3: line 5, column 4: expected =>, but found a string"}
 {"src":"match : [Int] -> _\nf l =\n\tmatch l\n\t\th :: t as xs => h\n\t\t_ => 0\n","out":"refused: a.l3: line 1, column 1: expected a declaration, but found match"}
-{"src":"f : Str -> Int\nf n =\n\tmatch n\n\t\t\"b\" => 1\n\t\t\"ab\" => 1\n\t\tm => 1\n\t\t","out":"accepted"}
+{"src":"pub f : Str -> Int\nf n =\n\tmatch n\n\t\t\"b\" => 1\n\t\t\"ab\" => 1\n\t\t_ => 1\n\t\t","out":"accepted"}
 {"src":"p@ub main : Str ->t St999999999909999999999r\nmain t = t\n\n","out":"refused: a.l3: line 1, column 2: put a space before @"}
 {"src":"f1 : Int\nf =\n\t1\n\t\n","out":"refused: a.l3: line 1, column 1: f1 has a signature but no definition directly below it"}
 {"src":"test (\\x -> P { x, y = x }) 5 == P { x = x, y = 5 }","out":"refused: a.l3: line 1, column 13: P is not a type"}

@@ -1,6 +1,5 @@
 ; Arithmetic on integers of any size. main reads a number n and gives n factorial and the n'th Fibonacci number.
 use int
-use list
 use str
 
 test 2 + 3 * 4 - 5 == 9 and (2 + 3) * 4 == 20 and 2 * 3 + 4 * 5 == 26

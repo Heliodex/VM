@@ -90,3 +90,15 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 ## Type parameters
 
 42. **A parameter written twice.** *Resolved:* the user decided that `type T a a` and `alias A a a` are errors (SPEC.md section 2). They are reported at the second.
+
+## Unused things
+
+43. **Unused things.** *Resolved:* the user decided that unused `use`s, private definitions, types and aliases, locals and bound names are errors, and, for private types, constructors never built and record fields never read (SPEC.md section 3). *Chosen* where that leaves room:
+    - `main` is a root only when it is `pub`, which is what makes it the program's.
+    - The new value of an `@` mark that nothing reads is unused.
+    - A `pub` type that is not `pub(all)` keeps its constructors and fields to its file, so it is clear that nothing else can build or read them: they are reported as a private type's are. Those of `pub(all)` types and of the standard library are not.
+    - A record that is never built is reported like a constructor. `with` does not build one: it needs one to copy.
+    - A property builds every constructor of the types it makes values of, being a test.
+    - A field is read by `.field` and by a record pattern with anything but `_` for it. Not by `==`, ordering, map keys or `with`.
+    - They are reported after every other mistake of the program.
+44. **A type parameter that no value holds.** *Resolved:* the user decided that it is an error, for `type` and `alias` of every visibility. *Chosen:* a parameter only passed back to the same type, or round a cycle of types, holds nothing, so it is one too. A function's argument type counts as holding, as its result does. It is reported at the `type` or `alias`.

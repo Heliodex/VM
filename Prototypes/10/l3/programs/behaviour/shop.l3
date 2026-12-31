@@ -1,7 +1,5 @@
 ; A program of three files: records, an opaque type, an alias and a file used under another name.
 use list
-use map
-use option
 use str
 use shop/money
 use shop/stock as st

@@ -4,7 +4,6 @@ use binding
 use core
 use env
 use inferred
-use int
 use list
 use map
 use marks

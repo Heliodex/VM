@@ -1,7 +1,6 @@
 ; Properties: some hold, and some are false, to see what they are shrunk to.
 use list
 use map
-use str
 
 type Shape = Dot | Square Int | Rect Int Int
 

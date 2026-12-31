@@ -309,7 +309,7 @@ declarations rest found =
 				tok.Tok { kind = tok.KdSym "alias" } :: body =>
 					let d = aliasDecl vis (flat body) at ?
 					declarations more (d :: found)
-				tok.Tok { kind = tok.KdName name } :: tok.Tok { kind = tok.KdSym ":" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
+				tok.Tok { kind = tok.KdName _ } :: tok.Tok { kind = tok.KdSym ":" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
 				tok.Tok { kind = tok.KdName name } :: tok.Tok { kind = tok.KdSym ":" } :: body =>
 					let typed = signature (flat body) ?
 					let d = definitionOf vis name at typed more ?

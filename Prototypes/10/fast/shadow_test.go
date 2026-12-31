@@ -46,7 +46,7 @@ func TestL3Shadowing(t *testing.T) {
 	}
 
 	// Scopes beside one another may use a name again, a name is not in scope in the value it is bound to, and fields are apart from values.
-	accepted := `type P = { f : Int, g : Int }
+	accepted := `pub(all) type P = { f : Int, g : Int }
 
 f : Option Int -> Option Int -> Int
 f a b =

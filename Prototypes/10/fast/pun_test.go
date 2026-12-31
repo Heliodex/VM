@@ -10,16 +10,16 @@ func TestFieldShorthand(t *testing.T) {
 	t.Parallel()
 
 	const other = "pub(all) type Point = { x : Int, y : Int }\n"
-	const header = "use other\ntype P = { x : Int, y : Int }\nx : Int\nx = 1\ny : Int\ny = 2\np : P\np = P { x, y }\n"
+	const header = "\npub(all) type P = { x : Int, y : Int }\nx : Int\nx = 1\ny : Int\ny = 2\npub p : P\np = P { x, y }\n"
 
 	// A name stands for a value of the file, or else for a local, which needs a file without such a value: there is no shadowing.
-	const locals = "use other\ntype P = { x : Int, y : Int }\np : P\np = P { x = 1, y = 2 }\n"
+	const locals = "\npub(all) type P = { x : Int, y : Int }\npub p : P\np = P { x = 1, y = 2 }\n"
 
 	for _, c := range []struct{ header, test string }{
 		{header, "test p == P { x = 1, y = 2 }"},
 		{locals, "test (\\x -> P { x, y = x }) 5 == P { x = 5, y = 5 }"},
 		{locals, "test (\\y -> P { x = y, y }) 5 == P { x = 5, y = 5 }"},
-		{header, "test other.Point { x, y } == other.Point { x = 1, y = 2 }"},
+		{"use other" + header, "test other.Point { x, y } == other.Point { x = 1, y = 2 }"},
 		{locals, "test (\\x -> { p with x }) 9 == P { x = 9, y = 2 }"},
 		{locals, "test (\\y -> { p with x = 3, y }) 9 == P { x = 3, y = 9 }"},
 	} {

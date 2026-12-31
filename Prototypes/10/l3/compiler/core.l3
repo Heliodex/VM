@@ -21,7 +21,7 @@ pub(all) type Core =
 	| KIf Core Core Core
 	| KTry Core
 	| KMatch Core [CArm]
-	| KField Core Int Int
+	| KField Core Int Int Str
 
 ; An arm of a match; guard holds none or one.
 pub(all) type CArm = { pattern : CPat, guard : [Core], body : Core }

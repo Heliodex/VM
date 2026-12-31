@@ -161,6 +161,7 @@ hypotSquared a b =
 	square a + square b
 
 test area (Rect 2 3) + hypotSquared 1 2 == 11
+test area (Circle 1) == 3
 
 lines : Int
 lines =
@@ -181,8 +182,8 @@ lets : Int -> Option Int
 lets n =
 	let (a, b) = halves n ?
 	let Wrap c d = Wrap b a
-	let R { a = e } = R { a = c + d, b = 0 }
-	let _ = halves e ?
+	let R { a = e, b = z } = R { a = c + d, b = 0 }
+	let _ = halves (e + z) ?
 	let (f, (g, _)) = (e, halves a ?)
 	let h = f + g
 	Some h

@@ -189,6 +189,11 @@ pub alias Both = Pair Int
 
 secret : Int
 secret = 1
+
+pub peek : Int
+peek =
+	match Hidden
+		Hidden => secret
 `
 	load := func(main string) Loader {
 		return files(map[string]string{
@@ -196,7 +201,7 @@ secret = 1
 			"deep/shapes.l3":  shapes,
 			"loop.l3":         "use loop2\n",
 			"loop2.l3":        "use loop\n",
-			"deep/private.l3": "test False\n",
+			"deep/private.l3": "pub z : Int\nz = 1\ntest False\n",
 		})
 	}
 	good := `use deep/shapes as sh
@@ -220,11 +225,12 @@ test sh.read (sh.bump sh.start) == 1
 test sh.bump sh.start != sh.start
 test sh.max "a" "b" == "b" and sh.max 2 1 == 2
 test (list.map sh.swap [both] |> list.length) == 1
+test private.z == 1
 
 ; The name a prefix replaces is free, and fields and types' parameters are apart from values.
 type Held list = { sh : list }
 
-shapes : Int -> Int
+pub shapes : Int -> Int
 shapes deep = deep + (Held { sh = 1 }).sh
 
 pub main : Str -> Str
@@ -236,8 +242,8 @@ main text = text
 	}
 
 	// The tests of the files used are checked, and are not run.
-	if len(c.Tests) != 6 {
-		t.Fatalf("%d tests, want 6", len(c.Tests))
+	if len(c.Tests) != 7 {
+		t.Fatalf("%d tests, want 7", len(c.Tests))
 	}
 
 	for i, test := range c.Tests {
@@ -293,7 +299,7 @@ main text = text
 func TestL3CommaStartsLine(t *testing.T) {
 	t.Parallel()
 
-	source := "pub main : Str -> Str\nmain t =\n\tlet a = [1\n\t\t, 2\n  , 3\n\t; a , comment\n\t\t, ' ', ',']\n\t\" ,\"\n"
+	source := "pub main : Str -> Str\nmain _ =\n\tlet _ = [1\n\t\t, 2\n  , 3\n\t; a , comment\n\t\t, ' ', ',']\n\t\" ,\"\n"
 	if _, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3"); err != nil {
 		t.Fatal(err)
 	}

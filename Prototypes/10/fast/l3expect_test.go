@@ -27,9 +27,7 @@ type l3Case struct {
 
 // The files that sources use besides the library's.
 var l3CheckFiles = map[string]string{
-	"deep/shapes.l3": `use list
-
-pub(all) type Pair a = Pair a a
+	"deep/shapes.l3": `pub(all) type Pair a = Pair a a
 
 pub(all) type Point = { x : Int, y : Int }
 
@@ -65,6 +63,11 @@ boxed item = Box { item }
 
 secret : Int
 secret = 1
+
+pub peek : Box Int -> Int
+peek b =
+	match Hidden
+		Hidden => b.item + secret
 `,
 	"deep/private.l3": "test False\n",
 	"loop.l3": "use loop2\n",

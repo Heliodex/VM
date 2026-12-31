@@ -29,7 +29,7 @@ fieldOf ctx rec st rt name pos want =
 								Some _ if not (ownType ctx k) and info.vis < 2 => env.errAt ctx pos (ty.short k .. " is not pub(all): its fields are its file's own")
 								Some (i, ft) =>
 									unify.expect ctx @st pos (ty.subst (ty.zip info.params args map.empty) ft) want ?
-									Ok (core.KField rec i (list.length declared), st)
+									Ok (core.KField rec i (list.length declared) k, st)
 						_ => noField ctx st rt name pos
 				None => noField ctx st rt name pos
 		core.TV _ => env.errAt ctx pos ("the record whose field this reads must have a known type here: " .. name)
@@ -94,7 +94,7 @@ copied infer ctx st declared params inits (old, count) i =
 			match given inits field
 				None =>
 					let cs = copied infer ctx @st more params inits (old, count) (i + 1) ?
-					Ok (core.KField (core.KLocal old) i count :: cs, st)
+					Ok (core.KField (core.KLocal old) i count "" :: cs, st)
 				Some value =>
 					let v = infer ctx @st value (ty.subst params t) ?
 					let cs = copied infer ctx @st more params inits (old, count) (i + 1) ?

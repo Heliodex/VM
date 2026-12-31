@@ -44,7 +44,7 @@ func TestProperties(t *testing.T) {
 use str
 use other
 type Tree = Leaf | Node Tree Int Tree
-type P = { name : Str, n : Int }
+pub(all) type P = { name : Str, n : Int }
 alias Pair a = (a, a)
 type Nest a = Stop a | Deeper (Nest [a])
 type Rose = Rose [Rose]
@@ -104,7 +104,7 @@ loop = loop + 1
 func TestPropertyErrors(t *testing.T) {
 	t.Parallel()
 
-	const header = "use other\ntype W = W W\ntype E = L E E | M E\ntype G a = G (G (a, a))\n"
+	const header = "use other\npub(all) type W = W W\npub(all) type E = L E E | M E\npub(all) type G a = G a (G (a, a))\n"
 
 	cases := []struct{ test, want string }{
 		{"test for x : a\n\tTrue", "type variable"},
@@ -113,9 +113,9 @@ func TestPropertyErrors(t *testing.T) {
 		{"test for x : Map (Map Int Int) Int\n\tTrue", "map key"},
 		{"test for x : (other.Box)\n\tTrue", "not pub(all)"},
 		{"test for x : [(other.Box)]\n\tTrue", "not pub(all)"},
-		{"test for x : (W)\n\tTrue", "no value of the type of x"},
-		{"test for n : Int, x : (E)\n\tTrue", "no value of the type of x"},
-		{"test for x : (G Int)\n\tTrue", "no value of the type of x"},
+		{"test for x : (W)\n\tx == x", "no value of the type of x"},
+		{"test for n : Int, x : (E)\n\tn == n and x == x", "no value of the type of x"},
+		{"test for x : (G Int)\n\tx == x", "no value of the type of x"},
 		{"test for x : Int, x : Int\n\tTrue", "declared twice"},
 		{"test for True", "expected a name"},
 		{"test for x : Int\n\tx", "expected Bool"},
@@ -128,6 +128,12 @@ func TestPropertyErrors(t *testing.T) {
 	}
 
 	for _, c := range cases {
+		// The use is there when the case names the file, and else a blank line keeps the lines.
+		header := header
+		if !strings.Contains(c.test, "other.") {
+			header = strings.Replace(header, "use other", "", 1)
+		}
+
 		_, err := compileL3(t, files({
 			"a.l3": header + c.test + "\n",
 			"other.l3": otherFile,
@@ -144,7 +150,7 @@ func TestPropertyCached(t *testing.T) {
 	t.Parallel()
 
 	load := files({
-		"a.l3": "type Tree = Leaf | Node Tree Int Tree\ntest for t : (Tree), m : Map Int Str\n\tt == Leaf\ntest for n : Int\n\tn == n\n",
+		"a.l3": "type Tree = Leaf | Node Tree Int Tree\ntest for t : (Tree), m : Map Int Str\n\tt == Leaf and m == m\ntest for n : Int\n\tn == n\n",
 	})
 	cache := &Cache{
 		Dir: t.TempDir(),

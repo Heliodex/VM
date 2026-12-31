@@ -3,8 +3,6 @@ use ast
 use core
 use env
 use inferred
-use map
-use option
 use state
 use str
 use ty

@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -595,28 +596,28 @@ use map
 use option
 use str
 
-type Shape =
+pub(all) type Shape =
 	| Circle Int
 	| Rect Int Int
 	| Named Str Shape
 
-type P a = { x : a, y : Int }
+pub(all) type P a = { x : a, y : Int }
 
-alias Items = [Int]
+pub alias Items = [Int]
 
-same : Eq a. a -> a -> Bool
+pub same : Eq a. a -> a -> Bool
 same a b = a == b
 
-pick : Bool -> a -> a -> a
+pub pick : Bool -> a -> a -> a
 pick c a b = if c then a else b
 
-step : Int -> Int -> Int
+pub step : Int -> Int -> Int
 step k n = n + k
 
-tick : Int -> Int -> (Int, Int)
+pub tick : Int -> Int -> (Int, Int)
 tick k n = (n, n + k)
 
-even : Int -> Int -> Result Int Str
+pub even : Int -> Int -> Result Int Str
 even k n = if n % 2 == Ok 0 then Ok (n + k) else Err "odd"
 
 `
@@ -637,6 +638,27 @@ type l3Typed struct {
 	// returns is the result of the enclosing definition, for ?.
 	returns string
 	next int
+	// used are the names that have been read, and unread the marks whose new value has not been, by name: nothing may be unused. A mark's line is written as a token, and lines says what each stands for, plain what it is without @.
+	used map[string]bool
+	unread map[string]string
+	lines map[string]string
+	plain map[string]string
+	marks int
+}
+
+// use notes that a name is read.
+func (g *l3Typed) use(name string) {
+	g.used[name] = true
+	delete(g.unread, name)
+}
+
+// binding is what is written where a name is bound, once its scope is made.
+func (g *l3Typed) binding(name string) string {
+	if g.used[name] {
+		return name
+	}
+
+	return "_"
 }
 
 func (g *l3Typed) pick(s ...string) string {
@@ -676,7 +698,10 @@ func (g *l3Typed) leaf(t string) string {
 	}
 
 	if len(found) > 0 && g.r.IntN(3) > 0 {
-		return g.pick(found...)
+		name := g.pick(found...)
+		g.use(name)
+
+		return name
 	}
 
 	switch g.canon(t) {
@@ -751,7 +776,7 @@ func (g *l3Typed) expr(t string, depth int) string {
 			body := next(t)
 			g.vars = g.vars[:len(g.vars)-1]
 
-			return "((\\" + n + " -> " + body + ") " + value + ")"
+			return "((\\" + g.binding(n) + " -> " + body + ") " + value + ")"
 		}
 	}
 
@@ -830,7 +855,7 @@ func (g *l3Typed) expr(t string, depth int) string {
 		body := next("Int")
 		g.vars = g.vars[:len(g.vars)-1]
 
-		return "(\\" + n + " -> " + body + ")"
+		return "(\\" + g.binding(n) + " -> " + body + ")"
 	}
 
 	return g.leaf(t)
@@ -844,6 +869,38 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 
 	var b strings.Builder
 
+	// The left sides of the lets, which are written once it is known what reads their names, and the marks made here.
+	var lefts []func(string) string
+
+	made := g.marks
+
+	left := func(f func() string) string {
+		token := fmt.Sprintf("\x01%d\x01", len(lefts))
+		lefts = append(lefts, func(s string) string { return strings.Replace(s, token, f(), 1) })
+
+		return token
+	}
+
+	finish := func() string {
+		out := b.String()
+
+		for _, f := range lefts {
+			out = f(out)
+		}
+
+		// A mark made in this block whose new value nothing here reads is written without @.
+		for name, token := range g.unread {
+			var n int
+
+			if fmt.Sscanf(token, "\x02%d", &n); n > made {
+				g.lines[token] = g.plain[token]
+				delete(g.unread, name)
+			}
+		}
+
+		return out
+	}
+
 	for range g.r.IntN(3) {
 		of := g.typ()
 		value := g.expr(of, 1)
@@ -856,25 +913,43 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 		switch {
 		case of == "(Int, Str)" && g.r.IntN(2) == 0:
 			x, y := g.name(), g.name()
-			fmt.Fprintf(&b, "%slet (%s, %s) = %s\n", tabs, x, y, value)
+			fmt.Fprintf(&b, "%slet %s = %s\n", tabs, left(func() string { return "(" + g.binding(x) + ", " + g.binding(y) + ")" }), value)
 			g.bind(x, "Int")
 			g.bind(y, "Str")
 		case of == "P Int" && g.r.IntN(2) == 0:
 			// The fields' own names, where they mean nothing yet: a name may not be shadowed.
-			x, y, pattern := "x", "y", "x, y"
-			if slices.ContainsFunc(g.vars, func(v struct{ name, typ string }) bool { return v.name == "x" }) {
+			x, y := "x", "y"
+			punned := !slices.ContainsFunc(g.vars, func(v struct{ name, typ string }) bool { return v.name == "x" })
+			if !punned {
 				x, y = g.name(), g.name()
-				pattern = "x = " + x + ", y = " + y
 			}
 
+			delete(g.used, x)
+			delete(g.used, y)
+
 			whole := g.name()
-			fmt.Fprintf(&b, "%slet P { %s } as %s = %s\n", tabs, pattern, whole, value)
+			field := func(field, name string) string {
+				if punned && g.used[name] {
+					return field
+				}
+
+				return field + " = " + g.binding(name)
+			}
+			written := left(func() string {
+				pattern := "P { " + field("x", x) + ", " + field("y", y) + " }"
+				if g.used[whole] {
+					pattern += " as " + whole
+				}
+
+				return pattern
+			})
+			fmt.Fprintf(&b, "%slet %s = %s\n", tabs, written, value)
 			g.bind(x, "Int")
 			g.bind(y, "Int")
 			g.bind(whole, "P Int")
 		default:
 			n := g.name()
-			fmt.Fprintf(&b, "%slet %s = %s\n", tabs, n, value)
+			fmt.Fprintf(&b, "%slet %s = %s\n", tabs, left(func() string { return g.binding(n) }), value)
 			g.bind(n, of)
 		}
 	}
@@ -934,13 +1009,22 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 				g.bind(a.binds[0], a.binds[1])
 			}
 
+			delete(g.used, n)
+
 			guard := ""
 			if g.r.IntN(8) == 0 {
 				guard = " if " + g.expr("Bool", 2)
 				guarded = true
 			}
 
-			fmt.Fprintf(&b, "%s\t%s%s =>\n%s", tabs, a.pattern, guard, g.block(t, indent+2, depth+1))
+			body := g.block(t, indent+2, depth+1)
+
+			pattern := a.pattern
+			if a.binds != nil && !g.used[n] {
+				pattern = regexp.MustCompile(`\b`+n+`\b`).ReplaceAllString(strings.TrimSuffix(pattern, " as "+n), "_")
+			}
+
+			fmt.Fprintf(&b, "%s\t%s%s =>\n%s", tabs, pattern, guard, body)
 			g.vars = g.vars[:held]
 		}
 
@@ -948,14 +1032,14 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 			fmt.Fprintf(&b, "%s\t_ => %s\n", tabs, g.expr(t, 2))
 		}
 
-		return b.String()
+		return finish()
 	}
 
 	b.WriteString(tabs)
 	b.WriteString(g.expr(t, 0))
 	b.WriteString("\n")
 
-	return b.String()
+	return finish()
 }
 
 // marked writes a line or a let with a state mark, if there is a local it may be on.
@@ -972,24 +1056,37 @@ func (g *l3Typed) marked(b *strings.Builder, tabs string) {
 		return
 	}
 
-	switch n := g.pick(found...); {
+	n := g.pick(found...)
+	g.use(n)
+
+	// The line is written as a token, and as the line or as the same without @ once it is known whether the new value is read.
+	g.marks++
+	token := fmt.Sprintf("\x02%d\x02", g.marks)
+
+	var with, without string
+
+	switch {
 	case g.r.IntN(3) == 0:
 		m := g.name()
-		fmt.Fprintf(b, "%slet %s = tick 2 @%s\n", tabs, m, n)
+		with, without = fmt.Sprintf("let %s = tick 2 @%s", m, n), fmt.Sprintf("let (%s, _) = tick 2 %s", m, n)
 		g.bind(m, "Int")
 	case g.returns == "Result Int Str" && g.r.IntN(2) == 0:
-		fmt.Fprintf(b, "%seven 2 @%s ?\n", tabs, n)
+		with, without = fmt.Sprintf("even 2 @%s ?", n), fmt.Sprintf("let _ = even 2 %s ?", n)
 	default:
-		fmt.Fprintf(b, "%sstep 1 @%s\n", tabs, n)
+		with, without = fmt.Sprintf("step 1 @%s", n), fmt.Sprintf("let _ = step 1 %s", n)
 	}
+
+	fmt.Fprintf(b, "%s%s\n", tabs, token)
+	g.lines[token], g.plain[token], g.unread[n] = with, without, token
 }
 
 func (g *l3Typed) program() string {
-	g.vars, g.funcs, g.next = nil, nil, 0
+	g.vars, g.funcs, g.next, g.marks = nil, nil, 0, 0
+	g.used, g.unread, g.lines, g.plain = map[string]bool{}, map[string]string{}, map[string]string{}, map[string]string{}
 
 	var b strings.Builder
 
-	b.WriteString(l3GenPreamble)
+	b.WriteString("")
 
 	for i := range 1 + g.r.IntN(5) {
 		name := fmt.Sprintf("f%d", i)
@@ -1018,12 +1115,19 @@ func (g *l3Typed) program() string {
 
 		g.returns = result
 		if strings.Contains(result, "->") {
-			fmt.Fprintf(&b, "%s : %s(%s)\n", name, written, result)
+			fmt.Fprintf(&b, "pub %s : %s(%s)\n", name, written, result)
 		} else {
-			fmt.Fprintf(&b, "%s : %s%s\n", name, written, result)
+			fmt.Fprintf(&b, "pub %s : %s%s\n", name, written, result)
 		}
 
-		fmt.Fprintf(&b, "%s%s =\n%s\n", name, strings.Join(append([]string{""}, params...), " "), g.block(result, 1, 0))
+		body := g.block(result, 1, 0)
+		written = ""
+
+		for _, p := range params {
+			written += " " + g.binding(p)
+		}
+
+		fmt.Fprintf(&b, "%s%s =\n%s\n", name, written, body)
 
 		g.funcs = append(g.funcs, struct {
 			name string
@@ -1039,8 +1143,37 @@ func (g *l3Typed) program() string {
 		of := g.pick("Int", "[Int]", "Shape", "P Int", "(Int, Str)", "Option (P Str)", "Map Str Shape", "[~]", "Map ~ (Result ~ Str)")
 		n := g.name()
 		g.bind(n, of)
-		fmt.Fprintf(&b, "test for %s : %s\n\t%s\n", n, of, g.expr("Bool", 1))
+
+		body := g.expr("Bool", 1)
+		if !g.used[n] {
+			body = "((" + n + " == " + n + ") and " + body + ")"
+		}
+
+		fmt.Fprintf(&b, "test for %s : %s\n\t%s\n", n, of, body)
 	}
 
-	return b.String()
+	out := b.String()
+
+	for token, line := range g.lines {
+		if m := regexp.MustCompile(`^let (v\d+) = `).FindStringSubmatch(line); m != nil && !g.used[m[1]] {
+			line = "let _ = " + line[len(m[0]):]
+		}
+
+		if m := regexp.MustCompile(`^let \((v\d+), _\) = `).FindStringSubmatch(line); m != nil && !g.used[m[1]] {
+			line = "let (_, _) = " + line[len(m[0]):]
+		}
+
+		out = strings.Replace(out, token, line, 1)
+	}
+
+	// Only the files that are named are used.
+	preamble := l3GenPreamble
+
+	for _, file := range []string{"list", "map", "option", "str"} {
+		if !regexp.MustCompile(`\b` + file + `\.`).MatchString(preamble + out) {
+			preamble = strings.Replace(preamble, "use "+file+"\n", "\n", 1)
+		}
+	}
+
+	return preamble + out
 }
