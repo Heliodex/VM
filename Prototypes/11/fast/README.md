@@ -28,7 +28,7 @@ A copy of Prototype 10, changed in the steps of `../PLAN.md`. The machine to be 
 - A pattern compiles to a test that is true or false, so no arm's code is written twice. Arms are tried in order, and tests are not shared between them. The last arm is not tested.
 - A map holds each value inside a `Some`, so `map.get` is one primitive.
 - A property (`test for`) is compiled as a function of its variables. The checker also gives the types of the variables and the definitions they reach, which are kept with the program's module, and `property.go` makes up, shrinks and writes the values. There are 100 runs from a fixed seed. See `../l3/QUESTIONS.md` 24 to 32 for the choices and limits.
-- `std/` is the library. `chars`, `of` and the map's primitives are built into the checker for those files.
+- `std/` is the library. The map's primitives and those on the bytes of a `Str` are built into the checker for the files that use them. A `Str` is bytes of UTF-8, which the library encodes and decodes.
 
 ## Building the L3 compiler
 
@@ -50,6 +50,7 @@ Run from this folder:
 | `go run ./cmd/p11 -timeout 30s file.l3` | the tests of a program, with 30 seconds each rather than 10 |
 | `go run ./cmd/p11 -stack-mb 4096 file.l3 input` | a run whose stack may hold 4 GB, rather than 1 |
 | `P11_SAME_FULL=1 go test -run SameAs` | the comparison with Prototype 10 on every recorded case and many more generated programs |
+| `P11_STRPAT_FULL=1 go test -run StrPatternsRandom` | many more random matches on a `Str`, for some minutes |
 | `P11_MEASURE=1 go test -count=1 -run Measure -v` | time and allocations on the self-compile, words and json; with `-tags p11count`, steps too |
 
 Go keeps the results and runs a package again only when what it read has changed. `go.mod` is one folder up, so that `../l3/` is in the module and a change to a file there, or a file added or removed, counts. So may a change to any other file beside them, such as a document.
@@ -66,7 +67,7 @@ There was a second L3 compiler, written in L2 (up to commit 264f3f2, in what was
 - **What must hold of any input** (`l3crash_test.go`): texts, tokens and changed declarations made at random never stop a stage; a message's line is in the source; and an accepted generated program's tests never stop with an error. `P11_L3CRASH_FULL=1` takes many more, for some minutes, and `-fuzz FuzzL3Compile` more still.
 - **The fixed point** (`TestL3Seed`): the seed compiles the compiler to itself.
 
-**Prototype 10** (`same_test.go`) is the second implementation: the same example programs, recorded sources and generated ones are compiled and run on both, and their refusals, test results, output and error messages compared. Where the two are meant to differ, the test names the case and leaves it out.
+**Prototype 10** (`same_test.go`) is the second implementation: the same example programs, recorded sources and generated ones are compiled and run on both, and their refusals, test results, output and error messages compared. Where the two are meant to differ, the test names the case and leaves it out. Patterns on a `Str` are only in Prototype 11 (`l3strpat_test.go`).
 
 What was lost with the compiler in L2:
 

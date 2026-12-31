@@ -108,3 +108,61 @@ It saves half of the 13% of steps that the plan gave as the most it could. Why w
 | A slot that does not exist is still an error of the run, not refused when loading as `SPEC.md` 3.1 says. | Not part of this step. | Check it in `resolve`. | Step 14 or 15 |
 
 The sources of the step 6 comparisons also differ a little; on the same sources the dropped matched-tuple change saves 1.9% of the self-compile's allocations (11.84 → 11.62 M) and 1.6% of memory, so it stays dropped.
+
+## Bytes, `Str` and literals (steps 8 to 10)
+
+Medians of 5 alternating runs, 4 cores with a load of 3 to 7. The self-compile's sources change with each step, so its two sides also differ in what is compiled. "Step 9" is its first commit, "9b" the second.
+
+| | time | steps | allocations | allocated |
+| --- | --- | --- | --- | --- |
+| **Step 8**, before → after | | | | |
+| self-compile | 3.56 → 3.53 s | 179.4 → 180.2 M | 12.03 → 12.08 M | 454 → 456 MB |
+| words | 1.12 → 1.07 s | 60.2 M | 2.33 M | 96 MB |
+| json | 0.46 → 0.44 s | 33.4 M | 0.89 M | 30 MB |
+| **Step 9** | | | | |
+| self-compile | 3.81 → 3.67 s | 180.2 → 188.6 M | 12.08 → 7.69 M | 456 → 295 MB |
+| words | 1.14 → 1.52 s | 60.2 → 93.2 M | 2.33 → 3.94 M | 96 → 125 MB |
+| json | 0.45 → 0.79 s | 33.4 → 58.1 M | 0.89 → 1.94 M | 30 → 55 MB |
+| **9b**, ASCII packed as it is | | | | |
+| self-compile | 3.60 → 3.40 s | 188.6 → 176.0 M | 7.69 → 7.25 M | 295 → 282 MB |
+| words | 1.55 → 1.16 s | 93.2 → 66.5 M | 3.94 → 3.07 M | 125 → 98 MB |
+| json | 0.79 → 0.72 s | 58.1 → 54.6 M | 1.94 → 1.81 M | 55 → 51 MB |
+| **Step 10** | | | | |
+| self-compile | 3.05 → 3.16 s | 176.0 → 167.9 M | 7.25 → 6.71 M | 282 → 260 MB |
+| words, json | the same | | | |
+
+**Over steps 8 to 11** (7 runs): self-compile 3.15 → 2.89 s and 454 → 275 MB; words 1.03 → 1.07 s and 96 → 98 MB; **json 0.43 → 0.69 s and 30 → 51 MB.** The 5% rule does not apply to bytes, but json is the clear cost: the library now decodes its input and, as its output is not ASCII, reverses and encodes it. The compiler's seed shrank from 160 KB to 103 KB.
+
+`str.chars` and `str.of`, on a `main` that does only that, best of 7, before (step 8) → after (step 11). Before, the input was a list already, so the old figures for "chars" include Go building it.
+
+| input | `chars` | `chars` and `of` |
+| --- | --- | --- |
+| 360,000 characters of ASCII | 77 → 201 ms | 159 → 221 ms |
+| 390,000, with 1 to 4 bytes each | 80 → 297 ms | 153 → 661 ms |
+
+The lexer on eight of the compiler's files: 441 → 375 ms, 76 → 33 MB.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| The new primitives are 7 `length`, 8 `at`, 9 `slice`, 10 `join`, 12 `pack`. | Unused numbers, as the plan says, until step 14. 11 and 20 still meant `chars` and `of` to the older seed. | | `node.go`, `builtins.l3` |
+| Bytes are tag 6 in the value format. | 4 was the constructor until step 5. | | `format.go`; step 14 replaces the format |
+| `Bytes` is a Go `string` type, so one that is made at run time costs an allocation of 16 bytes beside its contents. | It is what the plan says. | A pointer to a struct. | `value.go` |
+| `concat` and backtick strings are `join`, and `str.join` puts the separators between the parts and joins once. | One pass, as the plan asks. | | `std/` |
+| `str.of` and the library's packing give ASCII to `pack` as it is (9b). | It was most of what step 9 lost. | Encode always. | `ascii` in `std/str.l3` |
+| `split` and `lines` still go through `chars`. | Step 12 is about such uses. | | `std/str.l3` |
+| The seed took three generations for step 9: without the built-ins `chars` and `of`, then with the new library, then with Go on bytes. The first two are not committed. | The old seed refuses a definition named `chars` in `str`. | Rename the functions for a while. | |
+
+## Patterns on a `Str` (step 11)
+
+On the same sources, the step costs the self-compile 0.9% of its allocations and no time that could be measured. On its own sources, which are longer, it takes 6.71 → 7.10 million allocations.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| A match that names only whole strings says it misses `_`, as before, not `""` or `(_ :: _)`. One with `::` or `..` on a `Str` says what it misses. | The plan says outcomes change only where cases are added, and three recorded or compared ones changed. The new messages say more. | Always the list view, and record the three again. | Remove `asNumbers` in `cover.l3` |
+| `::` is a `Str`'s only when the type is known where the pattern is checked. A lambda's parameter whose type is found later gets a list's, and then a type error. | The plan: where the type is not known, `::` is a list's. | Defer the choice until the definition is checked. | `binding.l3` |
+| A head that is no code point is looked for through `as` and `or`, and reported at the head. | An alternative that never matches is refused too. | | `noCode` in `binding.l3` |
+| `'a' \| 'b'` as a head is checked for dead alternatives like any or-pattern. | It is one. | | |
+| A literal beginning of up to 8 bytes is compared byte by byte; a longer one takes a slice. | A slice is an allocation at every test. | Always one or the other; a primitive that compares in place. | `prefixed` in `pattern_code.l3` |
+| The first code point is decoded by forms written in place, not by a call to the library. | It needs nothing new between checker and lowering, and ASCII is one comparison. It makes code larger at each use. | Private functions in the prelude. | `first` in `pattern_code.l3` |
+| Code worked out from a part of a value holds it in variable 999998. | Like 999999 for a match's value. | Number them. | `held` in `pattern_code.l3` |
+| The comparison with Prototype 10 leaves out a program that it refuses at a `::` for wanting a `Str`. | A generated program had one. | | `strPattern` in `same_test.go` |
