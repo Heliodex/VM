@@ -1,0 +1,81 @@
+; Counts the words of a text, most frequent first, words of equal count in code point order. One line for each: the count, a tab, the word.
+use words/char
+use int
+use list
+use map
+use option
+use str
+
+; The word is its code points, the last first.
+add : [Int] -> Map Str Int -> Map Str Int
+add word counts =
+	match word
+		[] => counts
+		_ =>
+			let w = word |> list.reverse |> str.of |> option.or_else ""
+			map.put counts w (1 + option.or_else 0 (map.get counts w))
+
+scan : [Int] -> [Int] -> Map Str Int -> Map Str Int
+scan text word counts =
+	match text
+		[] => add word counts
+		c :: rest =>
+			match char.kind c
+				char.Letter => scan rest (char.lower c :: word) counts
+				char.Joiner => scan rest (if word == [] then word else c :: word) counts
+				char.Apostrophe =>
+					match (word, rest)
+						(_ :: _, next :: _) if char.kind next == char.Letter => scan rest ('\'' :: word) counts
+						_ => scan rest [] (add word counts)
+				char.Separator => scan rest [] (add word counts)
+
+count : Str -> [(Str, Int)]
+count text = map.entries (scan (str.chars text) [] map.empty)
+
+; The output, built from its end: the pairs are given the last first.
+write : [(Str, Int)] -> [Int] -> [Int]
+write pairs rest =
+	match pairs
+		[] => rest
+		(word, n) :: more => write more (str.chars (str.show_int n) ++ ('\t' :: str.chars word ++ ('\n' :: rest)))
+
+pub main : Str -> Str
+main text =
+	let sorted = list.sort_by (\(_, a) (_, b) -> a > b) (count text)
+	option.or_else "" (str.of (write (list.reverse sorted) []))
+
+test fuel 10000: main "" == ""
+test fuel 10000: main " .,\n" == ""
+test fuel 100000: main "the cat saw The dog; the end." == "3\tthe\n1\tcat\n1\tdog\n1\tend\n1\tsaw\n"
+test fuel 100000: main "b a ab a b a" == "3\ta\n2\tb\n1\tab\n"
+test fuel 100000: main "ÉCOLE école Ärger ΑΒΓ αβγ МИР мир Ёж ёж" == "2\técole\n2\tαβγ\n2\tмир\n2\tёж\n1\tärger\n"
+test fuel 100000: main "naïve—naïve… 日本語。日本語、x×y 😀hi❤️\r\n" == "2\tnaïve\n2\t日本語\n1\thi\n1\tx\n1\ty\n"
+test fuel 100000: count "don't 'quoted' rock'n'roll dogs'" == [("dogs", 1), ("don't", 1), ("quoted", 1), ("rock'n'roll", 1)]
+test fuel 100000: count "Don’t DON'T" == [("don't", 2)]
+
+; A text twice over has each word twice as often.
+test for s : Str
+	count (s .. " " .. s) == list.map (\(word, n) -> (word, 2 * n)) (count s)
+
+; Each word that is found is one word when it is read again.
+test for s : Str
+	list.filter (\(word, _) -> count word != [(word, 1)]) (count s) == []
+
+; Texts of the characters that make and break words, which a made-up Str has few of.
+awkward : [Int] -> Str
+awkward picks =
+	let alphabet = "aB' -.1_é’\n"
+	; The alphabet is not empty, so None is never met.
+	match int.positive (str.length alphabet)
+		None => ""
+		Some size =>
+			let pick = \n -> option.or_else ' ' (list.nth (int.value (int.abs n % size)) (str.chars alphabet))
+			option.or_else "" (str.of (list.map pick picks))
+
+test for picks : [Int], more : [Int]
+	let s = awkward (picks ++ more)
+	list.filter (\(word, _) -> count word != [(word, 1)]) (count s) == []
+
+test for picks : [Int]
+	let s = awkward picks
+	count (s .. " " .. s) == list.map (\(word, n) -> (word, 2 * n)) (count s)

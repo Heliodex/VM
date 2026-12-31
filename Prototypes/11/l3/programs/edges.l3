@@ -1,0 +1,200 @@
+; Corners of the language, and the examples of the specification.
+use list
+use map
+use option
+
+pub(all) type Pair a = Pair a a
+
+pub swap : Pair a -> Pair a
+swap (Pair x y) = Pair y x
+
+test swap (Pair 1 2) == Pair 2 1
+
+pub max : Ord a. a -> a -> a
+max a b = if a < b then b else a
+
+test max 1 2 == 2 and max "b" "a" == "b"
+
+; ? in every position an expression is evaluated in.
+get : Int -> Option Int
+get n = if n > 0 then Some n else None
+
+inList : Int -> Option [Int]
+inList n = Some [1, get n ?, 3]
+
+test inList 2 == Some [1, 2, 3] and inList 0 == None
+
+type R = { a : Int, b : Int }
+type Box = Box Int Int
+
+inData : Int -> Option (R, Box, (Int, Int))
+inData n = Some (R { a = get n ?, b = 2 }, Box 1 (get n ?), (get n ?, 0))
+
+test inData 1 == Some (R { a = 1, b = 2 }, Box 1 1, (1, 0))
+test inData 0 == None
+
+inAnd : Bool -> Int -> Option Bool
+inAnd c n = Some (c and get n ? > 1)
+
+test inAnd False 0 == Some False
+test inAnd True 0 == None
+test inAnd True 2 == Some True
+
+twice : Int -> Option Int
+twice n =
+	match get n ?
+		1 => Some 2
+		m =>
+			let x = get (m - 2) ?
+			Some x
+
+test twice 1 == Some 2 and twice 5 == Some 3 and twice 2 == None and twice 0 == None
+
+nestedTry : Int -> Int -> Option Int
+nestedTry a b =
+	let x =
+		match a
+			0 => get b ?
+			_ => a
+	let y = (if x > 1 then get (x - 1) ? else 100) + x
+	Some (y + get (get y ?) ?)
+
+test nestedTry 0 0 == None
+test nestedTry 0 1 == Some 202
+test nestedTry 3 0 == Some 10
+
+operand : Option Int -> Option Int
+operand o = Some (o ? * 2 - 1)
+
+test operand (Some 4) == Some 7 and operand None == None
+
+; Or-patterns bind from whichever alternative matched.
+pick : (Int, Int, Int) -> Int
+pick t =
+	match t
+		(0, x, _) | (x, 0, _) | (_, _, x) => x
+
+test pick (0, 5, 6) == 5 and pick (4, 0, 6) == 4 and pick (1, 2, 3) == 3
+
+literals : Int -> Str -> Int
+literals n s =
+	match (n, s)
+		(-1, "a") => 1
+		(_, "b\n") => 2
+		('x', _) => 3
+		_ => 4
+
+test literals -1 "a" == 1 and literals 0 "b\n" == 2 and literals 120 "" == 3 and literals 1 "a" == 4
+
+three : [Int] -> Int
+three l =
+	match l
+		[x, y] => x * 10 + y
+		[_, _, z] => z
+		_ => 0
+
+test three [1, 2] == 12 and three [1, 2, 3] == 3 and three [] == 0
+
+type A = ALeaf | AB B
+type B = BA A A
+
+depth : A -> Int
+depth a =
+	match a
+		ALeaf => 0
+		AB (BA x y) => 1 + max (depth x) (depth y)
+
+test depth (AB (BA (AB (BA ALeaf ALeaf)) ALeaf)) == 2
+test AB (BA ALeaf ALeaf) != ALeaf
+
+type Nest a = Flat a | Deeper (Nest [a])
+
+deepness : Nest a -> Int
+deepness n =
+	match n
+		Flat _ => 0
+		Deeper m => 1 + deepness m
+
+test deepness (Deeper (Deeper (Flat [[1]]))) == 2
+
+index : Key k. [k] -> Map k Int
+index keys = list.fold (\m k -> map.put m k (option.or_else 0 (map.get m k) + 1)) map.empty keys
+
+test map.entries (index [(2, "b"), (1, "z"), (2, "a"), (2, "b")]) == [((1, "z"), 1), ((2, "a"), 1), ((2, "b"), 2)]
+test map.entries (index [Some 1, None]) == [(Some 1, 1), (None, 1)]
+
+; A local has a name that no other thing in sight has.
+succ : Int -> Int
+succ n =
+	let next = n + 1
+	next
+
+test succ 1 == 2
+
+add : Int -> Int
+add = \x -> x + 1
+
+test add 1 == 2 and list.map add [1] == [2]
+
+compose : (b -> c) -> (a -> b) -> a -> c
+compose f g x = f (g x)
+
+test compose add add 0 == 2
+test (0 |> add |> compose add add) == 3
+
+adder : Int -> Int -> Int
+adder a = \b -> a + b
+
+test adder 1 2 == 3 and list.map (adder 10) [1, 2] == [11, 12]
+
+type Shape = Circle Int | Rect Int Int
+
+area : Shape -> Int
+area shape =
+	match shape
+		Circle r => 3 * r * r
+		Rect w h => w * h
+
+hypotSquared : Int -> Int -> Int
+hypotSquared a b =
+	let square = \x -> x * x
+	square a + square b
+
+test area (Rect 2 3) + hypotSquared 1 2 == 11
+test area (Circle 1) == 3
+
+lines : Int
+lines =
+	list.sum [
+  1,
+		2, { R { a = 1, b = 2 } with
+ a = 3 }.a
+	]
+
+test lines == 6
+
+type Wrap = Wrap Int Int
+
+halves : Int -> Option (Int, Int)
+halves n = if n > 0 then Some (n, n + 1) else None
+
+lets : Int -> Option Int
+lets n =
+	let (a, b) = halves n ?
+	let Wrap c d = Wrap b a
+	let R { a = e, b = z } = R { a = c + d, b = 0 }
+	let _ = halves (e + z) ?
+	let (f, (g, _)) = (e, halves a ?)
+	let h = f + g
+	Some h
+
+test lets 1 == Some 4 and lets 0 == None
+
+; ? applies to the whole call before it, and an operator ends the call.
+positive : Int -> Option Int
+positive n = if n > 0 then Some n else None
+
+sums : Int -> Int -> Option Int
+sums a b = Some (a + positive b? + (b |> positive)?)
+
+test sums 1 2 == Some 5 and sums 1 0 == None

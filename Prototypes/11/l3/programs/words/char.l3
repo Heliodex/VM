@@ -1,0 +1,77 @@
+; What a code point is to the word counter, and its lower case. There are no Unicode tables here: a code point is part of a word unless it is listed as something else.
+
+pub(all) type Kind =
+	| Letter
+	| Separator
+	; Part of a word it is inside, and nothing otherwise: joiners and variation selectors.
+	| Joiner
+	; Part of a word only between two letters.
+	| Apostrophe
+
+within : Int -> Int -> Int -> Bool
+within lo hi c = c >= lo and c <= hi
+
+asciiKind : Int -> Kind
+asciiKind c =
+	if within 'a' 'z' c or within '0' '9' c or within 'A' 'Z' c then
+		Letter
+	else if c == '\'' then
+		Apostrophe
+	else
+		Separator
+
+; Punctuation, spaces and symbols outside ASCII.
+otherKind : Int -> Kind
+otherKind c =
+	match c
+		170 => Letter
+		; soft hyphen
+		173 => Joiner
+		181 => Letter
+		186 => Letter
+		215 => Separator
+		247 => Separator
+		; Greek question mark and middle dot, Arabic punctuation, danda
+		894 | 903
+		| 1548 | 1563 | 1567 | 1748
+		| 2404 | 2405 => Separator
+		; zero width non-joiner and joiner
+		8204 | 8205 => Joiner
+		; ’
+		8217 => Apostrophe
+		; byte order mark
+		65279 => Separator
+		_ if c < 192 => Separator
+		; general punctuation to the arrows and symbols
+		_ if within 8192 11263 c => Separator
+		; CJK punctuation
+		_ if within 12288 12351 c => Separator
+		; variation selectors
+		_ if within 65024 65039 c => Joiner
+		; full width punctuation
+		_ if within 65280 65295 c or within 65306 65312 c or within 65339 65344 c or within 65371 65381 c => Separator
+		; emoji
+		_ if within 126976 129791 c => Separator
+		_ => Letter
+
+pub kind : Int -> Kind
+kind c = if c < 128 then asciiKind c else otherKind c
+
+pub lower : Int -> Int
+lower c =
+	if c < 'A' then
+		c
+	else if c <= 'Z' then
+		c + 32
+	else if c < 192 then
+		c
+	else if within 192 222 c then
+		if c == 215 then c else c + 32
+	else if within 913 939 c then
+		if c == 930 then c else c + 32
+	else if within 1040 1071 c then
+		c + 32
+	else if within 1024 1039 c then
+		c + 80
+	else
+		c

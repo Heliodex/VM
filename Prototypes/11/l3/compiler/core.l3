@@ -1,0 +1,52 @@
+; What the checker gives the lowering: the checked program, with names resolved and types gone, and, for the properties, the types their values are made from. The property runner reads the types of the properties by the places of their constructors, values and fields (../../fast/property.go).
+
+; A type, as the checker has it: an unknown, or a name and what it is given.
+pub(all) type T =
+	| TV Int
+	| TC Str [T]
+
+pub(all) type Core =
+	| KInt Int
+	| KText Str
+	| KNil
+	| KLocal Int
+	| KGlobal Int
+	| KCell Core Core
+	| KCtor Int [Core]
+	| KTup [Core]
+	| KApp Core [Core]
+	| KPrim Int [Core]
+	| KLam [Int] Core Int
+	| KLet Int Core Core
+	| KIf Core Core Core
+	| KTry Core
+	| KMatch Core [CArm]
+	| KField Core Int Int Str
+
+; An arm of a match; guard holds none or one.
+pub(all) type CArm = { pattern : CPat, guard : [Core], body : Core }
+
+; CTag: the tag, the constructors of the type as (name, tag, arity), the parts. COr: the alternatives, and where each is written.
+pub(all) type CPat =
+	| CAny
+	| CBind Int
+	| CNum Int
+	| CText Str
+	| CBool Int
+	| CNil
+	| CConsP CPat CPat
+	| CProd [CPat]
+	| CTag Int [(Str, Int, Int)] [CPat]
+	| COr [CPat] [Int]
+	| CAs CPat Int
+	; A Natural above 0; the part is for one less, and is CAny or CBind.
+	| CSucc CPat
+
+; A type a property's values are made from. Each of its constructors has a name, the types of its values and, for a record, the names of its fields.
+pub(all) type PDef = { key : Str, params : [Str], record : Bool, ctors : [(Str, [T], [Str])] }
+
+; What a test's values are made from: its variables with their types, none for a plain test, and the types they reach.
+pub(all) type Prop = { vars : [(Str, T)], defs : [PDef] }
+
+; The checked program. cores is each definition (value and line), in the order of their numbers; main is its number, or -1; props says, in the order of the tests, what their values are made from.
+pub(all) type Checked = { cores : [(Core, Int)], main : Int, tests : [Core], props : [Prop] }

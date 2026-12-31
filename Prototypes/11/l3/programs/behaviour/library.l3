@@ -1,0 +1,51 @@
+; The standard library at its edges.
+use int
+use list
+use option
+use result
+
+test list.length [] == 0 and list.reverse [] == [] and list.map (\x -> x + 1) [] == []
+test list.filter (\x -> x > 0) [-1, 1, -2, 2] == [1, 2] and list.filter (\_ -> False) [1] == []
+test list.fold (\acc x -> acc * 10 + x) 0 [1, 2, 3] == 123
+test list.fold (\acc x -> x :: acc) [] [1, 2, 3] == [3, 2, 1]
+test list.sum [] == 0 and list.sum [-1, 1, 5] == 5
+test not (list.contains 1 []) and list.contains [2] [[1], [2]] and not (list.contains (1, 2) [(2, 1)])
+test list.take 0 [1] == [] and list.take -1 [1] == [] and list.take 5 [1, 2] == [1, 2]
+test list.drop 0 [1] == [1] and list.drop -1 [1] == [1] and list.drop 5 [1, 2] == []
+test list.nth 0 [7, 8] == Some 7 and list.nth -1 [7] == None and list.nth 0 [] == None
+test list.sort [] == [] and list.sort ["b", "a", "B"] == ["B", "a", "b"]
+test list.sort_by (\a b -> a > b) [1, 3, 2] == [3, 2, 1]
+; Equal ones stay in the order they were.
+test list.sort_by (\(a, _) (b, _) -> a < b) [(2, 1), (1, 2), (2, 3), (1, 4), (2, 5)] == [(1, 2), (1, 4), (2, 1), (2, 3), (2, 5)]
+test option.or_else 1 None == 1 and option.or_else 1 (Some 2) == 2
+test option.map (\x -> x + 1) None == None
+test option.ok_or "no" (Some 1) == Ok 1
+test result.map (\x -> x + 1) (Err "e") == Err "e" and result.map_err (\e -> e .. "!") (Ok 1) == Ok 1
+test int.min 2 2 == 2 and int.max -1 -2 == -1 and int.abs 0 == 0
+
+test list.any (\x -> x > 2) [1, 2, 3] and not (list.any (\x -> x > 3) [1, 2, 3]) and not (list.any (\_ -> True) [])
+test list.find (\x -> x % 2 == 0) [1, 4, 5, 6] == Some 4 and list.find (\x -> x > 9) [1] == None and list.find (\_ -> True) [] == None
+test list.find (\(n, _) -> n == 2) [(1, "a"), (2, "b"), (2, "c")] == Some (2, "b")
+; Both stop at the first: the function would not end on what follows.
+test list.any (\x -> x == 1 or forever x) [0 + 1, 2]
+test list.find (\x -> x == 1 or forever x) [1, 2] == Some 1
+
+forever : Int -> Bool
+forever n = forever n
+
+range : Int -> Int -> [Int]
+range from to = if from >= to then [] else from :: range (from + 1) to
+
+; A long list does not nest the run.
+many : [Int]
+many = list.reverse (build 0 [])
+
+build : Int -> [Int] -> [Int]
+build n done = if n == 100000 then done else build (n + 1) (n :: done)
+
+test fuel 100000000: list.length many == 100000
+test fuel 100000000: list.sum (list.map (\x -> x * 2) many) == 9999900000
+test fuel 100000000: list.length (list.filter (\x -> x % 2 == 0) many) == 50000
+test fuel 100000000: list.nth 99999 (list.sort (list.reverse many)) == Some 99999
+
+test range 0 5 == [0, 1, 2, 3, 4] and [1, 2] ++ [] == [1, 2] and [] ++ [1] == [1]

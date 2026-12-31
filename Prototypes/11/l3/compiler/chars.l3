@@ -1,0 +1,47 @@
+; Classes of characters, and the runs of characters that are skipped. A character is its code point.
+use option
+use str
+
+; A Str of characters that were read from a Str, so that there is no None to meet.
+pub str_of : [Int] -> Str
+str_of codes = option.or_else "" (str.of codes)
+
+pub isDigit : Int -> Bool
+isDigit c = c >= '0' and c <= '9'
+
+pub isLower : Int -> Bool
+isLower c = c == '_' or c >= 'a' and c <= 'z'
+
+pub isUpper : Int -> Bool
+isUpper c = c >= 'A' and c <= 'Z'
+
+pub isName : Int -> Bool
+isName c = isLower c or isUpper c or isDigit c
+
+; Whether the character is space between tokens: a line break and a comment count.
+pub isGap : Int -> Bool
+isGap c = c is ' ' | '\t' | '\r' | '\n' | ';'
+
+; Whether there is no name character here to run into what came before.
+pub startsName : [Int] -> Bool
+startsName text =
+	match text
+		c :: _ => isName c
+		[] => False
+
+pub toLineEnd : [Int] -> [Int]
+toLineEnd text =
+	match text
+		[] | '\n' :: _ => text
+		_ :: rest => toLineEnd rest
+
+; Whether nothing is left on the line.
+pub restBlank : [Int] -> Bool
+restBlank text =
+	match text
+		' ' :: rest | '\t' :: rest | '\r' :: rest => restBlank rest
+		[] | '\n' :: _ => True
+		_ => False
+
+test isName '_' and isName 'Z' and not (isName '-')
+test restBlank [' ', '\t'] and not (restBlank [' ', 'x'])

@@ -1,0 +1,98 @@
+; Writes a JSON tree indented by two spaces, with a newline at the end. The output is built from its end: each function takes the text that follows and gives it with its own in front, so each code point is made once. Lists are walked from their reverses, in tail calls, so a long array does not nest the run.
+use json/value as v
+use list
+use option
+use str
+
+backOnto : [Int] -> [Int] -> [Int]
+backOnto back rest =
+	match back
+		[] => rest
+		c :: more => backOnto more (c :: rest)
+
+text : Str -> [Int] -> [Int]
+text s rest = backOnto (list.reverse (str.chars s)) rest
+
+spaces : Int -> [Int] -> [Int]
+spaces n rest = if n == 0 then rest else spaces (n - 1) (' ' :: rest)
+
+hexChar : Int -> Int
+hexChar d = if d < 10 then '0' + d else 87 + d
+
+hex : Int -> Int -> [Int] -> [Int]
+hex c n rest =
+	if n == 0 then
+		rest
+	else
+		hex (c / 16) (n - 1) (hexChar (c % 16) :: rest)
+
+short : Int -> Int
+short c =
+	match c
+		'"' => '"'
+		'\\' => '\\'
+		8 => 'b'
+		12 => 'f'
+		10 => 'n'
+		13 => 'r'
+		9 => 't'
+		_ => 0
+
+escape : Int -> [Int] -> [Int]
+escape c rest =
+	let s = short c
+	if s != 0 then
+		'\\' :: s :: rest
+	else if c < 32 then
+		'\\' :: 'u' :: hex c 4 rest
+	else
+		c :: rest
+
+escapes : [Int] -> [Int] -> [Int]
+escapes back rest =
+	match back
+		[] => rest
+		c :: more => escapes more (escape c rest)
+
+quoted : Str -> [Int] -> [Int]
+quoted s rest = '"' :: escapes (list.reverse (str.chars s)) ('"' :: rest)
+
+write : v.Json -> Int -> [Int] -> [Int]
+write value ind rest =
+	match value
+		v.JNull => text "null" rest
+		v.JBool b => text (if b then "true" else "false") rest
+		v.JNum s => text s rest
+		v.JStr s => quoted s rest
+		v.JArr [] => text "[]" rest
+		v.JArr items =>
+			let close = '\n' :: spaces ind (']' :: rest)
+			'[' :: '\n' :: elements (list.reverse items) (ind + 2) close
+		v.JObj [] => text "{}" rest
+		v.JObj items =>
+			let close = '\n' :: spaces ind ('}' :: rest)
+			'{' :: '\n' :: members (list.reverse items) (ind + 2) close
+
+elements : [v.Json] -> Int -> [Int] -> [Int]
+elements back ind rest =
+	match back
+		[] => rest
+		value :: others =>
+			let line = spaces ind (write value ind rest)
+			match others
+				[] => line
+				_ => elements others ind (',' :: '\n' :: line)
+
+members : [(Str, v.Json)] -> Int -> [Int] -> [Int]
+members back ind rest =
+	match back
+		[] => rest
+		(name, value) :: others =>
+			let after = ':' :: ' ' :: write value ind rest
+			let line = spaces ind (quoted name after)
+			match others
+				[] => line
+				_ => members others ind (',' :: '\n' :: line)
+
+pub print : v.Json -> Str
+print value = option.or_else "" (str.of (write value 0 ['\n']))

@@ -1,0 +1,148 @@
+; Reads a whole JSON text, given as its code points. It gives the tree, or what was left where it went wrong and why.
+use json/string as jstring
+use json/value as v
+use list
+use option
+use str
+
+pub alias Error = ([Int], Str)
+
+alias Read = Result (v.Json, [Int]) Error
+
+ws : [Int] -> [Int]
+ws l =
+	match l
+		' ' :: rest | '\n' :: rest | '\t' :: rest | '\r' :: rest => ws rest
+		_ => l
+
+isDigit : Int -> Bool
+isDigit c = c >= '0' and c <= '9'
+
+; The number's characters are gathered, the last first.
+more : [Int] -> [Int] -> ([Int], [Int])
+more l acc =
+	match l
+		c :: rest if isDigit c => more rest (c :: acc)
+		_ => (acc, l)
+
+digits : [Int] -> [Int] -> Result ([Int], [Int]) Error
+digits l acc =
+	match l
+		c :: _ if isDigit c => Ok (more l acc)
+		_ => Err (l, "a digit is missing")
+
+integer : [Int] -> [Int] -> Result ([Int], [Int]) Error
+integer l acc =
+	match l
+		'0' :: rest => Ok ('0' :: acc, rest)
+		_ => digits l acc
+
+fraction : [Int] -> [Int] -> Result ([Int], [Int]) Error
+fraction l acc =
+	match l
+		'.' :: rest => digits rest ('.' :: acc)
+		_ => Ok (acc, l)
+
+exponent : [Int] -> [Int] -> Result ([Int], [Int]) Error
+exponent l acc =
+	match l
+		'e' :: rest => signed rest ('e' :: acc)
+		'E' :: rest => signed rest ('E' :: acc)
+		_ => Ok (acc, l)
+
+signed : [Int] -> [Int] -> Result ([Int], [Int]) Error
+signed l acc =
+	match l
+		'+' :: rest => digits rest ('+' :: acc)
+		'-' :: rest => digits rest ('-' :: acc)
+		_ => digits l acc
+
+number : [Int] -> Read
+number l =
+	let (text, sign) =
+		match l
+			'-' :: rest => (rest, ['-'])
+			_ => (l, [])
+	let (intAcc, intRest) = integer text sign ?
+	let (fracAcc, fracRest) = fraction intRest intAcc ?
+	let (expAcc, rest) = exponent fracRest fracAcc ?
+	Ok (v.JNum (option.or_else "" (str.of (list.reverse expAcc))), rest)
+
+word : [Int] -> Str -> v.Json -> Read
+word l text value =
+	match after l (str.chars text)
+		Some rest => Ok (value, rest)
+		None => Err (l, "a value is missing")
+
+after : [Int] -> [Int] -> Option [Int]
+after l want =
+	match (want, l)
+		([], _) => Some l
+		(w :: others, c :: rest) if c == w => after rest others
+		_ => None
+
+; A value that starts at l, inside depth arrays and objects.
+item : [Int] -> Int -> Read
+item l depth =
+	match l
+		'"' :: rest =>
+			let (text, left) = jstring.string rest ?
+			Ok (v.JStr text, left)
+		'[' :: rest =>
+			if depth < 5000 then
+				let inner = ws rest
+				match inner
+					']' :: left => Ok (v.JArr [], left)
+					_ => elements inner (depth + 1) []
+			else
+				Err (l, "nested too deeply")
+		'{' :: rest =>
+			if depth < 5000 then
+				let inner = ws rest
+				match inner
+					'}' :: left => Ok (v.JObj [], left)
+					_ => members inner (depth + 1) []
+			else
+				Err (l, "nested too deeply")
+		'n' :: _ => word l "null" v.JNull
+		't' :: _ => word l "true" (v.JBool True)
+		'f' :: _ => word l "false" (v.JBool False)
+		c :: _ if c == '-' or isDigit c => number l
+		_ => Err (l, "a value is missing")
+
+elements : [Int] -> Int -> [v.Json] -> Read
+elements l depth acc =
+	let (value, rest) = item l depth ?
+	let next = ws rest
+	let all = value :: acc
+	match next
+		',' :: left => elements (ws left) depth all
+		']' :: left => Ok (v.JArr (list.reverse all), left)
+		_ => Err (next, "expected , or ]")
+
+members : [Int] -> Int -> [(Str, v.Json)] -> Read
+members l depth acc =
+	match l
+		'"' :: quoted =>
+			let (name, afterName) = jstring.string quoted ?
+			let colon = ws afterName
+			match colon
+				':' :: rest => member (ws rest) depth name acc
+				_ => Err (colon, "expected :")
+		_ => Err (l, "expected a name in quotes")
+
+member : [Int] -> Int -> Str -> [(Str, v.Json)] -> Read
+member l depth name acc =
+	let (value, rest) = item l depth ?
+	let next = ws rest
+	let all = (name, value) :: acc
+	match next
+		',' :: left => members (ws left) depth all
+		'}' :: left => Ok (v.JObj (list.reverse all), left)
+		_ => Err (next, "expected , or }")
+
+pub parse : [Int] -> Result v.Json Error
+parse l =
+	let (value, rest) = item (ws l) 0 ?
+	let end = ws rest
+	if end == [] then Ok value else Err (end, "more text after the value")

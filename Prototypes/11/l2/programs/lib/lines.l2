@@ -1,0 +1,15 @@
+The lines of a Str, without their newlines. A newline at the end does not start another line, and an empty Str has no lines.
+---
+split = lib/split.l2
+reverse = lib/reverse.l2
+---
+fn s
+	match (reverse (split ⟨10 s⟩))
+		cons "" before -> (reverse before)
+		lines -> (reverse lines)
+---
+"" => ~ fuel 100000
+"a" => ["a"] fuel 100000
+"a\nbc\n" => ["a" "bc"] fuel 100000
+"a\n\nb" => ["a" "" "b"] fuel 100000
+"\n" => [""] fuel 100000

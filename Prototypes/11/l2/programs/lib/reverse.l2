@@ -1,0 +1,15 @@
+Reverses a list.
+---
+
+---
+fn xs
+	letrec rev = fn (l acc)
+		match l
+			~ -> acc
+			cons h t -> (rev t (cons h acc))
+	(rev xs ~)
+---
+~ => ~ fuel 1000
+[1 2 3] => [3 2 1] fuel 1000
+[7] => [7] fuel 1000
+

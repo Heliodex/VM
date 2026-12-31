@@ -1,0 +1,33 @@
+; The tokens, and the positions they are at.
+use str
+
+pub(all) type Kind =
+	| KdInt Int
+	; A character literal, which is an Int but is not a number as written.
+	| KdChar Int
+	| KdStr Str
+	| KdName Str
+	| KdUpper Str
+	| KdSym Str
+	| KdNL
+	| KdIn
+	| KdDe
+	| KdEof
+
+; A token: what it is, its position (line * 100000 + column) and whether space came before it.
+pub(all) type Tok = { kind : Kind, at : Int, spaced : Bool }
+
+pub(all) type Place = { line : Int, col : Int }
+
+pub position : Place -> Int
+position at = at.line * 100000 + at.col
+
+; A token that the layout makes, which is written nowhere in the source.
+pub layout : Kind -> Place -> Tok
+layout kind at = Tok { kind, at = position at, spaced = True }
+
+pub error : Place -> Str -> Result a Str
+error at message =
+	Err `line {str.show_int at.line}, column {str.show_int at.col}: {message}`
+
+test position (Place { line = 2, col = 7 }) == 200007

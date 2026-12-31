@@ -1,0 +1,57 @@
+; The types of signatures, declarations and properties.
+use ast
+use list
+use stream
+use token as tok
+
+pub type_ : [tok.Tok] -> stream.Parsed ast.Syn
+type_ ts =
+	let (a, rest) = applied ts ?
+	match rest
+		tok.Tok { kind = tok.KdSym "->", at } :: more =>
+			let (b, left) = type_ more ?
+			Ok (ast.YFun a b at, left)
+		_ => Ok (a, rest)
+
+applied : [tok.Tok] -> stream.Parsed ast.Syn
+applied ts =
+	match ts
+		tok.Tok { kind = tok.KdUpper n, at } :: more =>
+			let (args, left) = arguments more [] ?
+			Ok (ast.YCon "" n args at, left)
+		tok.Tok { kind = tok.KdName p, at } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: tok.Tok { kind = tok.KdUpper n, spaced = False } :: more =>
+			let (args, left) = arguments more [] ?
+			Ok (ast.YCon p n args at, left)
+		_ => atom ts
+
+pub startsAtom : [tok.Tok] -> Bool
+startsAtom ts = stream.kind ts is tok.KdName _ | tok.KdUpper _ | tok.KdSym ("(" | "[" | "~")
+
+; The types that a named type is given.
+pub arguments : [tok.Tok] -> [ast.Syn] -> stream.Parsed [ast.Syn]
+arguments ts found =
+	if startsAtom ts then
+		let (a, rest) = atom ts ?
+		arguments rest (a :: found)
+	else
+		Ok (list.reverse found, ts)
+
+; A type that takes no arguments, or is in brackets.
+pub atom : [tok.Tok] -> stream.Parsed ast.Syn
+atom ts =
+	match ts
+		tok.Tok { kind = tok.KdName p, at } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: tok.Tok { kind = tok.KdUpper n, spaced = False } :: more => Ok (ast.YCon p n [] at, more)
+		tok.Tok { kind = tok.KdName p, at } :: more => Ok (ast.YVar p at, more)
+		tok.Tok { kind = tok.KdUpper n, at } :: more => Ok (ast.YCon "" n [] at, more)
+		tok.Tok { kind = tok.KdSym "~", at } :: more => Ok (ast.YCon "" "~" [] at, more)
+		tok.Tok { kind = tok.KdSym "[", at } :: more =>
+			let (a, rest) = type_ more ?
+			let left = stream.expect rest "]" ?
+			Ok (ast.YList a at, left)
+		tok.Tok { kind = tok.KdSym "(", at } :: more =>
+			let (items, left) = stream.commas type_ ")" more ?
+			match items
+				[one] => Ok (one, left)
+				_ :: _ => Ok (ast.YTup items at, left)
+				[] => stream.unexpected ts "a type"
+		_ => stream.unexpected ts "a type"

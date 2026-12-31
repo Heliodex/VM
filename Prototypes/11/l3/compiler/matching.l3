@@ -1,0 +1,96 @@
+; let, match and is: what takes a pattern.
+use ast
+use binding
+use core
+use cover
+use env
+use inferred
+use list
+use state
+use ty
+use unify
+
+; The value is checked first, so that the pattern's names have known types.
+pub letting : inferred.Infer -> env.Ctx -> state.St -> ast.Pat -> ast.Expr -> ast.Expr -> core.T -> inferred.Inferred
+letting infer ctx st pat value body want =
+	let vt = state.fresh @st
+	let v = infer ctx @st value vt ?
+	let names = binding.noNames
+	let p = binding.check ctx @st pat vt @names ?
+	let _ = binding.live ctx cover.nothing p ?
+	if cover.irrefutable p then
+		let id = binding.holder p @st
+		let b = infer (binding.withNames ctx names) @st body want ?
+		Ok (core.KLet id v (binding.unpack [p] [id] b), st)
+	else
+		env.errAt ctx (binding.position pat) "a let takes a pattern that every value matches: use match for one that may not"
+
+; Whether an expression holds a ?, outside any lambda.
+hasTry : core.Core -> Bool
+hasTry e =
+	match e
+		core.KTry _ => True
+		core.KCell a b => hasTry a or hasTry b
+		core.KCtor _ parts => list.any hasTry parts
+		core.KTup parts => list.any hasTry parts
+		core.KApp f args => hasTry f or list.any hasTry args
+		core.KPrim _ args => list.any hasTry args
+		core.KLet _ a b => hasTry a or hasTry b
+		core.KIf a b c => hasTry a or hasTry b or hasTry c
+		core.KMatch value branches => hasTry value or list.any armHasTry branches
+		core.KField record _ _ _ => hasTry record
+		_ => False
+
+armHasTry : core.CArm -> Bool
+armHasTry (core.CArm { guard, body }) = list.any hasTry guard or hasTry body
+
+guarded : inferred.Infer -> env.Ctx -> state.St -> [ast.Expr] -> Int -> inferred.Several
+guarded infer ctx st guard pos =
+	match guard
+		[] => Ok ([], st)
+		one :: _ =>
+			let c = infer ctx @st one ty.tBool ?
+			if hasTry c then
+				env.errAt ctx pos "? cannot be used in a guard"
+			else
+				Ok ([c], st)
+
+; The arms after those in found, whose values have the type scrutinee.
+arms : inferred.Infer -> env.Ctx -> state.St -> [ast.Arm] -> core.T -> core.T -> cover.Seen -> [core.CArm] -> Result ([core.CArm], [[core.CPat]], state.St) Str
+arms infer ctx st left scrutinee want seen found =
+	match left
+		[] => Ok (list.reverse found, seen.rows, st)
+		ast.Arm { pattern = pat, guard, body, at } :: more =>
+			let names = binding.noNames
+			let p = binding.check ctx @st pat scrutinee @names ?
+			let inside = binding.withNames ctx names
+			let g = guarded infer inside @st guard at ?
+			if cover.reached seen p then
+				let _ = binding.live ctx seen p ?
+				let b = infer inside @st body want ?
+				arms infer ctx st more scrutinee want (if g is [] then cover.covering seen p else seen) (core.CArm { pattern = p, guard = g, body = b } :: found)
+			else
+				env.errAt ctx at "this arm is never reached"
+
+pub matching : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> [ast.Arm] -> Int -> core.T -> inferred.Inferred
+matching infer ctx st value written pos want =
+	let s = state.fresh @st
+	let cs = infer ctx @st value s ?
+	let (found, seen) = arms infer ctx @st written s want cover.nothing [] ?
+	match cover.missing seen 1
+		None => Ok (core.KMatch cs found, st)
+		Some (one :: _) => env.errAt ctx pos ("match does not cover " .. one)
+		Some [] => env.errAt ctx pos "match covers nothing"
+
+; value is pattern is a match that gives True or False. The pattern may bind nothing.
+pub testing : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> ast.Pat -> Int -> core.T -> inferred.Inferred
+testing infer ctx st value pat pos want =
+	match binding.binders pat
+		(name, at) :: _ => env.errAt ctx at `the pattern after is binds no names: write _ in place of {name}, or compare with ==`
+		[] =>
+			unify.expect ctx @st pos ty.tBool want ?
+			let vt = state.fresh @st
+			let v = infer ctx @st value vt ?
+			let (p, after, _) = binding.check ctx st pat vt binding.noNames ?
+			let _ = binding.live ctx cover.nothing p ?
+			Ok (core.KMatch v [core.CArm { pattern = p, guard = [], body = core.KInt 1 }, core.CArm { pattern = core.CAny, guard = [], body = core.KInt 0 }], after)

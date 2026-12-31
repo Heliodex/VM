@@ -1,0 +1,215 @@
+; Unification and the classes a type must have. An unknown remembers the classes asked of it, and they are asked of what it is bound to.
+use chars
+use core
+use env
+use list
+use map
+use option
+use state
+use str
+use ty
+
+why : Str -> Str -> Str
+why class what =
+	match class
+		"Ord" => what .. " cannot be ordered: < and the like compare Ints or Strs"
+		"Eq" => what .. " cannot be compared: it holds a function"
+		_ => what .. " cannot be a map key: it holds a function or a map"
+
+; The types of the values that a type's values are made of.
+pub fieldTypes : Option env.TInfo -> [core.T] -> [core.T]
+fieldTypes found args =
+	match found
+		Some info =>
+			let names = ty.zip info.params args map.empty
+			match info.def
+				env.TDSum ctors => ctorFields names ctors
+				env.TDRec fields => recordTypes names fields
+				_ => []
+		None => []
+
+ctorFields : Map Str core.T -> [(Str, [core.T])] -> [core.T]
+ctorFields names ctors =
+	match ctors
+		[] => []
+		(_, ts) :: more => ty.substAll names ts ++ ctorFields names more
+
+recordTypes : Map Str core.T -> [(Str, core.T)] -> [core.T]
+recordTypes names fields =
+	match fields
+		[] => []
+		(_, t) :: more => ty.subst names t :: recordTypes names more
+
+; Requires a type to have a class. seen is the declared types being looked into.
+pub need : env.Ctx -> state.St -> core.T -> Str -> [Str] -> Result state.St Str
+need ctx st t class seen =
+	match state.prune st t
+		core.TV v =>
+			let have = state.classesOf st v
+			Ok (if list.contains class have then st else state.bind st v (state.BOpen (class :: have)))
+		core.TC name args =>
+			let bad = why class (state.render st t False)
+			; Sign is int.value's alone: no signature can write it.
+			if class == "Sign" then
+				if ty.isSign name then Ok st else Err `int.value takes a NonZero, a Natural or a Positive, not {state.render st t False}`
+			else if ty.isNumber name or name == "Str" then
+				Ok st
+			else if ty.isRigid name then
+				let have = option.or_else [] (map.get ctx.rigid name)
+				if list.contains class have or (class == "Eq" and list.contains "Key" have) then
+					Ok st
+				else
+					match str.chars name
+						_ :: v => Err `this needs {class} {chars.str_of v} in the signature`
+						[] => Err bad
+			else if class == "Ord" or name == "->" then
+				Err bad
+			else if name is "Bool" | "~" then
+				Ok st
+			else if name == "Map" then
+				if class == "Key" then Err bad else needAll ctx st args class seen
+			else if (name is "list" | "tup") or list.contains name seen then
+				needAll ctx st args class seen
+			else
+				needAll ctx st (fieldTypes (env.typeAt ctx name) args) class (name :: seen)
+
+needAll : env.Ctx -> state.St -> [core.T] -> Str -> [Str] -> Result state.St Str
+needAll ctx st ts class seen =
+	match ts
+		[] => Ok st
+		t :: more =>
+			need ctx @st t class seen ?
+			needAll ctx st more class seen
+
+pub needVar : env.Ctx -> state.St -> Int -> [Str] -> Result state.St Str
+needVar ctx st v classes =
+	match classes
+		[] => Ok st
+		class :: more =>
+			need ctx @st (core.TV v) class [] ?
+			needVar ctx st v more
+
+needClasses : env.Ctx -> state.St -> core.T -> [Str] -> Result state.St Str
+needClasses ctx st t classes =
+	match classes
+		[] => Ok st
+		class :: more =>
+			need ctx @st t class [] ?
+			needClasses ctx st t more
+
+bindTo : env.Ctx -> state.St -> Int -> core.T -> Result state.St Str
+bindTo ctx st v t =
+	if state.occurs st v t then
+		Err "this would need a type that holds itself"
+	else
+		needClasses ctx (state.bind st v (state.BTo t)) t (state.classesOf st v)
+
+; Err "" is two types that differ; any other message says what else is wrong.
+pub unify : env.Ctx -> state.St -> core.T -> core.T -> Result state.St Str
+unify ctx st first second =
+	let a = state.prune st first
+	let b = state.prune st second
+	match (a, b)
+		(core.TV x, core.TV y) => if x == y then Ok st else bindTo ctx st x b
+		(core.TV x, _) => bindTo ctx st x b
+		(_, core.TV y) => bindTo ctx st y a
+		(core.TC p args, core.TC q others) => if p == q then unifyAll ctx st args others else Err ""
+
+unifyAll : env.Ctx -> state.St -> [core.T] -> [core.T] -> Result state.St Str
+unifyAll ctx st xs ys =
+	match (xs, ys)
+		(x :: more, y :: rest) =>
+			unify ctx @st x y ?
+			unifyAll ctx st more rest
+		([], []) => Ok st
+		_ => Err ""
+
+; A hint for ~ where a list is wanted, or the other way round: it is not the empty list.
+emptyList : state.St -> core.T -> core.T -> Str
+emptyList st a b =
+	match (state.prune st a, state.prune st b)
+		(core.TC "~" _, core.TC "list" _) | (core.TC "list" _, core.TC "~" _) => "; the empty list is []"
+		_ => ""
+
+; The name of a type that is known to be a number, or "".
+pub numberName : state.St -> core.T -> Str
+numberName st t =
+	match state.prune st t
+		core.TC name _ => if ty.isNumber name then name else ""
+		core.TV _ => ""
+
+; How one number is made into another, which is never done by itself.
+conversion : state.St -> core.T -> core.T -> Str
+conversion st found want =
+	match (numberName st found, numberName st want)
+		("", _) | (_, "") => ""
+		(_, "Int") => "; int.value makes it an Int"
+		("Int", "NonZero") => "; int.non_zero makes an Option NonZero of an Int"
+		("Int", "Natural") => "; int.natural makes an Option Natural of an Int"
+		("Int", "Positive") => "; int.positive makes an Option Positive of an Int"
+		("Positive", "Natural") => "; int.as_natural makes it a Natural"
+		("Positive", "NonZero") => "; int.as_non_zero makes it a NonZero"
+		(_, to) => `; int.value makes it an Int, and int.{if to == "NonZero" then "non_zero" else if to == "Natural" then "natural" else "positive"} an Option {to} of that`
+
+; What no number of a sign type is, for a message about a number that is compared or matched.
+pub bound : Str -> Str
+bound name =
+	match name
+		"Positive" => "a Positive is always above 0"
+		"Natural" => "a Natural is never below 0"
+		_ => "a NonZero is never 0"
+
+; Whether a number is of a sign type.
+pub isOf : Str -> Int -> Bool
+isOf name n =
+	match name
+		"Positive" => n > 0
+		"Natural" => n >= 0
+		_ => n != 0
+
+; A number written out has the type that is expected if its value allows, and is an Int if none is.
+pub literal : env.Ctx -> state.St -> Int -> Int -> core.T -> Result state.St Str
+literal ctx st n pos want =
+	match numberName st want
+		"Positive" if n < 1 => env.errAt ctx pos `{str.show_int n} is not a Positive`
+		"Natural" if n < 0 => env.errAt ctx pos `{str.show_int n} is not a Natural`
+		"NonZero" if n == 0 => env.errAt ctx pos "0 is not a NonZero"
+		"NonZero" | "Natural" | "Positive" => Ok st
+		_ => expect ctx st pos ty.tInt want
+
+; The type found must be the type wanted.
+pub expect : env.Ctx -> state.St -> Int -> core.T -> core.T -> Result state.St Str
+expect ctx st pos found want =
+	match unify ctx st found want
+		Ok after => Ok after
+		Err "" => env.errAt ctx pos `expected {state.render st want False}, but this is {state.render st found False}{emptyList st found want}{conversion st found want}`
+		Err message => env.errAt ctx pos message
+
+pub require : env.Ctx -> state.St -> Int -> core.T -> Str -> Result state.St Str
+require ctx st pos t class =
+	match need ctx st t class []
+		Ok after => Ok after
+		Err message => env.errAt ctx pos message
+
+; The classes that these constraints, (variable, class), give a variable.
+classesFor : [(Str, Str)] -> Str -> [Str]
+classesFor constraints name =
+	match constraints
+		[] => []
+		(var, class) :: more => if var == name then class :: classesFor more name else classesFor more name
+
+freshVars : env.Ctx -> state.St -> [(Str, Str)] -> [Str] -> Map Str core.T -> Result (Map Str core.T, state.St) Str
+freshVars ctx st constraints vars found =
+	match vars
+		[] => Ok (found, st)
+		v :: more =>
+			let n = state.newId @st
+			state.bind @st n (state.BOpen [])
+			needVar ctx @st n (classesFor constraints v) ?
+			freshVars ctx st constraints more (map.put found v (core.TV n))
+
+; The type of a use of a top-level value: each of its variables a new unknown.
+pub instantiate : env.Ctx -> state.St -> env.GVal -> Result (core.T, state.St) Str
+instantiate ctx st value =
+	let names = freshVars ctx @st value.classes (ty.varsIn value.type_ []) map.empty ?
+	Ok (ty.subst names value.type_, st)

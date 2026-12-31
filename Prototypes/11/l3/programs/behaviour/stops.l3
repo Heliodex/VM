@@ -1,0 +1,14 @@
+; Runs that do not give a value.
+spin : Int -> Int
+spin n = spin n
+
+test fuel 1000: spin 0 == 1
+test False
+test 1 == 2 or 2 == 3
+test fuel 1000: True
+
+pub main : Str -> Str
+main text = if text == "spin" then loop text else text
+
+loop : Str -> Str
+loop s = loop s

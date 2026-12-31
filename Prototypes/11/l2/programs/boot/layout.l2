@@ -1,0 +1,686 @@
+The L2 layout layer, written in indented L2: it turns an indented source, as a list of bytes, into the bracketed source the parser reads. It gives Ok of the bracketed bytes, or Err of the message the Luau layer gives (L2/layout.luau). The two give the same text for every case in layout_cases_run.luau.
+Phase 1 variant (Prototypes/7, Phase 0 profile): the output is built as difference lists, so each piece of text is copied once, when it is flattened. Prototype 6's layout.l2 builds each enclosing block by copying the text of the blocks inside it, which is quadratic in the nesting depth. The output must stay the same, which the Phase 0 harness checks against the host layout.
+---
+
+---
+type Node = Node
+	ntext: [Int]
+	nline: Int
+	ncol: Int
+	kids: [Node]
+type Raw = Raw
+	rindent: Int
+	rtext: [Int]
+	rline: Int
+let hd = fn l
+	match l
+		cons x _ -> x
+		~ -> 0
+let hdN = fn l
+	match l
+		cons x _ -> x
+		~ ->
+			Node
+				ntext = ~
+				nline = 0
+				ncol = 0
+				kids = ~
+let hdR = fn l
+	match l
+		cons x _ -> x
+		~ ->
+			Raw
+				rindent = 0
+				rtext = ~
+				rline = 0
+let hdL = fn l
+	match l
+		cons x _ -> x
+		~ -> ~
+let tlOf = fn l
+	match l
+		cons _ t -> t
+		~ -> ~
+letrec lenL = fn l
+	(if (= (@ l) 1) 0 (+ 1 (lenL (tlOf l))))
+let mkNode = fn (t ln cl ks)
+	Node
+		ntext = t
+		nline = ln
+		ncol = cl
+		kids = ks
+letrec cat = fn (a b)
+	(if (= (@ a) 1) b (cons (hd a) (cat (tlOf a) b)))
+let lf = fn s
+	fn tl
+		(cat s tl)
+let lt = fn s
+	(lf (chars s))
+let emptyD = fn tl
+	tl
+let dcat = fn (f g)
+	fn tl
+		(f (g tl))
+let flatD = fn d
+	(d ~)
+let hdD = fn l
+	match l
+		cons x _ -> x
+		~ -> emptyD
+let divN = fn n
+	match (/ n 10)
+		Ok q -> q
+		Err e -> 0
+let modN = fn n
+	match (% n 10)
+		Ok r -> r
+		Err e -> 0
+letrec showNat = fn n
+	if (< n 10)
+		(cons (+ 48 n) ~)
+	else
+		(cat (showNat (divN n)) (cons (+ 48 (modN n)) ~))
+; The output says where its text was in the source, so that later stages report that place: a mark is the code 1, a line and a column.
+let mark = fn (ln cl)
+	fn tl
+		(cons 1 (cons ln (cons cl tl)))
+; The text of a node, off characters into its line.
+let srcAt = fn (n off text)
+	(dcat (mark (nline n) (+ (ncol n) off)) (lf text))
+let here = fn (n d)
+	(dcat (mark (nline n) (ncol n)) d)
+let lineErr = fn (ln msg)
+	(Err (str (cat (chars "line ") (cat (showNat ln) (cat (chars ": ") (chars msg))))))
+let isUpperB = fn c
+	(if (< 64 c) (< c 91) 0)
+let isDigitB = fn c
+	(if (< 47 c) (< c 58) 0)
+; Whether a character can be in a name, as the tokenizer has it: any but whitespace and ( ) [ ] { } ⟨ ⟩ " ; : , ? . and the code 1 of a mark.
+let isNameB = fn c
+	match c
+		1 -> 0
+		9 -> 0
+		10 -> 0
+		13 -> 0
+		32 -> 0
+		34 -> 0
+		40 -> 0
+		41 -> 0
+		44 -> 0
+		46 -> 0
+		58 -> 0
+		59 -> 0
+		63 -> 0
+		91 -> 0
+		93 -> 0
+		123 -> 0
+		125 -> 0
+		10216 -> 0
+		10217 -> 0
+		_ -> 1
+let isArrowB = fn l
+	(if (= (hd l) 45) (if (= (@ (tlOf l)) 1) 0 (= (hd (tlOf l)) 62)) 0)
+letrec wordLen = fn (l n)
+	if (= (@ l) 1)
+		n
+	elseif (isArrowB l)
+		n
+	else
+		(if (isNameB (hd l)) (wordLen (tlOf l) (+ n 1)) n)
+; The length of the name a line starts with, or 0: a name does not start as a constructor or a number does.
+let identLen = fn l
+	(if (= (@ l) 1) 0 (if (isUpperB (hd l)) 0 (if (isDigitB (hd l)) 0 (wordLen l 0))))
+letrec startsWith = fn (p l)
+	if (= (@ p) 1)
+		1
+	elseif (= (@ l) 1)
+		0
+	elseif (= (hd p) (hd l))
+		(startsWith (tlOf p) (tlOf l))
+	else
+		0
+letrec dropN = fn (l n)
+	(if (= n 0) l (dropN (tlOf l) (- n 1)))
+letrec takeN = fn (l n)
+	(if (if (= n 0) 1 (= (@ l) 1)) ~ (cons (hd l) (takeN (tlOf l) (- n 1))))
+letrec findFrom = fn (p l i)
+	if (startsWith p l)
+		i
+	elseif (= (@ l) 1)
+		(- 0 1)
+	else
+		(findFrom p (tlOf l) (+ i 1))
+let findSub = fn (p l)
+	(findFrom p l 0)
+let nameEq = fn l
+	let n = (identLen l)
+	if (if (= n 0) 0 (startsWith (chars " = ") (dropN l n)))
+		⟨1 ⟨(takeN l n) (dropN l (+ n 3))⟩⟩
+	elseif (if (= n 0) 0 (= (lenL (dropN l n)) 2))
+		(if (startsWith (chars " =") (dropN l n)) ⟨1 ⟨(takeN l n) ~⟩⟩ ⟨0 ⟨~ ~⟩⟩)
+	else
+		⟨0 ⟨~ ~⟩⟩
+; Where p first is in a line, outside its strings, or -1.
+letrec findCode = fn (p l i inString)
+	if (= (@ l) 1)
+		(- 0 1)
+	elseif (if inString (if (= (hd l) 92) (if (= (@ (tlOf l)) 1) 0 1) 0) 0)
+		(findCode p (tlOf (tlOf l)) (+ i 2) 1)
+	elseif (= (hd l) 34)
+		(findCode p (tlOf l) (+ i 1) (- 1 inString))
+	elseif (if inString 0 (startsWith p l))
+		i
+	else
+		(findCode p (tlOf l) (+ i 1) inString)
+; What a let binds, and what is written after its =: a name, or a pattern, which starts with ⟨, (, ~ or a capital.
+let startsPat = fn l
+	if (= (@ l) 1)
+		0
+	else
+		let c = (hd l)
+		if (if (isUpperB c) 1 (isDigitB c))
+			1
+		else
+			(if (= c 10216) 1 (if (= c 40) 1 (if (= c 126) 1 (if (= c 34) 1 (= c 45)))))
+let patEq = fn l
+	let i = (findCode (chars " = ") l 0 0)
+	if (< -1 i)
+		⟨1 ⟨(takeN l i) (dropN l (+ i 3))⟩⟩
+	elseif (< (lenL l) 2)
+		⟨0 ⟨~ ~⟩⟩
+	elseif (startsWith (chars " =") (dropN l (- (lenL l) 2)))
+		⟨1 ⟨(takeN l (- (lenL l) 2)) ~⟩⟩
+	else
+		⟨0 ⟨~ ~⟩⟩
+let bindEq = fn l
+	(if (startsPat l) (patEq l) (nameEq l))
+letrec rev2 = fn (l acc)
+	(if (= (@ l) 1) acc (rev2 (tlOf l) (cons (hd l) acc)))
+let reverseL = fn l
+	(rev2 l ~)
+letrec dropSpaces = fn l
+	(if (= (@ l) 1) ~ (if (= (hd l) 32) (dropSpaces (tlOf l)) l))
+let trimEnd = fn l
+	(reverseL (dropSpaces (reverseL l)))
+letrec tabsOf = fn l
+	(if (= (@ l) 1) 0 (if (= (hd l) 9) (+ 1 (tabsOf (tlOf l))) 0))
+letrec linesOf = fn l
+	if (= (@ l) 1)
+		~
+	else
+		let i = (findFrom (chars "\n") l 0)
+		(if (< i 0) (cons l ~) (cons (takeN l i) (linesOf (dropN l (+ i 1)))))
+; A line without its comment, which starts at a ; that is not in a string. Lines are joined to make the bracketed text, so a comment left on one would hide what is joined after it.
+letrec uncomment = fn (l inString)
+	if (= (@ l) 1)
+		~
+	else
+		let c = (hd l)
+		if (if inString 0 (= c 59))
+			~
+		elseif (if inString (if (= c 92) (if (= (@ (tlOf l)) 1) 0 1) 0) 0)
+			(cons c (cons (hd (tlOf l)) (uncomment (tlOf (tlOf l)) 1)))
+		elseif (= c 34)
+			(cons c (uncomment (tlOf l) (- 1 inString)))
+		else
+			(cons c (uncomment (tlOf l) inString))
+letrec rawsOf = fn (ls k)
+	if (= (@ ls) 1)
+		(Ok ~)
+	else
+		let ln = (hdL ls)
+		if (if (= (@ ln) 1) 0 (= (hd ln) 32))
+			(lineErr k "indent with tabs, not spaces")
+		else
+			let t = (trimEnd (uncomment (dropN ln (tabsOf ln)) 0))
+			if (= (@ t) 1)
+				(rawsOf (tlOf ls) (+ k 1))
+			else
+				let more = (rawsOf (tlOf ls) (+ k 1))?
+				let r =
+					Raw
+						rindent = (tabsOf ln)
+						rtext = t
+						rline = k
+				(Ok (cons r more))
+letrec kidsOf = fn (ls p)
+	if (= (@ ls) 1)
+		⟨~ ~⟩
+	else
+		let r = (hdR ls)
+		if (< p (rindent r))
+			let ⟨nodes after⟩ = (kidsOf (tlOf ls) (rindent r))
+			let ⟨siblings left⟩ = (kidsOf after p)
+			let node = (mkNode (rtext r) (rline r) (+ (rindent r) 1) nodes)
+			⟨(cons node siblings) left⟩
+		else
+			⟨~ ls⟩
+let eqL = fn (a b)
+	(if (= (lenL a) (lenL b)) (startsWith a b) 0)
+let endsArrow = fn t
+	(if (< (lenL t) 2) 0 (startsWith (chars "->") (dropN t (- (lenL t) 2))))
+let dropSpace1 = fn l
+	(if (= (hd l) 32) (tlOf l) l)
+letrec joinLines = fn ls
+	if (= (@ ls) 1)
+		emptyD
+	elseif (= (@ (tlOf ls)) 1)
+		(hdD ls)
+	else
+		(dcat (hdD ls) (dcat (lt "\n") (joinLines (tlOf ls))))
+let isCapB = fn t
+	(if (< 64 (hd t)) (< (hd t) 91) 0)
+letrec allFieldsOf = fn ks
+	if (= (@ ks) 1)
+		1
+	elseif (= (fst (nameEq (ntext (hdN ks)))) 0)
+		0
+	else
+		(allFieldsOf (tlOf ks))
+let anyKids = fn ks
+	(if (= (@ ks) 1) 0 1)
+; The forms that are read only where an expression is, and so not as an argument.
+let isBlockForm = fn t
+	(if (startsWith (chars "match ") t) 1 (if (eqL t (chars "cond")) 1 (startsWith (chars "with ") t)))
+letrec
+	fieldValue = fn (value ln cl ks)
+		if (= (@ value) 1)
+			if (= (@ ks) 1)
+				lineErr
+					ln
+					"a value is written on its line, or in the lines below it"
+			else
+				let s = (seq ks)?
+				(Ok (dcat (lt "(") (dcat s (lt ")"))))
+		elseif (= (@ ks) 1)
+			(Ok (dcat (mark ln cl) (lf value)))
+		else
+			(expr (mkNode value ln cl ks))
+	fieldLines = fn ch
+		if (= (@ ch) 1)
+			(Ok ~)
+		else
+			let c = (hdN ch)
+			let nv = (nameEq (ntext c))
+			if (= (fst nv) 0)
+				(lineErr (nline c) "a field is written name = value")
+			else
+				let vs = (fieldValue (snd (snd nv)) (nline c) (+ (ncol c) (+ (lenL (fst (snd nv))) 3)) (kids c))?
+				let more = (fieldLines (tlOf ch))?
+				(Ok (cons (dcat (srcAt c 0 (fst (snd nv))) (dcat (lt " = ") vs)) more))
+	armBlockBody = fn nxt
+		if (= (@ (kids nxt)) 1)
+			(Ok (srcAt nxt 3 (dropSpace1 (dropN (ntext nxt) 2))))
+		else
+			let s = (seq (kids nxt))?
+			(Ok (dcat (lt "(") (dcat s (lt ")"))))
+	armBlockLine = fn (c nxt)
+		let fl = (fieldLines (kids c))?
+		let body = (armBlockBody nxt)?
+		Ok
+			dcat
+				(srcAt c 0 (ntext c))
+				dcat
+					(lt " {\n")
+					(dcat (joinLines fl) (dcat (lt "\n} -> ") body))
+	armHasBlock = fn ch
+		if (= (@ ch) 1)
+			0
+		elseif (= (@ (kids (hdN ch))) 1)
+			0
+		elseif (= (@ (tlOf ch)) 1)
+			0
+		else
+			(startsWith (chars "->") (ntext (hdN (tlOf ch))))
+	armOne = fn c
+		let t = (ntext c)
+		let i = (findCode (chars " -> ") t 0 0)
+		if (< -1 i)
+			if (anyKids (kids c))
+				lineErr
+					(nline c)
+					"an arm with a body on its line has no lines below it"
+			else
+				Ok
+					dcat
+						(srcAt c 0 (takeN t i))
+						(dcat (lt " -> ") (srcAt c (+ i 4) (dropN t (+ i 4))))
+		elseif (endsArrow t)
+			let pat = (trimEnd (takeN t (- (lenL t) 2)))
+			if (= (@ (kids c)) 1)
+				(lineErr (nline c) "an arm needs a body after its ->")
+			else
+				let s = (seq (kids c))?
+				(Ok (dcat (srcAt c 0 pat) (dcat (lt " -> (") (dcat s (lt ")")))))
+		else
+			(lineErr (nline c) "an arm is written pat -> body")
+	armLines = fn ch
+		if (= (@ ch) 1)
+			(Ok ~)
+		elseif (armHasBlock ch)
+			let line = (armBlockLine (hdN ch) (hdN (tlOf ch)))?
+			let more = (armLines (tlOf (tlOf ch)))?
+			(Ok (cons line more))
+		else
+			let line = (armOne (hdN ch))?
+			let more = (armLines (tlOf ch))?
+			(Ok (cons line more))
+	matchText = fn n
+		if (= (@ (kids n)) 1)
+			(lineErr (nline n) "a match needs arms below it")
+		else
+			let arms = (armLines (kids n))?
+			Ok
+				dcat
+					(lt "match ")
+					dcat
+						(srcAt n 6 (dropN (ntext n) 6))
+						(dcat (lt " {\n") (dcat (joinLines arms) (lt "\n}")))
+	condText = fn n
+		if (= (@ (kids n)) 1)
+			(lineErr (nline n) "a cond needs clauses below it")
+		else
+			let arms = (armLines (kids n))?
+			(Ok (dcat (lt "cond {\n") (dcat (joinLines arms) (lt "\n}"))))
+	withText = fn n
+		if (= (@ (kids n)) 1)
+			(lineErr (nline n) "a with needs field lines below it")
+		else
+			let fl = (fieldLines (kids n))?
+			Ok
+				dcat
+					(lt "with ")
+					dcat
+						(srcAt n 5 (dropN (ntext n) 5))
+						(dcat (lt " {\n") (dcat (joinLines fl) (lt "\n}")))
+	recordText = fn n
+		let fl = (fieldLines (kids n))?
+		Ok
+			dcat
+				(srcAt n 0 (ntext n))
+				(dcat (lt " {\n") (dcat (joinLines fl) (lt "\n}")))
+	fnText = fn n
+		let s = (seq (kids n))?
+		Ok
+			dcat
+				(lt "(")
+				(dcat (srcAt n 0 (ntext n)) (dcat (lt "\n") (dcat s (lt ")"))))
+	argsOf = fn ks
+		if (= (@ ks) 1)
+			(Ok ~)
+		elseif (isBlockForm (ntext (hdN ks)))
+			lineErr
+				(nline (hdN ks))
+				"a match, a cond or a with cannot be an argument: bind it with let first"
+		else
+			let a = (expr (hdN ks))?
+			let more = (argsOf (tlOf ks))?
+			(Ok (cons a more))
+	appText = fn n
+		let args = (argsOf (kids n))?
+		Ok
+			dcat
+				(lt "(")
+				dcat
+					(srcAt n 0 (ntext n))
+					(dcat (lt "\n") (dcat (joinLines args) (lt ")")))
+	expr = fn n
+		let d = (exprOf n)?
+		(Ok (here n d))
+	exprOf = fn n
+		if (startsWith (chars "match ") (ntext n))
+			(matchText n)
+		elseif (eqL (ntext n) (chars "cond"))
+			(condText n)
+		elseif (startsWith (chars "with ") (ntext n))
+			(withText n)
+		elseif (if (isCapB (ntext n)) (if (= (@ (kids n)) 1) 0 (allFieldsOf (kids n))) 0)
+			(recordText n)
+		elseif (if (startsWith (chars "if ") (ntext n)) (= (@ (kids n)) 1) 0)
+			(Ok (dcat (lt "(") (dcat (srcAt n 0 (ntext n)) (lt ")"))))
+		elseif (= (@ (kids n)) 1)
+			(Ok (srcAt n 0 (ntext n)))
+		elseif (startsWith (chars "fn ") (ntext n))
+			(fnText n)
+		elseif (if (startsWith (chars "if ") (ntext n)) 1 (startsWith (chars "let ") (ntext n)))
+			lineErr
+				(nline n)
+				"a let or an if takes its body on the lines after it, not as an argument"
+		else
+			(appText n)
+	letKw = fn n
+		(if (startsWith (chars "letrec ") (ntext n)) (chars "letrec") (chars "let"))
+	letBody = fn n
+		if (startsWith (chars "letrec ") (ntext n))
+			(dropN (ntext n) 7)
+		else
+			(dropN (ntext n) 4)
+	letText = fn (n rest)
+		let kw = (letKw n)
+		let nv = (bindEq (letBody n))
+		if (= (fst nv) 0)
+			(lineErr (nline n) "a let is written let name = value")
+		else
+			let vt = (fieldValue (snd (snd nv)) (nline n) (+ (ncol n) (+ (lenL kw) (+ (lenL (fst (snd nv))) 4))) (kids n))?
+			if (= (@ rest) 1)
+				(lineErr (nline n) "a let needs a body after it")
+			else
+				let s = (seq rest)?
+				Ok
+					dcat
+						(lt "(")
+						dcat
+							(lf kw)
+							dcat
+								(lt " ")
+								dcat
+									(srcAt n (+ (lenL kw) 1) (fst (snd nv)))
+									dcat
+										(lt " = ")
+										dcat
+											vt
+											(dcat (lt "\n") (dcat s (lt ")")))
+	bindingLines = fn ks
+		if (= (@ ks) 1)
+			(Ok ~)
+		else
+			let c = (hdN ks)
+			let nv = (bindEq (ntext c))
+			if (= (fst nv) 0)
+				lineErr
+					(nline c)
+					"the lines below a let or letrec are bindings, name = value; its body is at the same level as the let"
+			else
+				let vt = (fieldValue (snd (snd nv)) (nline c) (+ (ncol c) (+ (lenL (fst (snd nv))) 3)) (kids c))?
+				let more = (bindingLines (tlOf ks))?
+				(Ok (cons (dcat (srcAt c 0 (fst (snd nv))) (dcat (lt " = ") vt)) more))
+	blockLet = fn (n rest)
+		if (= (@ (kids n)) 1)
+			(lineErr (nline n) (str (cat (ntext n) (chars " needs its bindings below it"))))
+		elseif (= (@ rest) 1)
+			lineErr
+				(nline n)
+				str
+					cat
+						(ntext n)
+						(chars " needs its body on the lines after it, at the same level")
+		else
+			let bs = (bindingLines (kids n))?
+			let s = (seq rest)?
+			Ok
+				dcat
+					(lf (ntext n))
+					dcat
+						(lt " {\n")
+						dcat
+							(joinLines bs)
+							(dcat (lt "\n(") (dcat s (lt ")\n}")))
+	elifCount = fn rs
+		if (= (@ rs) 1)
+			0
+		elseif (startsWith (chars "elseif ") (ntext (hdN rs)))
+			(+ 1 (elifCount (tlOf rs)))
+		else
+			0
+	takeNodes = fn (ns k)
+		(if (= k 0) ~ (cons (hdN ns) (takeNodes (tlOf ns) (- k 1))))
+	elifsOk = fn ns
+		if (= (@ ns) 1)
+			(Ok 1)
+		elseif (= (@ (kids (hdN ns))) 1)
+			(lineErr (nline (hdN ns)) "an elseif needs its branch below it")
+		else
+			(elifsOk (tlOf ns))
+	condOf = fn b
+		if (startsWith (chars "elseif ") (ntext b))
+			(srcAt b 7 (dropN (ntext b) 7))
+		else
+			(srcAt b 3 (dropN (ntext b) 3))
+	chainText = fn (bs elseKids)
+		if (= (@ bs) 1)
+			let s = (seq elseKids)?
+			(Ok (dcat (lt "(") (dcat s (lt ")"))))
+		else
+			let b = (hdN bs)
+			let th = (seq (kids b))?
+			let rest = (chainText (tlOf bs) elseKids)?
+			Ok
+				dcat
+					(lt "(if ")
+					dcat
+						(condOf b)
+						dcat
+							(lt "\n(")
+							(dcat th (dcat (lt ")\n") (dcat rest (lt ")"))))
+	ifText = fn (n rest)
+		if (= (@ (kids n)) 1)
+			if (= (@ rest) 1)
+				(Ok (dcat (lt "(") (dcat (srcAt n 0 (ntext n)) (lt ")"))))
+			else
+				(lineErr (nline n) "an if needs its then-branch below it")
+		else
+			let k = (elifCount rest)
+			let elifs = (takeNodes rest k)
+			let after = (dropN rest k)
+			let checked = (elifsOk elifs)?
+			if (if (= (@ after) 1) 1 (if (eqL (ntext (hdN after)) (chars "else")) (= (@ (kids (hdN after))) 1) 1))
+				lineErr
+					(nline n)
+					"an if needs an else line at its own level, with the else-branch below it"
+			elseif (< 1 (lenL after))
+				lineErr
+					(nline (hdN (tlOf after)))
+					"an else ends the if, and more lines follow it"
+			else
+				(chainText (cons n elifs) (kids (hdN after)))
+	seq = fn nodes
+		if (= (@ nodes) 1)
+			(lineErr 0 "a block needs an expression")
+		else
+			let n = (hdN nodes)
+			let rest = (tlOf nodes)
+			if (startsWith (chars "type ") (ntext n))
+				(lineErr (nline n) "a type is declared at the top of the program, before its first let")
+			elseif (if (eqL (ntext n) (chars "let")) 1 (eqL (ntext n) (chars "letrec")))
+				(blockLet n rest)
+			elseif (if (startsWith (chars "let ") (ntext n)) 1 (startsWith (chars "letrec ") (ntext n)))
+				(letText n rest)
+			elseif (startsWith (chars "if ") (ntext n))
+				(ifText n rest)
+			elseif (eqL (ntext n) (chars "else"))
+				(lineErr (nline n) "an else with no if before it")
+			elseif (startsWith (chars "elseif ") (ntext n))
+				(lineErr (nline n) "an elseif with no if before it")
+			elseif (= (@ rest) 1)
+				(expr n)
+			else
+				lineErr
+					(nline (hdN rest))
+					"a line is followed by more lines, but it is not a let or an if"
+letrec
+	declFields = fn ks
+		if (= (@ ks) 1)
+			(Ok ~)
+		else
+			let c = (hdN ks)
+			if (if (= (identLen (ntext c)) 0) 1 (if (startsWith (chars ": ") (dropN (ntext c) (identLen (ntext c)))) 0 1))
+				(lineErr (nline c) "a record field is written name: Type")
+			else
+				let more = (declFields (tlOf ks))?
+				(Ok (cons (srcAt c 0 (ntext c)) more))
+	endsEq = fn s
+		(if (< (lenL s) 2) 0 (startsWith (chars " =") (dropN s (- (lenL s) 2))))
+	sumOk = fn cs
+		if (= (@ cs) 1)
+			(Ok 1)
+		elseif (startsWith (chars "| ") (ntext (hdN cs)))
+			(sumOk (tlOf cs))
+		else
+			lineErr
+				(nline (hdN cs))
+				"a constructor of a sum is a line starting with |"
+	conText = fn c
+		if (= (@ (kids c)) 1)
+			(Ok (srcAt c 2 (dropN (ntext c) 2)))
+		else
+			let fs = (declFields (kids c))?
+			Ok
+				dcat
+					(srcAt c 2 (dropN (ntext c) 2))
+					(dcat (lt " {\n") (dcat (joinLines fs) (lt "\n}")))
+	sumText = fn cs
+		let t = (conText (hdN cs))?
+		if (= (@ (tlOf cs)) 1)
+			(Ok t)
+		else
+			let rest = (sumText (tlOf cs))?
+			(Ok (dcat t (dcat (lt " | ") rest)))
+	declLine = fn d
+		if (endsEq (ntext d))
+			if (= (@ (kids d)) 1)
+				lineErr
+					(nline d)
+					"a sum needs its constructors below it, each starting with |"
+			else
+				let checked = (sumOk (kids d))?
+				let st = (sumText (kids d))?
+				(Ok (dcat (srcAt d 0 (ntext d)) (dcat (lt " ") st)))
+		elseif (= (@ (kids d)) 1)
+			(Ok (srcAt d 0 (ntext d)))
+		elseif (startsWith (chars "| ") (ntext (hdN (kids d))))
+			lineErr
+				(nline (hdN (kids d)))
+				"the constructors of a sum go below a type line that ends with ="
+		else
+			let fs = (declFields (kids d))?
+			Ok
+				dcat
+					(srcAt d 0 (ntext d))
+					(dcat (lt " {\n") (dcat (joinLines fs) (lt "\n}")))
+	declsOf = fn rs
+		if (= (@ rs) 1)
+			(Ok ⟨~ rs⟩)
+		elseif (startsWith (chars "type ") (ntext (hdN rs)))
+			let d = (declLine (hdN rs))?
+			let ⟨others left⟩ = (declsOf (tlOf rs))?
+			(Ok ⟨(cons d others) left⟩)
+		else
+			(Ok ⟨~ rs⟩)
+	appendL = fn (a b)
+		(if (= (@ a) 1) b (cons (hdD a) (appendL (tlOf a) b)))
+let layoutOf = fn src
+	let raws = (rawsOf (linesOf src) 1)?
+	if (= (@ raws) 1)
+		(lineErr 0 "the file is empty")
+	else
+		let roots = (fst (kidsOf raws (- 0 1)))
+		let ⟨decls body⟩ = (declsOf roots)?
+		if (= (@ body) 1)
+			(lineErr 0 "a program needs an expression after its declarations")
+		else
+			let s = (seq body)?
+			(Ok (str (flatD (joinLines (appendL decls (cons s ~))))))
+fn src
+	(layoutOf (chars src))
+---
+"" => Err "line 0: the file is empty" fuel 100000000

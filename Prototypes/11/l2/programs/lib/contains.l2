@@ -1,0 +1,16 @@
+Whether an item is in a list of integers. The input is the pair (x . xs); the output is 1 if x is in xs, and 0 if not.
+---
+
+---
+fn p
+	let x = (fst p)
+	letrec c = fn l
+		match l
+			~ -> 0
+			cons h t -> (if (= h x) 1 (c t))
+	(c (snd p))
+---
+⟨2 [1 2 3]⟩ => 1 fuel 1000
+⟨9 [1 2 3]⟩ => 0 fuel 1000
+⟨1 ~⟩ => 0 fuel 1000
+

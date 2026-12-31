@@ -1,0 +1,90 @@
+; Written types, as the checker's types.
+use ast
+use core
+use env
+use list
+use map
+use str
+use ty
+
+; vars is the variables allowed, or any when any holds. seen is the aliases being expanded.
+pub resolve : env.Ctx -> ast.Syn -> [Str] -> Bool -> [Str] -> Result core.T Str
+resolve ctx syn vars any seen =
+	match syn
+		ast.YVar name pos =>
+			if any or list.contains name vars then
+				Ok (ty.rigid name)
+			else
+				env.errAt ctx pos (name .. " is not a parameter of this type")
+		ast.YList item _ =>
+			let t = resolve ctx item vars any seen ?
+			Ok (ty.listOf t)
+		ast.YTup items _ =>
+			let ts = resolveEach ctx items vars any seen ?
+			Ok (ty.tupleOf ts)
+		ast.YFun a b _ =>
+			let x = resolve ctx a vars any seen ?
+			let y = resolve ctx b vars any seen ?
+			Ok (ty.arrow x y)
+		ast.YCon prefix name args pos =>
+			let k = env.typeKey ctx prefix name pos ?
+			let ts = resolveEach ctx args vars any seen ?
+			let want = env.arityOf ctx k
+			if want != list.length ts then
+				env.errAt ctx pos `{name} takes {str.show_int want} types`
+			else
+				named ctx k name ts pos seen
+
+resolveEach : env.Ctx -> [ast.Syn] -> [Str] -> Bool -> [Str] -> Result [core.T] Str
+resolveEach ctx syns vars any seen =
+	match syns
+		[] => Ok []
+		one :: more =>
+			let t = resolve ctx one vars any seen ?
+			let ts = resolveEach ctx more vars any seen ?
+			Ok (t :: ts)
+
+; The type of the key k, given ts: an alias stands for what it names.
+named : env.Ctx -> Str -> Str -> [core.T] -> Int -> [Str] -> Result core.T Str
+named ctx k name ts pos seen =
+	match env.typeAt ctx k
+		Some info =>
+			match info.def
+				env.TDAlias t => Ok (ty.subst (ty.zip info.params ts map.empty) t)
+				env.TDSyn syn _ =>
+					if list.contains k seen then
+						env.errAt ctx pos `the alias {name} refers to itself`
+					else
+						let t = resolve ctx syn info.params False (k :: seen) ?
+						Ok (ty.subst (ty.zip info.params ts map.empty) t)
+				_ => Ok (core.TC k ts)
+		None => Ok (core.TC k ts)
+
+; The first type in t that its file keeps to itself.
+hidden : env.Ctx -> core.T -> Option Str
+hidden ctx t =
+	match t
+		core.TV _ => None
+		core.TC name args =>
+			match env.typeAt ctx name
+				Some info if info.vis < 1 => Some (ty.short name)
+				_ => firstHidden ctx args
+
+firstHidden : env.Ctx -> [core.T] -> Option Str
+firstHidden ctx ts =
+	match ts
+		[] => None
+		t :: more =>
+			match hidden ctx t
+				None => firstHidden ctx more
+				found => found
+
+; That what is pub, named name, mentions no private type.
+pub noLeak : env.Ctx -> [core.T] -> Str -> Int -> Result ~ Str
+noLeak ctx ts name pos =
+	match ts
+		[] => Ok ~
+		t :: more =>
+			match hidden ctx t
+				None => noLeak ctx more name pos
+				Some h => env.errAt ctx pos `{name} is pub, but mentions the type {h}, which is not`

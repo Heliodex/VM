@@ -1,0 +1,14 @@
+Text helpers, over the string library.
+---
+append = lib/concat.l2
+show = lib/show_int.l2
+---
+type Text = Text
+	concat: Str -> Str -> Str
+	decimal: Int -> Str
+let both = fn (a b)
+	(append ⟨a b⟩)
+Text
+	concat = both
+	decimal = show
+---

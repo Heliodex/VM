@@ -1,0 +1,138 @@
+; The one token at the start of a text: what it is, what follows it, and how many characters it takes.
+use chars
+use list
+use token as tok
+
+pub(all) type Read = { kind : tok.Kind, rest : [Int], width : Int }
+
+; The name characters at the start of the text, the last first.
+name : [Int] -> [Int] -> Int -> ([Int], [Int], Int)
+name text back width =
+	match text
+		c :: rest if chars.isName c => name rest (c :: back) (width + 1)
+		_ => (back, text, width)
+
+digits : [Int] -> Int -> Int -> (Int, [Int], Int)
+digits text value width =
+	match text
+		c :: rest if chars.isDigit c => digits rest (value * 10 + (c - '0')) (width + 1)
+		_ => (value, text, width)
+
+word : [Int] -> Read
+word text =
+	let (back, rest, width) = name text [] 0
+	let w = chars.str_of (list.reverse back)
+	let kind =
+		match text
+			c :: _ if chars.isUpper c => tok.KdUpper w
+			_ if isKeyword w => tok.KdSym w
+			_ => tok.KdName w
+	Read { kind, rest, width }
+
+isKeyword : Str -> Bool
+isKeyword w =
+	(w is "use" | "as" | "type" | "alias" | "pub" | "test" | "if"
+		| "then" | "else" | "match" | "let" | "and" | "or" | "with" | "is" | "const")
+
+; A number. sign is 1, or -1 after a - that negates, which signWidth counts.
+number : [Int] -> Int -> Int -> tok.Place -> Result Read Str
+number text sign signWidth at =
+	let (value, rest, width) = digits text 0 0
+	if chars.startsName rest then
+		tok.error at "a number runs into a name"
+	else
+		Ok (Read { kind = tok.KdInt (sign * value), rest, width = width + signWidth })
+
+escape : Int -> Int -> Option Int
+escape e quote =
+	match e
+		'"' => Some '"'
+		'\\' => Some '\\'
+		'n' => Some '\n'
+		't' => Some '\t'
+		'r' => Some '\r'
+		'0' => Some 0
+		_ if e == quote => Some quote
+		_ => None
+
+; The text of a string or character literal after its opening quote: the characters, the last first, what follows the closing quote, and the width. at is the opening quote.
+quoted : [Int] -> Int -> [Int] -> Int -> tok.Place -> Result ([Int], [Int], Int) Str
+quoted text quote back width at =
+	match text
+		[] | '\n' :: _ => tok.error at "a string or character is never closed"
+		c :: rest if c == quote => Ok (back, rest, width + 1)
+		'\\' :: e :: rest =>
+			match escape e quote
+				Some c => quoted rest quote (c :: back) (width + 2) at
+				None => unknownEscape width at
+		'\\' :: [] => unknownEscape width at
+		c :: rest => quoted rest quote (c :: back) (width + 1) at
+
+; The text of a backtick string up to the next { or `, or the end of the line: the text, what follows, and its width. at is where it starts.
+pub chunk : [Int] -> [Int] -> Int -> tok.Place -> Result (Str, [Int], Int) Str
+chunk text back width at =
+	match text
+		[] | '\n' :: _ | '{' :: _ | '`' :: _ => Ok (chars.str_of (list.reverse back), text, width)
+		'}' :: _ => tok.error (tok.Place { line = at.line, col = at.col + width }) "write \\} for a } in a backtick string"
+		'\\' :: e :: rest =>
+			match escape e '`'
+				Some c => chunk rest (c :: back) (width + 2) at
+				None if e is '{' | '}' => chunk rest (e :: back) (width + 2) at
+				None => unknownEscape width at
+		'\\' :: [] => unknownEscape width at
+		c :: rest => chunk rest (c :: back) (width + 1) at
+
+unknownEscape : Int -> tok.Place -> Result a Str
+unknownEscape width at = tok.error (tok.Place { line = at.line, col = at.col + width }) "unknown escape"
+
+oneCharacter : Int -> Bool
+oneCharacter c =
+	(c is '*' | '/' | '%' | '+' | '-' | '<' | '>' | '=' | '(' | ')'
+		| '[' | ']' | '{' | '}' | ',' | '.' | ':' | '?' | '\\' | '|' | '~' | '@')
+
+; A symbol of two characters, or else of one.
+symbol : [Int] -> Option (Str, [Int], Int)
+symbol text =
+	match text
+		':' :: ':' :: rest => Some ("::", rest, 2)
+		'+' :: '+' :: rest => Some ("++", rest, 2)
+		'.' :: '.' :: rest => Some ("..", rest, 2)
+		'=' :: '=' :: rest => Some ("==", rest, 2)
+		'!' :: '=' :: rest => Some ("!=", rest, 2)
+		'<' :: '=' :: rest => Some ("<=", rest, 2)
+		'>' :: '=' :: rest => Some (">=", rest, 2)
+		'|' :: '>' :: rest => Some ("|>", rest, 2)
+		'-' :: '>' :: rest => Some ("->", rest, 2)
+		'=' :: '>' :: rest => Some ("=>", rest, 2)
+		c :: rest if oneCharacter c => Some (chars.str_of [c], rest, 1)
+		_ => None
+
+; The token at the start of a text that is not empty and does not start with space. mayNegate is whether a - here may negate, as far as what comes before it goes.
+pub read : [Int] -> Bool -> tok.Place -> Result Read Str
+read text mayNegate at =
+	match text
+		c :: _ if chars.isLower c or chars.isUpper c => Ok (word text)
+		c :: _ if chars.isDigit c => number text 1 0 at
+		'-' :: next :: _ if mayNegate and not (chars.isGap next) and next != '>' => negation text at
+		'"' :: rest =>
+			let (back, left, width) = quoted rest '"' [] 1 at ?
+			Ok (Read { kind = tok.KdStr (chars.str_of (list.reverse back)), rest = left, width })
+		'\'' :: rest =>
+			let (back, left, width) = quoted rest '\'' [] 1 at ?
+			match back
+				[one] => Ok (Read { kind = tok.KdChar one, rest = left, width })
+				_ => tok.error at "a character literal holds one character"
+		_ => punctuation text at
+
+; A - that negates: part of a number, or a token of its own.
+negation : [Int] -> tok.Place -> Result Read Str
+negation text at =
+	match text
+		_ :: c :: more if chars.isDigit c => number (c :: more) (-1) 1 at
+		_ => Ok (Read { kind = tok.KdSym "neg", rest = list.drop 1 text, width = 1 })
+
+punctuation : [Int] -> tok.Place -> Result Read Str
+punctuation text at =
+	match symbol text
+		Some (s, rest, width) => Ok (Read { kind = tok.KdSym s, rest, width })
+		None => tok.error at ("unexpected character " .. chars.str_of (list.take 1 text))

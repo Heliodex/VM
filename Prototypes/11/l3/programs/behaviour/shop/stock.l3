@@ -1,0 +1,32 @@
+use list
+use map
+use option
+
+pub type Stock = { counts : Map Str Int }
+
+pub(all) type Place = { x : Int, y : Int }
+
+pub(all) type Level =
+	| Full Int
+	| Out
+
+pub empty : Stock
+empty = Stock { counts = map.empty }
+
+pub count : Str -> Stock -> Int
+count name stock = option.or_else 0 (map.get stock.counts name)
+
+pub add : Str -> Int -> Stock -> Stock
+add name n stock = { stock with counts = map.put stock.counts name (count name stock + n) }
+
+pub all : Stock -> [(Str, Int)]
+all stock = map.entries stock.counts
+
+pub size : Stock -> Int
+size stock = list.sum (list.map (\(_, n) -> n) (all stock))
+
+pub origin : Place
+origin = Place { x = 0, y = 0 }
+
+pub shift : Int -> Place -> Place
+shift by place = { place with x = place.x + by }

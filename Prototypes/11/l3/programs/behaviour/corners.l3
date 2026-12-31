@@ -1,0 +1,155 @@
+; ~, generic types and aliases, constraints, negated fields, punned updates, continued lines, and ? in places a value is read.
+use list
+use map
+use option
+use result
+use str
+
+type Pair a b = { left : a, right : b }
+
+type Tree a =
+	| Leaf
+	| Node (Tree a) a (Tree a)
+
+alias Checked a = Result a Str
+alias Both a = Pair a a
+
+check : Bool -> Str -> Checked ~
+check ok message = if ok then Ok ~ else Err message
+
+both : Int -> Checked Int
+both n =
+	let ~ = check (n > 0) "not positive" ?
+	let _ = check (n < 10) "too big" ?
+	Ok (n * 2)
+
+test both 3 == Ok 6 and both 0 == Err "not positive" and both 10 == Err "too big"
+test ~ == ~ and not (~ != ~) and (Some ~ != None)
+
+nothing : ~ -> Int
+nothing ~ = 1
+
+test nothing ~ == 1
+
+matched : Result ~ Str -> Str
+matched r =
+	match r
+		Ok ~ => "ok"
+		Err e => e
+
+test matched (Ok ~) == "ok" and matched (Err "x") == "x"
+
+swapped : Pair a b -> Pair b a
+swapped (Pair { left, right }) = Pair { left = right, right = left }
+
+test swapped (Pair { left = 1, right = "a" }) == Pair { left = "a", right = 1 }
+
+mirrored : Both Int -> Int
+mirrored p = -p.left + -(p.right * 2)
+
+test mirrored (Pair { left = 1, right = 2 }) == -5
+
+replaced : Both Int -> Int -> Both Int
+replaced p left = { p with left }
+
+test replaced (Pair { left = 1, right = 2 }) 9 == Pair { left = 9, right = 2 }
+
+largest : Ord a. a -> [a] -> a
+largest first rest = list.fold (\m x -> if x > m then x else m) first rest
+
+test largest 1 [3, 2] == 3 and largest "b" ["a", "c"] == "c"
+
+place : Eq a. a -> [a] -> Int -> Option Int
+place wanted xs i =
+	match xs
+		[] => None
+		x :: _ if x == wanted => Some i
+		_ :: rest => place wanted rest (i + 1)
+
+test place (1, "a") [(2, "b"), (1, "a")] 0 == Some 1 and place [1] [] 0 == None
+
+tally : Key k. [k] -> Map k Int
+tally ks = list.fold (\m k -> map.put m k (option.or_else 0 (map.get m k) + 1)) map.empty ks
+
+test map.entries (tally [~, ~, ~]) == [(~, 3)]
+
+insert : Ord a. a -> Tree a -> Tree a
+insert v tree =
+	match tree
+		Leaf => Node Leaf v Leaf
+		Node l x r if v < x => Node (insert v l) x r
+		Node l x r => Node l x (insert v r)
+
+items : Tree a -> [a] -> [a]
+items tree after =
+	match tree
+		Leaf => after
+		Node l x r => items l (x :: items r after)
+
+test items (list.fold (\t x -> insert x t) Leaf [5, 3, 8, 3, 1]) [] == [1, 3, 3, 5, 8]
+
+half : Int -> Option Int
+half n = if n % 2 == 0 then option_of (Ok (n / 2)) else None
+
+option_of : Result a e -> Option a
+option_of r =
+	match r
+		Ok x => Some x
+		Err _ => None
+
+; ? in a condition, in a scrutinee, twice in one call, and on the value of a pipe.
+quarters : Int -> Int -> Option Int
+quarters a b =
+	let first =
+		if half a ? > 2 then
+			100
+		else
+			match half b ?
+				0 => 200
+				n => n
+	let second = add (half a ?) (half b ?)
+	let third = (a |> half)?
+	Some (first * 10000 + second * 100 + third)
+
+add : Int -> Int -> Int
+add x y = x + y
+
+test quarters 8 2 == Some 1000504
+test quarters 4 0 == Some 2000202
+test quarters 4 6 == Some 30502
+test quarters 3 2 == None
+test quarters 8 3 == None
+test quarters 4 3 == None
+
+; A line that starts with an operator continues the one above, however it is indented.
+continued : Int -> Int
+continued x =
+	x
+	+ 1
+		* 3
+	- 2
+	|> add 10
+
+test continued 5 == 16
+
+pub main : Str -> Str
+main text =
+	match result.map both (str.parse_int text)
+		Ok (Ok n) => str.show_int n
+		Ok (Err e) | Err e => e
+
+; A path after with changes a record inside a record, to any depth.
+pub(all) type Inner = { a : Int, b : Int }
+pub(all) type Mid = { leaf : Inner, name : Str }
+pub(all) type Top = { mid : Mid, n : Int }
+
+top : Top
+top = Top { mid = Mid { leaf = Inner { a = 1, b = 2 }, name = "m" }, n = 3 }
+
+test ({ top with mid.leaf.a = 10 }).mid == Mid { leaf = Inner { a = 10, b = 2 }, name = "m" }
+test { top with mid.leaf.a = 10, n = 4, mid.name = "k", mid.leaf.b = 20 } == Top { mid = Mid { leaf = Inner { a = 10, b = 20 }, name = "k" }, n = 4 }
+
+deepened : Top -> Int -> Top
+deepened t a = { t with mid.leaf.a = a, mid.leaf.b = a + t.mid.leaf.b }
+
+test (deepened top 7).mid.leaf == Inner { a = 7, b = 9 }

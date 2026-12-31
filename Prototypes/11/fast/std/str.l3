@@ -1,0 +1,70 @@
+; chars is built in, and pack, which makes a Str of numbers that are known to be code points: it is this file's own.
+use list
+
+pub length : Str -> Int
+length s = list.length (chars s)
+
+; Whether a number is a Unicode code point, which a surrogate is not.
+isCode : Int -> Bool
+isCode c = c >= 0 and c < 55296 or c >= 57344 and c <= 1114111
+
+; None for a list that holds any number that is no code point.
+pub of : [Int] -> Option Str
+of codes = if list.any (\c -> not (isCode c)) codes then None else Some (pack codes)
+
+test of [65, 1114111, 55295, 57344] is Some _
+test of [-1] is None and of [1114112] is None and of [65, 55296] is None and of [57343] is None
+
+; The separator and the parts, the last part first, put together from the end.
+joinBack : [Int] -> [Str] -> [Int] -> [Int]
+joinBack separator parts done =
+	match parts
+		[] => done
+		[first] => chars first ++ done
+		last :: rest => joinBack separator rest (separator ++ chars last ++ done)
+
+pub join : Str -> [Str] -> Str
+join separator parts = pack (joinBack (chars separator) (list.reverse parts) [])
+
+splitFrom : Int -> [Int] -> [Int] -> [Str] -> [Str]
+splitFrom separator text part parts =
+	match text
+		[] => list.reverse (pack (list.reverse part) :: parts)
+		c :: rest if c == separator => splitFrom separator rest [] (pack (list.reverse part) :: parts)
+		c :: rest => splitFrom separator rest (c :: part) parts
+
+; There is always at least one part.
+pub split : Int -> Str -> [Str]
+split separator s = splitFrom separator (chars s) [] []
+
+; A newline at the end does not start another line, and "" has no lines.
+pub lines : Str -> [Str]
+lines s =
+	match list.reverse (split '\n' s)
+		"" :: before => list.reverse before
+		found => list.reverse found
+
+digits : Int -> [Int] -> [Int]
+digits n done =
+	let digit = n % 10 + '0'
+	if n < 10 then digit :: done else digits (n / 10) (digit :: done)
+
+pub show_int : Int -> Str
+show_int n = if n < 0 then pack ('-' :: digits (0 - n) []) else pack (digits n [])
+
+number : [Int] -> Int -> Result Int Str
+number text so_far =
+	match text
+		[] => Ok so_far
+		c :: rest if c >= '0' and c <= '9' => number rest (so_far * 10 + (c - '0'))
+		_ => Err "not a number"
+
+pub parse_int : Str -> Result Int Str
+parse_int s =
+	match chars s
+		[] => Err "not a number"
+		['-'] => Err "not a number"
+		'-' :: rest =>
+			let n = number rest 0 ?
+			Ok (0 - n)
+		text => number text 0

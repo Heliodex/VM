@@ -1,0 +1,26 @@
+; Money, whose cents other files cannot read.
+use str
+
+pub type Money = Money Int
+
+pub zero : Money
+zero = Money 0
+
+pub cents : Int -> Money
+cents n = Money n
+
+pub add : Money -> Money -> Money
+add (Money a) (Money b) = Money (a + b)
+
+pub times : Int -> Money -> Money
+times n (Money a) = Money (n * a)
+
+two : Int -> Str
+two n = if n < 10 then "0" .. str.show_int n else str.show_int n
+
+pub show : Money -> Str
+show (Money a) =
+	str.join "" [str.show_int (a / 100), ".", two (a % 100)]
+
+; Run too when a file that uses this one is compiled.
+test show (add (cents 5) (times 2 (cents 100))) == "2.05"

@@ -1,0 +1,44 @@
+Counts the words of a text. The output is a list of ⟨count word⟩, one for each different word, in code point order of the words.
+---
+table = words/char.l2
+reverse = lib/reverse.l2
+---
+; The word is its code points, the last first.
+let add = fn (word counts)
+	match word
+		~ -> counts
+		_ ->
+			let w = (str (reverse word))
+			(mapPut counts w (+ (mapGet counts w 0) 1))
+letrec scan = fn (text word counts)
+	match text
+		~ -> (add word counts)
+		cons c rest ->
+			match ((kind table) c)
+				Letter -> (scan rest (cons ((lower table) c) word) counts)
+				Joiner ->
+					(scan rest (if (= word ~) word (cons c word)) counts)
+				Apostrophe ->
+					match ⟨word rest⟩
+						⟨(cons _ _) (cons next _)⟩ ->
+							match ((kind table) next)
+								Letter -> (scan rest (cons 39 word) counts)
+								_ ->
+									(scan rest ~ (add word counts))
+						_ ->
+							(scan rest ~ (add word counts))
+				Separator ->
+					(scan rest ~ (add word counts))
+; The map's (word . count) pairs, each turned round.
+letrec turned = fn (pairs acc)
+	match pairs
+		~ -> acc
+		cons ⟨w n⟩ rest -> (turned rest (cons ⟨n w⟩ acc))
+fn text
+	(turned (reverse (mapEntries (scan (chars text) ~ mapEmpty))) ~)
+---
+"" => ~ fuel 10000
+" .,\n" => ~ fuel 10000
+"b a B" => [⟨1 "a"⟩ ⟨2 "b"⟩] fuel 10000
+"don't 'quoted' rock'n'roll dogs'" => [⟨1 "dogs"⟩ ⟨1 "don't"⟩ ⟨1 "quoted"⟩ ⟨1 "rock'n'roll"⟩] fuel 100000
+"Don’t DON'T" => [⟨2 "don't"⟩] fuel 10000

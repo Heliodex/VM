@@ -1,0 +1,12 @@
+Applies a function to every item of a list. The input is the pair (f . xs): f is a function of one argument, and the output is the list of its results. It takes a function, so it is used by importing it: its tests are in higher_order.l2.
+---
+
+---
+fn p
+	let f = (fst p)
+	letrec m = fn l
+		match l
+			~ -> ~
+			cons h t -> (cons (f h) (m t))
+	(m (snd p))
+---

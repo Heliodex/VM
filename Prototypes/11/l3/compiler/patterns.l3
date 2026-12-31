@@ -1,0 +1,151 @@
+; Patterns, of arms, parameters and lets.
+use ast
+use list
+use stream
+use token as tok
+
+pub pattern : [tok.Tok] -> stream.Parsed ast.Pat
+pattern ts =
+	let (p, bare, rest) = cons ts ?
+	if bare and stream.isSymbol rest "as" then
+		named p rest
+	else if stream.isSymbol rest "|" then
+		alternatives rest [p] (stream.position ts)
+	else
+		Ok (p, rest)
+
+alternatives : [tok.Tok] -> [ast.Pat] -> Int -> stream.Parsed ast.Pat
+alternatives ts found at =
+	match ts
+		tok.Tok { kind = tok.KdSym "|" } :: more =>
+			let (p, _, rest) = cons more ?
+			alternatives rest (p :: found) at
+		_ => Ok (ast.PAlt (list.reverse found) at, ts)
+
+; A pattern and the name that as, which the tokens start with, gives it.
+named : ast.Pat -> [tok.Tok] -> stream.Parsed ast.Pat
+named p ts =
+	let after = stream.rest ts
+	let at = stream.position after
+	let (name, rest) = stream.lowerName after ?
+	if name == "_" then
+		stream.unexpected after "a name"
+	else
+		let later = stream.pastLayout rest
+		if stream.isSymbol rest "::" or stream.isSymbol later "|" then
+			stream.errorAt (stream.position later) stream.asMessage
+		else
+			Ok (ast.PAs p name at, rest)
+
+; The pattern of an arm, whose alternatives may also each start a line: one indented as the arm's first line is, so that only a new line comes before the |.
+pub armPattern : [tok.Tok] -> stream.Parsed ast.Pat
+armPattern ts =
+	let (p, bare, rest) = cons ts ?
+	if bare and stream.isSymbol rest "as" then
+		named p rest
+	else
+		armAlternatives rest [p] (stream.position ts)
+
+armAlternatives : [tok.Tok] -> [ast.Pat] -> Int -> stream.Parsed ast.Pat
+armAlternatives ts found at =
+	match ts
+		tok.Tok { kind = tok.KdNL } :: tok.Tok { kind = tok.KdSym "|" } :: more
+		| tok.Tok { kind = tok.KdSym "|" } :: more =>
+			let (p, _, rest) = cons more ?
+			armAlternatives rest (p :: found) at
+		_ =>
+			match found
+				[one] => Ok (one, ts)
+				_ => Ok (ast.PAlt (list.reverse found) at, ts)
+
+; A pattern, and whether it needs no brackets as a constructor's value: only such a one may be followed by as.
+cons : [tok.Tok] -> Result (ast.Pat, Bool, [tok.Tok]) Str
+cons ts =
+	let (p, bare, rest) = applied ts ?
+	match rest
+		tok.Tok { kind = tok.KdSym "::", at } :: more =>
+			let (q, _, left) = cons more ?
+			Ok (ast.PConsP p q at, False, left)
+		_ => Ok (p, bare, rest)
+
+; A constructor with its values, or else one that needs no brackets.
+applied : [tok.Tok] -> Result (ast.Pat, Bool, [tok.Tok]) Str
+applied ts =
+	match ts
+		tok.Tok { kind = tok.KdUpper n, at } :: more => constructed "" n more at
+		tok.Tok { kind = tok.KdName w, at } :: tok.Tok { kind = tok.KdSym "+", at = plus } :: more => successor w at plus more
+		tok.Tok { kind = tok.KdName m, at } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: tok.Tok { kind = tok.KdUpper n, spaced = False } :: more => constructed m n more at
+		_ =>
+			let (p, rest) = atom ts ?
+			Ok (p, True, rest)
+
+; name + 1, after its +. It takes brackets where a constructor with values does.
+successor : Str -> Int -> Int -> [tok.Tok] -> Result (ast.Pat, Bool, [tok.Tok]) Str
+successor name at plus ts =
+	match ts
+		tok.Tok { kind = tok.KdInt 1 } :: rest => Ok (ast.PSucc (if name == "_" then ast.PAny at else ast.PVar name at) at, False, rest)
+		_ => stream.errorAt plus "the only patterns with a + are name + 1 and _ + 1"
+
+constructed : Str -> Str -> [tok.Tok] -> Int -> Result (ast.Pat, Bool, [tok.Tok]) Str
+constructed m n ts at =
+	match ts
+		tok.Tok { kind = tok.KdSym "{" } :: more =>
+			let (p, left) = record m n more at ?
+			Ok (p, True, left)
+		_ =>
+			let (args, left) = arguments ts [] ?
+			Ok (ast.PCtor m n args at, args is [], left)
+
+record : Str -> Str -> [tok.Tok] -> Int -> stream.Parsed ast.Pat
+record m n ts at =
+	let (fields, left) = stream.commas field "}" ts ?
+	Ok (ast.PRecord m n fields at, left)
+
+field : [tok.Tok] -> stream.Parsed (Str, ast.Pat, Int)
+field ts =
+	let at = stream.position ts
+	let (name, rest) = stream.lowerName ts ?
+	match rest
+		tok.Tok { kind = tok.KdSym "=" } :: more =>
+			let (p, left) = pattern more ?
+			Ok ((name, p, at), left)
+		_ => Ok ((name, ast.PVar name at, at), rest)
+
+pub starts : [tok.Tok] -> Bool
+starts ts =
+	stream.kind ts is tok.KdInt _ | tok.KdChar _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _ | tok.KdSym ("(" | "[" | "~" | "`")
+
+pub arguments : [tok.Tok] -> [ast.Pat] -> stream.Parsed [ast.Pat]
+arguments ts found =
+	if starts ts then
+		let (p, rest) = atom ts ?
+		arguments rest (p :: found)
+	else
+		Ok (list.reverse found, ts)
+
+pub atom : [tok.Tok] -> stream.Parsed ast.Pat
+atom ts =
+	match ts
+		tok.Tok { kind = tok.KdInt n, at } :: more => Ok (ast.PNum n at, more)
+		tok.Tok { kind = tok.KdChar n, at } :: more => Ok (ast.PChar n at, more)
+		tok.Tok { kind = tok.KdStr s, at } :: more => Ok (ast.PText s at, more)
+		tok.Tok { kind = tok.KdSym "`", at } :: _ => stream.errorAt at "a backtick string cannot be a pattern"
+		tok.Tok { kind = tok.KdName w, at } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: tok.Tok { kind = tok.KdUpper n, spaced = False } :: more =>
+			match more
+				tok.Tok { kind = tok.KdSym "{" } :: fields => record w n fields at
+				_ => Ok (ast.PCtor w n [] at, more)
+		tok.Tok { kind = tok.KdName "_", at } :: more => Ok (ast.PAny at, more)
+		tok.Tok { kind = tok.KdName w, at } :: more => Ok (ast.PVar w at, more)
+		tok.Tok { kind = tok.KdUpper n, at } :: tok.Tok { kind = tok.KdSym "{" } :: more => record "" n more at
+		tok.Tok { kind = tok.KdUpper n, at } :: more => Ok (ast.PCtor "" n [] at, more)
+		tok.Tok { kind = tok.KdSym "(", at } :: more =>
+			let (items, left) = stream.commas pattern ")" more ?
+			match items
+				[one] => Ok (one, left)
+				_ :: _ => Ok (ast.PTuple items at, left)
+				[] => stream.unexpected ts "a pattern"
+		tok.Tok { kind = tok.KdSym "~", at } :: more => Ok (ast.PCtor "" "~" [] at, more)
+		tok.Tok { kind = tok.KdSym "[", at } :: more =>
+			let (items, left) = stream.commas pattern "]" more ?
+			Ok (ast.PList items at, left)
+		_ => stream.unexpected ts "a pattern"

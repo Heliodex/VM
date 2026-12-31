@@ -1,0 +1,140 @@
+An interpreter for a small stack language. The input is the source; the output is Ok of what it prints, or Err with the line and the reason.
+---
+grammar = forth/parse.l2
+reverse = lib/reverse.l2
+text = forth/text.l2
+---
+type M = M
+	stack: [Int]
+	mem: Map Int Int
+	out: [Int]
+	index: Int
+let fail = fn (line msg)
+	let a = ((concat text) "line " ((decimal text) line))
+	(Err ((concat text) a ((concat text) ": " msg)))
+let push = fn (m v)
+	with m
+		stack = (cons v (stack m))
+let pop = fn (m line)
+	match (stack m)
+		~ -> (fail line "the stack is empty")
+		cons v below ->
+			let n =
+				with m
+					stack = below
+			(Ok ⟨v n⟩)
+; The output is kept as code points, the last first.
+let emit = fn (m text)
+	letrec onto = fn (l acc)
+		match l
+			~ -> acc
+			cons c t -> (onto t (cons c acc))
+	with m
+		out = (onto (chars text) (out m))
+let binary = fn (m code a b line)
+	match code
+		0 -> (Ok (push m (+ a b)))
+		1 -> (Ok (push m (- a b)))
+		2 -> (Ok (push m (* a b)))
+		3 ->
+			match (/ a b)
+				Ok q -> (Ok (push m q))
+				Err e -> (fail line e)
+		4 ->
+			match (% a b)
+				Ok r -> (Ok (push m r))
+				Err e -> (fail line e)
+		5 -> (Ok (push m (= a b)))
+		6 -> (Ok (push m (< a b)))
+		_ -> (Ok (push m (< b a)))
+let prim = fn (m code line)
+	if (< code 8)
+		let ⟨a m1⟩ = (pop m line)?
+		let ⟨b m2⟩ = (pop m1 line)?
+		(binary m2 code b a line)
+	else
+		match code
+			15 -> (Ok (emit m "\n"))
+			18 -> (Ok (push m (index m)))
+			_ ->
+				let ⟨a n⟩ = (pop m line)?
+				match code
+					8 -> (Ok (push (push n a) a))
+					9 -> (Ok n)
+					13 -> (Ok (emit n ((concat text) ((decimal text) a) " ")))
+					14 -> (Ok (emit n (str [a])))
+					16 -> (Ok (push n (mapGet (mem n) a 0)))
+					_ ->
+						let ⟨b k⟩ = (pop n line)?
+						match code
+							10 -> (Ok (push (push k a) b))
+							11 -> (Ok (push (push (push k b) a) b))
+							17 ->
+								let stored =
+									with k
+										mem = (mapPut (mem k) a b)
+								(Ok stored)
+							_ ->
+								let ⟨c k1⟩ = (pop k line)?
+								(Ok (push (push (push k1 b) a) c))
+fn src
+	let ⟨ops words⟩ = ((parse grammar) src)?
+	letrec
+		run = fn (ops m)
+			match ops
+				~ -> (Ok m)
+				cons op more ->
+					let n = (step op m)?
+					(run more n)
+		step = fn (op m)
+			match op
+				Push v -> (Ok (push m v))
+				Prim ⟨code line⟩ -> (prim m code line)
+				Call ⟨name _⟩ -> (run (mapGet words name ~) m)
+				Say s -> (Ok (emit m s))
+				Branch ⟨yes no⟩ ->
+					let ⟨flag rest⟩ = (pop m 0)?
+					(run (if (= flag 0) no yes) rest)
+				Until ⟨body line⟩ -> (until body line m)
+				Count ⟨body line⟩ ->
+					let ⟨first m1⟩ = (pop m line)?
+					let ⟨limit m2⟩ = (pop m1 line)?
+					let inner = (count body first limit m2)?
+					let restored =
+						with inner
+							index = (index m)
+					(Ok restored)
+		until = fn (body line m)
+			let n = (run body m)?
+			let ⟨count n1⟩ = (pop n line)?
+			(if (= count 0) (until body line n1) (Ok n1))
+		count = fn (body i limit m)
+			if (< i limit)
+				let at =
+					with m
+						index = i
+				let n = (run body at)?
+				(count body (+ i 1) limit n)
+			else
+				(Ok m)
+	let start =
+		M
+			stack = ~
+			mem = mapEmpty
+			out = ~
+			index = 0
+	let end = (run ops start)?
+	(Ok (str (reverse (out end))))
+---
+"2 3 + ." => Ok "5 " fuel 5000000
+": square dup * ; 7 square ." => Ok "49 " fuel 5000000
+": fact dup 2 < if drop 1 else dup 1 - fact * then ; 10 fact ." => Ok "3628800 " fuel 5000000
+"variable n 0 n ! 11 1 do n @ i + n ! loop n @ ." => Ok "55 " fuel 5000000
+": fizz i 15 mod 0 = if .\" FizzBuzz\" else i 3 mod 0 = if .\" Fizz\" else i 5 mod 0 = if .\" Buzz\" else i . then then then cr ; 16 1 do fizz loop" => Ok "1 \n2 \nFizz\n4 \nBuzz\nFizz\n7 \n8 \nFizz\nBuzz\n11 \nFizz\n13 \n14 \nFizzBuzz\n" fuel 5000000
+"( primes below 50 ) variable d variable p : prime? 1 p ! 2 d ! begin dup d @ d @ * < if 1 else dup d @ mod 0 = if 0 p ! 1 else d @ 1 + d ! 0 then then until drop p @ ; 50 2 do i prime? if i . then loop" => Ok "2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 " fuel 5000000
+"1 2 3 rot . . . -4 5 over . . . 72 emit" => Ok "1 3 2 -4 5 -4 H" fuel 5000000
+"1 +" => Err "line 1: the stack is empty" fuel 5000000
+"1 2\n3 frob" => Err "line 2: unknown word frob" fuel 5000000
+"1 0 /" => Err "line 1: division by zero" fuel 5000000
+": f 1" => Err "line 1: a block is never closed" fuel 5000000
+".\" hi" => Err "line 1: a string is never closed" fuel 5000000

@@ -1,0 +1,116 @@
+; Fields: reading one, building a record and copying one with changes.
+use ast
+use core
+use env
+use inferred
+use list
+use map
+use option
+use state
+use ty
+use unify
+
+; Whether a file's own type has this key.
+ownType : env.Ctx -> Str -> Bool
+ownType ctx k = ty.key ctx.mod (ty.short k) == k
+
+; The field name of rec, which has the type rt.
+pub fieldOf : env.Ctx -> core.Core -> state.St -> core.T -> Str -> Int -> core.T -> inferred.Inferred
+fieldOf ctx rec st rt name pos want =
+	match state.prune st rt
+		core.TC k args =>
+			match env.typeAt ctx k
+				Some info =>
+					match info.def
+						env.TDRec declared =>
+							match env.findField declared name 0
+								None => env.errAt ctx pos `{ty.short k} has no field {name}`
+								Some _ if not (ownType ctx k) and info.vis < 2 => env.errAt ctx pos (ty.short k .. " is not pub(all): its fields are its file's own")
+								Some (i, ft) =>
+									unify.expect ctx @st pos (ty.subst (ty.zip info.params args map.empty) ft) want ?
+									Ok (core.KField rec i (list.length declared) k, st)
+						_ => noField ctx st rt name pos
+				None => noField ctx st rt name pos
+		core.TV _ => env.errAt ctx pos ("the record whose field this reads must have a known type here: " .. name)
+
+noField : env.Ctx -> state.St -> core.T -> Str -> Int -> Result a Str
+noField ctx st rt name pos = env.errAt ctx pos `{state.render st rt False} is not a record, and has no field {name}`
+
+given : [(Str, ast.Expr, Int)] -> Str -> Option ast.Expr
+given inits name = option.map (\(_, value, _) -> value) (list.find (\(field, _, _) -> field == name) inits)
+
+pub record : inferred.Infer -> env.Ctx -> state.St -> Str -> Str -> [(Str, ast.Expr, Int)] -> Int -> core.T -> inferred.Inferred
+record infer ctx st prefix name inits pos want =
+	let (k, params, declared) = env.recordFind ctx prefix name pos ?
+	let _ = env.checkNames ctx inits declared [] name ?
+	let us = state.freshN @st (list.length params)
+	unify.expect ctx @st pos (core.TC k us) want ?
+	let cs = fields infer ctx @st declared (ty.zip params us map.empty) name inits pos ?
+	Ok (core.KTup cs, st)
+
+fields : inferred.Infer -> env.Ctx -> state.St -> [(Str, core.T)] -> Map Str core.T -> Str -> [(Str, ast.Expr, Int)] -> Int -> inferred.Several
+fields infer ctx st declared params name inits pos =
+	match declared
+		[] => Ok ([], st)
+		(field, t) :: more =>
+			match given inits field
+				None => env.errAt ctx pos `{name} needs the field {field}`
+				Some value =>
+					let c = infer ctx @st value (ty.subst params t) ?
+					let cs = fields infer ctx @st more params name inits pos ?
+					Ok (c :: cs, st)
+
+pub update : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> [(Str, ast.Expr, Int)] -> Int -> core.T -> inferred.Inferred
+update infer ctx st base inits pos want =
+	let c = infer ctx @st base want ?
+	changed infer ctx st c inits pos want
+
+; A copy of the record c, of type want, with changes.
+changed : inferred.Infer -> env.Ctx -> state.St -> core.Core -> [(Str, ast.Expr, Int)] -> Int -> core.T -> inferred.Inferred
+changed infer ctx st c inits pos want =
+	match state.prune st want
+		core.TV _ => env.errAt ctx pos "the record that with copies must have a known type here"
+		core.TC k args =>
+			match env.typeAt ctx k
+				Some info =>
+					match info.def
+						env.TDRec declared =>
+							if not (ownType ctx k) and info.vis < 2 then
+								env.errAt ctx pos (ty.short k .. " is not pub(all): its fields are its file's own")
+							else
+								let _ = env.checkNames ctx inits declared [] (ty.short k) ?
+								let params = ty.zip info.params args map.empty
+								let old = state.newId @st
+								let cs = copied infer ctx @st declared params inits (old, list.length declared) 0 ?
+								Ok (core.KLet old c (core.KTup cs), st)
+						_ => notRecord ctx st want pos
+				None => notRecord ctx st want pos
+
+notRecord : env.Ctx -> state.St -> core.T -> Int -> Result a Str
+notRecord ctx st want pos = env.errAt ctx pos ("with copies a record, not " .. state.render st want False)
+
+; The fields of a copy from the i'th: those given, and the others read from the record that is in the variable old, which has count fields.
+copied : inferred.Infer -> env.Ctx -> state.St -> [(Str, core.T)] -> Map Str core.T -> [(Str, ast.Expr, Int)] -> (Int, Int) -> Int -> inferred.Several
+copied infer ctx st declared params inits (old, count) i =
+	match declared
+		[] => Ok ([], st)
+		(field, t) :: more =>
+			match given inits field
+				None =>
+					let cs = copied infer ctx @st more params inits (old, count) (i + 1) ?
+					Ok (core.KField (core.KLocal old) i count "" :: cs, st)
+				Some value =>
+					let type_ = ty.subst params t
+					let v = newValue infer ctx @st value (old, count, i) type_ ?
+					let cs = copied infer ctx @st more params inits (old, count) (i + 1) ?
+					Ok (v :: cs, st)
+
+; The value of a field that is changed. at is the variable of the record that is being copied, its number of fields, and the field's index.
+newValue : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> (Int, Int, Int) -> core.T -> inferred.Inferred
+newValue infer ctx st value at type_ =
+	match value
+		; The field is read from the record that is being copied, which does not count as reading it.
+		ast.XDeeper deeper pos =>
+			let (old, count, i) = at
+			changed infer ctx st (core.KField (core.KLocal old) i count "") deeper pos type_
+		_ => infer ctx st value type_

@@ -1,0 +1,70 @@
+; Strings and characters. main reverses each line and shifts its letters.
+use list
+use option
+use str
+
+shift : Int -> Int -> Int
+shift by c =
+	if c >= 'a' and c <= 'z' then
+		turn 'a' by c
+	else if c >= 'A' and c <= 'Z' then
+		turn 'A' by c
+	else
+		c
+
+turn : Int -> Int -> Int -> Int
+turn first by c =
+	first + (c - first + by) % 26
+
+caesar : Int -> Str -> Str
+caesar by s = option.or_else "" (str.of (list.map (shift by) (str.chars s)))
+
+test caesar 3 "Hello, World!" == "Khoor, Zruog!"
+test caesar -3 (caesar 3 "abcxyz") == "abcxyz"
+test "a" .. "" .. "b" == "ab" and "" .. "" == ""
+test str.length "" == 0 and str.length "a\tb\n" == 4 and str.length "\\\"" == 2
+test str.chars "\t\n\r\0\\\"'" == [9, 10, 13, 0, 92, 34, 39]
+test '\t' == 9 and '\n' == 10 and '\r' == 13 and '\0' == 0 and '\\' == 92 and '\'' == 39 and '"' == 34
+test 'é' == 233 and str.chars "aé€😀" == [97, 233, 8364, 128512] and str.length "😀" == 1
+test str.of [72, 105] == Some "Hi" and str.of [] == Some ""
+test str.of [-1] == None and str.of [55296] == None and str.of [57343] == None and str.of [1114112] == None
+test str.of [55295, 57344, 1114111] is Some _
+; Order is by code points, and a prefix comes first.
+test "" < "a" and "Z" < "a" and "ab" < "b" and "a" < "aa" and "é" > "z" and not ("a" < "a")
+test "a" <= "a" and "b" >= "a" and "a" == "a" and "a" != "A"
+test str.join "" [] == "" and str.join ", " ["", ""] == ", " and str.join "--" ["a", "b", "c"] == "a--b--c"
+test str.split ' ' "" == [""] and str.split ' ' " " == ["", ""] and str.split ',' "a," == ["a", ""]
+test str.lines "a" == ["a"] and str.lines "a\n\nb" == ["a", "", "b"] and str.lines "a\n\n" == ["a", ""]
+test str.lines "a\r\n" == ["a\r"]
+test str.parse_int "007" == Ok 7 and str.parse_int "-0" == Ok 0 and str.parse_int "" == Err "not a number"
+test str.parse_int "1 " == Err "not a number" and str.parse_int "+1" == Err "not a number" and str.parse_int "1-" == Err "not a number"
+
+backwards : Str -> Str
+backwards s = s |> str.chars |> list.reverse |> str.of |> option.or_else ""
+
+pub main : Str -> Str
+main text = text |> str.lines |> list.map backwards |> list.map (caesar 1) |> str.join "|"
+
+; Backtick strings: each {…} is a Str, and the rest is as written.
+greet : Str -> Str
+greet name = `hello, {name}!`
+
+test greet "Ada" == "hello, Ada!"
+test `{greet "a"}{greet "b"}` == "hello, a!hello, b!"
+test `{""}` == ""
+test `a \{b\} \` \" \\ {"}"} {"`"} {str.show_int (1 + 2)}\n` == "a {b} ` \" \\ } ` 3\n"
+test `é {"ü"} 😀` == "é ü 😀"
+
+; A name used only in braces is used, records keep their braces, and ? returns from around the string.
+type P = { name : Str }
+
+named : Str -> Option Str
+named s =
+	let n = s
+	Some `<{(P { name = n }).name}{str.join "," ["x", "y"]}>`
+
+shouted : Result Str Str -> Result Str Str
+shouted r = Ok `{r?}!`
+
+test named "k" == Some "<kx,y>"
+test shouted (Ok "a") == Ok "a!" and shouted (Err "no") == Err "no"

@@ -1,0 +1,184 @@
+; The lowering of L3, the fourth stage of the compiler: a checked program to the desugarer's code, which lift takes. Every definition and test is a member of one mutual group, numbered as the checker numbered them, then the tests, then the entry.
+; It goes in two steps. The first gives a tree with numbered variables, where an expression with a ? in it is written in continuation-passing style, so that ? leaves its function from anywhere. The second turns the numbers into de Bruijn indices.
+use code
+use core
+use list
+use map
+use pattern_code as pc
+use tree
+
+; What follows an expression that has a ?: it takes the value and the next free temporary.
+alias K = tree.I -> Int -> tree.I
+
+; The parts of a core that are evaluated, all of them, and in this order.
+children : core.Core -> [core.Core]
+children c =
+	match c
+		core.KCell a b => [a, b]
+		core.KCtor _ parts => parts
+		core.KTup parts => parts
+		core.KApp f args => f :: args
+		core.KPrim _ args => args
+		core.KField record _ _ _ => [record]
+		_ => []
+
+build : core.Core -> [tree.I] -> tree.I
+build c vs =
+	match c
+		core.KCell _ _ => tree.IPrim 12 vs
+		core.KCtor tag _ => tree.ICon tag (tree.product vs)
+		core.KTup _ => tree.product vs
+		core.KApp _ _ =>
+			match vs
+				f :: args => tree.applyAll f args
+				[] => tree.INil
+		core.KPrim op _ => tree.prim op vs
+		core.KField _ i count _ =>
+			match vs
+				v :: _ => tree.part v i count
+				[] => tree.INil
+		_ => tree.INil
+
+hasTry : core.Core -> Bool
+hasTry e =
+	match e
+		core.KTry _ => True
+		core.KLet _ a b => hasTry a or hasTry b
+		core.KIf a b c => hasTry a or hasTry b or hasTry c
+		core.KMatch value branches => hasTry value or list.any (\(core.CArm { body }) -> hasTry body) branches
+		core.KLam _ _ _ => False
+		_ => list.any hasTry (children e)
+
+; The arms of a match on the value at at. body lowers an arm's body or a guard.
+arms : [core.CArm] -> tree.I -> (core.Core -> tree.I) -> tree.I
+arms left at body =
+	match left
+		[] => tree.II 0
+		core.CArm { pattern = p, guard, body = b } :: more =>
+			let t = pc.matches p at
+			let names = pc.binds p at
+			let inside = tree.lets names (body b)
+			let sure =
+				match guard
+					[] => t
+					g :: _ => pc.both t (pc.When (tree.lets names (body g)))
+			; The arms cover every value, and each is reachable, so the last has no guard and needs no test.
+			if more is [] then
+				inside
+			else
+				match sure
+					pc.Always => inside
+					pc.When x => tree.branch x inside (arms more at body)
+
+; A match of a variable reads it where it is; any other value is held in variable 999999.
+matched : tree.I -> [core.CArm] -> (core.Core -> tree.I) -> tree.I
+matched value written body =
+	match value
+		tree.IVar _ => arms written value body
+		_ => tree.letI 999999 value (arms written (tree.IVar 999999) body)
+
+; A core without a ?.
+low : core.Core -> tree.I
+low c =
+	match c
+		core.KInt n => tree.II n
+		core.KText s => tree.strI s
+		core.KNil => tree.INil
+		core.KLocal i => tree.IVar i
+		core.KGlobal g => tree.IGlobal g
+		core.KLam ids body line => tree.lams ids (tree.IMark line (whole body))
+		core.KLet id v b => tree.letI id (low v) (low b)
+		core.KIf a b d => tree.branch (low a) (low b) (low d)
+		core.KMatch value written => matched (low value) written low
+		_ => build c (list.map low (children c))
+
+; The body of a function: a ? in it leaves it.
+whole : core.Core -> tree.I
+whole c = tailPos c 1000000
+
+; c in tail position: its value is what the function returns. The branches of an if or a match stay there, so that their calls are tail calls; a join would take each branch's value as an argument.
+tailPos : core.Core -> Int -> tree.I
+tailPos c n =
+	if hasTry c then
+		match c
+			core.KLet id v b => cps v n (\vv m -> tree.letI id vv (tailPos b m))
+			core.KIf a b d => cps a n (\av m -> tree.branch av (tailPos b m) (tailPos d m))
+			; A match of one arm is bound and its body follows, by the same rule.
+			core.KMatch value written => cps value n (\sv m -> matched sv written (\x -> tailPos x m))
+			_ => cps c n (\v _ -> v)
+	else
+		low c
+
+; c followed by k.
+cps : core.Core -> Int -> K -> tree.I
+cps c n k = if hasTry c then cpsTry c n k else k (low c) n
+
+cpsTry : core.Core -> Int -> K -> tree.I
+cpsTry c n k =
+	match c
+		core.KTry e =>
+			cps e n (\v m ->
+				let x = tree.IVar m
+				tree.letI m v (tree.IIf (tree.tagI x) x (k (tree.payI x) (m + 1))))
+		core.KLet id v b => cps v n (\vv m -> tree.letI id vv (cps b m k))
+		core.KIf a b d => cps a n (\av m -> join m (\free j -> tree.branch av (cps b free j) (cps d free j)) k)
+		; A match of one arm, as a let's pattern is, needs no function for what follows.
+		core.KMatch value ([_] as written) => cps value n (\sv m -> cpsArm written sv m k)
+		core.KMatch value written => cpsMatch value written n k
+		_ => cpsList (children c) n (\vs m -> k (build c vs) m)
+
+cpsArm : [core.CArm] -> tree.I -> Int -> K -> tree.I
+cpsArm written sv m k =
+	match written
+		core.CArm { pattern = pat, body = b } :: _ =>
+			match sv
+				tree.IVar _ => tree.lets (pc.binds pat sv) (cps b m k)
+				_ => tree.letI 999999 sv (tree.lets (pc.binds pat (tree.IVar 999999)) (cps b m k))
+		[] => tree.INil
+
+cpsMatch : core.Core -> [core.CArm] -> Int -> K -> tree.I
+cpsMatch value written n k =
+	cps value n (\sv m -> join m (\free j -> matched sv written (\x -> cps x free j)) k)
+
+; k is written once, as a function that each branch calls.
+join : Int -> (Int -> K -> tree.I) -> K -> tree.I
+join m branches k =
+	let j = \v _ -> tree.IApp (tree.IVar m) v
+	let rest = tree.ILam (m + 1) (k (tree.IVar (m + 1)) (m + 2))
+	tree.letI m rest (branches (m + 2) j)
+
+cpsList : [core.Core] -> Int -> ([tree.I] -> Int -> tree.I) -> tree.I
+cpsList cs n k =
+	match cs
+		[] => k [] n
+		c :: more => cps c n (\v m -> tree.letI m v (cpsList more (m + 1) (\vs o -> k (tree.IVar m :: vs) o)))
+
+dispatch : Int -> Int -> Int -> tree.I
+dispatch i first count =
+	if i < count then
+		let chosen = tree.eq (tree.headI (tree.IVar 1)) (tree.II i)
+		tree.IIf chosen (tree.IGlobal (first + i)) (dispatch (i + 1) first count)
+	else
+		tree.II 0
+
+definition : (core.Core, Int) -> Int -> code.Code
+definition d total =
+	let (c, line) = d
+	let body =
+		match c
+			core.KLam _ _ _ => low c
+			_ => tree.IMark line (whole c)
+	tree.index body map.empty 0 total
+
+pub lower : core.Checked -> code.Code
+lower checked =
+	let core.Checked { cores = defs, main, tests } = checked
+	let ndefs = list.length defs
+	let ntests = list.length tests
+	let total = ndefs + ntests + 1
+	let run = tree.IApp (tree.IGlobal main) (tree.tailI (tree.IVar 1))
+	let isMain = tree.eq (tree.headI (tree.IVar 1)) (tree.II -1)
+	let other = dispatch 0 ndefs ntests
+	let entry = tree.ILam 1 (if main < 0 then other else tree.IIf isMain run other)
+	let members = list.map (\d -> definition d total) defs ++ list.map (\t -> tree.index (whole t) map.empty 0 total) tests ++ [tree.index entry map.empty 0 total]
+	code.CMutual members (code.CVar 0)

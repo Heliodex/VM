@@ -1,0 +1,36 @@
+Sorts a list by merging, keeping items in their order when neither goes ahead of the other, in tail calls only, so a long list does not nest the run. It takes before and then the list, where before says whether its first item goes ahead of its second, so it is used by importing it.
+---
+reverse = lib/reverse.l2
+---
+fn (before items)
+	; back holds what is merged so far, the last first.
+	letrec
+		merge = fn (a b back)
+			match ⟨a b⟩
+				⟨~ _⟩ -> (onto back b)
+				⟨_ ~⟩ -> (onto back a)
+				⟨(cons x xs) (cons y ys)⟩ ->
+					if (before y x)
+						(merge a ys (cons y back))
+					else
+						(merge xs b (cons x back))
+		onto = fn (back rest)
+			match back
+				~ -> rest
+				cons x more -> (onto more (cons x rest))
+	letrec pairs = fn (runs done)
+		match runs
+			cons a (cons b rest) -> (pairs rest (cons (merge a b ~) done))
+			cons a ~ -> (reverse (cons a done))
+			~ -> (reverse done)
+	letrec all = fn runs
+		match runs
+			~ -> ~
+			cons one ~ -> one
+			_ -> (all (pairs runs ~))
+	letrec singles = fn (l acc)
+		match l
+			~ -> acc
+			cons x rest -> (singles rest (cons [x] acc))
+	(all (reverse (singles items ~)))
+---

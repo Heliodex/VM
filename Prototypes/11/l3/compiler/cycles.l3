@@ -1,0 +1,55 @@
+; A value, which is a definition with no parameters, may not need itself (../SPEC.md, "Values"): nothing it refers to may lead back to it, in a lambda or not. Files cannot use one another in a circle, so such a chain stays in one file.
+use ast
+use env
+use list
+use map
+use option
+use str
+use unused
+
+; The top-level names that each definition of a file refers to.
+graph : [ast.Decl] -> Map Str [Str] -> Map Str [Str]
+graph ds found =
+	match ds
+		[] => found
+		ast.DDef (ast.Def { name, body }) :: more => graph more (map.put found name (unused.refersTo body))
+		_ :: more => graph more found
+
+; The names on a shortest way from goal back to it, going on from the ways in level, each the last name first. next has those one longer.
+way : Map Str [Str] -> Str -> [[Str]] -> [[Str]] -> Map Str Bool -> Option [Str]
+way edges goal level next seen =
+	match level
+		[] => if next is [] then None else way edges goal (list.reverse next) [] seen
+		[] :: more => way edges goal more next seen
+		(last :: before) :: more =>
+			let refs = option.or_else [] (map.get edges last)
+			if list.contains goal refs then
+				Some (list.reverse (goal :: last :: before))
+			else
+				let (longer, now) = list.fold (\(found, known) n ->
+					if map.has known n or not (map.has edges n) then
+						(found, known)
+					else
+						((n :: last :: before) :: found, map.put known n True)) (next, seen) refs
+				way edges goal more longer now
+
+; The first value of the file, as written, that needs itself.
+first : Str -> Map Str [Str] -> [ast.Decl] -> Result ~ Str
+first path edges ds =
+	match ds
+		[] => Ok ~
+		ast.DDef (ast.Def { name, params, at }) :: more if params is [] =>
+			match way edges name [[name]] [] map.empty
+				None => first path edges more
+				Some names =>
+					let line = env.lineOf at
+					Err `{path}.l3: line {str.show_int line}, column {str.show_int (at - line * 100000)}: the value {name} needs itself: {str.join " -> " names}`
+		_ :: more => first path edges more
+
+pub check : [ast.Unit] -> Result ~ Str
+check files =
+	match files
+		[] => Ok ~
+		ast.Unit { path, decls } :: more =>
+			let _ = first path (graph decls map.empty) decls ?
+			check more

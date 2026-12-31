@@ -1,0 +1,146 @@
+; The calls that have @ marks, which the parser and the checker both ask about. Brackets that hold marks are kept in the syntax, so that a mark inside them is not taken for one of the call around them.
+use ast
+use list
+
+; A marked call: call is it without its marks, names is what is marked, in order, arguments is every argument the call is given, and tried is whether it has a ?.
+pub(all) type Marked = { call : ast.Expr, names : [(Str, Int)], arguments : [ast.Expr], tried : Bool }
+
+unbracketed : ast.Expr -> ast.Expr
+unbracketed e =
+	match e
+		ast.XBrackets inner _ => unbracketed inner
+		_ => e
+
+markOf : ast.Expr -> [(Str, Int)]
+markOf e =
+	match e
+		ast.XAt name at => [(name, at)]
+		_ => []
+
+marked : [ast.Expr] -> [(Str, Int)]
+marked args =
+	match args
+		[] => []
+		one :: more => markOf one ++ marked more
+
+plain : ast.Expr -> ast.Expr
+plain e =
+	match e
+		ast.XAt name at => ast.XName name at
+		_ => e
+
+; A call, if it has marks on its own arguments. A call whose function is itself a call with marks is the last step of a pipeline, since brackets would be in the way: xs |> f @st.
+called : ast.Expr -> Option Marked
+called e =
+	match e
+		ast.XApp f args at =>
+			match f
+				ast.XApp g step stepAt if marked step is not [] =>
+					let inner = ast.XApp g (list.map plain step) stepAt
+					Some (Marked { call = ast.XApp inner args at, names = marked step, arguments = step ++ args, tried = False })
+				_ =>
+					match marked args
+						[] => None
+						names => Some (Marked { call = ast.XApp f (list.map plain args) at, names, arguments = args, tried = False })
+		_ => None
+
+; The marked call that an expression is, with at most one ?, and in any brackets.
+pub of : ast.Expr -> Option Marked
+of e =
+	match unbracketed e
+		ast.XTry inner at =>
+			match called (unbracketed inner)
+				Some found => Some ({ found with call = ast.XTry found.call at, tried = True })
+				None => None
+		whole => called whole
+
+pub lastMessage : Str -> Str
+lastMessage name = `a line with @{name} may not be the last of its block: nothing would see the new {name}`
+
+pub misplaced : Str -> Str
+misplaced name = `@{name} cannot be here: @ goes on an argument of the call that is the whole of a let's value or of a line, not inside brackets, a nested call, an operator or an earlier step of a pipeline`
+
+unseen : Str -> Str
+unseen name = `@{name} cannot be used here: what comes after could still see the old {name}. @ goes only in a function's own lines, and in the if branches and match arms that end it`
+
+; That every mark of an expression is where one may be, or else the position and message of the first that is not. ending is whether no other code of the function runs after it.
+pub placed : ast.Expr -> Bool -> Result ~ (Int, Str)
+placed e ending =
+	match e
+		ast.XAt name at => Err (at, misplaced name)
+		ast.XLet _ value body _ =>
+			let _ = valuePlaced value ending ?
+			placed body ending
+		ast.XLine value body _ =>
+			let _ = valuePlaced value ending ?
+			placed body ending
+		ast.XIf c yes no _ =>
+			let _ = placed c False ?
+			let _ = placed yes ending ?
+			placed no ending
+		ast.XMatch value arms _ =>
+			let _ = placed value False ?
+			armsPlaced arms ending
+		ast.XLam _ body _ => placed body True
+		ast.XBrackets inner _ => placed inner ending
+		_ =>
+			match of e
+				Some found if ending => lastLine found.names
+				_ => allPlaced (parts e)
+
+lastLine : [(Str, Int)] -> Result ~ (Int, Str)
+lastLine names =
+	match names
+		(name, at) :: _ => Err (at, lastMessage name)
+		[] => Ok ~
+
+; The value of a let or a line, which may be a marked call if what follows it ends the function.
+valuePlaced : ast.Expr -> Bool -> Result ~ (Int, Str)
+valuePlaced value ending =
+	match of value
+		Some found =>
+			match found.names
+				(name, at) :: _ if not ending => Err (at, unseen name)
+				_ => allPlaced (parts (unbracketed found.call))
+		None => placed value False
+
+armsPlaced : [ast.Arm] -> Bool -> Result ~ (Int, Str)
+armsPlaced arms ending =
+	match arms
+		[] => Ok ~
+		ast.Arm { guard, body } :: more =>
+			let _ = allPlaced guard ?
+			let _ = placed body ending ?
+			armsPlaced more ending
+
+; Each of these is followed by other code of the function.
+allPlaced : [ast.Expr] -> Result ~ (Int, Str)
+allPlaced es =
+	match es
+		[] => Ok ~
+		one :: more =>
+			let _ = placed one False ?
+			allPlaced more
+
+; The expressions an expression is made of, where placed does not say.
+parts : ast.Expr -> [ast.Expr]
+parts e =
+	match e
+		ast.XTuple items _ | ast.XList items _ | ast.XInterp items _ => items
+		ast.XApp f args _ => f :: args
+		ast.XBin _ a b _ => [a, b]
+		ast.XTry inner _ | ast.XField inner _ _ | ast.XIs inner _ _ => [inner]
+		ast.XRecord _ _ inits _ => values inits
+		ast.XWith base inits _ => base :: values inits
+		ast.XDeeper inits _ => values inits
+		_ => []
+
+values : [(Str, ast.Expr, Int)] -> [ast.Expr]
+values inits = list.map (\(_, value, _) -> value) inits
+
+; Whether brackets round this have to stay in the syntax.
+pub kept : ast.Expr -> Bool
+kept e =
+	match e
+		ast.XAt _ _ => True
+		_ => of e is not None
