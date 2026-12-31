@@ -34,7 +34,7 @@ signatures ctx ds n last seen =
 		[] => Ok ctx
 		ast.DDef (ast.Def { vis, name, constraints, signature, at = pos }) :: more =>
 			let k = ty.key ctx.mod name
-			if map.get seen name is not None then
+			if map.has seen name then
 				env.errAt ctx pos (name .. " is defined twice")
 			else if env.valueAt ctx k is not None then
 				env.errAt ctx pos (name .. " is a built-in of this file")

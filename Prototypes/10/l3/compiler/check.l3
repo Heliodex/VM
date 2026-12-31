@@ -16,7 +16,7 @@ uses ctx ds found =
 	match ds
 		[] => Ok found
 		ast.DUse path prefix pos :: more =>
-			if map.get found prefix is None then
+			if not (map.has found prefix) then
 				uses ctx more (map.put found prefix path)
 			else
 				env.errAt ctx pos ("two files are used as " .. prefix)

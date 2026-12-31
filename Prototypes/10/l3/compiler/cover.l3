@@ -202,7 +202,7 @@ nothing = Seen { rows = [], literals = Some map.empty }
 pub reached : Seen -> core.CPat -> Bool
 reached seen p =
 	match (seen.literals, literal p)
-		(Some literals, Some found) => map.get literals found is None
+		(Some literals, Some found) => not (map.has literals found)
 		_ => useful seen.rows [p]
 
 pub covering : Seen -> core.CPat -> Seen

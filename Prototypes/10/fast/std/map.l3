@@ -11,3 +11,7 @@ unwrap found done =
 ; In key order.
 pub entries : Map k v -> [(k, v)]
 entries m = unwrap (raw_entries m) []
+
+; Whether the map has a value for the key.
+pub has : Key k. Map k v -> k -> Bool
+has m k = get m k is not None

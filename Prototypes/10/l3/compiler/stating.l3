@@ -26,9 +26,9 @@ allowed ctx names found left =
 	match names
 		[] => Ok ~
 		(name, pos) :: more =>
-			if map.get ctx.locals name is None then
+			if not (map.has ctx.locals name) then
 				env.errAt ctx pos ("only a local's name may be marked with @, and " .. name .. " is not one")
-			else if map.get ctx.outer name is not None then
+			else if map.has ctx.outer name then
 				env.errAt ctx pos `a lambda may mark only the names it binds itself: {name} is bound outside it`
 			else if uses name found.arguments > 1 then
 				env.errAt ctx pos `{name} is marked with @, so it may not be another argument of the same call`

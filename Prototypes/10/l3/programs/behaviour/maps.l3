@@ -51,3 +51,8 @@ main text =
 	let words = list.filter (\w -> w != "") (list.fold (\all line -> all ++ str.split ' ' line) [] (str.lines text))
 	let found = map.entries (list.fold count map.empty words)
 	str.join "" (list.map (\(w, n) -> str.join "" [w, ":", str.show_int n, ";"]) found)
+
+test map.has (map.put map.empty "k" 1) "k" and not (map.has (map.put map.empty "k" 1) "K")
+test fuel 1000: not (map.has map.empty 0)
+; A key that was given no value is there all the same when its value is None.
+test map.has (map.put map.empty 1 None) 1

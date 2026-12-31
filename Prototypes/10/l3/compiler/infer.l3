@@ -47,7 +47,7 @@ nameRef ctx st name pos want =
 ; prefix.name: a field of a value, or a value of a file.
 qualified : env.Ctx -> state.St -> Str -> Str -> Int -> core.T -> inferred.Inferred
 qualified ctx st prefix name pos want =
-	let value = map.get ctx.locals prefix is not None or env.valueAt ctx (ty.key ctx.mod prefix) is not None
+	let value = map.has ctx.locals prefix or env.valueAt ctx (ty.key ctx.mod prefix) is not None
 	let path = env.pathOf ctx prefix
 	; No value has the name of a file's prefix.
 	if value then

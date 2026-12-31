@@ -195,7 +195,7 @@ reach todo byKey owned seen =
 		[] => seen
 		k :: more =>
 			match map.get byKey k
-				Some item if map.get seen k is None => reach (edges owned item.refs ++ more) byKey owned (map.put seen k True)
+				Some item if not (map.has seen k) => reach (edges owned item.refs ++ more) byKey owned (map.put seen k True)
 				_ => reach more byKey owned seen
 
 idleUses : [ast.Decl] -> [Item] -> [(Int, Str)] -> [(Int, Str)]
@@ -203,7 +203,7 @@ idleUses ds all found =
 	match ds
 		[] => found
 		ast.DUse path prefix at :: more =>
-			if list.any (\(Item { refs }) -> map.get refs.prefixes prefix is Some _) all then
+			if list.any (\(Item { refs }) -> map.has refs.prefixes prefix) all then
 				idleUses more all found
 			else
 				idleUses more all ((at, `nothing of {path} is used: take this use out`) :: found)
@@ -224,7 +224,7 @@ unusedNames ds all =
 	let seen = reach roots byKey owned map.empty
 	let found = list.fold (\before (Item { key, at, message, refs }) ->
 		let here = refs.found ++ before
-		if key != "" and map.get seen key is None then (at, message) :: here else here) [] all
+		if key != "" and not (map.has seen key) then (at, message) :: here else here) [] all
 	idleUses ds all found
 
 ; A type or an alias of the file: where it is, its parameters and the types written in it.
@@ -253,7 +253,7 @@ holding own held found t =
 	match t
 		ast.YVar v _ => map.put found v True
 		ast.YCon prefix n args _ =>
-			if prefix == "" and map.get own n is Some _ then
+			if prefix == "" and map.has own n then
 				holdingAt own held found n args 0
 			else
 				list.fold (\before one -> holding own held before one) found args
@@ -267,7 +267,7 @@ holdingAt own held found n args i =
 	match args
 		[] => found
 		one :: more =>
-			let after = if map.get held (placeOf n i) is Some _ then holding own held found one else found
+			let after = if map.has held (placeOf n i) then holding own held found one else found
 			holdingAt own held after n more (i + 1)
 
 ; Marks as held each parameter that the type's parts hold, from the i'th.
@@ -276,7 +276,7 @@ marking name vars i found held =
 	match vars
 		[] => held
 		v :: more =>
-			let after = if map.get found v is Some _ then map.put held (placeOf name i) True else held
+			let after = if map.has found v then map.put held (placeOf name i) True else held
 			marking name more (i + 1) found after
 
 ; The parameters that are held: the least that the types' parts give, found by going round until nothing is added.
@@ -292,7 +292,7 @@ idleAt name at vars i held found =
 	match vars
 		[] => found
 		v :: more =>
-			let after = if map.get held (placeOf name i) is Some _ then found else (at, `the parameter {v} of {name} is never used: no value of {name} holds one`) :: found
+			let after = if map.has held (placeOf name i) then found else (at, `the parameter {v} of {name} is never used: no value of {name} holds one`) :: found
 			idleAt name at more (i + 1) held after
 
 ; The parameters of types and aliases of which no value holds one.
@@ -308,8 +308,8 @@ unreadFields path record fields i reads found =
 	match fields
 		[] => found
 		(field, _, at) :: more =>
-			let taken = map.get reads `{record}.{field}` is Some _
-			let dotted = map.get reads `{ty.key path record}.{str.show_int i}` is Some _
+			let taken = map.has reads `{record}.{field}`
+			let dotted = map.has reads `{ty.key path record}.{str.show_int i}`
 			let after = if taken or dotted then found else (at, `the field {field} of {record} is never read`) :: found
 			unreadFields path record more (i + 1) reads after
 
@@ -322,10 +322,10 @@ unbuilt path ds built reads found =
 			match body
 				ast.BSum ctors =>
 					let after = list.fold (\before (ctor, _, pos) ->
-						if map.get built ctor is Some _ then before else (pos, `the constructor {ctor} is never built`) :: before) found ctors
+						if map.has built ctor then before else (pos, `the constructor {ctor} is never built`) :: before) found ctors
 					unbuilt path more built reads after
 				ast.BRec fields =>
-					let here = if map.get built name is Some _ then found else (at, `the record {name} is never built`) :: found
+					let here = if map.has built name then found else (at, `the record {name} is never built`) :: found
 					unbuilt path more built reads (unreadFields path name fields 0 reads here)
 		_ :: more => unbuilt path more built reads found
 
@@ -337,7 +337,7 @@ generated : Str -> [ast.Decl] -> Map Str Bool -> Map Str Bool -> Map Str Bool
 generated path ds made built =
 	match ds
 		[] => built
-		ast.DType (ast.TypeDecl { name, body }) :: more if map.get made (ty.key path name) is Some _ =>
+		ast.DType (ast.TypeDecl { name, body }) :: more if map.has made (ty.key path name) =>
 			match body
 				ast.BSum ctors => generated path more made (list.fold (\after (ctor, _, _) -> map.put after ctor True) built ctors)
 				ast.BRec _ => generated path more made (map.put built name True)

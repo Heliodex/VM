@@ -357,7 +357,7 @@ let p = Point { x = 1, y = 2 }
 - Different records may share field names. A `.` or `with` needs the record's type to be known at that point, or it is an error.
 - `~` is the type with one value, which is also written `~`. It stands for "nothing to give", as in `Result ~ Str`, `Ok ~` or the set `Map Str ~`. As a pattern it matches every value of its type, so `let ~ = check x ?` is a `let`. It can be compared with `==` and `!=` and be a map key; it cannot be ordered. It is not the empty list, which is `[]`.
 - `Str` is as in L2. `str.chars` and `str.of` convert.
-- `Map k v` is used through `map.empty`, `map.get m k`, which gives `Option v`, `map.put m k v` and `map.entries`.
+- `Map k v` is used through `map.empty`, `map.get m k`, which gives `Option v`, `map.has m k`, `map.put m k v` and `map.entries`.
 - `Option a` (`Some a`, `None`) and `Result a e` (`Ok a`, `Err e`) are built in.
 
 `head`, `tail`, `fst`, `snd` and `@` are gone: use `match` or a pattern.
@@ -530,6 +530,8 @@ parse_int : Str -> Result Int Str
 empty   : Map k v
 get     : Key k. Map k v -> k -> Option v
 put     : Key k. Map k v -> k -> v -> Map k v
+; whether there is a value for the key
+has     : Key k. Map k v -> k -> Bool
 ; in key order (below)
 entries : Map k v -> [(k, v)]
 
