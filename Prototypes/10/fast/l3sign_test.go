@@ -1,6 +1,7 @@
 package fast
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -73,12 +74,12 @@ func TestL3Signs(t *testing.T) {
 		{"Int", "i / (0)", "/ by 0 always fails"},
 		{"Bool", "p == i", "expected Positive, but this is Int"},
 		{"Bool", "p < n", "expected Positive, but this is Natural"},
-		{"Bool", "n + 1 > 0", "0 is not a Positive"},
-		{"Bool", "z != 0", "0 is not a NonZero"},
+		{"Bool", "n + 1 > 0", "a Positive is always above 0, so this is always True"},
+		{"Bool", "z != 0", "a NonZero is never 0, so this is always True"},
 		{"Int", "int.value i", "int.value takes a NonZero, a Natural or a Positive, not Int"},
 		{"Int", "int.value 5", "not Int"},
-		{"Bool", "p is 0", "0 is not a Positive"},
-		{"Bool", "n is -1", "-1 is not a Natural"},
+		{"Bool", "p is 0", "a Positive is always above 0, so 0 never matches"},
+		{"Bool", "n is -1", "a Natural is never below 0, so -1 never matches"},
 		{"Bool", "p is 'a'", "expected Positive, but this is Int"},
 		{"Int", "p + \"a\"", "expected Int, but this is Str"},
 		{"Bool", "i is _ + 1", "matches only what is known to be a Natural, and this is Int"},
@@ -175,6 +176,73 @@ two f n = f n
 	} {
 		if err := compile(c.body); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%q: %v, not %s", c.body, err, c.want)
+		}
+	}
+}
+
+// A comparison of a sign type with a number is refused where the type alone settles it, on either side, and else allowed.
+func TestL3SettledComparisons(t *testing.T) {
+	t.Parallel()
+
+	mirrored := map[string]string{"==": "==", "!=": "!=", "<": ">", ">": "<", "<=": ">=", ">=": "<="}
+
+	count := 0
+
+	// The allowed ones are compiled together, as one that is refused would say which it is.
+	var allowed strings.Builder
+
+	// For each type, numbers around its edge, and the values that stand for all of it there.
+	for typ, values := range map[string][]int{"Positive": {1, 2, 3, 4, 100}, "Natural": {0, 1, 2, 3, 100}, "NonZero": {-100, -3, -2, -1, 1, 2, 3, 100}} {
+		for n := -2; n <= 2; n++ {
+			for op, back := range mirrored {
+				answers := map[bool]bool{}
+
+				for _, x := range values {
+					answers[map[string]bool{"==": x == n, "!=": x != n, "<": x < n, ">": x > n, "<=": x <= n, ">=": x >= n}[op]] = true
+				}
+
+				for _, expr := range []string{fmt.Sprintf("x %s %d", op, n), fmt.Sprintf("%d %s x", n, back)} {
+					if len(answers) == 2 {
+						count++
+						fmt.Fprintf(&allowed, "pub f%d : %s -> Bool\nf%d x = %s\n", count, typ, count, expr)
+
+						continue
+					}
+
+					want := "so this is always False"
+					if answers[true] {
+						want = "so this is always True"
+					}
+
+					source := "pub f : " + typ + " -> Bool\nf x = " + expr + "\n"
+					_, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
+					if err == nil || !strings.Contains(err.Error(), want) {
+						t.Errorf("%s, %s: %v, not %s", typ, expr, err, want)
+					}
+				}
+			}
+		}
+	}
+
+	if _, err := compileL3(t, files(map[string]string{"a.l3": allowed.String()}), "a.l3"); err != nil {
+		t.Errorf("%v in\n%s", err, allowed.String())
+	}
+
+	// A const is its number, and what is allowed runs as it reads.
+	_, err := compileL3(t, files(map[string]string{"a.l3": "const none = 0\npub f : Positive -> Bool\nf x = x > none\n"}), "a.l3")
+	if err == nil || !strings.Contains(err.Error(), "so this is always True") {
+		t.Errorf("const: %v", err)
+	}
+
+	got := failures(t, `f : Positive -> Natural -> NonZero -> [Bool]
+f p n z = [p > 1, p == 1, 1 < p, n == 0, 0 >= n, z > 0, 0 < z, z >= -1]
+
+test f 1 0 -1 == [False, True, False, True, True, False, False, True]
+test f 2 1 1 == [True, False, True, False, False, True, True, True]
+`)
+	for _, g := range got {
+		if g != "pass" {
+			t.Errorf("run: %q", g)
 		}
 	}
 }

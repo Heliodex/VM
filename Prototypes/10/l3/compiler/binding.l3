@@ -47,8 +47,12 @@ check ctx st p want names =
 			let id = bindName ctx @st @names name pos want ?
 			Ok (core.CBind id, st, names)
 		ast.PNum n pos =>
-			unify.literal ctx @st n pos want ?
-			Ok (core.CNum n, st, names)
+			let name = unify.numberName st want
+			if ty.isSign name and not (unify.isOf name n) then
+				env.errAt ctx pos `{unify.bound name}, so {str.show_int n} never matches`
+			else
+				unify.literal ctx @st n pos want ?
+				Ok (core.CNum n, st, names)
 		ast.PSucc inner pos =>
 			if unify.numberName st want == "Natural" then
 				let c = check ctx @st inner want @names ?

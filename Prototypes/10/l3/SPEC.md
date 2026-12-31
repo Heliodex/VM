@@ -403,7 +403,7 @@ match n
 - It goes where other patterns go: in tuples, lists and constructors, among alternatives, and `_ + 1` after `is`, which binds no names. Like a constructor with values it takes brackets before `as` (`(m + 1) as n`) and as a constructor's value (`Some (m + 1)`).
 - Coverage counts it as every number above 0, so after `0` and `_ + 1` nothing is left, and a `1` after `_ + 1` is never reached.
 
-**Comparisons, patterns and keys.** `==`, `<` and the like take two of one type, never an `Int` and a sign type. A number in a pattern must be a value of the type: `0` cannot be matched in a `Positive`, and `x > 0` or `z != 0` is an error where `0` is not a value of the type. All three can be ordered and be map keys.
+**Comparisons, patterns and keys.** `==`, `<` and the like take two of one type, never an `Int` and a sign type. A comparison with a number, written on either side or as a `const`, is an error where the sign type of the other side settles its answer: `x > 0`, `x >= 1` and `x > -5` are always `True` for a `Positive` `x`, `n < 0` always `False` for a `Natural`, and `z != 0` always `True` for a `NonZero`. Any other is allowed, also with a number that is no value of the type, as `z > 0` is. Only the type is looked at, not what is known of the value. A number in a pattern, also after `is`, must be a value of the type, since else it never matches. All three can be ordered and be map keys.
 
 **Conversions** are written out (`int`):
 

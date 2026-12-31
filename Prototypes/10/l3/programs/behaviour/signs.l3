@@ -46,7 +46,7 @@ test -7 / int.as_non_zero size == -2 and -7 % size == 3 and 7 % -2 == -1
 test map.get (map.put map.empty size "five") 5 == Some "five"
 test size > 4 and size < 6 and size == 5
 test for a : Natural, b : Positive, c : NonZero
-	a >= 0 and int.value b > 0 and int.value c != 0 and int.value (b + a) > int.value a
+	int.value a >= 0 and int.value b > 0 and int.value c != 0 and int.value (b + a) > int.value a
 
 pub main : Str -> Result Str Str
 main text =

@@ -151,6 +151,22 @@ conversion st found want =
 		("Positive", "NonZero") => "; int.as_non_zero makes it a NonZero"
 		(_, to) => `; int.value makes it an Int, and int.{if to == "NonZero" then "non_zero" else if to == "Natural" then "natural" else "positive"} an Option {to} of that`
 
+; What no number of a sign type is, for a message about a number that is compared or matched.
+pub bound : Str -> Str
+bound name =
+	match name
+		"Positive" => "a Positive is always above 0"
+		"Natural" => "a Natural is never below 0"
+		_ => "a NonZero is never 0"
+
+; Whether a number is of a sign type.
+pub isOf : Str -> Int -> Bool
+isOf name n =
+	match name
+		"Positive" => n > 0
+		"Natural" => n >= 0
+		_ => n != 0
+
 ; A number written out has the type that is expected if its value allows, and is an Int if none is.
 pub literal : env.Ctx -> state.St -> Int -> Int -> core.T -> Result state.St Str
 literal ctx st n pos want =

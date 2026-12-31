@@ -131,7 +131,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 52. **The table.** *Chosen:* as in SPEC.md, the rules listed and no others. In particular `Int` mixes with a sign type only as what is divided, and `Natural - Positive`, `Natural * NonZero` and `NonZero + Positive` are errors rather than `Int`.
 
-53. **Numbers.** *Chosen:* a character literal is an `Int` and never of a sign type. A number beside an operator takes a sign type only where one is expected or the other operand has one, and for `/` and `%` only the left operand counts, so that `i % 10` and `100 / p` stay usable as `Int`s. So `x > 0` is an error for `x : Positive`.
+53. **Numbers.** *Chosen:* a character literal is an `Int` and never of a sign type. A number beside an operator takes a sign type only where one is expected or the other operand has one, and for `/` and `%` only the left operand counts, so that `i % 10` and `100 / p` stay usable as `Int`s. See 61 for comparisons.
 
 54. **What is not known yet.** *Chosen:* an operand whose type is not found when it is reached is an `Int`, or a `NonZero` if it is a divisor. See 60 for lambda arguments.
 
@@ -142,6 +142,8 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 59. **One less.** *Resolved:* the user decided on the pattern `name + 1` or `_ + 1`, which matches a `Natural` above 0 and binds what is one less as a `Natural`, only with the number `1` and with spaces as for an operator (SPEC.md section 5). *Chosen:* only where the value is known to be a `Natural`, not a `Positive`, a `NonZero`, an `Int` or a type not yet found; it takes brackets where a constructor with values does, before `as` and as a constructor's value; `h + 1 :: t` is `(h + 1) :: t`; after `is` only `_ + 1`, as `is` binds nothing.
 
 60. **Lambdas last.** *Resolved:* the user decided that a call's lambda arguments are checked after its others, with the order of evaluation and the code made unchanged (SPEC.md section 5). *Chosen:* a call includes what a pipeline or brackets apply further to it; a constructor's values count; only an argument that is a lambda, brackets or not, is moved, not one holding a lambda, a record's field, or a lambda that is the function itself (`p |> (\\x -> x)`).
+
+61. **Settled comparisons.** *Resolved:* the user decided that comparing a sign type with a number is an error, saying why, where the answer is always the same, and allowed where it can differ; literal comparisons only (SPEC.md section 5). *Chosen:* so `z > 0` and `z >= 0` are allowed on a `NonZero`; a `const` counts as its number; numbers inside tuples or lists that are compared keep the rule of values (`(p, 1) == (0, 1)` is `0 is not a Positive`); a pattern with a number outside the type is refused as before, with the new wording.
 
 ## Constants
 

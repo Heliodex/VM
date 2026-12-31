@@ -199,23 +199,74 @@ comparison : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Exp
 comparison infer ctx st op a b pos want =
 	unify.expect ctx @st pos ty.tBool want ?
 	let u = state.fresh @st
-	let (ca, cb) = both infer ctx @st a b u ?
+	let (ca, cb) = both infer ctx @st op (a, b) pos u ?
 	unify.require ctx @st pos u (if op is "==" | "!=" then "Eq" else "Ord") ?
 	Ok (compared op ca cb, st)
 
-; Both sides of a comparison, of one type. A number written on the left is looked at after the right, whose type it takes.
-both : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> ast.Expr -> core.T -> Result (core.Core, core.Core, state.St) Str
-both infer ctx st leftSide rightSide u =
+; Both sides of a comparison, of one type. A number written on one side is looked at after the other, whose type it takes.
+both : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, ast.Expr) -> Int -> core.T -> Result (core.Core, core.Core, state.St) Str
+both infer ctx st op operands pos u =
+	let (leftSide, rightSide) = operands
 	let a = env.asWritten ctx leftSide
 	let b = env.asWritten ctx rightSide
-	if a is ast.XInt _ _ and not (b is ast.XInt _ _) then
-		let cb = infer ctx @st b u ?
-		let ca = infer ctx @st a u ?
-		Ok (ca, cb, st)
+	match (a, b)
+		(ast.XInt _ _, ast.XInt _ _) =>
+			let ca = infer ctx @st a u ?
+			let cb = infer ctx @st b u ?
+			Ok (ca, cb, st)
+		(ast.XInt n _, _) =>
+			let cb = infer ctx @st b u ?
+			let ca = number infer ctx @st (mirrored op) (a, n) pos u ?
+			Ok (ca, cb, st)
+		(_, ast.XInt n _) =>
+			let ca = infer ctx @st a u ?
+			let cb = number infer ctx @st op (b, n) pos u ?
+			Ok (ca, cb, st)
+		_ =>
+			let ca = infer ctx @st a u ?
+			let cb = infer ctx @st b u ?
+			Ok (ca, cb, st)
+
+; The number n, written as e, that something of type u is compared with: x op n. Against a sign type it may be any number, of the type or not, that does not settle the answer alone.
+number : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, Int) -> Int -> core.T -> inferred.Inferred
+number infer ctx st op written pos u =
+	let (e, n) = written
+	let name = unify.numberName st u
+	if ty.isSign name then
+		match settled name op n
+			Some answer => env.errAt ctx pos `{unify.bound name}, so this is always {if answer then "True" else "False"}`
+			None => Ok (core.KInt n, st)
 	else
-		let ca = infer ctx @st a u ?
-		let cb = infer ctx @st b u ?
-		Ok (ca, cb, st)
+		infer ctx st e u
+
+; The operator that says the same with its sides the other way round.
+mirrored : Str -> Str
+mirrored op =
+	match op
+		"<" => ">"
+		">" => "<"
+		"<=" => ">="
+		">=" => "<="
+		_ => op
+
+; The answer of x op n for every x of a sign type, if there is just one. Nothing is known of x but its type.
+settled : Str -> Str -> Int -> Option Bool
+settled name op n =
+	if name == "NonZero" then
+		match op
+			"==" if n == 0 => Some False
+			"!=" if n == 0 => Some True
+			_ => None
+	else
+		let least = if name == "Positive" then 1 else 0
+		match op
+			"==" if n < least => Some False
+			"!=" if n < least => Some True
+			"<" if n <= least => Some False
+			">=" if n <= least => Some True
+			">" if n < least => Some True
+			"<=" if n < least => Some False
+			_ => None
 
 compared : Str -> core.Core -> core.Core -> core.Core
 compared op a b =
