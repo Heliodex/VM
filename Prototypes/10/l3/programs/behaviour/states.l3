@@ -105,7 +105,7 @@ values : Int -> (((Int, Int), [Int], [(Str, Int)]), ([Int], Int), (Int, Int, Int
 values zero =
 	let seen = []
 	let counts = map.empty
-	let (a, b) = push (zero + 4) @seen @counts
+	let ab = push (zero + 4) @seen @counts
 	let whole = push 7 @seen @counts
 	let items = each [0, 0, 0] (St { next = 5, log = [] })
 	let (found, st) = items
@@ -115,7 +115,7 @@ values zero =
 	let v = both @x @y
 	let (c, d) = whole
 	let shown = c * 100 + d
-	(((a, b), seen, map.entries counts), (found, st.next + shown), (v, x, y), inLambda 3)
+	((ab, seen, map.entries counts), (found, st.next + shown), (v, x, y), inLambda 3)
 
 pub main : Str -> Result Str Str
 main text =
