@@ -2,6 +2,7 @@
 use ast
 use check/binding
 use core
+use check/constructors
 use check/env
 use check/inferred
 use list
@@ -151,7 +152,7 @@ apply ctx st f args pos want =
 
 ctorApp : env.Ctx -> state.St -> Str -> Str -> [ast.Expr] -> Int -> core.T -> Result (Call, state.St) Str
 ctorApp ctx st prefix name args pos want =
-	let c = env.ctorFind ctx prefix name pos ?
+	let c = constructors.find ctx prefix name pos ?
 	let (t, params) = binding.builtType ctx @st c.owner
 	let ts = ty.substAll params c.fields
 	let given = list.length args

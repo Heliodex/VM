@@ -34,8 +34,7 @@ pub rest : [tok.Tok] -> [tok.Tok]
 rest ts = list.drop 1 ts
 
 pub errorAt : Int -> Str -> Result a Str
-errorAt at message =
-	tok.error (tok.Place { line = at / 100000, col = at % 100000 }) message
+errorAt at message = tok.error (tok.place at) message
 
 describe : [tok.Tok] -> Str
 describe ts =

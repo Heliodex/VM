@@ -138,15 +138,6 @@ merged alts =
 		Some (next, _) => merged next
 		None => alts
 
-parts : ast.Pat -> [ast.Pat]
-parts match
-	ast.Pat.Tuple items _ | ast.Pat.List items _ | ast.Pat.Alt items _ => items
-	ast.Pat.Cons h t _ | ast.Pat.StrCons h t _ => [h, t]
-	ast.Pat.Ctor _ _ args _ => args
-	ast.Pat.Record _ _ fs _ => list.map (\(_, p, _) -> p) fs
-	ast.Pat.As inner _ _ | ast.Pat.Succ inner _ | ast.Pat.Prefix _ inner _ => [inner]
-	_ => []
-
 ; The first or-pattern in p, the outermost first, with alternatives that are to be one: the second of two of them, and what to write for the or-pattern.
 pub unjoined : ast.Pat -> Option (ast.Pat, ast.Pat)
 unjoined p =
@@ -156,7 +147,7 @@ unjoined p =
 			match joinedOnce all
 				Some (next, second) => Some (second, alternatives (merged next))
 				None => foundIn all
-		_ => foundIn (parts p)
+		_ => foundIn (ast.parts p)
 
 foundIn : [ast.Pat] -> Option (ast.Pat, ast.Pat)
 foundIn match

@@ -74,7 +74,7 @@ reach ctx st t seen defs =
 	match t
 		core.T.Var _ => Err "a property's types cannot hold a type variable"
 		core.T.Named name args =>
-			if name is "Int" | "Str" | "Bool" | "~" | "NonZero" | "Natural" | "Positive" then
+			if ast.builtinArity name is Some 0 then
 				Ok defs
 			else if name == "->" then
 				Err "a property's types cannot hold a function"

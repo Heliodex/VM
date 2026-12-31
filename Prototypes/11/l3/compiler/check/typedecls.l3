@@ -1,6 +1,7 @@
 ; The types and aliases of a file: first every name, then what each stands for.
 use ast
 use core
+use check/constructors
 use check/env
 use list
 use map
@@ -81,7 +82,7 @@ addCtors ctx ctors shared tag found =
 			let k = ty.key ctx.mod written
 			match env.ctorAt ctx k
 				Some _ => env.errAt ctx pos `the constructor {written} is declared twice`
-				None if (name is "True" | "False" | "Some" | "None" | "Ok" | "Err") and ctx.mod != "prelude" => env.errAt ctx pos (name .. " is a built-in constructor")
+				None if constructors.builtin name and ctx.mod != "prelude" => env.errAt ctx pos (name .. " is a built-in constructor")
 				None =>
 					let info = env.CInfo { owner = shared.owner, tag, vis = shared.vis, fields = ts, siblings = shared.siblings }
 					let after = { ctx with env.ctors = map.put ctx.env.ctors k info }

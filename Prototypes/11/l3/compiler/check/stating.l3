@@ -96,7 +96,7 @@ items match
 pub stating : inferred.Infer -> env.Ctx -> state.St -> Option ast.Pat -> marks.Marked -> ast.Expr -> core.T -> inferred.Inferred
 stating infer ctx st left found body want =
 	let patterns = items left
-	allowed ctx found.names found (binding.bindersOf patterns) ?
+	allowed ctx found.names found (ast.bindersOf patterns) ?
 	let pos =
 		match found.names
 			(_, at) :: _ => at
@@ -127,5 +127,5 @@ stating infer ctx st left found body want =
 		Ok (core.Core.Let id v (binding.unpack [p] [id] b), st)
 	else
 		match left
-			Some pat => env.errAt ctx (binding.position pat) "a let takes a pattern that every value matches: use match for one that may not"
+			Some pat => env.errAt ctx (ast.position pat) "a let takes a pattern that every value matches: use match for one that may not"
 			None => env.errAt ctx pos "a let takes a pattern that every value matches"

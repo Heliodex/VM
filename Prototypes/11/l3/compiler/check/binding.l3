@@ -2,6 +2,7 @@
 use ast
 use core
 use check/cover
+use check/constructors
 use check/env
 use check/joined
 use list
@@ -80,7 +81,7 @@ check ctx st p want names =
 		ast.Pat.StrCons h t pos =>
 			unify.expect ctx @st pos ty.tStr want ?
 			let a = check ctx @st h ty.tInt @names ?
-			someCode ctx (noCode a) (position h) ?
+			someCode ctx (noCode a) (ast.position h) ?
 			let b = check ctx @st t ty.tStr @names ?
 			Ok (core.CPat.StrCons a b, st, names)
 		ast.Pat.Prefix s after pos =>
@@ -105,7 +106,7 @@ check ctx st p want names =
 				[] => Ok (core.CPat.Any, st, names)
 				one :: more =>
 					let (c, st2, first) = check ctx st one want names ?
-					others ctx st2 more want pos names first [c] (list.map position alts)
+					others ctx st2 more want pos names first [c] (list.map ast.position alts)
 
 ; A number that a pattern of the first code point of a Str asks for and that is no code point, if there is one.
 noCode : core.CPat -> Option Int
@@ -160,7 +161,7 @@ constructed ctx st prefix name args pos want names =
 		unify.expect ctx @st pos ty.tUnit want ?
 		Ok (core.CPat.Any, st, names)
 	else
-		let c = env.ctorFind ctx prefix name pos ?
+		let c = constructors.find ctx prefix name pos ?
 		if list.length c.fields != list.length args then
 			env.errAt ctx pos `{env.after prefix name} has {str.show_int (list.length c.fields)} values, not {str.show_int (list.length args)}`
 		else
@@ -227,32 +228,6 @@ others ctx st alts want pos before first found spots =
 			else
 				env.errAt ctx pos "every alternative must bind the same names"
 
-; Where a pattern is.
-pub position : ast.Pat -> Int
-position match
-	ast.Pat.Any at => at
-	ast.Pat.Var _ at | ast.Pat.Num _ at | ast.Pat.Char _ at | ast.Pat.Text _ at | ast.Pat.Tuple _ at | ast.Pat.List _ at | ast.Pat.Alt _ at => at
-	ast.Pat.Cons _ _ at | ast.Pat.StrCons _ _ at | ast.Pat.As _ _ at => at
-	ast.Pat.Ctor _ _ _ at | ast.Pat.Record _ _ _ at => at
-	ast.Pat.Succ _ at | ast.Pat.Prefix _ _ at => at
-
-; The names a pattern binds, and where, in the order they are bound.
-pub binders : ast.Pat -> [(Str, Int)]
-binders match
-	ast.Pat.Var name pos => [(name, pos)]
-	ast.Pat.As inner name pos => binders inner ++ [(name, pos)]
-	ast.Pat.Succ inner _ | ast.Pat.Prefix _ inner _ => binders inner
-	ast.Pat.Tuple items _ | ast.Pat.List items _ | ast.Pat.Alt items _ => bindersOf items
-	ast.Pat.Cons h t _ | ast.Pat.StrCons h t _ => bindersOf [h, t]
-	ast.Pat.Ctor _ _ args _ => bindersOf args
-	ast.Pat.Record _ _ fields _ => bindersOf (list.map (\(_, one, _) -> one) fields)
-	_ => []
-
-pub bindersOf : [ast.Pat] -> [(Str, Int)]
-bindersOf match
-	[] => []
-	one :: more => binders one ++ bindersOf more
-
 ; The variable that receives a parameter or a let's value: the name's own when the pattern is a name, so that nothing is copied.
 pub holder : core.CPat -> state.St -> (Int, state.St)
 holder p st =
@@ -277,7 +252,7 @@ live ctx seen source p =
 		Some at => env.errAt ctx at "this alternative is never reached"
 		None =>
 			match joined.unjoined source
-				Some (second, one) => env.errAt ctx (position second) `alternatives that differ in one part are one pattern: write {rewrite.pattern one}`
+				Some (second, one) => env.errAt ctx (ast.position second) `alternatives that differ in one part are one pattern: write {rewrite.pattern one}`
 				None => Ok ~
 
 ; Parameters of a lambda or a definition, with their types: each a pattern that every value matches. Gives the patterns and the variables that receive them.
@@ -292,5 +267,5 @@ params ctx st pats ts names =
 				let (cs, ids) = params ctx @st more rest @names ?
 				Ok (c :: cs, id :: ids, st, names)
 			else
-				env.errAt ctx (position p) "a parameter is a name or a pattern that every value matches"
+				env.errAt ctx (ast.position p) "a parameter is a name or a pattern that every value matches"
 		_ => Ok ([], [], st, names)

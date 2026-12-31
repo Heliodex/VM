@@ -1,5 +1,7 @@
 ; What the checker gives the lowering: the checked program, with names resolved and types gone, and, for the properties, the types their values are made from. The property runner reads the types of the properties by the places of their constructors, values and fields (../../fast/property.go).
 
+use list
+
 ; A type, as the checker has it: an unknown, or a name and what it is given.
 pub(all) type T =
 	| Var Int
@@ -56,3 +58,24 @@ pub(all) type Prop = { vars : [(Str, T)], defs : [PDef] }
 
 ; The checked program. cores is each definition (value and line), in the order of their numbers; main is its number, or -1; props says, in the order of the tests, what their values are made from.
 pub(all) type Checked = { cores : [(Core, Int)], main : Int, tests : [Core], props : [Prop] }
+
+; The parts of a core that are evaluated, all of them, and in this order. A core that binds, branches or waits has none.
+pub children : Core -> [Core]
+children match
+	Core.Cell a b => [a, b]
+	Core.Ctor _ parts => parts
+	Core.Tuple parts => parts
+	Core.App f args => f :: args
+	Core.Prim _ args => args
+	Core.Field record _ _ _ => [record]
+	_ => []
+
+; Whether a core holds a ?, outside any lambda.
+pub hasTry : Core -> Bool
+hasTry e =
+	match e
+		Core.Try _ => True
+		Core.Let _ a b => hasTry a or hasTry b
+		Core.If a b c => hasTry a or hasTry b or hasTry c
+		Core.Match value branches => hasTry value or list.any (\(CArm { guard, body }) -> list.any hasTry guard or hasTry body) branches
+		_ => list.any hasTry (children e)

@@ -25,7 +25,7 @@ fieldOf ctx rec st rt name pos want =
 						env.TDef.Rec declared =>
 							match env.findField declared name 0
 								None => env.errAt ctx pos `{ty.short k} has no field {name}`
-								Some _ if not (ownType ctx k) and info.vis < 2 => env.errAt ctx pos (ty.short k .. " is not pub(all): its fields are its file's own")
+								Some _ if not (ownType ctx k) and info.vis < 2 => env.errAt ctx pos (env.closed (ty.short k))
 								Some (i, ft) =>
 									unify.expect ctx @st pos (ty.subst (ty.zip info.params args map.empty) ft) want ?
 									Ok (core.Core.Field rec i (list.length declared) k, st)
@@ -76,7 +76,7 @@ changed infer ctx st c inits pos want =
 					match info.def
 						env.TDef.Rec declared =>
 							if not (ownType ctx k) and info.vis < 2 then
-								env.errAt ctx pos (ty.short k .. " is not pub(all): its fields are its file's own")
+								env.errAt ctx pos (env.closed (ty.short k))
 							else
 								env.checkNames ctx inits declared [] (ty.short k) ?
 								let params = ty.zip info.params args map.empty

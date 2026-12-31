@@ -1,6 +1,5 @@
 ; What is not used, which is an error (../SPEC.md, "Unused things"). It runs when the whole program has passed every other check. Only what a file keeps to itself can be unused, so each file is looked at alone, from its syntax; only which record type a .field reads is taken from the checked program.
 use ast
-use check/binding
 use core
 use check/env
 use list
@@ -101,7 +100,7 @@ rebinds refs value =
 walkArm : Refs -> ast.Arm -> Refs
 walkArm refs (ast.Arm { pattern = pat, guard, body }) =
 	let inside = walkExpr (list.fold walkExpr refs guard) body
-	close (walkPat inside pat) (binding.binders pat) unbound
+	close (walkPat inside pat) (ast.binders pat) unbound
 
 walkInits : Refs -> [(Str, ast.Expr, Int)] -> Refs
 walkInits refs inits = list.fold (\found (_, value, _) -> walkExpr found value) refs inits
@@ -120,10 +119,10 @@ walkExpr refs match
 	ast.Expr.Record prefix n inits _ => walkInits (constructing refs prefix n True) inits
 	ast.Expr.With base inits _ => walkInits (walkExpr refs base) inits
 	ast.Expr.Deeper inits _ => walkInits refs inits
-	ast.Expr.Lam pats body _ => close (list.fold walkPat (walkExpr refs body) pats) (binding.bindersOf pats) unbound
+	ast.Expr.Lam pats body _ => close (list.fold walkPat (walkExpr refs body) pats) (ast.bindersOf pats) unbound
 	ast.Expr.Let pat value body _ =>
 		let after = rebinds (walkExpr refs body) value
-		walkExpr (close (walkPat after pat) (binding.binders pat) unbound) value
+		walkExpr (close (walkPat after pat) (ast.binders pat) unbound) value
 	ast.Expr.Line value body _ => walkExpr (rebinds (walkExpr refs body) value) value
 	ast.Expr.If c yes no _ => walkExpr (walkExpr (walkExpr refs c) yes) no
 	ast.Expr.Match value written _ => walkExpr (list.fold walkArm refs written) value
@@ -152,7 +151,7 @@ itemsOf ds found =
 		[] => found
 		ast.Decl.Def (ast.Def { vis, name, signature, params = pats, body, at }) :: more =>
 			let inside = list.fold walkPat (walkExpr none body) pats
-			let refs = walkSyn (close inside (binding.bindersOf pats) unbound) signature
+			let refs = walkSyn (close inside (ast.bindersOf pats) unbound) signature
 			itemsOf more (Item { key = "v:" .. name, root = vis > 0, at, message = unreached name, refs } :: found)
 		ast.Decl.Type (ast.TypeDecl { vis, name, body, at }) :: more =>
 			itemsOf more (Item { key = "t:" .. name, root = vis > 0, at, message = unreached ("type " .. name), refs = walkBody body } :: found)
@@ -349,9 +348,7 @@ first : Str -> [(Int, Str)] -> Result ~ Str
 first path found =
 	match list.sort_by (\(a, _) (b, _) -> a < b) found
 		[] => Ok ~
-		(at, message) :: _ =>
-			let line = env.lineOf at
-			Err `{path}.l3: line {str.show_int line}, column {str.show_int (at - line * 100000)}: {message}`
+		(at, message) :: _ => Err (env.located path at message)
 
 readAll : Map Str Bool -> [core.Core] -> Map Str Bool
 readAll found es = list.fold readIn found es
@@ -360,18 +357,13 @@ readAll found es = list.fold readIn found es
 readIn : Map Str Bool -> core.Core -> Map Str Bool
 readIn found match
 	core.Core.Field record i _ k => readIn (map.put found `{k}.{str.show_int i}` True) record
-	core.Core.Cell a b => readIn (readIn found a) b
-	core.Core.Ctor _ parts => readAll found parts
-	core.Core.Tuple parts => readAll found parts
-	core.Core.App f args => readAll (readIn found f) args
-	core.Core.Prim _ args => readAll found args
 	core.Core.Lam _ body _ => readIn found body
 	core.Core.Let _ a b => readIn (readIn found a) b
 	core.Core.If a b c => readIn (readIn (readIn found a) b) c
 	core.Core.Lookup a b _ c d => readIn (readIn (readIn (readIn found a) b) c) d
 	core.Core.Try a => readIn found a
 	core.Core.Match value branches => list.fold (\before (core.CArm { guard, body }) -> readIn (readAll before guard) body) (readIn found value) branches
-	core.Core.Int _ | core.Core.Text _ | core.Core.Nil | core.Core.Local _ | core.Core.Global _ => found
+	c => readAll found (core.children c)
 
 unit : ast.Unit -> Map Str Bool -> Map Str Bool -> Result ~ Str
 unit (ast.Unit { path, std, decls = ds }) dotted made =

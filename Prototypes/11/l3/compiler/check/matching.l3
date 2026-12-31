@@ -24,7 +24,7 @@ letting infer ctx st pat value body want =
 		let b = infer (binding.withNames ctx names) @st body want ?
 		Ok (core.Core.Let id v (binding.unpack [p] [id] b), st)
 	else
-		env.errAt ctx (binding.position pat) "a let takes a pattern that every value matches: use match for one that may not"
+		env.errAt ctx (ast.position pat) "a let takes a pattern that every value matches: use match for one that may not"
 
 ; A line that is a ? and no let: it is run for the error it may return, so its value is ~.
 pub checking : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
@@ -44,27 +44,9 @@ needsLet ctx st pat value t =
 	if value is ast.Expr.Try _ _ and pat is ast.Pat.Any _ | ast.Pat.Ctor "" "~" _ _ then
 		match state.prune st t
 			core.T.Named name _ if name != "~" => Ok ~
-			_ => env.errAt ctx (binding.position pat) "a check needs no let: write the line without it"
+			_ => env.errAt ctx (ast.position pat) "a check needs no let: write the line without it"
 	else
 		Ok ~
-
-; Whether an expression holds a ?, outside any lambda.
-hasTry : core.Core -> Bool
-hasTry match
-	core.Core.Try _ => True
-	core.Core.Cell a b => hasTry a or hasTry b
-	core.Core.Ctor _ parts => list.any hasTry parts
-	core.Core.Tuple parts => list.any hasTry parts
-	core.Core.App f args => hasTry f or list.any hasTry args
-	core.Core.Prim _ args => list.any hasTry args
-	core.Core.Let _ a b => hasTry a or hasTry b
-	core.Core.If a b c => hasTry a or hasTry b or hasTry c
-	core.Core.Match value branches => hasTry value or list.any armHasTry branches
-	core.Core.Field record _ _ _ => hasTry record
-	_ => False
-
-armHasTry : core.CArm -> Bool
-armHasTry (core.CArm { guard, body }) = list.any hasTry guard or hasTry body
 
 guarded : inferred.Infer -> env.Ctx -> state.St -> [ast.Expr] -> Int -> inferred.Several
 guarded infer ctx st guard pos =
@@ -72,7 +54,7 @@ guarded infer ctx st guard pos =
 		[] => Ok ([], st)
 		one :: _ =>
 			let c = infer ctx @st one ty.tBool ?
-			if hasTry c then
+			if core.hasTry c then
 				env.errAt ctx pos "? cannot be used in a guard"
 			else
 				Ok ([c], st)
@@ -107,7 +89,7 @@ matching infer ctx st value written pos want =
 ; value is pattern is a match that gives True or False. The pattern may bind nothing.
 pub testing : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> ast.Pat -> Int -> core.T -> inferred.Inferred
 testing infer ctx st value pat pos want =
-	match binding.binders pat
+	match ast.binders pat
 		(name, at) :: _ => env.errAt ctx at `the pattern after is binds no names: write _ in place of {name}, or compare with ==`
 		[] =>
 			unify.expect ctx @st pos ty.tBool want ?

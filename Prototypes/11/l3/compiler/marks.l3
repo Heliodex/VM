@@ -125,13 +125,10 @@ parts match
 	ast.Expr.Bin _ a b _ => [a, b]
 	ast.Expr.Chain a _ b _ c _ _ => [a, b, c]
 	ast.Expr.Try inner _ | ast.Expr.Field inner _ _ | ast.Expr.Is inner _ _ => [inner]
-	ast.Expr.Record _ _ inits _ => values inits
-	ast.Expr.With base inits _ => base :: values inits
-	ast.Expr.Deeper inits _ => values inits
+	ast.Expr.Record _ _ inits _ => ast.values inits
+	ast.Expr.With base inits _ => base :: ast.values inits
+	ast.Expr.Deeper inits _ => ast.values inits
 	_ => []
-
-values : [(Str, ast.Expr, Int)] -> [ast.Expr]
-values inits = list.map (\(_, value, _) -> value) inits
 
 ; Whether brackets round this have to stay in the syntax.
 pub kept : ast.Expr -> Bool

@@ -40,9 +40,7 @@ first path edges match
 	ast.Decl.Def (ast.Def { name, params, at }) :: more if params is [] =>
 		match way edges name [[name]] [] map.empty
 			None => first path edges more
-			Some names =>
-				let line = env.lineOf at
-				Err `{path}.l3: line {str.show_int line}, column {str.show_int (at - line * 100000)}: the value {name} needs itself: {str.join " -> " names}`
+			Some names => Err (env.located path at `the value {name} needs itself: {str.join " -> " names}`)
 	_ :: more => first path edges more
 
 pub check : [ast.Unit] -> Result ~ Str

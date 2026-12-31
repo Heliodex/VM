@@ -1,0 +1,85 @@
+; Constructors by the names they are written with, and what to say of a name that is none.
+use check/env
+use check/ty
+use core
+use list
+use map
+use str
+
+pub builtin : Str -> Bool
+builtin name = name is "True" | "False" | "Some" | "None" | "Ok" | "Err"
+
+; The constructor written prefix.name, where name is a type's name, a . and the constructor's own, or a built-in one's alone.
+pub find : env.Ctx -> Str -> Str -> Int -> Result env.CInfo Str
+find ctx prefix name pos =
+	if prefix != "" and env.pathOf ctx prefix == "" then
+		env.errAt ctx pos (prefix .. " is not a file this one uses")
+	else
+		let path = if prefix == "" then ctx.mod else env.pathOf ctx prefix
+		let key = if prefix == "" and builtin name then ty.key "prelude" name else ty.key path name
+		match env.ctorAt ctx key
+			Some c if prefix != "" and c.vis < 2 => env.errAt ctx pos (private (env.after prefix name))
+			Some c => Ok c
+			None => env.errAt ctx pos (noCtor ctx prefix path name)
+
+private : Str -> Str
+private written = `{written} belongs to a type that is not pub(all)`
+
+; What to say of a name that is no constructor.
+noCtor : env.Ctx -> Str -> Str -> Str -> Str
+noCtor ctx prefix path name =
+	let written = env.after prefix name
+	match str.split '.' name
+		[own] if builtin own => `{own} is built in: write it alone`
+		[_, own] if builtin own => `{own} is built in: write it alone`
+		[own] =>
+			match writings ctx prefix own
+				[] =>
+					match inaccessible ctx prefix path own
+						True => private written
+						False => missed prefix path written own
+				found => `{written} is written with its type's name: write {str.join " or " found}`
+		[type_, own] =>
+			match aliased ctx path type_ own
+				Some k => `{type_} is an alias, and a constructor is written with the name of the type that declares it: write {env.after prefix (ty.short k)}`
+				None =>
+					match writings ctx prefix own
+						[] =>
+							if env.typeAt ctx (ty.key path type_) is None then
+								missed prefix path written name
+							else
+								`{env.after prefix type_} has no constructor {own}`
+						found => `{written} is not a constructor: write {str.join " or " found}`
+		_ => `{written} is not a constructor`
+
+; What to say of a name that no constructor is like.
+missed : Str -> Str -> Str -> Str -> Str
+missed prefix path written name = if prefix == "" then `{written} is not a constructor` else `{path} has no constructor {name}`
+
+; The key of the constructor own of the type that type_ is an alias of, in the file at path.
+aliased : env.Ctx -> Str -> Str -> Str -> Option Str
+aliased ctx path type_ own =
+	match env.typeAt ctx (ty.key path type_)
+		Some (env.TInfo { def = env.TDef.Alias (core.T.Named k _) }) if env.ctorAt ctx `{k}.{own}` is not None => Some `{k}.{own}`
+		_ => None
+
+; How the constructors called own are written here: those of this file and of the files it uses, or of the one with this prefix.
+writings : env.Ctx -> Str -> Str -> [Str]
+writings ctx prefix own =
+	if prefix == "" then
+		list.fold (\found (other, path) -> found ++ inFile ctx other path own 2) (inFile ctx "" ctx.mod own 0) (map.entries ctx.uses)
+	else
+		inFile ctx prefix (env.pathOf ctx prefix) own 2
+
+; Those of the file at path, used as prefix, whose type's visibility is at least vis.
+inFile : env.Ctx -> Str -> Str -> Str -> Int -> [Str]
+inFile ctx prefix path own vis =
+	list.fold (\found (k, c) ->
+		let written = ty.short k
+		match str.split '.' written
+			[_, last] if last == own and c.vis >= vis and k == ty.key path written => found ++ [env.after prefix written]
+			_ => found) [] (map.entries ctx.env.ctors)
+
+; Whether the file with this prefix has a constructor called own that only it can see.
+inaccessible : env.Ctx -> Str -> Str -> Str -> Bool
+inaccessible ctx prefix path own = prefix != "" and inFile ctx prefix path own 0 is not []

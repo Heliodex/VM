@@ -204,14 +204,7 @@ testBody vars ts at =
 		tok.Tok { kind = tok.Kind.Sym "match", at = written } :: _ => stream.errorAt written "only a top-level definition can end in match, not a test"
 		_ => done left (ast.Decl.Test (ast.TestDecl { vars, expr = e, at }))
 
-; A property's body goes below its variables. So that a body written after a built-in type is reported where it starts, the name takes only as many types as it has parameters.
-builtinArity : Str -> Option Int
-builtinArity match
-	"Int" | "Str" | "Bool" | "NonZero" | "Natural" | "Positive" => Some 0
-	"Option" => Some 1
-	"Map" | "Result" => Some 2
-	_ => None
-
+; At most n types that take none, for a named type of as many parameters.
 typesUpTo : [tok.Tok] -> Int -> [ast.Syn] -> stream.Parsed [ast.Syn]
 typesUpTo ts n found =
 	if n > 0 and types.startsAtom ts then
@@ -220,11 +213,12 @@ typesUpTo ts n found =
 	else
 		Ok (list.reverse found, ts)
 
+; The type of a property's variable. Its body goes on a line below, so that a body written after a built-in type is reported where it starts, such a name takes only as many types as it has parameters.
 varType : [tok.Tok] -> stream.Parsed ast.Syn
 varType ts =
 	match ts
 		tok.Tok { kind = tok.Kind.Upper name, at } :: more =>
-			match builtinArity name
+			match ast.builtinArity name
 				Some n =>
 					let (args, rest) = typesUpTo more n [] ?
 					let named = ast.Syn.Named "" name args at

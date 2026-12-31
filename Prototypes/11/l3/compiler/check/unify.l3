@@ -185,15 +185,11 @@ literal ctx st n pos want =
 pub expect : env.Ctx -> state.St -> Int -> core.T -> core.T -> Result state.St Str
 expect ctx st pos found want =
 	match unify ctx st found want
-		Ok after => Ok after
 		Err "" => env.errAt ctx pos `expected {state.render st want False}, but this is {state.render st found False}{emptyList st found want}{conversion st found want}`
-		Err message => env.errAt ctx pos message
+		result => env.at ctx pos result
 
 pub require : env.Ctx -> state.St -> Int -> core.T -> Str -> Result state.St Str
-require ctx st pos t class =
-	match need ctx st t class []
-		Ok after => Ok after
-		Err message => env.errAt ctx pos message
+require ctx st pos t class = env.at ctx pos (need ctx st t class [])
 
 ; The classes that these constraints, (variable, class), give a variable.
 classesFor : [(Str, Str)] -> Str -> [Str]

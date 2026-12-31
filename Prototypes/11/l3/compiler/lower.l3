@@ -10,17 +10,6 @@ use lower/tree
 ; What follows an expression that has a ?: it takes the value and the next free temporary.
 alias K = tree.I -> Int -> tree.I
 
-; The parts of a core that are evaluated, all of them, and in this order.
-children : core.Core -> [core.Core]
-children match
-	core.Core.Cell a b => [a, b]
-	core.Core.Ctor _ parts => parts
-	core.Core.Tuple parts => parts
-	core.Core.App f args => f :: args
-	core.Core.Prim _ args => args
-	core.Core.Field record _ _ _ => [record]
-	_ => []
-
 build : core.Core -> [tree.I] -> tree.I
 build c vs =
 	match c
@@ -37,16 +26,6 @@ build c vs =
 				v :: _ => tree.part v i count
 				[] => tree.I.Nil
 		_ => tree.I.Nil
-
-hasTry : core.Core -> Bool
-hasTry e =
-	match e
-		core.Core.Try _ => True
-		core.Core.Let _ a b => hasTry a or hasTry b
-		core.Core.If a b c => hasTry a or hasTry b or hasTry c
-		core.Core.Match value branches => hasTry value or list.any (\(core.CArm { body }) -> hasTry body) branches
-		core.Core.Lam _ _ _ => False
-		_ => list.any hasTry (children e)
 
 ; The arms of a match on the value at at. body lowers an arm's body or a guard. A run of arms that each start with a constructor, of two tags or more, is a switch on the tag, and what follows the run is its default.
 arms : [core.CArm] -> tree.I -> (core.Core -> tree.I) -> tree.I
@@ -145,7 +124,7 @@ low c =
 		core.Core.If a b d => tree.branch (low a) (low b) (low d)
 		core.Core.Match value written => matched (low value) written (low)
 		core.Core.Lookup m k id found missing => tree.I.Lookup (low m) (low k) id (low found) (low missing)
-		_ => build c (list.map (low) (children c))
+		_ => build c (list.map (low) (core.children c))
 
 ; The body of a function: a ? in it leaves it.
 whole : core.Core -> tree.I
@@ -154,7 +133,7 @@ whole c = tailPos c 1000000
 ; c in tail position: its value is what the function returns. The branches of an if or a match stay there, so that their calls are tail calls; a join would take each branch's value as an argument.
 tailPos : core.Core -> Int -> tree.I
 tailPos c n =
-	if hasTry c then
+	if core.hasTry c then
 		match c
 			core.Core.Let id v b => cps v n (\vv m -> tree.letI id vv (tailPos b m))
 			core.Core.If a b d => cps a n (\av m -> tree.branch av (tailPos b m) (tailPos d m))
@@ -166,7 +145,7 @@ tailPos c n =
 
 ; c followed by k.
 cps : core.Core -> Int -> K -> tree.I
-cps c n k = if hasTry c then cpsTry c n k else k (low c) n
+cps c n k = if core.hasTry c then cpsTry c n k else k (low c) n
 
 cpsTry : core.Core -> Int -> K -> tree.I
 cpsTry c n k =
@@ -180,7 +159,7 @@ cpsTry c n k =
 		; A match of one arm, as a let's pattern is, needs no function for what follows.
 		core.Core.Match value ([_] as written) => cps value n (\sv m -> cpsArm written sv m k)
 		core.Core.Match value written => cpsMatch value written n k
-		_ => cpsList (children c) n (\vs m -> k (build c vs) m)
+		_ => cpsList (core.children c) n (\vs m -> k (build c vs) m)
 
 cpsArm : [core.CArm] -> tree.I -> Int -> K -> tree.I
 cpsArm written sv m k =

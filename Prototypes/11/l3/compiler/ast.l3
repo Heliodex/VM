@@ -1,4 +1,6 @@
-; The syntax the parser gives. The Go code reads some of these by the places of the constructors, of their values and of the fields of records (../../fast/compile.go, boot.go). A position is line * 100000 + column.
+; The syntax the parser gives, and what more than one stage asks of it. The Go code reads some of these by the places of the constructors, of their values and of the fields of records (../../fast/compile.go, boot.go). A position is line * 100000 + column.
+
+use list
 
 pub(all) type Syn =
 	| Var Str Int
@@ -97,3 +99,58 @@ pub(all) type Decl =
 
 ; A file to check; std is whether it is part of the standard library.
 pub(all) type Unit = { path : Str, std : Bool, decls : [Decl] }
+
+; How many types a built-in type that is written by name takes.
+pub builtinArity : Str -> Option Int
+builtinArity match
+	"Int" | "Str" | "Bool" | "~" | "NonZero" | "Natural" | "Positive" => Some 0
+	"Option" => Some 1
+	"Map" | "Result" => Some 2
+	_ => None
+
+; Where a pattern is.
+pub position : Pat -> Int
+position match
+	Pat.Any at => at
+	Pat.Var _ at | Pat.Num _ at | Pat.Char _ at | Pat.Text _ at | Pat.Tuple _ at | Pat.List _ at | Pat.Alt _ at => at
+	Pat.Cons _ _ at | Pat.StrCons _ _ at | Pat.As _ _ at => at
+	Pat.Ctor _ _ _ at | Pat.Record _ _ _ at => at
+	Pat.Succ _ at | Pat.Prefix _ _ at => at
+
+; The patterns that a pattern is made of.
+pub parts : Pat -> [Pat]
+parts match
+	Pat.Tuple items _ | Pat.List items _ | Pat.Alt items _ => items
+	Pat.Cons h t _ | Pat.StrCons h t _ => [h, t]
+	Pat.Ctor _ _ args _ => args
+	Pat.Record _ _ fields _ => list.map (\(_, p, _) -> p) fields
+	Pat.As inner _ _ | Pat.Succ inner _ | Pat.Prefix _ inner _ => [inner]
+	_ => []
+
+; The names a pattern binds, and where, in the order they are bound.
+pub binders : Pat -> [(Str, Int)]
+binders match
+	Pat.Var name pos => [(name, pos)]
+	Pat.As inner name pos => binders inner ++ [(name, pos)]
+	p => bindersOf (parts p)
+
+pub bindersOf : [Pat] -> [(Str, Int)]
+bindersOf match
+	[] => []
+	one :: more => binders one ++ bindersOf more
+
+; The values given to a record's fields.
+pub values : [(Str, Expr, Int)] -> [Expr]
+values inits = list.map (\(_, value, _) -> value) inits
+
+; The types written in what a type is declared to be.
+pub written : TBody -> [Syn]
+written match
+	TBody.Sum ctors => list.fold (\found (_, args, _) -> found ++ args) [] ctors
+	TBody.Rec fields => list.map (\(_, t, _) -> t) fields
+
+; The names of the constructors of a type of this name, each with its type's, or else the record's.
+pub builds : Str -> TBody -> [Str]
+builds type_ match
+	TBody.Sum ctors => list.map (\(ctor, _, _) -> `{type_}.{ctor}`) ctors
+	TBody.Rec _ => [type_]
