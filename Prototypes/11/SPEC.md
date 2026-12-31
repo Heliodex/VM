@@ -49,6 +49,7 @@ The value or the error of a run is the same on every implementation.
 | `field i e` | an item number, and a form |
 | `switch e [k1: b1, …, kn: bn] d` | a form; `n ≥ 0` cases, each a label and a body, the labels all different whole numbers from 0 up; and a default form |
 | `fall` | none |
+| `lookup m k found missing` | four forms |
 
 A number that is part of a form (a slot, definition, item, label, arity or count) is written into the program. It is not computed.
 
@@ -56,7 +57,7 @@ A number that is part of a form (a slot, definition, item, label, arity or count
 
 A form is evaluated with a row of **slots**, its frame, numbered from 0. A definition's body starts with its arguments in slots 0 to `arity - 1`.
 
-`let e b` evaluates `e`, then evaluates `b` with one more slot, after those there are, holding the value of `e`. The slot exists only in `b`. So the number of slots at any place in a body is the arity plus the number of `let`s whose second part holds that place. No other form adds a slot (but see section 8).
+`let e b` evaluates `e`, then evaluates `b` with one more slot, after those there are, holding the value of `e`. The slot exists only in `b`. So the number of slots at any place in a body is the arity plus the number of `let`s whose second part holds that place and of `lookup`s whose `found` holds it. No other form adds a slot.
 
 A call makes a new frame. A function sees nothing of its caller's.
 
@@ -82,6 +83,7 @@ Parts are evaluated in the order written, each wholly before the next. A part th
 - each case body of a switch is a fall point of that switch;
 - if an `if` is at a fall point, so are its `t` and `e`;
 - if a `let` is at a fall point, so is its `b`;
+- if a `lookup` is at a fall point, so are its `found` and `missing`;
 - if a `switch` is at a fall point, so is its default, for the same outer switch. (Its case bodies are fall points of itself.)
 
 A program with `fall` anywhere else is not a program: it is refused before it runs.
@@ -89,6 +91,16 @@ A program with `fall` anywhere else is not a program: it is refused before it ru
 Evaluating `fall` at a fall point of switch S evaluates the default of S, and that value is the value of S. The default sees the frame S was evaluated in: slots added inside the case are gone. If the default is itself `fall` (S being a case of, or at a fall point of, an outer switch), the rule applies again, outward.
 
 Because a fall point is the last thing its case does, nothing is left half done when `fall` is evaluated.
+
+### 3.4 `lookup`
+
+`lookup m k found missing` looks a key up in a map (section 5.3):
+
+1. It evaluates `m`, then `k`.
+2. If the value of `m` is not a map, it is an error. Then, if the value of `k` is not a key, it is an error: also when the map is empty.
+3. If the map has that key, the result is that of `found`, evaluated with one more slot, after those there are, holding the key's value in the map. If not, the result is that of `missing`, with no more slot.
+
+Only one of `found` and `missing` is evaluated, and the slot exists only in `found`.
 
 ## 4. Functions
 
@@ -104,7 +116,7 @@ To apply a value `v` to `n` argument values:
 
 ### 4.2 Tail position
 
-These are in **tail position**: a definition's body; `t` and `e` of an `if` in tail position; `b` of a `let` in tail position; every case body and the default of a `switch` in tail position.
+These are in **tail position**: a definition's body; `t` and `e` of an `if` in tail position; `b` of a `let` in tail position; `found` and `missing` of a `lookup` in tail position; every case body and the default of a `switch` in tail position.
 
 A call in tail position keeps nothing of the frame it was made in. So a chain of such calls, however long, does not add to the machine's stack, unless a call in it has more arguments than its function takes: the extra arguments are kept until that function gives its value.
 
@@ -128,14 +140,13 @@ The arguments are evaluated before the primitive looks at any of them. An argume
 | 5 | `lt` | `a b` | 1 if `a` is before `b` in the order of section 5.1, else 0 |
 | 6 | `eq` | `a b` | 1 if `a` and `b` are equal by section 5.2, else 0 |
 | 7 | `empty` | none | the map with no keys |
-| 8 | `get` | map `m`, key `k`, `d` | the value of `k` in `m`, or `d` if it has none |
-| 9 | `put` | map `m`, key `k`, `v` | a map as `m` but with `k` set to `v` |
-| 10 | `entries` | map `m` | the list of the blocks `[key, value]` of `m`, one for each key, keys in increasing order |
-| 11 | `length` | bytes `s` | how many bytes `s` has |
-| 12 | `at` | bytes `s`, integer `i` | byte `i` of `s`, as an integer. Error unless `0 ≤ i < length s` |
-| 13 | `slice` | bytes `s`, integers `i j` | bytes `i` up to but not including `j`. Error unless `0 ≤ i ≤ j ≤ length s` |
-| 14 | `join` | a list `l` of bytes | the bytes of all of them, one after another. `[]` gives `<>`. Error if `l` is not a list or an item is not bytes |
-| 15 | `pack` | a list `l` of integers | the bytes with those numbers. Error if `l` is not a list or an item is not an integer from 0 to 255 |
+| 8 | `put` | map `m`, key `k`, `v` | a map as `m` but with `k` set to `v` |
+| 9 | `entries` | map `m` | the list of the blocks `[key, value]` of `m`, one for each key, keys in increasing order |
+| 10 | `length` | bytes `s` | how many bytes `s` has |
+| 11 | `at` | bytes `s`, integer `i` | byte `i` of `s`, as an integer. Error unless `0 ≤ i < length s` |
+| 12 | `slice` | bytes `s`, integers `i j` | bytes `i` up to but not including `j`. Error unless `0 ≤ i ≤ j ≤ length s` |
+| 13 | `join` | a list `l` of bytes | the bytes of all of them, one after another. `[]` gives `<>`. Error if `l` is not a list or an item is not bytes |
+| 14 | `pack` | a list `l` of integers | the bytes with those numbers. Error if `l` is not a list or an item is not an integer from 0 to 255 |
 
 So `div(-7, 2)` is -4 and `mod(-7, 2)` is 1; `div(7, -2)` is -4 and `mod(7, -2)` is -1. `slice(<61 62 63>, 1, 3)` is `<62 63>`, and `slice(s, i, i)` is `<>`.
 
@@ -165,9 +176,9 @@ A function is an error only when the comparison reaches it, even when `a` and `b
 
 ### 5.3 Maps
 
-A **key** is an integer, bytes, or a block whose items are all keys. `get` and `put` given a key that holds a function or a map anywhere in it end with an error, whatever the map holds. Two keys are the same when neither comes before the other.
+A **key** is an integer, bytes, or a block whose items are all keys. `put` and `lookup` given a key that holds a function or a map anywhere in it end with an error, whatever the map holds. Two keys are the same when neither comes before the other.
 
-`get` and `put` check first that `m` is a map, then the key. A map's values may be any values. `put` leaves `m` as it was.
+`put` and `lookup` check first that `m` is a map, then the key. A map's values may be any values. `put` leaves `m` as it was.
 
 ## 6. Examples
 
@@ -213,6 +224,15 @@ With the input `[1, [2, [3, []]]]` it gives 6. With the input 4 it is an error: 
 | `[2]` | -1 | no case 2 |
 | `[[], 1]` | error | the subject is not an integer |
 
+**Looking up.** The body of the entry, of arity 1. The map is in slot 1, and in `found` its value is in slot 2:
+
+    let (prim put (prim empty) (lit <61>) (lit 4))
+        (lookup (local 1) (lit <61>)
+                (prim add (local 2) (lit 1))
+                (lit 0))
+
+It gives 5. With `<62>` as the key of the `lookup` it gives 0. With `(local 1)` replaced by `(lit 7)` it is an error.
+
 **A value that needs itself.** `0 (arity 0): prim add (global 0) (lit 1)`: any use of `global 0` is an error.
 
 ## 7. Resources
@@ -223,23 +243,15 @@ A run uses a **stack** for work that waits: calls not in tail position, parts wh
 
 Whoever starts a run may also give it a time limit. A run over it ends with a resource limit. An implementation may end a run the same way if it runs out of any other resource, such as memory for values.
 
-## 8. Planned: looking up a key
+## 8. Binary format of programs
 
-This form is planned but not certain: it is to be kept only if it is measured to gain enough. It is no part of the machine until then. `get` stays in either case.
-
-`lookup m k found missing` evaluates `m`, then `k`, and checks them as `get` does. If `m` has `k`, it evaluates `found` with one more slot holding the value, as in `let`. If not, it evaluates `missing`, with no more slot. In tail position both are in tail position; at a fall point both are fall points.
-
-If added, it takes the next form tag, `0b`, followed by `m`, `k`, `found`, `missing`.
-
-## 9. Binary format of programs
-
-### 9.1 Numbers
+### 8.1 Numbers
 
 A **magnitude** is a whole number from 0 up, written in groups of 7 bits, the least significant group first, one group to a byte, with the top bit set on every byte but the last. The last byte is not zero unless it is the only one, so each number has one encoding. 300 is `ac 02`.
 
 A **position** is a magnitude used as a number that is part of a program: a count, arity, slot, item, label, primitive or definition number. An implementation accepts positions up to 2^53 − 1 at least, and may refuse larger ones, saying why. Integer constants have no limit.
 
-### 9.2 Layout
+### 8.2 Layout
 
 A program is:
 
@@ -262,6 +274,7 @@ A form is a tag byte and its parts, in this order:
 | `08` | `field` | item number, then `e` |
 | `09` | `switch` | `e`, then `n`, then `n` times a label and its body, then the default |
 | `0a` | `fall` | nothing |
+| `0b` | `lookup` | `m`, `k`, `found`, `missing` |
 
 A switch's labels are written in increasing order.
 
@@ -273,13 +286,13 @@ A constant is a tag byte and:
 | `01` | integer, negative | magnitude of its absolute value, at least 1 |
 | `02` | bytes | count, then that many bytes |
 
-### 9.3 What a reader refuses
+### 8.3 What a reader refuses
 
 With a message that gives the reason: a first byte that is not `00`; a form, constant or primitive number not listed; a magnitude not in its shortest form; negative zero; bytes that end too early, or go on after the entry; a `global` or entry number not less than `count`; an entry whose arity is not 1; labels not in increasing order; `fall` not at a fall point.
 
 A reader does not check slot or item numbers. A bad one is an error of the run that reaches it.
 
-### 9.4 Examples
+### 8.4 Examples
 
 The sum of a list, from section 6:
 
@@ -303,6 +316,21 @@ A program that doubles item 1 of its input when item 0 is 0, and gives 0 otherwi
     00
 
 With the input `[0, 21]` it gives 42.
+
+The program of "Looking up" in section 6:
+
+    00 01 01
+    05                             let
+       06 08                         prim put
+          06 07                        prim empty
+          00 02 01 61                  lit <61>
+          00 00 04                     lit 4
+       0b                            lookup
+          01 01                        local 1
+          00 02 01 61                  lit <61>
+          06 00 01 02 00 00 01         prim add (local 2) (lit 1)
+          00 00 00                     lit 0
+    00
 
 ## Appendix: moving values in and out
 

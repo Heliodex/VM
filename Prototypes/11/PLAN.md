@@ -7,7 +7,7 @@ An L3-only machine and toolchain. Prototype 10 stays as it is. The machine is sp
 1. L3 only: L2 is left behind.
 2. Records, tuples and constructors are flat blocks with direct field access. The empty list and pairs are blocks too, of none and of two, so the machine's values are integers, bytes, blocks, maps and functions. Tags are the compiler's: a constructor is a block with its tag as the first item, and the machine has no constructors of its own.
 3. The machine has a type of **bytes** and no strings. `Str` is L3's: bytes that it keeps valid UTF-8. The machine knows nothing of text or Unicode. The language still counts code points.
-4. A map's values are not wrapped in `Some`.
+4. A map's values are not wrapped in `Some`. The machine looks a key up with the form `lookup` and has no `get` primitive; `map.get` and `map.has` are library functions on `lookup`. Taken before measuring: see "Maps".
 5. A switch on an integer, used for a constructor's tag, with the compiler grouping arms.
 6. The machine keeps its own stack, if that is not a major cost in complexity.
 7. No fuel in the language, `test fuel n:` included.
@@ -18,7 +18,7 @@ An L3-only machine and toolchain. Prototype 10 stays as it is. The machine is sp
 
 **What may be in the machine:** an operation belongs to it only if it can be described without naming a language or an outside standard. What matters for speed is an ordinary part of the machine's specification, which every runtime provides: there are no jets and no hints from a language.
 
-**When a change is kept:** if it saves at least 5% of time or memory on one of the measured programs, and costs no more than 5% on any of the others. Otherwise it is dropped. Removals (L2, fuel) are exempt, and the own stack keeps its own measure (below).
+**When a change is kept:** if it saves at least 5% of time or memory on one of the measured programs, and costs no more than 5% on any of the others. Otherwise it is dropped. Removals (L2, fuel) are exempt, and the own stack keeps its own measure (below). The rule does not decide `lookup` and the unwrapped values for now: they are to be measured later.
 
 ## Findings
 
@@ -27,7 +27,7 @@ An L3-only machine and toolchain. Prototype 10 stays as it is. The machine is sp
 | Strings as bytes | literals: 42% of allocations, 6% of steps | From literals being constants. Computed strings are about 6%. Measured for packed strings; bytes are not measured. |
 | Flat products | 12% of allocations; 3.5% of steps (the `tail`s) | A 2-field record is one allocation before and after, and a larger one after. |
 | Switch | 13% of steps | Constructor tags only. Lists and numbers are unaffected. |
-| Map values unwrapped | nothing as it stands | It moves the allocation from `put` (80k) to a `get` that finds (104k). See below. |
+| Map values unwrapped, `lookup` | not known | By itself it moves the allocation from `put` (80k) to a `get` that finds (at most 104k, `has` included). See "Maps". |
 | Own stack | no speed | Lifts a real limit: recursion over 100,000 items, or `..` on a string that long, fails today. |
 | No fuel | little or nothing | A step count stays, for measuring only. |
 
@@ -114,7 +114,11 @@ The machine's bytes are an immutable run of bytes, held in Go as a `string`, so 
 
 ### Maps
 
-`get` as it is hands out the stored `Some`. Unwrapped, it must build one for each key found. So the lowering should also handle `match map.get m k` and `option.or_else d (map.get m k)` without building an `Option`, with a form that looks a key up and either binds the value or takes the other branch. `has` uses it too. Without this, leave the wrapper.
+- The form `lookup m k found missing` of `SPEC.md` replaces the primitive `get`. A value is stored as it is.
+- `map.get` and `map.has` are built into the map's library file on `lookup`: `get` gives `Some` of what is found or `None`, `has` gives `True` or `False`. `map.entries` is the primitive, with nothing to unwrap.
+- `map.get` builds a `Some` for each key found. So that this is not only the old allocation moved, the lowering turns `match map.get m k`, with arms for `Some` and `None`, and `option.or_else d (map.get m k)` into `lookup` itself, building no `Option`. `d` is still evaluated first, as an argument is.
+- The Go code that makes and reads maps (`property.go`, and the showing of values) stops wrapping.
+- **To measure later.** Whether this gains is not known. After step 13, and again at the end, compare allocations, steps and time on the self-compile and words with what they were before it. The 5% rule does not decide it for now.
 
 ### Own stack
 
@@ -142,10 +146,17 @@ Prototype 11 starts as a copy of Prototype 10, seed included, and changes in ste
 3. `P10_SEED_WRITE=1` (renamed) rebuilds the seed to its fixed point;
 4. the old form is removed.
 
-Three places need care:
+Four places need care:
 
-- **Numbering.** The program format of `SPEC.md` numbers its tags and primitives densely from 0, unlike the old seed, and is done at step 13, when no primitive or form is left to remove. Until then new ones take unused numbers. The two formats differ in their first byte. In that step the reader takes both, the writer writes only the new, and the compiler's sources get the new primitive numbers. The primitive numbers in what a seed compiles are its own, so the linker reads them by the format its seed was in. The first generation is read by the old numbers and written in the new format, the second is the fixed point, and then the old reader goes.
+- **Numbering.** The program format of `SPEC.md` numbers its tags and primitives densely from 0, unlike the old seed, and is done at step 14, when no primitive or form is left to remove. Until then new ones take unused numbers. The two formats differ in their first byte. In that step the reader takes both, the writer writes only the new, and the compiler's sources get the new primitive numbers. The primitive numbers in what a seed compiles are its own, so the linker reads them by the format its seed was in. The first generation is read by the old numbers and written in the new format, the second is the fixed point, and then the old reader goes.
 
+- **Maps.** The seed looks up with `get` and stores values in `Some`, and it types the library by its own built-ins, so the built-ins and `std/map.l3` cannot change under it together. At step 13:
+  1. the machine gets `lookup`, keeping `get`, and the compiler learns to carry it to the module without using it; the seed is rebuilt;
+  2. the built-ins change (`get` and `has` on `lookup`, `put` storing the value, `entries` giving plain pairs). One generation of the seed is written with `std/map.l3` as it was. It is not a fixed point: it still calls `get` and wraps, in all its stages alike;
+  3. `std/map.l3` loses `unwrap` and its own `entries` and `has`, the Go code stops wrapping, and the seed is rebuilt to its fixed point, which uses `lookup` only;
+  4. `get` is removed from the machine.
+
+  Step 2 needs the seed test to write a single generation on request.
 - **Strings.** The old seed builds literals as lists under the tag 2^30 and reads them with `payload`. While it is in use, let that `con` give bytes and that `payload` give the list back. The Go code that reads strings out of the compiler's output, names among them, takes bytes.
 - **The patterns** are new syntax, so the compiler's own sources and the library can use them only once the seed compiles them: first the compiler learns them without using them, the seed is rebuilt, and then they are used.
 - **Blocks.** The old seed's `con` and chains of cells stay until the new seed emits `make` with the tag first. The first generation is still laid out as cells but emits blocks; the second is flat. The Go readers must take either until the old seed is gone.
@@ -166,8 +177,8 @@ Each step ends with `go test ./...` passing, the seed a fixed point, the recorde
 10. String literals as constants.
 11. Patterns on a `Str`, with the forms and primitives there are: the parser, types, coverage and lowering. Outcomes change only where new cases are added.
 12. The library, `ty.short`, `ty.isRigid` and whatever else in the compiler reads a string through `str.chars`, on the patterns or the primitives.
-13. Renumber the program format as in `SPEC.md`.
-14. Maps: the lookup form first, then unwrap the values.
+13. Maps: `lookup`, unwrapped values, `get` removed, as under Bootstrap; then the lowering's two shortcuts. Count before and after.
+14. Renumber the program format as in `SPEC.md`.
 15. Measure again; bring `SPEC.md` up to date, and write `DESIGN.md` and the README.
 
 `str.of` returning `Option Str` is done in Prototype 10, so it comes with the copy of step 1.
@@ -183,6 +194,7 @@ Each step ends with `go test ./...` passing, the seed a fixed point, the recorde
 - **Bytes** may make word-by-word programs no faster, or slower, since decoding is in L3.
 - **Valid UTF-8 is a promise of L3's,** not of the machine's. Only the library may make a `Str` from bytes, and a slice must not cut a code point.
 - **Retention.** A program that keeps small slices of many large strings can use far more memory than its values appear to need.
+- **Maps are changed without a measured gain.** A program that keeps the `Option` of `map.get` allocates at each key found, where it did at each `put`.
 - **The figures are from three programs**, one of them the compiler. Other programs may mix differently.
 
 ## Open questions
@@ -190,6 +202,6 @@ Each step ends with `go test ./...` passing, the seed a fixed point, the recorde
 1. **Decided:** `str.of` gives `Option Str`, `None` for a list with a number that is no code point (negative, above 0x10FFFF, or a surrogate), so a `Str` holds only code points. Done in Prototype 10. For Prototype 11 this keeps its bytes valid UTF-8.
 2. **Resolved:** faster reading of strings. A program walks a `Str` without building a list by the patterns of decision 11.
 3. Take the two cheap changes of step 5? Suggested: yes.
-4. Maps: build the lookup form, or drop the unwrapping? Suggested: build it, last, and drop it if it gains nothing.
+4. **Decided:** `lookup` is built and replaces `get`, and is measured later.
 5. **Resolved:** a small slice may keep a large run alive until measuring shows a need to copy.
 6. **Resolved:** the 5% rule does not apply to bytes, which the patterns need.
