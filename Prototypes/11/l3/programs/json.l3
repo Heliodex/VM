@@ -6,20 +6,19 @@ use list
 use str
 
 ; The line and column of the character that many in.
-place : [Int] -> Int -> Int -> Int -> (Int, Int)
-place l n line col =
-	match l
-		c :: rest if n != 0 =>
-			if c == '\n' then
-				place rest (n - 1) (line + 1) 1
-			else
-				place rest (n - 1) line (col + 1)
-		_ => (line, col)
+place : Int -> Int -> Int -> [Int] -> (Int, Int)
+place n line col match
+	c :: rest if n != 0 =>
+		if c == '\n' then
+			place (n - 1) (line + 1) 1 rest
+		else
+			place (n - 1) line (col + 1) rest
+	_ => (line, col)
 
 report : [Int] -> [Int] -> Str -> Str
 report source left why =
-	let (line, column) = place source (list.length source - list.length left) 1 1
-	str.join "" ["line ", str.show_int line, ", column ", str.show_int column, ": ", why]
+	let (line, column) = place (list.length source - list.length left) 1 1 source
+	`line {str.show_int line}, column {str.show_int column}: {why}`
 
 pub main : Str -> Result Str Str
 main source =

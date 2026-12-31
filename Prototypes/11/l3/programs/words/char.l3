@@ -8,12 +8,9 @@ pub(all) type Kind =
 	; Part of a word only between two letters.
 	| Apostrophe
 
-within : Int -> Int -> Int -> Bool
-within lo hi c = lo <= c <= hi
-
 asciiKind : Int -> Kind
 asciiKind c =
-	if within 'a' 'z' c or within '0' '9' c or within 'A' 'Z' c then
+	if 'a' <= c <= 'z' or '0' <= c <= '9' or 'A' <= c <= 'Z' then
 		Kind.Letter
 	else if c == '\'' then
 		Kind.Apostrophe
@@ -24,13 +21,12 @@ asciiKind c =
 otherKind : Int -> Kind
 otherKind c =
 	match c
-		170 => Kind.Letter
+		; the feminine and masculine ordinals and the micro sign
+		170 | 181 | 186 => Kind.Letter
 		; soft hyphen
 		173 => Kind.Joiner
-		181 => Kind.Letter
-		186 => Kind.Letter
-		215 => Kind.Separator
-		247 => Kind.Separator
+		; the multiplication and division signs
+		215 | 247 => Kind.Separator
 		; Greek question mark and middle dot, Arabic punctuation, danda
 		894 | 903
 		| 1548 | 1563 | 1567 | 1748
@@ -43,15 +39,15 @@ otherKind c =
 		65279 => Kind.Separator
 		_ if c < 192 => Kind.Separator
 		; general punctuation to the arrows and symbols
-		_ if within 8192 11263 c => Kind.Separator
+		_ if 8192 <= c <= 11263 => Kind.Separator
 		; CJK punctuation
-		_ if within 12288 12351 c => Kind.Separator
+		_ if 12288 <= c <= 12351 => Kind.Separator
 		; variation selectors
-		_ if within 65024 65039 c => Kind.Joiner
+		_ if 65024 <= c <= 65039 => Kind.Joiner
 		; full width punctuation
-		_ if within 65280 65295 c or within 65306 65312 c or within 65339 65344 c or within 65371 65381 c => Kind.Separator
+		_ if 65280 <= c <= 65295 or 65306 <= c <= 65312 or 65339 <= c <= 65344 or 65371 <= c <= 65381 => Kind.Separator
 		; emoji
-		_ if within 126976 129791 c => Kind.Separator
+		_ if 126976 <= c <= 129791 => Kind.Separator
 		_ => Kind.Letter
 
 pub kind : Int -> Kind
@@ -59,19 +55,13 @@ kind c = if c < 128 then asciiKind c else otherKind c
 
 pub lower : Int -> Int
 lower c =
-	if c < 'A' then
-		c
-	else if c <= 'Z' then
+	if 'A' <= c <= 'Z' then
 		c + 32
 	else if c < 192 then
 		c
-	else if within 192 222 c then
-		if c == 215 then c else c + 32
-	else if within 913 939 c then
-		if c == 930 then c else c + 32
-	else if within 1040 1071 c then
+	else if 192 <= c <= 222 and c != 215 or 913 <= c <= 939 and c != 930 or 1040 <= c <= 1071 then
 		c + 32
-	else if within 1024 1039 c then
+	else if 1024 <= c <= 1039 then
 		c + 80
 	else
 		c

@@ -19,16 +19,16 @@ isDigit : Int -> Bool
 isDigit c = '0' <= c <= '9'
 
 ; The number's characters are gathered, the last first.
-more : [Int] -> [Int] -> ([Int], [Int])
-more l acc =
+gather : [Int] -> [Int] -> ([Int], [Int])
+gather l acc =
 	match l
-		c :: rest if isDigit c => more rest (c :: acc)
+		c :: rest if isDigit c => gather rest (c :: acc)
 		_ => (acc, l)
 
 digits : [Int] -> [Int] -> Result ([Int], [Int]) Error
 digits l acc =
 	match l
-		c :: _ if isDigit c => Ok (more l acc)
+		c :: _ if isDigit c => Ok (gather l acc)
 		_ => Err (l, "a digit is missing")
 
 integer : [Int] -> [Int] -> Result ([Int], [Int]) Error
@@ -46,15 +46,13 @@ fraction l acc =
 exponent : [Int] -> [Int] -> Result ([Int], [Int]) Error
 exponent l acc =
 	match l
-		'e' :: rest => signed rest ('e' :: acc)
-		'E' :: rest => signed rest ('E' :: acc)
+		(('e' | 'E') as e) :: rest => signed rest (e :: acc)
 		_ => Ok (acc, l)
 
 signed : [Int] -> [Int] -> Result ([Int], [Int]) Error
 signed l acc =
 	match l
-		'+' :: rest => digits rest ('+' :: acc)
-		'-' :: rest => digits rest ('-' :: acc)
+		(('+' | '-') as sign) :: rest => digits rest (sign :: acc)
 		_ => digits l acc
 
 number : [Int] -> Read
@@ -88,20 +86,13 @@ item l depth =
 		'"' :: rest =>
 			let (text, left) = jstring.string rest ?
 			Ok (v.Json.JStr text, left)
-		'[' :: rest =>
+		(('[' | '{') as open) :: rest =>
 			if depth < 5000 then
-				let inner = ws rest
-				match inner
-					']' :: left => Ok (v.Json.JArr [], left)
-					_ => elements inner (depth + 1) []
-			else
-				Err (l, "nested too deeply")
-		'{' :: rest =>
-			if depth < 5000 then
-				let inner = ws rest
-				match inner
-					'}' :: left => Ok (v.Json.JObj [], left)
-					_ => members inner (depth + 1) []
+				match (open, ws rest)
+					('[', ']' :: left) => Ok (v.Json.JArr [], left)
+					('{', '}' :: left) => Ok (v.Json.JObj [], left)
+					('[', inner) => elements inner (depth + 1) []
+					(_, inner) => members inner (depth + 1) []
 			else
 				Err (l, "nested too deeply")
 		'n' :: _ => word l "null" v.Json.JNull

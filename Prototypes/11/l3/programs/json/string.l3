@@ -2,72 +2,53 @@
 use list
 use str
 
-; The next character, or -1 at the end.
-peek : [Int] -> Int
-peek match
-	c :: _ => c
-	[] => -1
-
-within : Int -> Int -> Int -> Bool
-within lo hi c = lo <= c <= hi
-
 hexDigit : Int -> Int
 hexDigit c =
-	if within '0' '9' c then
+	if '0' <= c <= '9' then
 		c - '0'
-	else if within 'a' 'f' c then
+	else if 'a' <= c <= 'f' then
 		c - 87
-	else if within 'A' 'F' c then
+	else if 'A' <= c <= 'F' then
 		c - 55
 	else
 		-1
 
-hex : [Int] -> Int -> Int -> Result (Int, [Int]) ([Int], Str)
-hex l n acc =
+; The value of the next n hex digits, ahead of which acc was read.
+hex : Int -> Int -> [Int] -> Result (Int, [Int]) ([Int], Str)
+hex n acc l =
 	if n == 0 then
 		Ok (acc, l)
 	else
-		let d = hexDigit (peek l)
-		if d < 0 then
-			Err (l, "\\u needs four hex digits")
-		else
-			hex (list.drop 1 l) (n - 1) (acc * 16 + d)
+		match l
+			c :: rest if hexDigit c >= 0 => hex (n - 1) (acc * 16 + hexDigit c) rest
+			_ => Err (l, "\\u needs four hex digits")
 
 ; The code point of a \u escape, after the u, is hex's four digits. A high surrogate takes the low one that follows it.
 surrogate : Int -> [Int] -> Result (Int, [Int]) ([Int], Str)
 surrogate c after =
 	match after
-		'\\' :: 'u' :: more if within 55296 56319 c =>
-			let (d, rest) = hex more 4 0 ?
-			if within 56320 57343 d then
+		'\\' :: 'u' :: more if 55296 <= c <= 56319 =>
+			let (d, rest) = hex 4 0 more ?
+			if 56320 <= d <= 57343 then
 				Ok (65536 + (c - 55296) * 1024 + (d - 56320), rest)
 			else
 				Ok (c, after)
 		_ => Ok (c, after)
 
-; The character a one-letter escape stands for, or -1.
-simple : Int -> Int
-simple match
-	'"' => '"'
-	'\\' => '\\'
-	'/' => '/'
-	'b' => 8
-	'f' => 12
-	'n' => '\n'
-	'r' => '\r'
-	't' => '\t'
-	_ => -1
-
+; What an escape stands for, from after its backslash.
 escaped : [Int] -> Result (Int, [Int]) ([Int], Str)
 escaped l =
 	match l
 		'u' :: digits =>
-			match hex digits 4 0
-				Ok (c, after) => surrogate c after
-				Err e => Err e
-		_ =>
-			let s = simple (peek l)
-			if s < 0 then Err (l, "unknown escape") else Ok (s, list.drop 1 l)
+			let (c, after) = hex 4 0 digits ?
+			surrogate c after
+		(('"' | '\\' | '/') as c) :: rest => Ok (c, rest)
+		'b' :: rest => Ok (8, rest)
+		'f' :: rest => Ok (12, rest)
+		'n' :: rest => Ok ('\n', rest)
+		'r' :: rest => Ok ('\r', rest)
+		't' :: rest => Ok ('\t', rest)
+		_ => Err (l, "unknown escape")
 
 body : [Int] -> [Int] -> Result (Str, [Int]) ([Int], Str)
 body l acc =
@@ -80,9 +61,8 @@ body l acc =
 				None => Err (l, "the string that ends here has half a surrogate pair")
 		c :: _ if c < 32 => Err (l, "a control character in a string must be escaped")
 		'\\' :: rest =>
-			match escaped rest
-				Ok (c, after) => body after (c :: acc)
-				Err e => Err e
+			let (c, after) = escaped rest ?
+			body after (c :: acc)
 		c :: rest => body rest (c :: acc)
 
 pub string : [Int] -> Result (Str, [Int]) ([Int], Str)

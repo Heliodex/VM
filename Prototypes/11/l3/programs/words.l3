@@ -15,34 +15,32 @@ add word counts =
 			let w = word |> list.reverse |> str.of |> option.or_else ""
 			map.put counts w (1 + option.or_else 0 (map.get counts w))
 
-scan : [Int] -> [Int] -> Map Str Int -> Map Str Int
-scan text word counts =
-	match text
-		[] => add word counts
-		c :: rest =>
-			match char.kind c
-				char.Kind.Letter => scan rest (char.lower c :: word) counts
-				char.Kind.Joiner => scan rest (if word == [] then word else c :: word) counts
-				char.Kind.Apostrophe =>
-					match (word, rest)
-						(_ :: _, next :: _) if char.kind next == char.Kind.Letter => scan rest ('\'' :: word) counts
-						_ => scan rest [] (add word counts)
-				char.Kind.Separator => scan rest [] (add word counts)
+scan : [Int] -> Map Str Int -> [Int] -> Map Str Int
+scan word counts match
+	[] => add word counts
+	c :: rest =>
+		match char.kind c
+			char.Kind.Letter => scan (char.lower c :: word) counts rest
+			char.Kind.Joiner => scan (if word == [] then word else c :: word) counts rest
+			char.Kind.Apostrophe =>
+				match (word, rest)
+					(_ :: _, next :: _) if char.kind next == char.Kind.Letter => scan ('\'' :: word) counts rest
+					_ => scan [] (add word counts) rest
+			char.Kind.Separator => scan [] (add word counts) rest
 
 count : Str -> [(Str, Int)]
-count text = map.entries (scan (str.chars text) [] map.empty)
+count text = map.entries (scan [] map.empty (str.chars text))
 
 ; The output, built from its end: the pairs are given the last first.
-write : [(Str, Int)] -> [Int] -> [Int]
-write pairs rest =
-	match pairs
-		[] => rest
-		(word, n) :: more => write more (str.chars (str.show_int n) ++ ('\t' :: str.chars word ++ ('\n' :: rest)))
+write : [Int] -> [(Str, Int)] -> [Int]
+write rest match
+	[] => rest
+	(word, n) :: more => write (str.chars (str.show_int n) ++ ('\t' :: str.chars word ++ ('\n' :: rest))) more
 
 pub main : Str -> Str
 main text =
 	let sorted = list.sort_by (\(_, a) (_, b) -> a > b) (count text)
-	option.or_else "" (str.of (write (list.reverse sorted) []))
+	option.or_else "" (str.of (write [] (list.reverse sorted)))
 
 test main "" == ""
 test main " .,\n" == ""

@@ -5,13 +5,12 @@ use option
 use str
 
 backOnto : [Int] -> [Int] -> [Int]
-backOnto back rest =
-	match back
-		[] => rest
-		c :: more => backOnto more (c :: rest)
+backOnto rest match
+	[] => rest
+	c :: more => backOnto (c :: rest) more
 
 text : Str -> [Int] -> [Int]
-text s rest = backOnto (list.reverse (str.chars s)) rest
+text s rest = backOnto rest (list.reverse (str.chars s))
 
 spaces : Int -> [Int] -> [Int]
 spaces n rest = if n == 0 then rest else spaces (n - 1) (' ' :: rest)
@@ -48,50 +47,46 @@ escape c rest =
 		c :: rest
 
 escapes : [Int] -> [Int] -> [Int]
-escapes back rest =
-	match back
-		[] => rest
-		c :: more => escapes more (escape c rest)
+escapes rest match
+	[] => rest
+	c :: more => escapes (escape c rest) more
 
 quoted : Str -> [Int] -> [Int]
-quoted s rest = '"' :: escapes (list.reverse (str.chars s)) ('"' :: rest)
+quoted s rest = '"' :: escapes ('"' :: rest) (list.reverse (str.chars s))
 
-write : v.Json -> Int -> [Int] -> [Int]
-write value ind rest =
-	match value
-		v.Json.JNull => text "null" rest
-		v.Json.JBool b => text (if b then "true" else "false") rest
-		v.Json.JNum s => text s rest
-		v.Json.JStr s => quoted s rest
-		v.Json.JArr [] => text "[]" rest
-		v.Json.JArr items =>
-			let close = '\n' :: spaces ind (']' :: rest)
-			'[' :: '\n' :: elements (list.reverse items) (ind + 2) close
-		v.Json.JObj [] => text "{}" rest
-		v.Json.JObj items =>
-			let close = '\n' :: spaces ind ('}' :: rest)
-			'{' :: '\n' :: members (list.reverse items) (ind + 2) close
+write : Int -> [Int] -> v.Json -> [Int]
+write ind rest match
+	v.Json.JNull => text "null" rest
+	v.Json.JBool b => text (if b then "true" else "false") rest
+	v.Json.JNum s => text s rest
+	v.Json.JStr s => quoted s rest
+	v.Json.JArr [] => text "[]" rest
+	v.Json.JArr items =>
+		let close = '\n' :: spaces ind (']' :: rest)
+		'[' :: '\n' :: elements (ind + 2) close (list.reverse items)
+	v.Json.JObj [] => text "{}" rest
+	v.Json.JObj items =>
+		let close = '\n' :: spaces ind ('}' :: rest)
+		'{' :: '\n' :: members (ind + 2) close (list.reverse items)
 
-elements : [v.Json] -> Int -> [Int] -> [Int]
-elements back ind rest =
-	match back
-		[] => rest
-		value :: others =>
-			let line = spaces ind (write value ind rest)
-			match others
-				[] => line
-				_ => elements others ind (',' :: '\n' :: line)
+elements : Int -> [Int] -> [v.Json] -> [Int]
+elements ind rest match
+	[] => rest
+	value :: others =>
+		let line = spaces ind (write ind rest value)
+		match others
+			[] => line
+			_ => elements ind (',' :: '\n' :: line) others
 
-members : [(Str, v.Json)] -> Int -> [Int] -> [Int]
-members back ind rest =
-	match back
-		[] => rest
-		(name, value) :: others =>
-			let after = ':' :: ' ' :: write value ind rest
-			let line = spaces ind (quoted name after)
-			match others
-				[] => line
-				_ => members others ind (',' :: '\n' :: line)
+members : Int -> [Int] -> [(Str, v.Json)] -> [Int]
+members ind rest match
+	[] => rest
+	(name, value) :: others =>
+		let after = ':' :: ' ' :: write ind rest value
+		let line = spaces ind (quoted name after)
+		match others
+			[] => line
+			_ => members ind (',' :: '\n' :: line) others
 
 pub print : v.Json -> Str
-print value = option.or_else "" (str.of (write value 0 ['\n']))
+print value = option.or_else "" (str.of (write 0 ['\n'] value))
