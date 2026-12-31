@@ -8,6 +8,36 @@ import (
 )
 
 type (
+	// valueWork is something left to read of a value: a slot, or what follows the key or the value of a map's entry.
+	valueWork struct {
+		dst    *Value
+		m      *mapRead
+		hasKey bool
+	}
+
+	// mapRead is a map whose entries are being read, left of them still to go.
+	mapRead struct {
+		dst            *Value
+		m              *Map
+		key, val, last Value
+		left           int
+	}
+
+	// formWork is a form whose parts are being read. A switch has its count of cases still to come when cases is below 0.
+	formWork struct {
+		op           Op
+		index, tag   int
+		kids         []*Node
+		labels       []int
+		count, cases int
+	}
+
+	// writeWork is something left to write of a form: a form, or a number that stands between forms.
+	writeWork struct {
+		n   *Node
+		num int
+	}
+
 	// ---- reading
 	reader struct {
 		s []byte
@@ -156,6 +186,11 @@ func (r *reader) pos(what string) (int, error) {
 		return 0, err
 	}
 
+	// Past nine groups a number is past any position, and working it out would cost time that grows with its square.
+	if len(groups) > 9 {
+		return 0, fmt.Errorf("binary: %s is past 2^53 - 1, the largest position", what)
+	}
+
 	v := bigOf(groups)
 	if !v.IsInt64() || v.Int64() > maxPos {
 		return 0, fmt.Errorf("binary: %s is past 2^53 - 1, the largest position", what)
@@ -232,144 +267,183 @@ func (w *writer) pos(n int) error {
 	return nil
 }
 
+// value writes a value. What is still to be written is kept in a slice, not on Go's stack, so a value of any depth can be written.
 func (w *writer) value(v Value) error {
-	switch x := v.(type) {
-	case *Cell:
-		w.buf = append(w.buf, vCell)
+	todo := []Value{v}
 
-		if err := w.value(x.Head); err != nil {
-			return err
-		}
+	for len(todo) > 0 {
+		v, todo = todo[len(todo)-1], todo[:len(todo)-1]
 
-		return w.value(x.Tail)
-	case *Block:
-		w.buf = append(w.buf, vBlock)
+		switch x := v.(type) {
+		case *Cell:
+			w.buf = append(w.buf, vCell)
+			todo = append(todo, x.Tail, x.Head)
+		case *Block:
+			w.buf = append(w.buf, vBlock)
 
-		w.mag(uint64(len(x.Fields)))
+			w.mag(uint64(len(x.Fields)))
 
-		for _, f := range x.Fields {
-			if err := w.value(f); err != nil {
-				return err
+			for _, f := range slices.Backward(x.Fields) {
+				todo = append(todo, f)
 			}
+		case Bytes:
+			w.buf = append(w.buf, vBytes)
+
+			w.mag(uint64(len(x)))
+
+			w.buf = append(w.buf, x...)
+		case *Fn:
+			return errors.New("binary: a function has no binary form")
+		case *Map:
+			w.buf = append(w.buf, vMap)
+
+			w.mag(uint64(x.Len()))
+
+			from := len(todo)
+
+			x.Each(func(key, val Value) bool {
+				todo = append(todo, key, val)
+
+				return true
+			})
+			slices.Reverse(todo[from:])
+		case *big.Int, Small:
+			w.integer(v, vPos, vNeg)
+		case NilT:
+			w.buf = append(w.buf, vNil)
 		}
-	case Bytes:
-		w.buf = append(w.buf, vBytes)
-
-		w.mag(uint64(len(x)))
-
-		w.buf = append(w.buf, x...)
-	case *Fn:
-		return errors.New("binary: a function has no binary form")
-	case *Map:
-		w.buf = append(w.buf, vMap)
-
-		w.mag(uint64(x.Len()))
-
-		var err error
-
-		x.Each(func(key, val Value) bool {
-			if err = w.value(key); err == nil {
-				err = w.value(val)
-			}
-
-			return err == nil
-		})
-
-		return err
-	case *big.Int, Small:
-		w.integer(v, vPos, vNeg)
-	case NilT:
-		w.buf = append(w.buf, vNil)
 	}
 
 	return nil
 }
 
+// value reads a value. What is still to be read is kept in a slice, not on Go's stack, so a value of any depth can be read.
 func (r *reader) value() (Value, error) {
-	t, err := r.byteOf("a value")
-	if err != nil {
-		return nil, err
+	var out Value
+
+	todo := []valueWork{{dst: &out}}
+	// wanted is how many values are still to be read into a slot. Each takes a byte at least, so no count makes room for more than the bytes can hold.
+	wanted := 1
+
+	// room is n more slots to be read, unless the bytes cannot hold them.
+	room := func(n int) error {
+		if n > len(r.s)-r.p-wanted {
+			return errors.New("binary: the bytes end before a value is complete")
+		}
+
+		wanted += n
+
+		return nil
 	}
 
-	switch t {
-	case vNil:
-		return NIL, nil
-	case vCell:
-		h, err := r.value()
+	for len(todo) > 0 {
+		work := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+
+		if m := work.m; m != nil {
+			if !work.hasKey {
+				if !isKey(m.key) {
+					return nil, errors.New("binary: a map key has no function or map in it")
+				}
+
+				if m.last != nil && !before(m.last, m.key) {
+					return nil, errors.New("binary: the keys of a map are in increasing order")
+				}
+
+				todo = append(todo, {m: m, hasKey: true}, {dst: &m.val})
+
+				continue
+			}
+
+			m.m, m.last = m.m.Put(m.key, m.val), m.key
+
+			if m.left--; m.left > 0 {
+				todo = append(todo, {m: m}, {dst: &m.key})
+			} else {
+				*m.dst = m.m
+			}
+
+			continue
+		}
+
+		t, err := r.byteOf("a value")
 		if err != nil {
 			return nil, err
 		}
 
-		tl, err := r.value()
-		if err != nil {
-			return nil, err
-		}
+		wanted--
 
-		return &Cell{
-			Head: h,
-			Tail: tl,
-		}, nil
-	case vBlock:
-		n, err := r.pos("a count")
-		if err != nil {
-			return nil, err
-		}
+		dst := work.dst
 
-		var items []Value
+		switch t {
+		case vNil:
+			*dst = NIL
+		case vCell:
+			if err := room(2); err != nil {
+				return nil, err
+			}
 
-		for range n {
-			v, err := r.value()
+			c := &Cell{}
+			*dst = c
+			todo = append(todo, {dst: &c.Tail}, {dst: &c.Head})
+		case vBlock:
+			n, err := r.pos("a count")
 			if err != nil {
 				return nil, err
 			}
 
-			items = append(items, v)
+			if err := room(n); err != nil {
+				return nil, err
+			}
+
+			switch n {
+			case 0:
+				*dst = NIL
+			case 2:
+				c := &Cell{}
+				*dst = c
+				todo = append(todo, {dst: &c.Tail}, {dst: &c.Head})
+			default:
+				b := newBlock(n)
+				*dst = b
+
+				for i := n - 1; i >= 0; i-- {
+					todo = append(todo, {dst: &b.Fields[i]})
+				}
+			}
+		case vBytes:
+			*dst, err = r.bytes()
+		case vPos:
+			*dst, err = r.integer(false)
+		case vNeg:
+			*dst, err = r.integer(true)
+		case vMap:
+			n, err := r.pos("a count")
+			if err != nil {
+				return nil, err
+			}
+
+			if n == 0 {
+				*dst = (*Map)(nil)
+				continue
+			}
+
+			if err := room(2 * n); err != nil {
+				return nil, err
+			}
+
+			m := &mapRead{dst: dst, left: n}
+			todo = append(todo, {m: m}, {dst: &m.key})
+		default:
+			return nil, fmt.Errorf("binary: tag %d is not a value", t)
 		}
 
-		return block(items), nil
-	case vBytes:
-		return r.bytes()
-	case vPos:
-		return r.integer(false)
-	case vNeg:
-		return r.integer(true)
-	case vMap:
-		n, err := r.pos("a count")
 		if err != nil {
 			return nil, err
 		}
-
-		var (
-			m    *Map
-			last Value
-		)
-
-		for range n {
-			key, err := r.value()
-			if err != nil {
-				return nil, err
-			}
-
-			if !isKey(key) {
-				return nil, errors.New("binary: a map key has no function or map in it")
-			}
-
-			if last != nil && !before(last, key) {
-				return nil, errors.New("binary: the keys of a map are in increasing order")
-			}
-
-			val, err := r.value()
-			if err != nil {
-				return nil, err
-			}
-
-			m, last = m.Put(key, val), key
-		}
-
-		return m, nil
 	}
 
-	return nil, fmt.Errorf("binary: tag %d is not a value", t)
+	return out, nil
 }
 
 // DecodeValue reads bytes that must be exactly one value.
@@ -460,349 +534,302 @@ func (r *reader) bytes() (Value, error) {
 	return Bytes(r.s[r.p-n : r.p]), nil
 }
 
-func (w *writer) form(n *Node) error {
-	switch n.Op {
-	case OpLit:
-		w.buf = append(w.buf, fLit)
+// form writes a form. What is still to be written is kept in a slice, not on Go's stack, so a form of any depth can be written.
+func (w *writer) form(root *Node) error {
+	todo := []writeWork{{n: root}}
 
-		return w.constant(n.Lit)
-	case OpArg:
-		w.buf = append(w.buf, fArg)
-
-		return w.pos(n.Index)
-	case OpGlobal:
-		w.buf = append(w.buf, fGlobal)
-
-		return w.pos(n.Def.Index)
-	case OpCall:
-		w.buf = append(w.buf, fCall)
-
-		if err := w.pos(len(n.Kids) - 1); err != nil {
-			return err
+	// kids puts forms on the slice, so that they come off it in order.
+	kids := func(forms []*Node) {
+		for _, k := range slices.Backward(forms) {
+			todo = append(todo, writeWork{n: k})
 		}
-
-		for _, k := range n.Kids {
-			if err := w.form(k); err != nil {
-				return err
-			}
-		}
-
-		return nil
-	case OpMake:
-		w.buf = append(w.buf, fMake)
-
-		w.mag(uint64(len(n.Kids)))
-
-		for _, k := range n.Kids {
-			if err := w.form(k); err != nil {
-				return err
-			}
-		}
-
-		return nil
-	case OpSwitch:
-		w.buf = append(w.buf, fSwitch)
-
-		if err := w.form(n.Kids[0]); err != nil {
-			return err
-		}
-
-		w.mag(uint64(len(n.Labels)))
-
-		for i, label := range n.Labels {
-			if err := w.pos(label); err != nil {
-				return err
-			}
-
-			if err := w.form(n.Kids[i+1]); err != nil {
-				return err
-			}
-		}
-
-		return w.form(n.Kids[len(n.Kids)-1])
-	case OpFall:
-		w.buf = append(w.buf, fFall)
-
-		return nil
-	case OpLookup:
-		w.buf = append(w.buf, fLookup)
-
-		for _, k := range n.Kids {
-			if err := w.form(k); err != nil {
-				return err
-			}
-		}
-
-		return nil
-	case OpField:
-		w.buf = append(w.buf, fField)
-
-		if err := w.pos(n.Index); err != nil {
-			return err
-		}
-
-		return w.form(n.Kids[0])
-	case OpIf:
-		w.buf = append(w.buf, fIf)
-
-		for _, k := range n.Kids {
-			if err := w.form(k); err != nil {
-				return err
-			}
-		}
-
-		return nil
-	case OpLet:
-		w.buf = append(w.buf, fLet)
-
-		for _, k := range n.Kids {
-			if err := w.form(k); err != nil {
-				return err
-			}
-		}
-
-		return nil
-	case OpPrim:
-		if arity(n.Tag) < 0 {
-			return fmt.Errorf("binary: primitive %d does not exist", n.Tag)
-		}
-
-		if len(n.Kids) != primArity[n.Tag] {
-			return fmt.Errorf("binary: primitive %d takes %d arguments, but is given %d", n.Tag, primArity[n.Tag], len(n.Kids))
-		}
-
-		w.buf = append(w.buf, fPrim)
-
-		if err := w.pos(n.Tag); err != nil {
-			return err
-		}
-
-		for _, k := range n.Kids {
-			if err := w.form(k); err != nil {
-				return err
-			}
-		}
-
-		return nil
 	}
 
-	return errors.New("binary: a form of no kind")
+	for len(todo) > 0 {
+		next := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+
+		n := next.n
+		if n == nil {
+			if err := w.pos(next.num); err != nil {
+				return err
+			}
+
+			continue
+		}
+
+		var err error
+
+		switch n.Op {
+		case OpLit:
+			w.buf = append(w.buf, fLit)
+			err = w.constant(n.Lit)
+		case OpArg:
+			w.buf = append(w.buf, fArg)
+			err = w.pos(n.Index)
+		case OpGlobal:
+			w.buf = append(w.buf, fGlobal)
+			err = w.pos(n.Def.Index)
+		case OpCall:
+			w.buf = append(w.buf, fCall)
+			err = w.pos(len(n.Kids) - 1)
+
+			kids(n.Kids)
+		case OpMake:
+			w.buf = append(w.buf, fMake)
+
+			w.mag(uint64(len(n.Kids)))
+			kids(n.Kids)
+		case OpSwitch:
+			w.buf = append(w.buf, fSwitch)
+
+			// Pushed from the last: the subject, the count, each label and its body, and the default.
+			todo = append(todo, writeWork{n: n.Kids[len(n.Kids)-1]})
+
+			for i := len(n.Labels) - 1; i >= 0; i-- {
+				todo = append(todo, writeWork{n: n.Kids[i+1]}, writeWork{num: n.Labels[i]})
+			}
+
+			todo = append(todo, writeWork{num: len(n.Labels)}, writeWork{n: n.Kids[0]})
+		case OpFall:
+			w.buf = append(w.buf, fFall)
+		case OpLookup:
+			w.buf = append(w.buf, fLookup)
+
+			kids(n.Kids)
+		case OpField:
+			w.buf = append(w.buf, fField)
+			err = w.pos(n.Index)
+
+			kids(n.Kids)
+		case OpIf:
+			w.buf = append(w.buf, fIf)
+
+			kids(n.Kids)
+		case OpLet:
+			w.buf = append(w.buf, fLet)
+
+			kids(n.Kids)
+		case OpPrim:
+			if arity(n.Tag) < 0 {
+				return fmt.Errorf("binary: primitive %d does not exist", n.Tag)
+			}
+
+			if len(n.Kids) != primArity[n.Tag] {
+				return fmt.Errorf("binary: primitive %d takes %d arguments, but is given %d", n.Tag, primArity[n.Tag], len(n.Kids))
+			}
+
+			w.buf = append(w.buf, fPrim)
+			err = w.pos(n.Tag)
+
+			kids(n.Kids)
+		default:
+			return errors.New("binary: a form of no kind")
+		}
+
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
-func (r *reader) form() (*Node, error) {
+// head reads a form's tag and what comes before its first part. It gives the form when it has no parts, and otherwise nil and the work of reading them.
+func (r *reader) head() (*Node, formWork, error) {
+	var f formWork
+
 	t, err := r.byteOf("a form")
 	if err != nil {
-		return nil, err
+		return nil, f, err
 	}
 
 	switch t {
 	case fLit:
 		v, err := r.constant()
 		if err != nil {
-			return nil, err
+			return nil, f, err
 		}
 
 		return r.node({
 			Op:  OpLit,
 			Lit: v,
-		}), nil
+		}), f, nil
 	case fArg:
 		i, err := r.pos("an index")
 		if err != nil {
-			return nil, err
+			return nil, f, err
 		}
 
 		return r.node({
 			Op:    OpArg,
 			Index: i,
-		}), nil
-	case fCall:
-		n, err := r.pos("a count")
-		if err != nil {
-			return nil, err
-		}
-
-		// The parts are appended as they are read, so a count larger than the bytes cannot allocate what it claims.
-		var kids []*Node
-
-		for i := 0; i <= n; i++ {
-			k, err := r.form()
-			if err != nil {
-				return nil, err
-			}
-
-			kids = append(kids, k)
-		}
-
-		return r.node({
-			Op:   OpCall,
-			Kids: kids,
-		}), nil
+		}), f, nil
 	case fGlobal:
 		i, err := r.pos("a definition")
 		if err != nil {
-			return nil, err
+			return nil, f, err
 		}
 
 		if i >= len(r.defs) {
-			return nil, fmt.Errorf("binary: definition %d does not exist", i)
+			return nil, f, fmt.Errorf("binary: definition %d does not exist", i)
 		}
 
 		return r.node({
 			Op:  OpGlobal,
 			Def: r.defs[i],
-		}), nil
-	case fMake:
-		n, err := r.pos("a count")
-		if err != nil {
-			return nil, err
-		}
-
-		var kids []*Node
-
-		for range n {
-			k, err := r.form()
-			if err != nil {
-				return nil, err
-			}
-
-			kids = append(kids, k)
-		}
-
-		return r.node({
-			Op:   OpMake,
-			Kids: kids,
-		}), nil
-	case fSwitch:
-		subject, err := r.form()
-		if err != nil {
-			return nil, err
-		}
-
-		n, err := r.pos("a count")
-		if err != nil {
-			return nil, err
-		}
-
-		kids := []*Node{subject}
-
-		var labels []int
-
-		for range n {
-			label, err := r.pos("a label")
-			if err != nil {
-				return nil, err
-			}
-
-			if len(labels) > 0 && label <= labels[len(labels)-1] {
-				return nil, errors.New("binary: a switch's labels are in increasing order")
-			}
-
-			body, err := r.form()
-			if err != nil {
-				return nil, err
-			}
-
-			labels, kids = append(labels, label), append(kids, body)
-		}
-
-		other, err := r.form()
-		if err != nil {
-			return nil, err
-		}
-
-		return r.node({
-			Op:     OpSwitch,
-			Labels: labels,
-			Kids:   append(kids, other),
-		}), nil
+		}), f, nil
 	case fFall:
 		return r.node({
 			Op: OpFall,
-		}), nil
-	case fLookup:
-		kids := r.kids(4)
-
-		for i := range kids {
-			if kids[i], err = r.form(); err != nil {
-				return nil, err
-			}
+		}), f, nil
+	case fCall:
+		n, err := r.pos("a count")
+		if err != nil {
+			return nil, f, err
 		}
 
-		return r.node({
-			Op:   OpLookup,
-			Kids: kids,
-		}), nil
+		// The parts are appended as they are read, so a count larger than the bytes cannot allocate what it claims.
+		f.op, f.count = OpCall, n+1
+	case fMake:
+		n, err := r.pos("a count")
+		if err != nil {
+			return nil, f, err
+		}
+
+		if n == 0 {
+			return r.node({
+				Op: OpMake,
+			}), f, nil
+		}
+
+		f.op, f.count = OpMake, n
+	case fSwitch:
+		// The subject comes first, and the count of cases after it.
+		f.op, f.cases = OpSwitch, -1
+	case fLookup:
+		f.op, f.count, f.kids = OpLookup, 4, r.kids(4)[:0]
 	case fField:
 		i, err := r.pos("an item")
 		if err != nil {
-			return nil, err
+			return nil, f, err
 		}
 
-		e, err := r.form()
-		if err != nil {
-			return nil, err
-		}
-
-		return r.node({
-			Op:    OpField,
-			Index: i,
-			Kids:  {e},
-		}), nil
+		f.op, f.index, f.count, f.kids = OpField, i, 1, r.kids(1)[:0]
 	case fIf:
-		kids := r.kids(3)
-
-		for i := range kids {
-			if kids[i], err = r.form(); err != nil {
-				return nil, err
-			}
-		}
-
-		return r.node({
-			Op:   OpIf,
-			Kids: kids,
-		}), nil
+		f.op, f.count, f.kids = OpIf, 3, r.kids(3)[:0]
 	case fLet:
-		e, err := r.form()
-		if err != nil {
-			return nil, err
-		}
-
-		b, err := r.form()
-		if err != nil {
-			return nil, err
-		}
-
-		return r.node({
-			Op:   OpLet,
-			Kids: {e, b},
-		}), nil
+		f.op, f.count, f.kids = OpLet, 2, r.kids(2)[:0]
 	case fPrim:
 		op, err := r.pos("a primitive")
 		if err != nil {
-			return nil, err
+			return nil, f, err
 		}
 
 		if arity(op) < 0 {
-			return nil, fmt.Errorf("binary: primitive %d does not exist", op)
+			return nil, f, fmt.Errorf("binary: primitive %d does not exist", op)
 		}
 
-		kids := r.kids(primArity[op])
-
-		for i := range kids {
-			if kids[i], err = r.form(); err != nil {
-				return nil, err
-			}
+		if primArity[op] == 0 {
+			return r.node({
+				Op:   OpPrim,
+				Tag:  op,
+				Kids: r.kids(0),
+			}), f, nil
 		}
 
-		return r.node({
-			Op:   OpPrim,
-			Tag:  op,
-			Kids: kids,
-		}), nil
+		f.op, f.tag, f.count, f.kids = OpPrim, op, primArity[op], r.kids(primArity[op])[:0]
+	default:
+		return nil, f, fmt.Errorf("binary: tag %d is not a form", t)
 	}
 
-	return nil, fmt.Errorf("binary: tag %d is not a form", t)
+	return nil, f, nil
+}
+
+// label reads the label of a switch's next case.
+func (r *reader) label(f *formWork) error {
+	label, err := r.pos("a label")
+	if err != nil {
+		return err
+	}
+
+	if len(f.labels) > 0 && label <= f.labels[len(f.labels)-1] {
+		return errors.New("binary: a switch's labels are in increasing order")
+	}
+
+	f.labels = append(f.labels, label)
+
+	return nil
+}
+
+// part gives a form its next part, and is true when it has them all.
+func (r *reader) part(f *formWork, n *Node) (bool, error) {
+	f.kids = append(f.kids, n)
+
+	if f.op != OpSwitch {
+		return len(f.kids) == f.count, nil
+	}
+
+	if f.cases < 0 {
+		cases, err := r.pos("a count")
+		if err != nil {
+			return false, err
+		}
+
+		f.cases = cases
+	}
+
+	switch have := len(f.kids) - 1; {
+	case have < f.cases:
+		return false, r.label(f)
+	default:
+		// The default comes after the cases.
+		return have > f.cases, nil
+	}
+}
+
+// form reads a form. The forms whose parts are being read are kept in a slice, not on Go's stack, so a form of any depth can be read.
+func (r *reader) form() (*Node, error) {
+	var open []formWork
+
+	for {
+		n, f, err := r.head()
+		if err != nil {
+			return nil, err
+		}
+
+		if n == nil {
+			open = append(open, f)
+			continue
+		}
+
+		// A form that is complete is a part of the one around it, which may complete that.
+		for {
+			if len(open) == 0 {
+				return n, nil
+			}
+
+			top := &open[len(open)-1]
+
+			done, err := r.part(top, n)
+			if err != nil {
+				return nil, err
+			}
+
+			if !done {
+				break
+			}
+
+			n = r.node({
+				Op:     top.op,
+				Index:  top.index,
+				Tag:    top.tag,
+				Kids:   top.kids,
+				Labels: top.labels,
+			})
+			open = open[:len(open)-1]
+		}
+	}
 }
 
 // DecodeProgram reads bytes that must be exactly one program.

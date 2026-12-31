@@ -46,6 +46,12 @@ type (
 		uses  []string
 	}
 
+	// l3Open is a file whose uses are being loaded: the declarations still to be looked at are rest.
+	l3Open struct {
+		unit l3Unit
+		rest Value
+	}
+
 	l3Build struct {
 		stages   func() (Stages, error)
 		cache    *Cache // nil for none
@@ -310,14 +316,14 @@ func (b *l3Build) parse(text string) (Value, string, error) {
 	return v, key, nil
 }
 
-// file loads a file and, before it, those it uses. path has no .l3.
-func (b *l3Build) file(path, name string) error {
+// open reads and parses a file, and the prelude before it. It gives nil for a file that is loaded.
+func (b *l3Build) open(path, name string) (*l3Open, error) {
 	if done, ok := b.done[path]; ok {
 		if !done {
-			return fmt.Errorf("%s uses itself, directly or not", name)
+			return nil, fmt.Errorf("%s uses itself, directly or not", name)
 		}
 
-		return nil
+		return nil, nil
 	}
 
 	std, stdErr := stdFiles.ReadFile("std/" + path + ".l3")
@@ -325,56 +331,101 @@ func (b *l3Build) file(path, name string) error {
 
 	switch {
 	case stdErr == nil && found && name != "":
-		return fmt.Errorf("%s.l3 has the name of a file of the standard library", path)
+		return nil, fmt.Errorf("%s.l3 has the name of a file of the standard library", path)
 	case stdErr == nil:
 		text = string(std)
 	case !found:
-		return fmt.Errorf("cannot find %s.l3", path)
+		return nil, fmt.Errorf("cannot find %s.l3", path)
 	}
 
 	b.done[path] = false
 
-	// Every file has the prelude before it.
+	// Every file has the prelude before it. The prelude uses nothing, so this goes one deep.
 	if path != "prelude" {
 		if err := b.file("prelude", "prelude"); err != nil {
-			return err
+			return nil, err
 		}
 	}
 
 	decls, key, err := b.parse(text)
 	if err != nil {
-		return fmt.Errorf("%s.l3: %w", path, err)
+		return nil, fmt.Errorf("%s.l3: %w", path, err)
 	}
 
-	var uses []string
+	o := &l3Open{
+		unit: l3Unit{
+			path:  path,
+			std:   stdErr == nil,
+			decls: decls,
+			key:   key,
+		},
+		rest: decls,
+	}
 
 	if path != "prelude" {
-		uses = {"prelude"}
+		o.unit.uses = []string{"prelude"}
 	}
 
-	for d := decls; d != NIL; d = d.(*Cell).Tail {
-		if decl := d.(*Cell).Head; isDecl(decl, declUse) {
-			used := pipeText(valuesOf(decl, useValues)[0])
-			if used == "prelude" {
-				return fmt.Errorf("%s.l3: prelude is not a file that can be used", path)
-			}
+	return o, nil
+}
 
-			if err := b.file(used, used); err != nil {
-				return fmt.Errorf("%s.l3: %w", path, err)
-			}
+// file loads a file and, before it, those it uses. path has no .l3. The files whose uses are being loaded are kept in a slice, not on Go's stack, so a chain of them of any length can be loaded.
+func (b *l3Build) file(path, name string) error {
+	var files []*l3Open
 
-			uses = append(uses, used)
+	// within says of an error which files led to it.
+	within := func(err error) error {
+		var chain strings.Builder
+
+		for _, f := range files {
+			chain.WriteString(f.unit.path)
+			chain.WriteString(".l3: ")
 		}
+
+		return fmt.Errorf("%s%w", chain.String(), err)
 	}
 
-	b.done[path] = true
-	b.units = append(b.units, {
-		path:  path,
-		std:   stdErr == nil,
-		decls: decls,
-		key:   key,
-		uses:  uses,
-	})
+	first, err := b.open(path, name)
+	if err != nil || first == nil {
+		return err
+	}
+
+	files = append(files, first)
+
+next:
+	for len(files) > 0 {
+		f := files[len(files)-1]
+
+		for f.rest != NIL {
+			cell := f.rest.(*Cell)
+			f.rest = cell.Tail
+
+			if !isDecl(cell.Head, declUse) {
+				continue
+			}
+
+			used := pipeText(valuesOf(cell.Head, useValues)[0])
+			if used == "prelude" {
+				return within(errors.New("prelude is not a file that can be used"))
+			}
+
+			f.unit.uses = append(f.unit.uses, used)
+
+			o, err := b.open(used, used)
+			if err != nil {
+				return within(err)
+			}
+
+			if o != nil {
+				files = append(files, o)
+				continue next
+			}
+		}
+
+		b.done[f.unit.path] = true
+		b.units = append(b.units, f.unit)
+		files = files[:len(files)-1]
+	}
 
 	return nil
 }

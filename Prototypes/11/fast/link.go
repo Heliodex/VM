@@ -68,7 +68,8 @@ func (l *linker) global(i int) *Node {
 func numberOf(v Value) int {
 	s, ok := v.(Small)
 	if !ok || s < 0 {
-		badf("a module has %v where a number belongs", v)
+		// Not the value itself: it may be of any depth.
+		badf("a module has a %T where a number belongs", v)
 	}
 
 	return int(s)
@@ -111,15 +112,44 @@ func ModuleOf(v Value) (m *Module, err error) {
 	return m, nil
 }
 
-func (l *linker) forms(list Value) (out []*Node) {
-	for ; list != NIL; list = fieldsOf(list, 2)[1] {
-		out = append(out, l.form(fieldsOf(list, 2)[0]))
+// linkWork is a form of a module that is still to be read, and where its node goes.
+type linkWork struct {
+	v   Value
+	dst **Node
+}
+
+// form reads a form of a module. What is left to read is kept in a slice, not on Go's stack, so a form of any depth can be read.
+func (l *linker) form(root Value) *Node {
+	var out *Node
+
+	todo := []linkWork{{root, &out}}
+
+	for len(todo) > 0 {
+		w := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+
+		n, parts := l.node(w.v)
+		*w.dst = n
+
+		if parts == nil {
+			continue
+		}
+
+		if n.Kids == nil {
+			n.Kids = make([]*Node, len(parts))
+		}
+
+		// Pushed from the last, so that the first mistake is the one reported.
+		for i := len(parts) - 1; i >= 0; i-- {
+			todo = append(todo, {parts[i], &n.Kids[i]})
+		}
 	}
 
 	return out
 }
 
-func (l *linker) form(v Value) *Node {
+// node is the node of a form, and the forms of its parts, which are still to be read into its Kids.
+func (l *linker) node(v Value) (*Node, []Value) {
 	tag, ok := tagOf(v)
 	if !ok {
 		badf("a form is %T", v)
@@ -130,7 +160,7 @@ func (l *linker) form(v Value) *Node {
 		return {
 			Op:  OpLit,
 			Lit: valuesOf(v, 1)[0],
-		}
+		}, nil
 	case fmBytes:
 		s, ok := valuesOf(v, 1)[0].(Bytes)
 		if !ok {
@@ -140,92 +170,94 @@ func (l *linker) form(v Value) *Node {
 		return {
 			Op:  OpLit,
 			Lit: s,
-		}
+		}, nil
 	case fmArg:
 		return {
 			Op:    OpArg,
 			Index: numberOf(valuesOf(v, 1)[0]),
-		}
+		}, nil
 	case fmGlobal:
-		return l.global(numberOf(valuesOf(v, 1)[0]))
+		return l.global(numberOf(valuesOf(v, 1)[0])), nil
 	case fmSwitch:
 		p := valuesOf(v, 3)
 
 		var (
 			labels []int
-			bodies []*Node
+			bodies []Value
 		)
 
-		for list := p[1]; list != NIL; list = fieldsOf(list, 2)[1] {
-			c := fieldsOf(fieldsOf(list, 2)[0], 2)
-			labels, bodies = append(labels, numberOf(c[0])), append(bodies, l.form(c[1]))
+		for _, item := range listOfFields(p[1]) {
+			c := fieldsOf(item, 2)
+			labels, bodies = append(labels, numberOf(c[0])), append(bodies, c[1])
 		}
 
-		return switchOn(l.form(p[0]), labels, bodies, l.form(p[2]))
+		// switchOn puts the cases in the order of their labels: each body is stood for by a node of its number.
+		places := make([]*Node, len(bodies))
+
+		for i := range places {
+			places[i] = &Node{Index: i}
+		}
+
+		n := switchOn(nil, labels, places, nil)
+		parts := []Value{p[0]}
+
+		for _, place := range n.Kids[1 : len(n.Kids)-1] {
+			parts = append(parts, bodies[place.Index])
+		}
+
+		return n, append(parts, p[2])
 	case fmLookup:
 		p := valuesOf(v, 4)
 
-		return {
-			Op:   OpLookup,
-			Kids: {l.form(p[0]), l.form(p[1]), l.form(p[2]), l.form(p[3])},
-		}
+		return {Op: OpLookup}, p
 	case fmFall:
 		return {
 			Op: OpFall,
-		}
+		}, nil
 	case fmCall:
 		p := valuesOf(v, 2)
 
-		return {
-			Op:   OpCall,
-			Kids: append([]*Node{l.form(p[0])}, l.forms(p[1])...),
-		}
+		return {Op: OpCall}, append([]Value{p[0]}, listOfFields(p[1])...)
 	case fmMake:
-		return {
-			Op:   OpMake,
-			Kids: l.forms(valuesOf(v, 1)[0]),
-		}
+		return {Op: OpMake}, listOfFields(valuesOf(v, 1)[0])
 	case fmField:
 		p := valuesOf(v, 2)
 
 		return {
 			Op:    OpField,
 			Index: numberOf(p[0]),
-			Kids:  {l.form(p[1])},
-		}
+		}, p[1:]
 	case fmIf:
-		p := valuesOf(v, 3)
-
-		return {
-			Op:   OpIf,
-			Kids: {l.form(p[0]), l.form(p[1]), l.form(p[2])},
-		}
+		return {Op: OpIf}, valuesOf(v, 3)
 	case fmLet:
-		p := valuesOf(v, 2)
-
-		return {
-			Op:   OpLet,
-			Kids: {l.form(p[0]), l.form(p[1])},
-		}
+		return {Op: OpLet}, valuesOf(v, 2)
 	case fmPrim:
 		p := valuesOf(v, 2)
 		op := numberOf(p[0])
-		kids := l.forms(p[1])
+		kids := listOfFields(p[1])
 
 		if arity(op) != len(kids) {
 			badf("primitive %d with %d arguments", op, len(kids))
 		}
 
 		return {
-			Op:   OpPrim,
-			Tag:  op,
-			Kids: kids,
-		}
+			Op:  OpPrim,
+			Tag: op,
+		}, kids
 	}
 
 	badf("a form has tag %d", tag)
 
-	return nil
+	return nil, nil
+}
+
+// listOfFields is the items of a list of a module's, which must be one.
+func listOfFields(list Value) (out []Value) {
+	for ; list != NIL; list = fieldsOf(list, 2)[1] {
+		out = append(out, fieldsOf(list, 2)[0])
+	}
+
+	return out
 }
 
 // Link gives the program whose entry applies the module's value to the input.

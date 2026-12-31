@@ -202,17 +202,30 @@ func (p *property) build(t *genType, i int, parts []Value) Value {
 	return ctor(i, parts...)
 }
 
-// readGenType reads the checker's type T: TV (tag 0) of a number, or TC (tag 1) of a name and arguments.
+// readGenType reads the checker's type T: TV (tag 0) of a number, or TC (tag 1) of a name and arguments. What is more than maxTypeSize names down is not read: no value can be made of a type that large, which this gives as its size.
 func readGenType(v Value) *genType {
-	pair := valuesOf(v, 2)
+	var read func(v Value, depth int) *genType
 
-	var args []*genType
+	read = func(v Value, depth int) *genType {
+		if depth > maxTypeSize {
+			return {
+				name: "?",
+				size: maxTypeSize + 1,
+			}
+		}
 
-	for _, a := range listItems(pair[1]) {
-		args = append(args, readGenType(a))
+		pair := valuesOf(v, 2)
+
+		var args []*genType
+
+		for _, a := range listItems(pair[1]) {
+			args = append(args, read(a, depth+1))
+		}
+
+		return newGenType(pipeText(pair[0]), args...)
 	}
 
-	return newGenType(pipeText(pair[0]), args...)
+	return read(v, 0)
 }
 
 // replaced is items with item i changed.

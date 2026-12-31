@@ -219,7 +219,7 @@ A small gain, under the 5% that would decide it, had the rule applied. The seed 
 
 ## Documents (step 15)
 
-- `SPEC.md` section 7 asks that no nesting crash an implementation. Reading a program, and the tools' reading and writing of values, recurse in Go. The requirement is left, and the gap is stated at the top of `SPEC.md`. Other option: weaken the requirement. To close it: a stack of its own in `reader.form`, `resolve`, `mark`, `letDepth` and the value format.
+- `SPEC.md` section 7 asks that no nesting crash an implementation. It first did: reading a program, the linker, and the tools' reading, writing and showing of values recursed in Go. They now keep what is left in a slice (`reader.form`, `writer.form`, `resolve`, `mark`, the value format, `linker.form`, `FormatValue`, the loading of used files), and `fast/deep_test.go` runs them on a stack too small for recursion. The recursion left in Go is bounded: `quick` by `maxHeight`, a map's walks by its tree, the reading of a property's types by `maxTypeSize`, and making and shrinking a property's values by their depth limit.
 - `PLAN.md` is kept as it was made, but for a line at its top.
 
 ## Where to go next

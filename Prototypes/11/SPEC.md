@@ -2,7 +2,7 @@
 
 A small strict machine that runs programs. This document is complete: it needs no other.
 
-`fast/` implements it (`DESIGN.md` says how, and what it costs), but for one requirement of section 7: reading a program, and the tools' reading and writing of values, still recurse in Go, so nesting many millions deep crashes them instead of ending the run.
+`fast/` implements it (`DESIGN.md` says how, and what it costs).
 
 ## 1. Values
 
