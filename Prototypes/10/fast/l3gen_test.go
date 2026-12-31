@@ -381,13 +381,13 @@ var l3Records = map[string]string{
 	"Def": "(i s [(s s i)] Syn [Pat] Expr i)",
 }
 
-// The values of each constructor of the types of ast.l3, in order: i is an Int, s a Str, a name of a type, [x] a list and (x y) a tuple.
+// The values of each constructor of the types of ast.l3, in order: i is an Int, s a Str, a name of a type, [x] a list and (x y) a tuple; o is an Option, which is carried as it is.
 var l3Syntax = map[string][]string{
 	"Syn": {"s i", "s s [Syn] i", "Syn i", "[Syn] i", "Syn Syn i"},
 	"Pat": {"i", "s i", "i i", "s i", "[Pat] i", "[Pat] i", "Pat Pat i", "s s [Pat] i", "s s [(s Pat i)] i", "[Pat] i", "Pat s i"},
 	"Expr": {"i i", "s i", "s i", "s s i", "s s i", "[Expr] i", "[Expr] i", "Expr [Expr] i", "s Expr Expr i", "Expr i", "Expr s i", "s s [(s Expr i)] i", "Expr [(s Expr i)] i", "[Pat] Expr i", "Pat Expr Expr i", "Expr Expr Expr i", "Expr [Arm] i", "Expr Pat i", "s i", "Expr i", "Expr Expr i", "[Expr] i", "[(s Expr i)] i"},
 	"TBody": {"[(s [Syn] i)]", "[(s Syn i)]"},
-	"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i i"},
+	"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i i o"},
 }
 
 // l3Fields splits a list of types at the spaces outside brackets.
@@ -432,7 +432,7 @@ func l3Read(kind string, v Value) *l3Node {
 	}
 
 	switch {
-	case kind == "i" || kind == "s":
+	case kind == "i" || kind == "s" || kind == "o":
 		n.atom = v
 	case kind[0] == '[':
 		for ; v != NIL; v = v.(*Cell).Tail {
