@@ -106,11 +106,10 @@ type Call =
 	| Made Int [Arg]
 
 isLambda : ast.Expr -> Bool
-isLambda e =
-	match e
-		ast.XBrackets inner _ => isLambda inner
-		ast.XLam _ _ _ => True
-		_ => False
+isLambda match
+	ast.XBrackets inner _ => isLambda inner
+	ast.XLam _ _ _ => True
+	_ => False
 
 arguments : env.Ctx -> state.St -> [ast.Expr] -> [core.T] -> Result ([Arg], state.St) Str
 arguments ctx st args ts =
@@ -171,28 +170,26 @@ ctorApp ctx st prefix name args pos want =
 
 ; The lambdas of a call, those of the calls it is made of first, and the call itself.
 finish : env.Ctx -> state.St -> Call -> inferred.Inferred
-finish ctx st call =
-	match call
-		Head c => Ok (c, st)
-		Apply f args =>
-			let fc = finish ctx @st f ?
-			let cs = finishArgs ctx @st args ?
-			Ok (core.KApp fc cs, st)
-		Made tag args =>
-			let cs = finishArgs ctx @st args ?
-			Ok (core.KCtor tag cs, st)
+finish ctx st match
+	Head c => Ok (c, st)
+	Apply f args =>
+		let fc = finish ctx @st f ?
+		let cs = finishArgs ctx @st args ?
+		Ok (core.KApp fc cs, st)
+	Made tag args =>
+		let cs = finishArgs ctx @st args ?
+		Ok (core.KCtor tag cs, st)
 
 finishArgs : env.Ctx -> state.St -> [Arg] -> Result ([core.Core], state.St) Str
-finishArgs ctx st args =
-	match args
-		[] => Ok ([], st)
-		Checked c :: more =>
-			let (cs, after) = finishArgs ctx st more ?
-			Ok (c :: cs, after)
-		Later e t :: more =>
-			let c = infer ctx @st e t ?
-			let cs = finishArgs ctx @st more ?
-			Ok (c :: cs, st)
+finishArgs ctx st match
+	[] => Ok ([], st)
+	Checked c :: more =>
+		let (cs, after) = finishArgs ctx st more ?
+		Ok (c :: cs, after)
+	Later e t :: more =>
+		let c = infer ctx @st e t ?
+		let cs = finishArgs ctx @st more ?
+		Ok (c :: cs, st)
 
 whole : env.Ctx -> state.St -> ast.Expr -> core.T -> inferred.Inferred
 whole ctx st e want =
@@ -221,10 +218,9 @@ lambda ctx st pats body pos want =
 
 ; The list of what these give.
 cells : [core.Core] -> core.Core
-cells items =
-	match items
-		[] => core.KNil
-		head :: more => core.KCell head (cells more)
+cells match
+	[] => core.KNil
+	head :: more => core.KCell head (cells more)
 
 pub infer : env.Ctx -> state.St -> ast.Expr -> core.T -> inferred.Inferred
 infer ctx st e want =

@@ -10,6 +10,7 @@ use option
 use resolve
 use state
 use ty
+use unused
 
 ; A signature's classes, as (variable, class).
 classes : env.Ctx -> [(Str, Str, Int)] -> [Str] -> Result [(Str, Str)] Str
@@ -90,6 +91,25 @@ rigids constraints found =
 		[] => found
 		(var, class) :: more => rigids more (map.put found var (class :: option.or_else [] (map.get found var)))
 
+; That a definition which only matches its last parameter ends in match in its place: whose whole body is a match on that name, which no arm reads. The parameter of one that ends so is called match, which no name written is.
+written : env.Ctx -> [ast.Pat] -> ast.Expr -> Result ~ Str
+written ctx pats body =
+	match (list.reverse pats, body)
+		(ast.PVar n _ :: _, ast.XMatch (ast.XName m _) arms at) if n == m and n != "match" =>
+			if list.contains n (unused.refersTo (ast.XMatch (ast.XCtor "" "~" at) arms at)) then
+				Ok ~
+			else
+				env.errAt ctx at `a definition that only matches its last parameter ends in match: write match in place of {n} and of =, with the arms below`
+		_ => Ok ~
+
+; What to say of parameters that the signature has no arrows for.
+arrows : [ast.Pat] -> Str
+arrows pats =
+	if list.any (\p -> p is ast.PVar "match" _) pats then
+		" has more parameters than its signature has arrows: the match it ends in takes one more than it names"
+	else
+		" has more parameters than its signature has arrows"
+
 ; A definition's core and line.
 definition : env.Ctx -> ast.Def -> Result (core.Core, Int) Str
 definition ctx (ast.Def { name, params = pats, body, at = pos }) =
@@ -98,10 +118,11 @@ definition ctx (ast.Def { name, params = pats, body, at = pos }) =
 			Some value => (value.classes, value.type_)
 			None => ([], ty.tInt)
 	match peel t (list.length pats) []
-		None => env.errAt ctx pos (name .. " has more parameters than its signature has arrows")
+		None => env.errAt ctx pos (name .. arrows pats)
 		Some (ts, ret) =>
 			let inside = { ctx with ret = ret, rigid = rigids constraints map.empty }
 			let (cps, ids, st, names) = binding.params inside state.start pats ts binding.noNames ?
+			let _ = written inside pats body ?
 			let (b, _) = infer.infer (binding.withNames inside names) st body ret ?
 			let line = env.lineCode ctx pos
 			if pats is [] then

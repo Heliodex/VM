@@ -1,11 +1,9 @@
 pub map : (a -> b) -> Result a e -> Result b e
-map f result =
-	match result
-		Ok x => Ok (f x)
-		Err e => Err e
+map f match
+	Ok x => Ok (f x)
+	Err e => Err e
 
 pub map_err : (e -> f) -> Result a e -> Result a f
-map_err f result =
-	match result
-		Ok x => Ok x
-		Err e => Err (f e)
+map_err f match
+	Ok x => Ok x
+	Err e => Err (f e)

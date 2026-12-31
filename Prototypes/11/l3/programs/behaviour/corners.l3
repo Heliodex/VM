@@ -32,10 +32,9 @@ nothing ~ = 1
 test nothing ~ == 1
 
 matched : Result ~ Str -> Str
-matched r =
-	match r
-		Ok ~ => "ok"
-		Err e => e
+matched match
+	Ok ~ => "ok"
+	Err e => e
 
 test matched (Ok ~) == "ok" and matched (Err "x") == "x"
 
@@ -74,11 +73,10 @@ tally ks = list.fold (\m k -> map.put m k (option.or_else 0 (map.get m k) + 1)) 
 test map.entries (tally [~, ~, ~]) == [(~, 3)]
 
 insert : Ord a. a -> Tree a -> Tree a
-insert v tree =
-	match tree
-		Leaf => Node Leaf v Leaf
-		Node l x r if v < x => Node (insert v l) x r
-		Node l x r => Node l x (insert v r)
+insert v match
+	Leaf => Node Leaf v Leaf
+	Node l x r if v < x => Node (insert v l) x r
+	Node l x r => Node l x (insert v r)
 
 items : Tree a -> [a] -> [a]
 items tree after =
@@ -92,10 +90,9 @@ half : Int -> Option Int
 half n = if n % 2 == 0 then option_of (Ok (n / 2)) else None
 
 option_of : Result a e -> Option a
-option_of r =
-	match r
-		Ok x => Some x
-		Err _ => None
+option_of match
+	Ok x => Some x
+	Err _ => None
 
 ; ? in a condition, in a scrutinee, twice in one call, and on the value of a pipe.
 quarters : Int -> Int -> Option Int

@@ -26,6 +26,7 @@ block ts =
 	match ts
 		tok.Tok { kind = tok.KdSym "let", at } :: more =>
 			let (p, afterPattern) = patterns.pattern more ?
+			let _ = noMatch afterPattern ?
 			let afterEquals = stream.expect afterPattern "=" ?
 			let (value, rest) = body afterEquals ?
 			match rest
@@ -52,11 +53,17 @@ block ts =
 						stream.errorAt (stream.position next) "a block is any number of lets and then one expression"
 				_ => stream.unexpected rest "the end of the line"
 
+; That a let is not written as a definition that ends in match, after its names.
+noMatch : [tok.Tok] -> Result ~ Str
+noMatch match
+	tok.Tok { kind = tok.KdName _ } :: more => noMatch more
+	tok.Tok { kind = tok.KdSym "match", at } :: _ => stream.errorAt at "only a top-level definition can end in match, not a let"
+	_ => Ok ~
+
 lastLine : [(Str, Int)] -> Result a Str
-lastLine names =
-	match names
-		(name, at) :: _ => stream.errorAt at (marks.lastMessage name)
-		[] => Err ""
+lastLine match
+	(name, at) :: _ => stream.errorAt at (marks.lastMessage name)
+	[] => Err ""
 
 ; Whether there is an @ before the position end.
 hasMark : [tok.Tok] -> Int -> Bool
@@ -78,8 +85,23 @@ conditional ts at =
 	let (no, left) = body afterElse ?
 	Ok (ast.XIf condition yes no at, left)
 
+; That what a match matches is written: arms right after it are those of a definition that ends in match, which this is not.
+valued : [tok.Tok] -> Int -> Result ~ Str
+valued ts at =
+	if stream.kind ts is tok.KdIn then
+		stream.errorAt at "match needs the value it matches here: only a top-level definition can end in match, in place of its last parameter and of ="
+	else
+		Ok ~
+
+; That a lambda's parameters are not ended by match.
+arrowed : [tok.Tok] -> Result ~ Str
+arrowed match
+	tok.Tok { kind = tok.KdSym "match", at } :: _ => stream.errorAt at "only a top-level definition can end in match, not a lambda: write \\x -> match x"
+	_ => Ok ~
+
 matching : [tok.Tok] -> Int -> stream.Parsed ast.Expr
 matching ts at =
+	let _ = valued ts at ?
 	let (value, rest) = orExpr ts ?
 	match rest
 		tok.Tok { kind = tok.KdIn } :: more =>
@@ -87,7 +109,7 @@ matching ts at =
 			Ok (ast.XMatch value found at, left)
 		_ => stream.unexpected rest "arms on the lines below, indented"
 
-arms : [tok.Tok] -> [ast.Arm] -> stream.Parsed [ast.Arm]
+pub arms : [tok.Tok] -> [ast.Arm] -> stream.Parsed [ast.Arm]
 arms ts found =
 	let at = stream.position ts
 	let (p, afterPattern) = patterns.armPattern ts ?
@@ -114,6 +136,7 @@ guard ts =
 lambda : [tok.Tok] -> Int -> stream.Parsed ast.Expr
 lambda ts at =
 	let (params, rest) = patterns.arguments ts [] ?
+	let _ = arrowed rest ?
 	match params
 		[] => stream.unexpected ts "a parameter"
 		_ =>
@@ -173,11 +196,10 @@ plainNot ts a =
 		_ => Ok ~
 
 callsNot : ast.Expr -> Bool
-callsNot e =
-	match e
-		ast.XApp (ast.XName "not" _) _ _ => True
-		ast.XTry inner _ => callsNot inner
-		_ => False
+callsNot match
+	ast.XApp (ast.XName "not" _) _ _ => True
+	ast.XTry inner _ => callsNot inner
+	_ => False
 
 denied : ast.Expr -> Int -> ast.Expr
 denied e at = ast.XIf e (ast.XCtor "" "False" at) (ast.XCtor "" "True" at) at
@@ -400,22 +422,21 @@ steps ts found =
 
 ; The changes as one for each field: the paths that go through a field are what is changed inside it. A field given twice is left so, for the checker to say.
 merged : [Change] -> Result [(Str, ast.Expr, Int)] Str
-merged changes =
-	match changes
-		[] => Ok []
-		(Change { path, value } as first) :: more =>
-			match path
-				[] => merged more
-				(name, at) :: inside =>
-					let same = list.filter (\other -> startsWith name other) more
-					let others = list.filter (\other -> not (startsWith name other)) more
-					let _ = apart name (inside is []) same ?
-					let after = merged others ?
-					if inside is [] then
-						Ok ((name, value, at) :: list.map (whole value) same ++ after)
-					else
-						let deeper = merged (list.map shorter (first :: same)) ?
-						Ok ((name, ast.XDeeper deeper at, at) :: after)
+merged match
+	[] => Ok []
+	(Change { path, value } as first) :: more =>
+		match path
+			[] => merged more
+			(name, at) :: inside =>
+				let same = list.filter (\other -> startsWith name other) more
+				let others = list.filter (\other -> not (startsWith name other)) more
+				let _ = apart name (inside is []) same ?
+				let after = merged others ?
+				if inside is [] then
+					Ok ((name, value, at) :: list.map (whole value) same ++ after)
+				else
+					let deeper = merged (list.map shorter (first :: same)) ?
+					Ok ((name, ast.XDeeper deeper at, at) :: after)
 
 startsWith : Str -> Change -> Bool
 startsWith name (Change { path }) =
@@ -425,13 +446,12 @@ startsWith name (Change { path }) =
 
 ; A field that is given a value may not also be changed inside.
 apart : Str -> Bool -> [Change] -> Result ~ Str
-apart name given changes =
-	match changes
-		[] => Ok ~
-		Change { path } :: more =>
-			match path
-				(_, at) :: inside if (inside is []) != given => stream.errorAt at `{name} is given a value and also changed inside: the two overlap`
-				_ => apart name given more
+apart name given match
+	[] => Ok ~
+	Change { path } :: more =>
+		match path
+			(_, at) :: inside if (inside is []) != given => stream.errorAt at `{name} is given a value and also changed inside: the two overlap`
+			_ => apart name given more
 
 whole : ast.Expr -> Change -> (Str, ast.Expr, Int)
 whole other (Change { path, value }) =

@@ -7,10 +7,9 @@ use result
 use str
 
 sorted : [Int] -> Bool
-sorted xs =
-	match xs
-		a :: b :: rest => a <= b and sorted (b :: rest)
-		_ => True
+sorted match
+	a :: b :: rest => a <= b and sorted (b :: rest)
+	_ => True
 
 occurrences : Int -> [Int] -> Int
 occurrences x xs = list.length (list.filter (\y -> y == x) xs)
@@ -23,10 +22,9 @@ numbered xs i =
 		x :: rest => (x, i) :: numbered rest (i + 1)
 
 stable : [(Int, Int)] -> Bool
-stable xs =
-	match xs
-		(a, i) :: (b, j) :: rest => (a < b or a == b and i < j) and stable ((b, j) :: rest)
-		_ => True
+stable match
+	(a, i) :: (b, j) :: rest => (a < b or a == b and i < j) and stable ((b, j) :: rest)
+	_ => True
 
 endsLine : Str -> Bool
 endsLine s = list.reverse (str.chars s) is '\n' :: _

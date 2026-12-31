@@ -85,12 +85,11 @@ count n acc =
 		before + 1 => count before (acc + 1)
 
 pick : (Natural, [Natural]) -> Int
-pick pair =
-	match pair
-		(0, [] | 0 :: _) => 0
-		(0, ((below + 1) as whole) :: _) => int.value whole * 100 + int.value below
-		(_ + 1, (_ + 1) :: _) => 1
-		(a + 1, 0 :: _ | []) => int.value a
+pick match
+	(0, [] | 0 :: _) => 0
+	(0, ((below + 1) as whole) :: _) => int.value whole * 100 + int.value below
+	(_ + 1, (_ + 1) :: _) => 1
+	(a + 1, 0 :: _ | []) => int.value a
 
 `
 

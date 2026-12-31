@@ -27,27 +27,25 @@ strHeads : [(Int, Int, Str)]
 strHeads = [(0, 0, "\"\""), (1, 2, ":.")]
 
 ctorHeads : [(Str, Int, Int)] -> [(Int, Int, Str)]
-ctorHeads ctors =
-	match ctors
-		[] => []
-		(name, tag, arity) :: more => (tag, arity, name) :: ctorHeads more
+ctorHeads match
+	[] => []
+	(name, tag, arity) :: more => (tag, arity, name) :: ctorHeads more
 
 coverOf : core.CPat -> Cover
-coverOf p =
-	match p
-		core.CAny | core.CBind _ => Wild
-		core.COr alts _ => Alts alts
-		core.CAs inner _ => coverOf inner
-		core.CNum n => Headed (HInt n) [] []
-		core.CSucc _ => Headed HSucc [] []
-		core.CText s => textCover s
-		core.CStrCons a b => Headed (HCon 1) [a, b] strHeads
-		core.CPrefix codes after => prefixCover codes after
-		core.CBool b => Headed (HCon b) [] boolHeads
-		core.CNil => Headed (HCon 0) [] listHeads
-		core.CConsP a b => Headed (HCon 1) [a, b] listHeads
-		core.CProd parts => Headed (HCon 0) parts [(0, list.length parts, "()")]
-		core.CTag tag siblings args => Headed (HCon tag) args (ctorHeads siblings)
+coverOf match
+	core.CAny | core.CBind _ => Wild
+	core.COr alts _ => Alts alts
+	core.CAs inner _ => coverOf inner
+	core.CNum n => Headed (HInt n) [] []
+	core.CSucc _ => Headed HSucc [] []
+	core.CText s => textCover s
+	core.CStrCons a b => Headed (HCon 1) [a, b] strHeads
+	core.CPrefix codes after => prefixCover codes after
+	core.CBool b => Headed (HCon b) [] boolHeads
+	core.CNil => Headed (HCon 0) [] listHeads
+	core.CConsP a b => Headed (HCon 1) [a, b] listHeads
+	core.CProd parts => Headed (HCon 0) parts [(0, list.length parts, "()")]
+	core.CTag tag siblings args => Headed (HCon tag) args (ctorHeads siblings)
 
 textCover : Str -> Cover
 textCover s = if s == "" then Headed (HCon 0) [] strHeads else prefixCover s (core.CText "")
@@ -62,10 +60,9 @@ wilds : Int -> [core.CPat] -> [core.CPat]
 wilds n rest = if n < 1 then rest else core.CAny :: wilds (n - 1) rest
 
 front : [core.CPat] -> core.CPat
-front row =
-	match row
-		p :: _ => p
-		[] => core.CAny
+front match
+	p :: _ => p
+	[] => core.CAny
 
 ; The rows that can match a value with this head, its parts in front.
 special : [[core.CPat]] -> Head -> Int -> [[core.CPat]] -> [[core.CPat]]
@@ -142,21 +139,20 @@ allHeads all heads = all is not [] and complete all heads
 
 ; Whether some value matches q and none of the rows.
 pub useful : [[core.CPat]] -> [core.CPat] -> Bool
-useful rows q =
-	match q
-		[] => rows is []
-		p :: rest =>
-			match coverOf p
-				Alts alts => list.any (\alt -> useful rows (alt :: rest)) alts
-				Headed head args _ => useful (special rows head (list.length args) []) (args ++ rest)
-				Wild =>
-					let (heads, all) = column rows [] []
-					if list.contains HSucc heads then
-						useful (special rows (HInt 0) 0 []) rest or useful (special rows HSucc 0 []) rest
-					else if allHeads all heads then
-						list.any (\head -> usefulHead rows head rest) all
-					else
-						useful (defaults rows []) rest
+useful rows match
+	[] => rows is []
+	p :: rest =>
+		match coverOf p
+			Alts alts => list.any (\alt -> useful rows (alt :: rest)) alts
+			Headed head args _ => useful (special rows head (list.length args) []) (args ++ rest)
+			Wild =>
+				let (heads, all) = column rows [] []
+				if list.contains HSucc heads then
+					useful (special rows (HInt 0) 0 []) rest or useful (special rows HSucc 0 []) rest
+				else if allHeads all heads then
+					list.any (\head -> usefulHead rows head rest) all
+				else
+					useful (defaults rows []) rest
 
 usefulHead : [[core.CPat]] -> (Int, Int, Str) -> [core.CPat] -> Bool
 usefulHead rows (id, arity, _) rest = useful (special rows (HCon id) arity []) (wilds arity rest)
@@ -167,12 +163,11 @@ pub type Literal =
 
 ; A pattern that is a number or a string, as that.
 pub literal : core.CPat -> Option Literal
-literal p =
-	match p
-		core.CNum n => Some (LInt n)
-		core.CText s => Some (LStr s)
-		core.CAs inner _ => literal inner
-		_ => None
+literal match
+	core.CNum n => Some (LInt n)
+	core.CText s => Some (LStr s)
+	core.CAs inner _ => literal inner
+	_ => None
 
 ; A head with its parts, as written in a message.
 witness : Str -> [Str] -> Str
@@ -208,13 +203,12 @@ missing rows n =
 
 ; Whether a pattern has :. or .. on a Str in it.
 looksInto : core.CPat -> Bool
-looksInto p =
-	match p
-		core.CStrCons _ _ | core.CPrefix _ _ => True
-		core.CAs inner _ => looksInto inner
-		core.CConsP h t => looksInto h or looksInto t
-		core.CProd parts | core.CTag _ _ parts | core.COr parts _ => list.any looksInto parts
-		_ => False
+looksInto match
+	core.CStrCons _ _ | core.CPrefix _ _ => True
+	core.CAs inner _ => looksInto inner
+	core.CConsP h t => looksInto h or looksInto t
+	core.CProd parts | core.CTag _ _ parts | core.COr parts _ => list.any looksInto parts
+	_ => False
 
 ; The pattern with each string as a number, which is as much of one value among any number of them.
 asNumbers : core.CPat -> core.CPat
@@ -287,31 +281,29 @@ dead seen p = deadWithin seen (\inner -> inner) p
 
 ; As dead, for a part of a pattern: around gives the whole pattern with this in the part's place. Alternatives of the parts around it are narrowed to the one that holds the part.
 deadWithin : Seen -> (core.CPat -> core.CPat) -> core.CPat -> Option Int
-deadWithin seen around p =
-	match p
-		core.COr alts written => deadAlternative seen around alts written
-		core.CAs inner _ => deadWithin seen around inner
-		core.CStrCons h t =>
-			match deadWithin seen (\inner -> around (core.CStrCons inner t)) h
-				None => deadWithin seen (\inner -> around (core.CStrCons h inner)) t
-				found => found
-		core.CConsP h t =>
-			match deadWithin seen (\inner -> around (core.CConsP inner t)) h
-				None => deadWithin seen (\inner -> around (core.CConsP h inner)) t
-				found => found
-		core.CProd parts => deadPart seen (\found -> around (core.CProd found)) [] parts
-		core.CTag tag siblings args => deadPart seen (\found -> around (core.CTag tag siblings found)) [] args
-		_ => None
+deadWithin seen around match
+	core.COr alts written => deadAlternative seen around alts written
+	core.CAs inner _ => deadWithin seen around inner
+	core.CStrCons h t =>
+		match deadWithin seen (\inner -> around (core.CStrCons inner t)) h
+			None => deadWithin seen (\inner -> around (core.CStrCons h inner)) t
+			found => found
+	core.CConsP h t =>
+		match deadWithin seen (\inner -> around (core.CConsP inner t)) h
+			None => deadWithin seen (\inner -> around (core.CConsP h inner)) t
+			found => found
+	core.CProd parts => deadPart seen (\found -> around (core.CProd found)) [] parts
+	core.CTag tag siblings args => deadPart seen (\found -> around (core.CTag tag siblings found)) [] args
+	_ => None
 
 ; The parts from the first of after, those of before being done, the last first.
 deadPart : Seen -> ([core.CPat] -> core.CPat) -> [core.CPat] -> [core.CPat] -> Option Int
-deadPart seen around before after =
-	match after
-		[] => None
-		one :: more =>
-			match deadWithin seen (\inner -> around (list.reverse before ++ inner :: more)) one
-				None => deadPart seen around (one :: before) more
-				found => found
+deadPart seen around before match
+	[] => None
+	one :: more =>
+		match deadWithin seen (\inner -> around (list.reverse before ++ inner :: more)) one
+			None => deadPart seen around (one :: before) more
+			found => found
 
 ; Each alternative is tried after what has been seen and the alternatives before it.
 deadAlternative : Seen -> (core.CPat -> core.CPat) -> [core.CPat] -> [Int] -> Option Int

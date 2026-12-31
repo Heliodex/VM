@@ -40,8 +40,8 @@ var strAlphabet = []rune{'a', 'é', '😀'}
 
 func TestStrPatternRefusals(t *testing.T) {
 	const (
-		head string = "f : Str -> Int\nf s =\n\tmatch s\n"
-		rest string = "\n\t\t_ => 0\ntest f \"\" == 0\n"
+		head string = "f : Str -> Int\nf match\n"
+		rest string = "\n\t_ => 0\ntest f \"\" == 0\n"
 	)
 
 	t.Parallel()
@@ -71,14 +71,14 @@ func TestStrPatternRefusals(t *testing.T) {
 		`"a" .. r as whole => 1`: "",
 		`"a" :. r => 1`: "expected Int, but this is Str",
 		"c :. 'b' => 1": "expected Str, but this is Int",
-		`"-" .. _ => 1` + "\n\t\t" + `"->" .. _ => 2`: "never reached",
-		`"-" .. _ => 1` + "\n\t\t" + "'-' :. '>' :. _ => 2": "never reached",
-		`'a' :. 'b' :. "" => 1` + "\n\t\t" + `"ab" => 2`: "never reached",
-		`"ab" => 1` + "\n\t\t" + `'a' :. 'b' :. "" => 2`: "never reached",
+		`"-" .. _ => 1` + "\n\t" + `"->" .. _ => 2`: "never reached",
+		`"-" .. _ => 1` + "\n\t" + "'-' :. '>' :. _ => 2": "never reached",
+		`'a' :. 'b' :. "" => 1` + "\n\t" + `"ab" => 2`: "never reached",
+		`"ab" => 1` + "\n\t" + `'a' :. 'b' :. "" => 2`: "never reached",
 		`"a" .. _ | "ab" => 1`: "this alternative is never reached",
 	} {
 		if _, err := Compile(stages, files({
-			"a.l3": head + "\t\t" + arm + rest,
+			"a.l3": head + "\t" + arm + rest,
 		}), "a.l3"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, not %q", arm, err, want)
 		}
@@ -87,15 +87,15 @@ func TestStrPatternRefusals(t *testing.T) {
 	// Whole programs.
 	for src, want := range map[string]string{
 		// "" and c :: rest are every Str.
-		"f : Str -> Int\nf s =\n\tmatch s\n\t\t\"\" => 0\n\t\t_ :. r => f r\ntest f \"abé\" == 0\n": "",
-		"f : Str -> Int\nf s =\n\tmatch s\n\t\tc :. _ => c\ntest f \"a\" == 97\n": `match does not cover ""`,
+		"f : Str -> Int\nf match\n\t\"\" => 0\n\t_ :. r => f r\ntest f \"abé\" == 0\n": "",
+		"f : Str -> Int\nf match\n\tc :. _ => c\ntest f \"a\" == 97\n": `match does not cover ""`,
 		// Where no pattern looks into a Str, what is missing is _, as before there were such patterns.
-		"f : Str -> Int\nf s =\n\tmatch s\n\t\t\"\" => 0\ntest f \"\" == 0\n": "match does not cover _",
-		"f : Str -> Int\nf s =\n\tmatch s\n\t\t\"a\" => 0\ntest f \"a\" == 0\n": "match does not cover _",
-		"f : Str -> Int\nf s =\n\tmatch s\n\t\t\"a\" .. _ => 0\ntest f \"a\" == 0\n": `match does not cover ""`,
-		"f : Str -> Int\nf s =\n\tmatch s\n\t\t\"\" => 0\n\t\t'a' :. _ => 1\ntest f \"\" == 0\n": "match does not cover (_ :. _)",
+		"f : Str -> Int\nf match\n\t\"\" => 0\ntest f \"\" == 0\n": "match does not cover _",
+		"f : Str -> Int\nf match\n\t\"a\" => 0\ntest f \"a\" == 0\n": "match does not cover _",
+		"f : Str -> Int\nf match\n\t\"a\" .. _ => 0\ntest f \"a\" == 0\n": `match does not cover ""`,
+		"f : Str -> Int\nf match\n\t\"\" => 0\n\t'a' :. _ => 1\ntest f \"\" == 0\n": "match does not cover (_ :. _)",
 		// Each cons has its symbol, in patterns and in expressions.
-		"f : [Int] -> Int\nf l =\n\tmatch l\n\t\tc :. _ => c\n\t\t_ => 0\ntest f [] == 0\n": ":. is for a Str",
+		"f : [Int] -> Int\nf match\n\tc :. _ => c\n\t_ => 0\ntest f [] == 0\n": ":. is for a Str",
 		"f : Str -> Str\nf s = 'a' :: s\ntest f \"\" == \"\"\n":                                 ":: is for lists, and a Str is not one",
 		"f : Int -> Str\nf c = c :: \"b\"\ntest f 1 == \"\"\n":                                  ":: is for lists, and a Str is not one",
 		"f : Str -> [Int]\nf s = 'a' :: s\ntest f \"\" == []\n":                                   ":: is for lists, and a Str is not one",
@@ -110,14 +110,14 @@ func TestStrPatternRefusals(t *testing.T) {
 		"f : Str -> Int\nf s =\n\tlet c :. _ = s\n\tc\ntest f \"a\" == 97\n": "a let takes a pattern that every value matches",
 		"f : Str -> Str\nf s =\n\tlet \"a\" .. r = s\n\tr\ntest f \"a\" == \"\"\n": "a let takes a pattern that every value matches",
 		// A head that is matched further in: a constructor's value, a tuple, a list.
-		"f : [Option Str] -> Str\nf l =\n\tmatch l\n\t\tSome (\"é\" .. (r)) :: _ => r\n\t\tSome ((c :. _) as w) :: _ if c > 0 => w\n\t\t_ => \"no\"\ntest f [Some \"é😀\"] == \"😀\" and f [Some \"z€\"] == \"z€\" and f [Some \"\"] == \"no\" and f [None] == \"no\"\n": "",
-		"f : (Str, Str) -> Int\nf p =\n\tmatch p\n\t\t(a :. \"éé\" .. r, b :. _) if a == b => str.length r\n\t\t_ => -1\ntest f (\"xééyz\", \"x\") == 2 and f (\"xéyz\", \"x\") == -1\nuse str\n": "",
+		"f : [Option Str] -> Str\nf match\n\tSome (\"é\" .. (r)) :: _ => r\n\tSome ((c :. _) as w) :: _ if c > 0 => w\n\t_ => \"no\"\ntest f [Some \"é😀\"] == \"😀\" and f [Some \"z€\"] == \"z€\" and f [Some \"\"] == \"no\" and f [None] == \"no\"\n": "",
+		"f : (Str, Str) -> Int\nf match\n\t(a :. \"éé\" .. r, b :. _) if a == b => str.length r\n\t_ => -1\ntest f (\"xééyz\", \"x\") == 2 and f (\"xéyz\", \"x\") == -1\nuse str\n": "",
 		// A literal too long to be read byte by byte.
-		"f : Str -> Str\nf s =\n\tmatch s\n\t\t\"abcdefghij😀\" .. r => r\n\t\t_ => \"no\"\ntest f \"abcdefghij😀k\" == \"k\" and f \"abcdefghij\" == \"no\" and f \"abcdefghiJ😀\" == \"no\"\n": "",
+		"f : Str -> Str\nf match\n\t\"abcdefghij😀\" .. r => r\n\t_ => \"no\"\ntest f \"abcdefghij😀k\" == \"k\" and f \"abcdefghij\" == \"no\" and f \"abcdefghiJ😀\" == \"no\"\n": "",
 		// Alternatives that bind, as, a switch around the patterns and a ?.
-		"use str\n\ntype T = | A Str | B Str Int | C\n\n; Names bound by alternatives, which are found by different ways, and as.\neither : Str -> Str\neither s =\n\tmatch s\n\t\t\"a\" .. r | \"é😀\" .. r => r\n\t\tc :. 'x' :. _ | _ :. c :. 'y' :. _ => str.show_int c\n\t\t('q' :. _) as w => w\n\t\t_ => \"no\"\n\ntest either \"abc\" == \"bc\" and either \"é😀z\" == \"z\" and either \"😀x\" == \"128512\" and either \"bay\" == \"97\"\ntest either \"béy\" == \"233\" and either \"qq\" == \"qq\" and either \"é\" == \"no\"\n\n; Arms of a switch on a tag, that fall to what follows.\ntagged : T -> Str\ntagged t =\n\tmatch t\n\t\tA (\"-\" .. r) => r\n\t\tA (c :. _) if c > 200 => \"wide\"\n\t\tB ('é' :. r) 0 => r\n\t\tB _ n if n > 0 => \"positive\"\n\t\t_ => \"other\"\n\ntest tagged (A \"-x\") == \"x\" and tagged (A \"é\") == \"wide\" and tagged (A \"a\") == \"other\" and tagged (A \"\") == \"other\"\ntest tagged (B \"éz\" 0) == \"z\" and tagged (B \"éz\" 1) == \"positive\" and tagged (B \"\" 0) == \"other\" and tagged C == \"other\"\n\n; With a ?, which makes what follows a function.\ntried : Result Str Str -> Result Str Str\ntried r =\n\tmatch r ?\n\t\t\"ok:\" .. rest => Ok (rest .. r ?)\n\t\tc :. d :. rest => Ok (str.show_int (c + d) .. rest .. r ?)\n\t\t_ => Err \"short\"\n\ntest tried (Ok \"ok:é\") == Ok \"éok:é\" and tried (Ok \"abc\") == Ok \"195cabc\" and tried (Ok \"a\") == Err \"short\" and tried (Err \"e\") == Err \"e\"\n": "",
+		"use str\n\ntype T = | A Str | B Str Int | C\n\n; Names bound by alternatives, which are found by different ways, and as.\neither : Str -> Str\neither match\n\t\"a\" .. r | \"é😀\" .. r => r\n\tc :. 'x' :. _ | _ :. c :. 'y' :. _ => str.show_int c\n\t('q' :. _) as w => w\n\t_ => \"no\"\n\ntest either \"abc\" == \"bc\" and either \"é😀z\" == \"z\" and either \"😀x\" == \"128512\" and either \"bay\" == \"97\"\ntest either \"béy\" == \"233\" and either \"qq\" == \"qq\" and either \"é\" == \"no\"\n\n; Arms of a switch on a tag, that fall to what follows.\ntagged : T -> Str\ntagged match\n\tA (\"-\" .. r) => r\n\tA (c :. _) if c > 200 => \"wide\"\n\tB ('é' :. r) 0 => r\n\tB _ n if n > 0 => \"positive\"\n\t_ => \"other\"\n\ntest tagged (A \"-x\") == \"x\" and tagged (A \"é\") == \"wide\" and tagged (A \"a\") == \"other\" and tagged (A \"\") == \"other\"\ntest tagged (B \"éz\" 0) == \"z\" and tagged (B \"éz\" 1) == \"positive\" and tagged (B \"\" 0) == \"other\" and tagged C == \"other\"\n\n; With a ?, which makes what follows a function.\ntried : Result Str Str -> Result Str Str\ntried r =\n\tmatch r ?\n\t\t\"ok:\" .. rest => Ok (rest .. r ?)\n\t\tc :. d :. rest => Ok (str.show_int (c + d) .. rest .. r ?)\n\t\t_ => Err \"short\"\n\ntest tried (Ok \"ok:é\") == Ok \"éok:é\" and tried (Ok \"abc\") == Ok \"195cabc\" and tried (Ok \"a\") == Err \"short\" and tried (Err \"e\") == Err \"e\"\n": "",
 		// The head of a character of each width.
-		"f : Str -> Int\nf s =\n\tmatch s\n\t\tc :. \"\" => c\n\t\t_ => -1\ntest f \"\\0\" == 0 and f \"é\" == 233 and f \"€\" == 8364 and f \"😀\" == 128512 and f \"ab\" == -1\n": "",
+		"f : Str -> Int\nf match\n\tc :. \"\" => c\n\t_ => -1\ntest f \"\\0\" == 0 and f \"é\" == 233 and f \"€\" == 8364 and f \"😀\" == 128512 and f \"ab\" == -1\n": "",
 	} {
 		c, err := Compile(stages, files({
 			"a.l3": src,
@@ -380,15 +380,15 @@ func TestStrPatternsRandom(t *testing.T) {
 
 		// The scrutinee is a variable, or a part of one, which the patterns reach by another way.
 		wrapped := r.IntN(3) == 0
-		subject, open, close := "s", "", ""
+		head, indent, open, close := "main match\n", "\t", "", ""
 
 		if wrapped {
-			subject, open, close = "(s, 0)", "(", ", _)"
+			head, indent, open, close = "main s =\n\tmatch (s, 0)\n", "\t\t", "(", ", _)"
 		}
 
 		var src strings.Builder
 
-		fmt.Fprintf(&src, "pub main : Str -> Str\nmain s =\n\tmatch %s\n", subject)
+		fmt.Fprintf(&src, "pub main : Str -> Str\n%s", head)
 
 		var shows bool
 
@@ -417,7 +417,7 @@ func TestStrPatternsRandom(t *testing.T) {
 				value = fmt.Sprintf(`"%d"`, i)
 			}
 
-			fmt.Fprintf(&src, "\t\t%s%s%s => %s\n", open, strings.Join(alts, " | "), close, value)
+			fmt.Fprintf(&src, "%s%s%s%s => %s\n", indent, open, strings.Join(alts, " | "), close, value)
 		}
 
 		text := src.String()

@@ -13,10 +13,9 @@ upTo : Int -> [Int] -> [Int]
 upTo n found = if n == 0 then found else upTo (n - 1) (n :: found)
 
 sum : [Int] -> Int
-sum xs =
-	match xs
-		[] => 0
-		x :: rest => x + sum rest
+sum match
+	[] => 0
+	x :: rest => x + sum rest
 
 pub main : Str -> Str
 main _ = str.show_int (sum (upTo 1000000 []))

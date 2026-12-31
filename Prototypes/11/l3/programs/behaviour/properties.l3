@@ -7,11 +7,10 @@ type Shape = Dot | Square Int | Rect Int Int
 type P = { x : Int, ok : Bool }
 
 area : Shape -> Int
-area s =
-	match s
-		Dot => 0
-		Square a => a * a
-		Rect w h => w * h
+area match
+	Dot => 0
+	Square a => a * a
+	Rect w h => w * h
 
 size : P -> Int
 size p = if p.ok then p.x else 0

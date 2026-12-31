@@ -203,10 +203,9 @@ type Nest a = Stop a | Deeper (Nest [a])
 type Rose = Rose [Rose]
 
 size : Tree -> Int
-size t =
-	match t
-		Leaf => 0
-		Node l _ r => size l + 1 + size r
+size match
+	Leaf => 0
+	Node l _ r => size l + 1 + size r
 
 `
 

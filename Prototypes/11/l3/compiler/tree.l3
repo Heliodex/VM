@@ -52,10 +52,9 @@ lets binds body =
 		(id, value) :: more => letI id value (lets more body)
 
 pub applyAll : I -> [I] -> I
-applyAll f args =
-	match args
-		[] => f
-		a :: more => applyAll (IApp f a) more
+applyAll f match
+	[] => f
+	a :: more => applyAll (IApp f a) more
 
 pub lams : [Int] -> I -> I
 lams ids body =

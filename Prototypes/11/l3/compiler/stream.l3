@@ -6,22 +6,19 @@ use token as tok
 pub alias Parsed a = Result (a, [tok.Tok]) Str
 
 pub kind : [tok.Tok] -> tok.Kind
-kind ts =
-	match ts
-		tok.Tok { kind = k } :: _ => k
-		[] => tok.KdEof
+kind match
+	tok.Tok { kind = k } :: _ => k
+	[] => tok.KdEof
 
 pub position : [tok.Tok] -> Int
-position ts =
-	match ts
-		tok.Tok { at } :: _ => at
-		[] => 0
+position match
+	tok.Tok { at } :: _ => at
+	[] => 0
 
 pub spaced : [tok.Tok] -> Bool
-spaced ts =
-	match ts
-		tok.Tok { spaced = s } :: _ => s
-		[] => True
+spaced match
+	tok.Tok { spaced = s } :: _ => s
+	[] => True
 
 ; The symbol or keyword the tokens start with, or "".
 pub symbol : [tok.Tok] -> Str

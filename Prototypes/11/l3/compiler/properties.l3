@@ -11,31 +11,28 @@ use ty
 use unify
 
 bareAll : [core.T] -> Result ~ Str
-bareAll ts =
-	match ts
-		[] => Ok ~
-		one :: more =>
-			let _ = bare one ?
-			bareAll more
+bareAll match
+	[] => Ok ~
+	one :: more =>
+		let _ = bare one ?
+		bareAll more
 
 ; Refuses a written type that mentions a function or a type variable.
 bare : core.T -> Result ~ Str
-bare t =
-	match t
-		core.TV _ => Err "a property's types cannot hold a type variable"
-		core.TC name args =>
-			if ty.isRigid name then
-				Err "a property's types cannot hold a type variable"
-			else if name == "->" then
-				Err "a property's types cannot hold a function"
-			else
-				bareAll args
+bare match
+	core.TV _ => Err "a property's types cannot hold a type variable"
+	core.TC name args =>
+		if ty.isRigid name then
+			Err "a property's types cannot hold a type variable"
+		else if name == "->" then
+			Err "a property's types cannot hold a function"
+		else
+			bareAll args
 
 sumCtors : [(Str, [core.T])] -> [(Str, [core.T], [Str])]
-sumCtors ctors =
-	match ctors
-		[] => []
-		(name, ts) :: more => (name, ts, []) :: sumCtors more
+sumCtors match
+	[] => []
+	(name, ts) :: more => (name, ts, []) :: sumCtors more
 
 definitionOf : Str -> env.TInfo -> core.PDef
 definitionOf k info =

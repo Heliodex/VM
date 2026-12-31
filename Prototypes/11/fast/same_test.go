@@ -9,7 +9,9 @@ import (
 	"os"
 	"path/filepath"
 	p10 "proto10/fast"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +43,8 @@ type (
 //
 // A Str's cons has a symbol of its own here, :., and a :: given a Str has a message of its own. A generated program with either is left out (strSymbol).
 //
+// A definition that ends in match, which only Prototype 11 has, is given to Prototype 10 written out on the same line (writtenOut), so that lines are numbered alike. A program that Prototype 11 refuses for this form, or for not using it, is left out (endsInMatch).
+//
 // It cannot check what only Prototype 11 has, and a mistake that both share passes.
 
 // sameFuel and sameLimit stop a main of Prototype 10 and of this one that does not end.
@@ -48,6 +52,50 @@ const (
 	sameFuel = 100_000_000
 	sameLimit = 2 * time.Second
 )
+
+// The line that starts a definition which ends in match: its name, the parameters that are named, and match.
+var matchHeader = regexp.MustCompile(`(?m)^([a-z_][A-Za-z0-9_]*(?: [^=\n]*?)?) match(\r?)$`)
+
+// The parameter that writtenOut names, and by how much it moves match along its line.
+const (
+	outName = "matched_"
+	outShift = len(outName + " = ")
+)
+
+// writtenOut loads each file with its definitions that end in match written as Prototype 10 has them.
+func writtenOut(load Loader) Loader {
+	return func(path string) (string, bool) {
+		text, ok := load(path)
+
+		return matchHeader.ReplaceAllString(text, "$1 "+outName+" = match "+outName+"$2"), ok
+	}
+}
+
+// asWritten moves a refusal of Prototype 10 on a line that writtenOut changed back to where match is written.
+func asWritten(load Loader, refused string) string {
+	m := refusalPlace.FindStringSubmatch(refused)
+	if m == nil {
+		return refused
+	}
+
+	text, ok := load(m[1])
+	lines := strings.Split(text, "\n")
+	line, _ := strconv.Atoi(m[2])
+	column, _ := strconv.Atoi(m[3])
+
+	if !ok || line < 1 || line > len(lines) || !matchHeader.MatchString(lines[line-1]) || column <= outShift {
+		return refused
+	}
+
+	return strings.Replace(refused, m[0], fmt.Sprintf("%s: line %d, column %d", m[1], line, column-outShift), 1)
+}
+
+var refusalPlace = regexp.MustCompile(`([^ :]+\.l3): line (\d+), column (\d+)`)
+
+// endsInMatch is whether Prototype 11 refused a program for the form that ends in match, which Prototype 10 knows nothing of.
+func endsInMatch(refused string) bool {
+	return strings.Contains(refused, "ends in match") || strings.Contains(refused, "end in match")
+}
 
 // sameMain is what main gave, as text.
 func sameMain(status, message, output string, failed bool, at []string) string {
@@ -116,10 +164,10 @@ func (r *sameRun) add() {
 
 func same10(load Loader, path string, inputs []string, cache *p10.Cache) (r sameRun) {
 	r.stopped = {}
-	c, err := p10.CompileL3Cached(cache, nil, p10.Loader(load), path)
+	c, err := p10.CompileL3Cached(cache, nil, p10.Loader(writtenOut(load)), path)
 
 	if err != nil {
-		r.refused = sameName(l3Refusal(err))
+		r.refused = asWritten(load, sameName(l3Refusal(err)))
 
 		return r
 	}
@@ -251,7 +299,7 @@ func (s *sameness) compare(name string, load Loader, path string, inputs []strin
 
 		s.apart += len(stopped)
 
-		if was != is && strSymbol(load, path, b.refused) {
+		if was != is && (strSymbol(load, path, b.refused) || endsInMatch(b.refused)) {
 			s.apart++
 
 			return
@@ -374,7 +422,7 @@ func TestSameAsPrototype10(t *testing.T) {
 	}
 
 	s.workers.wait()
-	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth or the cons of a Str set apart", s.compared, s.accepted, s.apart)
+	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth the cons of a Str or a definition that ends in match set apart", s.compared, s.accepted, s.apart)
 
 	if s.accepted < generated/3 {
 		t.Errorf("only %d accepted programs are compared", s.accepted)

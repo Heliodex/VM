@@ -95,24 +95,22 @@ pub(all) type Shape =
 	| Dot
 
 area : Shape -> Int
-area shape =
-	match shape
-		Circle r => 3 * r * r
-		Rect w h => w * h
-		Square s => s * s
-		Dot => 0
+area match
+	Circle r => 3 * r * r
+	Rect w h => w * h
+	Square s => s * s
+	Dot => 0
 
 test list.map area [Circle 1, Rect 2 3, Square 4, Dot] == [3, 6, 16, 0]
 test list.map Circle [1, 2] == [Circle 1, Circle 2]
 test list.map (Rect 2) [3] == [Rect 2 3]
 
 side : Shape -> Int
-side shape =
-	match shape
-		Square s | Circle s => s
-		Rect s _ if s > 10 => s
-		Rect _ s => s
-		Dot => 0
+side match
+	Square s | Circle s => s
+	Rect s _ if s > 10 => s
+	Rect _ s => s
+	Dot => 0
 
 test list.map side [Square 1, Circle 2, Rect 11 3, Rect 4 5, Dot] == [1, 2, 11, 5, 0]
 
@@ -126,10 +124,9 @@ test { Point { x = 1, y = 2 } with y = 5 } == Point { y = 5, x = 1 }
 test (Point { x = 1, y = 2 }).y == 2
 
 first : Point -> Int
-first point =
-	match point
-		Point { x = 0, y } => y
-		Point { x } => x
+first match
+	Point { x = 0, y } => y
+	Point { x } => x
 
 test first (Point { x = 0, y = 7 }) == 7 and first (Point { x = 2, y = 7 }) == 2
 
@@ -139,20 +136,18 @@ swap (a, b, c) = (c, b, a)
 test swap (1, "a", True) == (True, "a", 1)
 
 pairs : [a] -> [(a, a)]
-pairs xs =
-	match xs
-		a :: b :: rest => (a, b) :: pairs rest
-		_ => []
+pairs match
+	a :: b :: rest => (a, b) :: pairs rest
+	_ => []
 
 test pairs [1, 2, 3, 4, 5] == [(1, 2), (3, 4)]
 
 joiner : ([Int], Int) -> Int
-joiner pair =
-	match pair
-		([], _) => 0
-		([_, b], 0) => b
-		(_, 'a' | 'b') => 2
-		(x :: _, _) => x
+joiner match
+	([], _) => 0
+	([_, b], 0) => b
+	(_, 'a' | 'b') => 2
+	(x :: _, _) => x
 
 test joiner ([], 1) == 0
 test joiner ([1, 2], 0) == 2
@@ -160,11 +155,10 @@ test joiner ([1, 2], 'b') == 2
 test joiner ([5], 3) == 5
 
 nested : [(Int, Shape)] -> Int
-nested l =
-	match l
-		(1, Circle n) :: _ | _ :: (1, Square n) :: _ => n
-		[] => 0
-		_ :: rest => nested rest
+nested match
+	(1, Circle n) :: _ | _ :: (1, Square n) :: _ => n
+	[] => 0
+	_ :: rest => nested rest
 
 test nested [(1, Circle 4)] == 4
 test nested [(2, Dot), (1, Square 8)] == 8
@@ -187,10 +181,9 @@ insert v tree =
 				tree
 
 toList : Tree a -> [a]
-toList tree =
-	match tree
-		Leaf => []
-		Node l x r => toList l ++ (x :: toList r)
+toList match
+	Leaf => []
+	Node l x r => toList l ++ (x :: toList r)
 
 fromList : Ord a. [a] -> Tree a
 fromList xs = list.fold (\t x -> insert x t) Leaf xs
@@ -203,11 +196,10 @@ alias Error = (Int, Str)
 alias Parsed a = Result (a, [Int]) Error
 
 number : [Int] -> Parsed Int
-number text =
-	match text
-		c :: rest if c >= '0' and c <= '9' => Ok (c - '0', rest)
-		c :: _ => Err (c, "not a digit")
-		[] => Err (0, "the end")
+number match
+	c :: rest if c >= '0' and c <= '9' => Ok (c - '0', rest)
+	c :: _ => Err (c, "not a digit")
+	[] => Err (0, "the end")
 
 both : (Int, [Int]) -> (Int, [Int]) -> Parsed Int
 both (a, _) (b, rest) = Ok (a + b, rest)
@@ -249,10 +241,9 @@ test average [1, 2, 3] == Ok 2
 test average [] == Err "division by zero"
 
 headOf : [a] -> Option a
-headOf xs =
-	match xs
-		x :: _ => Some x
-		[] => None
+headOf match
+	x :: _ => Some x
+	[] => None
 
 twoHeads : [Int] -> [Int] -> Option Int
 twoHeads a b = Some (headOf a ? + headOf b ?)
@@ -297,19 +288,17 @@ test int.min 1 2 == 1 and int.max 1 2 == 2 and int.abs -3 == 3
 
 ; as names a whole pattern, one that needs no brackets as a constructor's value.
 split : [Int] -> ([Int], [Int])
-split xs =
-	match xs
-		(a :: _) as whole => (whole, [a])
-		[] as none => (none, none)
+split match
+	(a :: _) as whole => (whole, [a])
+	[] as none => (none, none)
 
 test split [1, 2] == ([1, 2], [1]) and split [] == ([], [])
 
 kept : Shape -> Int
-kept shape =
-	match shape
-		(Square s | Circle s) as solid if solid != Circle 0 => s + area solid
-		(Rect _ (4 as h)) as r => h + area r
-		_ => 0
+kept match
+	(Square s | Circle s) as solid if solid != Circle 0 => s + area solid
+	(Rect _ (4 as h)) as r => h + area r
+	_ => 0
 
 test list.map kept [Square 1, Circle 2, Circle 0, Rect 2 4, Rect 4 5] == [2, 14, 0, 12, 0]
 

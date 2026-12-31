@@ -96,10 +96,9 @@ The parameters of a `type` or an `alias` have different names: `type T a a` and 
 
 ```
 area : Shape -> Int
-area shape =
-	match shape
-		Circle r => 3 * r * r
-		Rect w h => w * h
+area match
+	Circle r => 3 * r * r
+	Rect w h => w * h
 
 hypotSquared : Int -> Int -> Int
 hypotSquared a b =
@@ -125,7 +124,7 @@ let describe = \x ->
 
 ### A function that matches its last parameter
 
-**Not implemented yet.** A function may write `match` in place of its last parameter and of `=`, with the arms below it:
+A function may write `match` in place of its last parameter and of `=`, with the arms below it:
 
 ```
 map : (a -> b) -> [a] -> [b]
@@ -135,7 +134,7 @@ map f match
 ```
 
 - `name p1 … pn match` takes one parameter more than it names. That last one has no name, and is what the arms match.
-- The arms are those of a `match`, indented by one tab, with the same patterns, guards, coverage and state marks.
+- The arms are those of a `match`, indented by one tab, with the same patterns, guards, coverage and state marks. What is said of the whole `match`, such as a missing case, is said at the word `match`.
 - Only a top-level definition can be written so: not a lambda, a `let` or a test.
 - **It is the only way to write such a function.** A definition whose whole body is a `match` on its last parameter, which no arm reads, is an error that says to write it so. A `match` on anything else, on a parameter that is not the last, on a tuple of them, or after a `let` is written as before, and so is one whose arms read the parameter.
 

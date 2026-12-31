@@ -307,6 +307,19 @@ Medians of 7 alternating runs, before → after the split, 4 cores with a load o
 | `quick` is kept beside `run`, though each form is then said twice. | Without it (`maxHeight = 0`) the self-compile takes 43% longer, words 45% and json 66%, medians of 3. | Everything on the own stack. | `maxHeight` in `machine/check.go` |
 | `fast` keeps its name, though the machine has left it. | Renaming it changes every path in the documents. | `l3`, or `tool`. | |
 
+## A definition that ends in `match`
+
+`../l3/SPEC.md`, "A function that matches its last parameter". The parser gives it a last parameter called `match`, a keyword, which nothing written can name, and a body that matches it, so nothing after the parser is new. The error for the other way of writing it is the checker's (`written` in `definitions.l3`). 133 definitions of the compiler, the library and the programs were rewritten. The seed took two generations: the parser first, then the error and the sources.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| The arms are indented by exactly one tab. The arms of an ordinary `match` may be further in. | The spec says one tab. | Any depth, as `match`. | `lastMatched` in `parse.l3` |
+| The error is only for a last parameter that is a name. `f (_ as x) = match x` is still accepted. | A pattern cannot be left out with the name: what it binds or says would be lost. | Refuse `_ as name` too. | `written` |
+| The error is for the match on the line of the `=` as well as below it, and a guard that reads the parameter counts as an arm reading it. | Both are the whole body. | | |
+| It is reported once the parameters are bound and before the body is checked, so before any mistake in the arms' types or coverage. | The arms are to be rewritten anyway. | After the body. | `definition` |
+| `name p1 … match` is on one line. A `match` on the next line is "expected a parameter or =". | As the parameters are. | | `defParams` |
+| The comparison with Prototype 10 gives it `name … matched_ = match matched_`, and leaves out a program that is refused for the form. | Only Prototype 11 has it. Lines stay numbered alike. | Leave out every program that uses it, the compiler's own examples among them. | `writtenOut`, `endsInMatch` in `same_test.go` |
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:

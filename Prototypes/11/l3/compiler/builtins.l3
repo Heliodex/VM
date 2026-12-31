@@ -76,13 +76,12 @@ intFile environment =
 	global environment "int:as_non_zero" [] (ty.arrow positive nonZero) 1 same
 
 pub add : env.Env -> Str -> env.Env
-add environment path =
-	match path
-		"prelude" =>
-			global @environment "prelude:byte_join" [] joinType 0 (unary 13)
-			global environment "prelude:not" [] (ty.arrow ty.tBool ty.tBool) 1 (lambda [0] (core.KIf (core.KLocal 0) (core.KInt 0) (core.KInt 1)))
-		"str" =>
-			strFile environment
-		"map" => mapFile environment
-		"int" => intFile environment
-		_ => environment
+add environment match
+	"prelude" =>
+		global @environment "prelude:byte_join" [] joinType 0 (unary 13)
+		global environment "prelude:not" [] (ty.arrow ty.tBool ty.tBool) 1 (lambda [0] (core.KIf (core.KLocal 0) (core.KInt 0) (core.KInt 1)))
+	"str" =>
+		strFile environment
+	"map" => mapFile environment
+	"int" => intFile environment
+	_ => environment

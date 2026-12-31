@@ -165,13 +165,12 @@ table op a b =
 		_ => ""
 
 codeOf : Str -> Int
-codeOf op =
-	match op
-		"+" => 0
-		"*" => 2
-		"/" => 3
-		"%" => 4
-		_ => 1
+codeOf match
+	"+" => 0
+	"*" => 2
+	"/" => 3
+	"%" => 4
+	_ => 1
 
 other : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
 other infer ctx st op a b pos want =

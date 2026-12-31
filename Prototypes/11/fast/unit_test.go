@@ -26,12 +26,11 @@ check : Int -> Result ~ Str
 check n = if n > 0 then Ok ~ else Err "no"
 
 all : [Int] -> Result ~ Str
-all xs =
-	match xs
-		[] => Ok ~
-		x :: rest =>
-			let ~ = check x ?
-			all rest
+all match
+	[] => Ok ~
+	x :: rest =>
+		let ~ = check x ?
+		all rest
 
 named : ~ -> Done
 named (~ as u) = u
@@ -77,12 +76,12 @@ var l3UnitErrors = map[string]string{
 	"f : Option ~ Int\nf = None\n": "Option takes 1 types",
 	"f : [Int]\nf = 1 :: ~\n": "expected [Int], but this is ~; the empty list is []",
 	"f : [Int]\nf = ~\n": "expected [Int], but this is ~; the empty list is []",
-	"f : [Int] -> Int\nf xs =\n\tmatch xs\n\t\t~ => 0\n\t\t_ => 1\n": "expected [Int], but this is ~; the empty list is []",
+	"f : [Int] -> Int\nf match\n\t~ => 0\n\t_ => 1\n": "expected [Int], but this is ~; the empty list is []",
 	"f : ~\nf = 1\n": "expected ~, but this is Int",
 	"f : ~\nf = []\n": "expected ~, but this is [_]; the empty list is []",
 	"f : ~\nf = m.~\n": "expected a name, but found ~",
 	"f : ~\nf = ~ 1\n": "~ takes no values",
-	"f : ~ -> Int\nf n =\n\tmatch n\n\t\t~ => 1\n\t\t_ => 2\n": "this arm is never reached",
+	"f : ~ -> Int\nf match\n\t~ => 1\n\t_ => 2\n": "this arm is never reached",
 	"f : ~ Int\nf = ~\n": "expected the end of the declaration, but found Int",
 	"pub main : Str -> ~\nmain s = ~\n": "p11 runs only a main",
 	"use list\nf : [~]\nf = list.sort [~]\n": "~ cannot be ordered",

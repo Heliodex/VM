@@ -34,20 +34,18 @@ eval line text =
 		_ => Err (Bad text)
 
 evalAll : Int -> [Str] -> Result [Int] Error
-evalAll line lines =
-	match lines
-		[] => Ok []
-		one :: more =>
-			let x = eval line one ?
-			let xs = evalAll (line + 1) more ?
-			Ok (x :: xs)
+evalAll line match
+	[] => Ok []
+	one :: more =>
+		let x = eval line one ?
+		let xs = evalAll (line + 1) more ?
+		Ok (x :: xs)
 
 message : Error -> Str
-message e =
-	match e
-		Bad s => "bad " .. s
-		Zero line => "zero on line " .. str.show_int line
-		Unknown op => "unknown " .. op
+message match
+	Bad s => "bad " .. s
+	Zero line => "zero on line " .. str.show_int line
+	Unknown op => "unknown " .. op
 
 ; ? on an Option, in a definition and in a lambda, which it leaves alone.
 second : [a] -> Option a
@@ -57,19 +55,17 @@ second xs =
 	Some x
 
 front : [a] -> Option (a, [a])
-front xs =
-	match xs
-		x :: rest => Some (x, rest)
-		[] => None
+front match
+	x :: rest => Some (x, rest)
+	[] => None
 
 seconds : [[Int]] -> [Option Int]
 seconds rows = list.map (\row -> Some (second row ? * 10)) rows
 
 sumSeconds : [[Int]] -> Option Int
-sumSeconds rows =
-	match rows
-		[] => Some 0
-		row :: more => Some (second row ? + sumSeconds more ?)
+sumSeconds match
+	[] => Some 0
+	row :: more => Some (second row ? + sumSeconds more ?)
 
 test eval 1 "2 + 3" == Ok 5
 test eval 1 "x + y" == Err (Bad "x")

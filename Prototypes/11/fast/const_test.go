@@ -94,7 +94,7 @@ func TestL3Const(t *testing.T) {
 			want: "n is already a top-level definition",
 		},
 		{
-			source: "const n = 1\npub f : Int -> Int\nf x =\n\tmatch x\n\t\tn => 1\n",
+			source: "const n = 1\npub f : Int -> Int\nf match\n\tn => 1\n",
 			want: "n is already a top-level definition",
 		},
 		{

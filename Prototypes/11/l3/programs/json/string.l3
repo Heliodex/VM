@@ -4,10 +4,9 @@ use str
 
 ; The next character, or -1 at the end.
 peek : [Int] -> Int
-peek l =
-	match l
-		c :: _ => c
-		[] => -1
+peek match
+	c :: _ => c
+	[] => -1
 
 within : Int -> Int -> Int -> Bool
 within lo hi c = c >= lo and c <= hi
@@ -48,17 +47,16 @@ surrogate c after =
 
 ; The character a one-letter escape stands for, or -1.
 simple : Int -> Int
-simple c =
-	match c
-		'"' => '"'
-		'\\' => '\\'
-		'/' => '/'
-		'b' => 8
-		'f' => 12
-		'n' => '\n'
-		'r' => '\r'
-		't' => '\t'
-		_ => -1
+simple match
+	'"' => '"'
+	'\\' => '\\'
+	'/' => '/'
+	'b' => 8
+	'f' => 12
+	'n' => '\n'
+	'r' => '\r'
+	't' => '\t'
+	_ => -1
 
 escaped : [Int] -> Result (Int, [Int]) ([Int], Str)
 escaped l =

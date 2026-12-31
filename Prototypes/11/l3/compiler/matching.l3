@@ -27,19 +27,18 @@ letting infer ctx st pat value body want =
 
 ; Whether an expression holds a ?, outside any lambda.
 hasTry : core.Core -> Bool
-hasTry e =
-	match e
-		core.KTry _ => True
-		core.KCell a b => hasTry a or hasTry b
-		core.KCtor _ parts => list.any hasTry parts
-		core.KTup parts => list.any hasTry parts
-		core.KApp f args => hasTry f or list.any hasTry args
-		core.KPrim _ args => list.any hasTry args
-		core.KLet _ a b => hasTry a or hasTry b
-		core.KIf a b c => hasTry a or hasTry b or hasTry c
-		core.KMatch value branches => hasTry value or list.any armHasTry branches
-		core.KField record _ _ _ => hasTry record
-		_ => False
+hasTry match
+	core.KTry _ => True
+	core.KCell a b => hasTry a or hasTry b
+	core.KCtor _ parts => list.any hasTry parts
+	core.KTup parts => list.any hasTry parts
+	core.KApp f args => hasTry f or list.any hasTry args
+	core.KPrim _ args => list.any hasTry args
+	core.KLet _ a b => hasTry a or hasTry b
+	core.KIf a b c => hasTry a or hasTry b or hasTry c
+	core.KMatch value branches => hasTry value or list.any armHasTry branches
+	core.KField record _ _ _ => hasTry record
+	_ => False
 
 armHasTry : core.CArm -> Bool
 armHasTry (core.CArm { guard, body }) = list.any hasTry guard or hasTry body

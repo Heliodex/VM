@@ -38,33 +38,29 @@ pub filter : (a -> Bool) -> [a] -> [a]
 filter keep xs = filterOnto keep xs []
 
 pub fold : (b -> a -> b) -> b -> [a] -> b
-fold f start xs =
-	match xs
-		[] => start
-		x :: rest => fold f (f start x) rest
+fold f start match
+	[] => start
+	x :: rest => fold f (f start x) rest
 
 pub sum : [Int] -> Int
 sum xs = fold (\total x -> total + x) 0 xs
 
 ; Stops at the first that is wanted.
 pub any : (a -> Bool) -> [a] -> Bool
-any wanted xs =
-	match xs
-		[] => False
-		x :: rest => wanted x or any wanted rest
+any wanted match
+	[] => False
+	x :: rest => wanted x or any wanted rest
 
 ; The first that is wanted.
 pub find : (a -> Bool) -> [a] -> Option a
-find wanted xs =
-	match xs
-		[] => None
-		x :: rest => if wanted x then Some x else find wanted rest
+find wanted match
+	[] => None
+	x :: rest => if wanted x then Some x else find wanted rest
 
 pub contains : Eq a. a -> [a] -> Bool
-contains wanted xs =
-	match xs
-		[] => False
-		x :: rest => x == wanted or contains wanted rest
+contains wanted match
+	[] => False
+	x :: rest => x == wanted or contains wanted rest
 
 takeOnto : Int -> [a] -> [a] -> [a]
 takeOnto n xs done =
@@ -83,11 +79,10 @@ drop n xs =
 
 ; Counts from 0.
 pub nth : Int -> [a] -> Option a
-nth n xs =
-	match xs
-		[] => None
-		x :: _ if n == 0 => Some x
-		_ :: rest => nth (n - 1) rest
+nth n match
+	[] => None
+	x :: _ if n == 0 => Some x
+	_ :: rest => nth (n - 1) rest
 
 pub sort : Ord a. [a] -> [a]
 sort xs = sort_by (\a b -> a < b) xs

@@ -70,9 +70,8 @@ test operand (Some 4) == Some 7 and operand None == None
 
 ; Or-patterns bind from whichever alternative matched.
 pick : (Int, Int, Int) -> Int
-pick t =
-	match t
-		(0, x, _) | (x, 0, _) | (_, _, x) => x
+pick match
+	(0, x, _) | (x, 0, _) | (_, _, x) => x
 
 test pick (0, 5, 6) == 5 and pick (4, 0, 6) == 4 and pick (1, 2, 3) == 3
 
@@ -87,11 +86,10 @@ literals n s =
 test literals -1 "a" == 1 and literals 0 "b\n" == 2 and literals 120 "" == 3 and literals 1 "a" == 4
 
 three : [Int] -> Int
-three l =
-	match l
-		[x, y] => x * 10 + y
-		[_, _, z] => z
-		_ => 0
+three match
+	[x, y] => x * 10 + y
+	[_, _, z] => z
+	_ => 0
 
 test three [1, 2] == 12 and three [1, 2, 3] == 3 and three [] == 0
 
@@ -99,10 +97,9 @@ type A = ALeaf | AB B
 type B = BA A A
 
 depth : A -> Int
-depth a =
-	match a
-		ALeaf => 0
-		AB (BA x y) => 1 + max (depth x) (depth y)
+depth match
+	ALeaf => 0
+	AB (BA x y) => 1 + max (depth x) (depth y)
 
 test depth (AB (BA (AB (BA ALeaf ALeaf)) ALeaf)) == 2
 test AB (BA ALeaf ALeaf) != ALeaf
@@ -110,10 +107,9 @@ test AB (BA ALeaf ALeaf) != ALeaf
 type Nest a = Flat a | Deeper (Nest [a])
 
 deepness : Nest a -> Int
-deepness n =
-	match n
-		Flat _ => 0
-		Deeper m => 1 + deepness m
+deepness match
+	Flat _ => 0
+	Deeper m => 1 + deepness m
 
 test deepness (Deeper (Deeper (Flat [[1]]))) == 2
 
@@ -150,10 +146,9 @@ test adder 1 2 == 3 and list.map (adder 10) [1, 2] == [11, 12]
 type Shape = Circle Int | Rect Int Int
 
 area : Shape -> Int
-area shape =
-	match shape
-		Circle r => 3 * r * r
-		Rect w h => w * h
+area match
+	Circle r => 3 * r * r
+	Rect w h => w * h
 
 hypotSquared : Int -> Int -> Int
 hypotSquared a b =

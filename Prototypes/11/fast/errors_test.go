@@ -50,48 +50,48 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "an alternative twice",
-			source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t1 | 1 => 1\n\t\t_ => 0\n",
-			want: "line 4, column 7: this alternative is never reached",
+			source: "f : Int -> Int\nf match\n\t1 | 1 => 1\n\t_ => 0\n",
+			want: "line 3, column 6: this alternative is never reached",
 		},
 		{
 			name: "an alternative after _",
-			source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t_ | 1 => 0\n",
-			want: "line 4, column 7: this alternative is never reached",
+			source: "f : Int -> Int\nf match\n\t_ | 1 => 0\n",
+			want: "line 3, column 6: this alternative is never reached",
 		},
 		{
 			name: "an alternative that an arm above takes",
-			source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t1 => 1\n\t\t2 | 1 => 2\n\t\t_ => 0\n",
-			want: "line 5, column 7: this alternative is never reached",
+			source: "f : Int -> Int\nf match\n\t1 => 1\n\t2 | 1 => 2\n\t_ => 0\n",
+			want: "line 4, column 6: this alternative is never reached",
 		},
 		{
 			name: "a string alternative an arm above takes",
-			source: "f : Str -> Int\nf s =\n\tmatch s\n\t\t\"a\" | \"b\" => 1\n\t\t\"c\" | \"a\" => 2\n\t\t_ => 0\n",
-			want: "line 5, column 9: this alternative is never reached",
+			source: "f : Str -> Int\nf match\n\t\"a\" | \"b\" => 1\n\t\"c\" | \"a\" => 2\n\t_ => 0\n",
+			want: "line 4, column 8: this alternative is never reached",
 		},
 		{
 			name: "an alternative on its own line",
-			source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t1 | 2\n\t\t| 1 => 1\n\t\t_ => 0\n",
-			want: "line 5, column 5: this alternative is never reached",
+			source: "f : Int -> Int\nf match\n\t1 | 2\n\t| 1 => 1\n\t_ => 0\n",
+			want: "line 4, column 4: this alternative is never reached",
 		},
 		{
 			name: "a nested alternative",
-			source: "f : Option Int -> Int\nf o =\n\tmatch o\n\t\tSome 1 => 1\n\t\tSome (1 | 2) => 2\n\t\t_ => 0\n",
-			want: "line 5, column 9: this alternative is never reached",
+			source: "f : Option Int -> Int\nf match\n\tSome 1 => 1\n\tSome (1 | 2) => 2\n\t_ => 0\n",
+			want: "line 4, column 8: this alternative is never reached",
 		},
 		{
 			name: "a nested alternative under one already covered",
-			source: "f : Option Int -> Int\nf o =\n\tmatch o\n\t\tSome _ | Some (1 | 2) => 0\n\t\t_ => 1\n",
-			want: "line 4, column 12: this alternative is never reached",
+			source: "f : Option Int -> Int\nf match\n\tSome _ | Some (1 | 2) => 0\n\t_ => 1\n",
+			want: "line 3, column 11: this alternative is never reached",
 		},
 		{
 			name: "a nested alternative in a tuple",
-			source: "f : (Bool, Int) -> Int\nf t =\n\tmatch t\n\t\t(_, 3) => 1\n\t\t(True | False, 2 | 3) => 2\n\t\t_ => 0\n",
-			want: "line 5, column 22: this alternative is never reached",
+			source: "f : (Bool, Int) -> Int\nf match\n\t(_, 3) => 1\n\t(True | False, 2 | 3) => 2\n\t_ => 0\n",
+			want: "line 4, column 21: this alternative is never reached",
 		},
 		{
 			name: "constructors all taken",
-			source: "type T = A | B | C Int\nf : T -> Int\nf t =\n\tmatch t\n\t\tA | B => 1\n\t\tC _ | B => 2\n",
-			want: "line 6, column 9: this alternative is never reached",
+			source: "type T = A | B | C Int\nf : T -> Int\nf match\n\tA | B => 1\n\tC _ | B => 2\n",
+			want: "line 5, column 8: this alternative is never reached",
 		},
 		{
 			name: "an alternative in a let",
@@ -270,33 +270,33 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "as after a constructor's value",
-			source: "f : Option Int -> Int\nf o =\n\tmatch o\n\t\tSome x as y => x\n\t\t_ => 0\n",
-			want: "line 4, column 10: as follows a pattern that needs no brackets",
+			source: "f : Option Int -> Int\nf match\n\tSome x as y => x\n\t_ => 0\n",
+			want: "line 3, column 9: as follows a pattern that needs no brackets",
 		},
 		{
 			name: "as after ::",
-			source: "f : [Int] -> Int\nf l =\n\tmatch l\n\t\th :: t as xs => h\n\t\t_ => 0\n",
-			want: "line 4, column 10: as follows a pattern that needs no brackets",
+			source: "f : [Int] -> Int\nf match\n\th :: t as xs => h\n\t_ => 0\n",
+			want: "line 3, column 9: as follows a pattern that needs no brackets",
 		},
 		{
 			name: "as after |",
-			source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t1 | 2 as m => m\n\t\t_ => 0\n",
-			want: "line 4, column 9: as follows a pattern that needs no brackets",
+			source: "f : Int -> Int\nf match\n\t1 | 2 as m => m\n\t_ => 0\n",
+			want: "line 3, column 8: as follows a pattern that needs no brackets",
 		},
 		{
 			name: "| after as",
-			source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t1 as m | 2 => m\n\t\t_ => 0\n",
-			want: "line 4, column 10: as follows a pattern that needs no brackets",
+			source: "f : Int -> Int\nf match\n\t1 as m | 2 => m\n\t_ => 0\n",
+			want: "line 3, column 9: as follows a pattern that needs no brackets",
 		},
 		{
 			name: "| below as",
-			source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t1 as m\n\t\t| 2 => m\n\t\t_ => 0\n",
-			want: "line 5, column 3: as follows a pattern that needs no brackets",
+			source: "f : Int -> Int\nf match\n\t1 as m\n\t| 2 => m\n\t_ => 0\n",
+			want: "line 4, column 2: as follows a pattern that needs no brackets",
 		},
 		{
 			name: ":: after as",
-			source: "f : [Int] -> Int\nf l =\n\tmatch l\n\t\th as x :: t => h\n\t\t_ => 0\n",
-			want: "line 4, column 10: as follows a pattern that needs no brackets",
+			source: "f : [Int] -> Int\nf match\n\th as x :: t => h\n\t_ => 0\n",
+			want: "line 3, column 9: as follows a pattern that needs no brackets",
 		},
 		{
 			name: "as twice",
@@ -325,18 +325,18 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "as in one alternative",
-			source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t(1 as m) | 2 => 0\n\t\t_ => 0\n",
+			source: "f : Int -> Int\nf match\n\t(1 as m) | 2 => 0\n\t_ => 0\n",
 			want: "every alternative must bind the same names",
 		},
 		{
 			name: "as does not cover",
-			source: "f : Option Int -> Int\nf o =\n\tmatch o\n\t\t(Some _) as s => 0\n",
+			source: "f : Option Int -> Int\nf match\n\t(Some _) as s => 0\n",
 			want: "match does not cover None",
 		},
 		{
 			name: "as is not reached",
-			source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t_ => 1\n\t\t0 as z => z\n",
-			want: "line 5, column 3: this arm is never reached",
+			source: "f : Int -> Int\nf match\n\t_ => 1\n\t0 as z => z\n",
+			want: "line 4, column 2: this arm is never reached",
 		},
 		{
 			name: "refutable let with as",
@@ -460,12 +460,12 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "not covered",
-			source: "type T = A | B Int\nf : T -> Int\nf t =\n\tmatch t\n\t\tA => 1\n",
-			want: "line 4, column 2: match does not cover (B _)",
+			source: "type T = A | B Int\nf : T -> Int\nf match\n\tA => 1\n",
+			want: "line 3, column 3: match does not cover (B _)",
 		},
 		{
 			name: "tuple not covered",
-			source: "f : ([Int], Bool) -> Int\nf t =\n\tmatch t\n\t\t([], _) => 1\n\t\t(_ :: _, True) => 1\n",
+			source: "f : ([Int], Bool) -> Int\nf match\n\t([], _) => 1\n\t(_ :: _, True) => 1\n",
 			want: "match does not cover ((_ :: _), False)",
 		},
 		{
@@ -475,12 +475,12 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "unreachable",
-			source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t_ => 1\n\t\t0 => 2\n",
-			want: "line 5, column 3: this arm is never reached",
+			source: "f : Int -> Int\nf match\n\t_ => 1\n\t0 => 2\n",
+			want: "line 4, column 2: this arm is never reached",
 		},
 		{
 			name: "or binds differently",
-			source: "type S = R Int Int | C Int\nf : S -> Int\nf s =\n\tmatch s\n\t\tR w h | C w => w\n",
+			source: "type S = R Int Int | C Int\nf : S -> Int\nf match\n\tR w h | C w => w\n",
 			want: "every alternative must bind the same names",
 		},
 		{
@@ -500,8 +500,8 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "arrow in an arm",
-			source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t_ -> 1\n",
-			want: "line 4, column 5: an arm uses =>",
+			source: "f : Int -> Int\nf match\n\t_ -> 1\n",
+			want: "line 3, column 4: an arm uses =>",
 		},
 		{
 			name: "block ends in let",
@@ -733,9 +733,8 @@ both : sh.Both
 both = sh.Pair 1 2
 
 first : sh.Point -> Int
-first point =
-	match point
-		sh.Point { x } => x
+first match
+	sh.Point { x } => x
 
 test sh.swap both == sh.Pair 2 1
 test first p + p.y == 3
@@ -856,8 +855,8 @@ main text = text
 		},
 		{
 			name: "an arm's name named as a prefix",
-			source: "use list\nf : Int -> Int\nf n =\n\tmatch n\n\t\tlist => 1\n",
-			want: "a.l3: line 5, column 3: list is already the prefix of a file: a name may not be shadowed",
+			source: "use list\nf : Int -> Int\nf match\n\tlist => 1\n",
+			want: "a.l3: line 4, column 2: list is already the prefix of a file: a name may not be shadowed",
 		},
 		{
 			name: "as named as a prefix",

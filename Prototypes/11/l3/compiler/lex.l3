@@ -73,12 +73,11 @@ closes s = s is ")" | "]" | "}"
 
 ; Whether the tokens so far are the path of a use, where / has no spaces.
 inUse : [tok.Tok] -> Bool
-inUse done =
-	match done
-		tok.Tok { kind = tok.KdName _ } :: more => inUse more
-		tok.Tok { kind = tok.KdSym "/" } :: more => inUse more
-		tok.Tok { kind = tok.KdSym "use" } :: _ => True
-		_ => False
+inUse match
+	tok.Tok { kind = tok.KdName _ } :: more => inUse more
+	tok.Tok { kind = tok.KdSym "/" } :: more => inUse more
+	tok.Tok { kind = tok.KdSym "use" } :: _ => True
+	_ => False
 
 ; A comma has space or a line break after it, and no space before it on its line.
 startsBlank : [Int] -> Bool
@@ -104,10 +103,9 @@ spacing read cursor =
 
 ; The end of the text counts as space.
 startsGap : [Int] -> Bool
-startsGap text =
-	match text
-		c :: _ => chars.isGap c
-		[] => True
+startsGap match
+	c :: _ => chars.isGap c
+	[] => True
 
 ; The layout that comes before a token.
 before : tok.Kind -> Cursor -> Result layout.State Str

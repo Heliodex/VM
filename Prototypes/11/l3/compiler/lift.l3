@@ -103,12 +103,11 @@ argForms : Int -> Int -> [Form]
 argForms i n = if i < n then FArg i :: argForms (i + 1) n else []
 
 bindForm : Bind -> Form
-bindForm b =
-	match b
-		BSlot s => FArg s
-		BGlobal g => FGlobal g
-		BClosure g forms => closure g forms
-		BSelf g n => if n < 1 then FGlobal g else FCall (FGlobal g) (argForms 0 n)
+bindForm match
+	BSlot s => FArg s
+	BGlobal g => FGlobal g
+	BClosure g forms => closure g forms
+	BSelf g n => if n < 1 then FGlobal g else FCall (FGlobal g) (argForms 0 n)
 
 closure : Int -> [Form] -> Form
 closure d forms = if forms is [] then FGlobal d else FCall (FGlobal d) forms
@@ -134,10 +133,9 @@ bindGroup : Int -> Int -> Int -> (Int -> Bind) -> Env -> Env
 bindGroup k m d of env = if k < m then bindGroup (k + 1) m d of (bind env (of (d + k))) else env
 
 lambdas : code.Code -> Int
-lambdas c =
-	match c
-		code.CLam body => 1 + lambdas body
-		_ => 0
+lambdas match
+	code.CLam body => 1 + lambdas body
+	_ => 0
 
 underLambdas : code.Code -> code.Code
 underLambdas c =
@@ -163,10 +161,9 @@ reserve st =
 	(next + 1, defs)
 
 globalOf : Form -> Option Int
-globalOf form =
-	match form
-		FGlobal g => Some g
-		_ => None
+globalOf match
+	FGlobal g => Some g
+	_ => None
 
 applied : Form -> Form -> Form
 applied f x =

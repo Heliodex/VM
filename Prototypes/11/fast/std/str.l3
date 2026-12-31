@@ -41,10 +41,9 @@ counted s i end found =
 
 ; Whether every number is a code point of one byte, so that a list of them is its own bytes.
 ascii : [Int] -> Bool
-ascii codes =
-	match codes
-		[] => True
-		c :: more => c >= 0 and c < 128 and ascii more
+ascii match
+	[] => True
+	c :: more => c >= 0 and c < 128 and ascii more
 
 ; None for a list that holds any number that is no code point.
 pub of : [Int] -> Option Str
@@ -57,10 +56,9 @@ of codes =
 		None
 
 valid : [Int] -> Bool
-valid codes =
-	match codes
-		[] => True
-		c :: more => (c >= 0 and c < 55296 or c >= 57344 and c <= 1114111) and valid more
+valid match
+	[] => True
+	c :: more => (c >= 0 and c < 55296 or c >= 57344 and c <= 1114111) and valid more
 
 runs : [Int] -> [Str]
 runs codes =

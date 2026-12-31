@@ -92,21 +92,20 @@ oneCharacter c =
 
 ; A symbol of two characters, or else of one.
 symbol : [Int] -> Option (Str, [Int], Int)
-symbol text =
-	match text
-		':' :: ':' :: rest => Some ("::", rest, 2)
-		':' :: '.' :: rest => Some (":.", rest, 2)
-		'+' :: '+' :: rest => Some ("++", rest, 2)
-		'.' :: '.' :: rest => Some ("..", rest, 2)
-		'=' :: '=' :: rest => Some ("==", rest, 2)
-		'!' :: '=' :: rest => Some ("!=", rest, 2)
-		'<' :: '=' :: rest => Some ("<=", rest, 2)
-		'>' :: '=' :: rest => Some (">=", rest, 2)
-		'|' :: '>' :: rest => Some ("|>", rest, 2)
-		'-' :: '>' :: rest => Some ("->", rest, 2)
-		'=' :: '>' :: rest => Some ("=>", rest, 2)
-		c :: rest if oneCharacter c => Some (chars.str_of [c], rest, 1)
-		_ => None
+symbol match
+	':' :: ':' :: rest => Some ("::", rest, 2)
+	':' :: '.' :: rest => Some (":.", rest, 2)
+	'+' :: '+' :: rest => Some ("++", rest, 2)
+	'.' :: '.' :: rest => Some ("..", rest, 2)
+	'=' :: '=' :: rest => Some ("==", rest, 2)
+	'!' :: '=' :: rest => Some ("!=", rest, 2)
+	'<' :: '=' :: rest => Some ("<=", rest, 2)
+	'>' :: '=' :: rest => Some (">=", rest, 2)
+	'|' :: '>' :: rest => Some ("|>", rest, 2)
+	'-' :: '>' :: rest => Some ("->", rest, 2)
+	'=' :: '>' :: rest => Some ("=>", rest, 2)
+	c :: rest if oneCharacter c => Some (chars.str_of [c], rest, 1)
+	_ => None
 
 ; The token at the start of a text that is not empty and does not start with space. mayNegate is whether a - here may negate, as far as what comes before it goes.
 pub read : [Int] -> Bool -> tok.Place -> Result Read Str

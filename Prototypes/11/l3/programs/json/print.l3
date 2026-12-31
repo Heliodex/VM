@@ -27,16 +27,15 @@ hex c n rest =
 		hex (c / 16) (n - 1) (hexChar (c % 16) :: rest)
 
 short : Int -> Int
-short c =
-	match c
-		'"' => '"'
-		'\\' => '\\'
-		8 => 'b'
-		12 => 'f'
-		10 => 'n'
-		13 => 'r'
-		9 => 't'
-		_ => 0
+short match
+	'"' => '"'
+	'\\' => '\\'
+	8 => 'b'
+	12 => 'f'
+	10 => 'n'
+	13 => 'r'
+	9 => 't'
+	_ => 0
 
 escape : Int -> [Int] -> [Int]
 escape c rest =

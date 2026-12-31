@@ -18,10 +18,9 @@ both a b =
 		(When x, When y) => When (tree.IIf x y (tree.II 0))
 
 code : Test -> tree.I
-code t =
-	match t
-		Always => tree.II 1
-		When x => x
+code match
+	Always => tree.II 1
+	When x => x
 
 ; The tests of the parts of a product of count, from part i.
 fields : [core.CPat] -> tree.I -> Int -> Int -> Test
@@ -80,11 +79,10 @@ values ps at = fields ps at 1 (list.length ps + 1)
 
 ; The tag of a pattern that is one constructor of a type with others, which a switch on the tag can choose.
 pub tagged : core.CPat -> Option Int
-tagged p =
-	match p
-		core.CTag tag (_ :: _ :: _) _ => Some tag
-		core.CAs inner _ => tagged inner
-		_ => None
+tagged match
+	core.CTag tag (_ :: _ :: _) _ => Some tag
+	core.CAs inner _ => tagged inner
+	_ => None
 
 ; The test of such a pattern once the tag is known.
 pub past : core.CPat -> tree.I -> Test
@@ -230,13 +228,12 @@ lead p =
 
 ; The UTF-8 bytes of code points.
 utf8 : [Int] -> [Int]
-utf8 codes =
-	match codes
-		[] => []
-		c :: more if c < 128 => c :: utf8 more
-		c :: more if c < 2048 => 192 + c / 64 :: low c :: utf8 more
-		c :: more if c < 65536 => 224 + c / 4096 :: low (c / 64) :: low c :: utf8 more
-		c :: more => 240 + c / 262144 :: low (c / 4096) :: low (c / 64) :: low c :: utf8 more
+utf8 match
+	[] => []
+	c :: more if c < 128 => c :: utf8 more
+	c :: more if c < 2048 => 192 + c / 64 :: low c :: utf8 more
+	c :: more if c < 65536 => 224 + c / 4096 :: low (c / 64) :: low c :: utf8 more
+	c :: more => 240 + c / 262144 :: low (c / 4096) :: low (c / 64) :: low c :: utf8 more
 
 low : Int -> Int
 low n = 128 + (n - n / 64 * 64)

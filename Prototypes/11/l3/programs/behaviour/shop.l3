@@ -53,10 +53,9 @@ px : st.Place -> Int
 px (st.Place { x, y }) = x + y
 
 label : st.Level -> Str
-label level =
-	match level
-		st.Full n => str.show_int n
-		st.Out => "-"
+label match
+	st.Full n => str.show_int n
+	st.Out => "-"
 
 pub main : Str -> Str
 main text =
@@ -64,8 +63,7 @@ main text =
 	report (somes lines)
 
 somes : [Option a] -> [a]
-somes found =
-	match found
-		[] => []
-		Some x :: rest => x :: somes rest
-		None :: rest => somes rest
+somes match
+	[] => []
+	Some x :: rest => x :: somes rest
+	None :: rest => somes rest

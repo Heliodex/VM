@@ -12,16 +12,14 @@ unbracketed e =
 		_ => e
 
 markOf : ast.Expr -> [(Str, Int)]
-markOf e =
-	match e
-		ast.XAt name at => [(name, at)]
-		_ => []
+markOf match
+	ast.XAt name at => [(name, at)]
+	_ => []
 
 marked : [ast.Expr] -> [(Str, Int)]
-marked args =
-	match args
-		[] => []
-		one :: more => markOf one ++ marked more
+marked match
+	[] => []
+	one :: more => markOf one ++ marked more
 
 plain : ast.Expr -> ast.Expr
 plain e =
@@ -31,18 +29,17 @@ plain e =
 
 ; A call, if it has marks on its own arguments. A call whose function is itself a call with marks is the last step of a pipeline, since brackets would be in the way: xs |> f @st.
 called : ast.Expr -> Option Marked
-called e =
-	match e
-		ast.XApp f args at =>
-			match f
-				ast.XApp g step stepAt if marked step is not [] =>
-					let inner = ast.XApp g (list.map plain step) stepAt
-					Some (Marked { call = ast.XApp inner args at, names = marked step, arguments = step ++ args, tried = False })
-				_ =>
-					match marked args
-						[] => None
-						names => Some (Marked { call = ast.XApp f (list.map plain args) at, names, arguments = args, tried = False })
-		_ => None
+called match
+	ast.XApp f args at =>
+		match f
+			ast.XApp g step stepAt if marked step is not [] =>
+				let inner = ast.XApp g (list.map plain step) stepAt
+				Some (Marked { call = ast.XApp inner args at, names = marked step, arguments = step ++ args, tried = False })
+			_ =>
+				match marked args
+					[] => None
+					names => Some (Marked { call = ast.XApp f (list.map plain args) at, names, arguments = args, tried = False })
+	_ => None
 
 ; The marked call that an expression is, with at most one ?, and in any brackets.
 pub of : ast.Expr -> Option Marked
@@ -89,10 +86,9 @@ placed e ending =
 				_ => allPlaced (parts e)
 
 lastLine : [(Str, Int)] -> Result ~ (Int, Str)
-lastLine names =
-	match names
-		(name, at) :: _ => Err (at, lastMessage name)
-		[] => Ok ~
+lastLine match
+	(name, at) :: _ => Err (at, lastMessage name)
+	[] => Ok ~
 
 ; The value of a let or a line, which may be a marked call if what follows it ends the function.
 valuePlaced : ast.Expr -> Bool -> Result ~ (Int, Str)
@@ -115,25 +111,23 @@ armsPlaced arms ending =
 
 ; Each of these is followed by other code of the function.
 allPlaced : [ast.Expr] -> Result ~ (Int, Str)
-allPlaced es =
-	match es
-		[] => Ok ~
-		one :: more =>
-			let _ = placed one False ?
-			allPlaced more
+allPlaced match
+	[] => Ok ~
+	one :: more =>
+		let _ = placed one False ?
+		allPlaced more
 
 ; The expressions an expression is made of, where placed does not say.
 parts : ast.Expr -> [ast.Expr]
-parts e =
-	match e
-		ast.XTuple items _ | ast.XList items _ | ast.XInterp items _ => items
-		ast.XApp f args _ => f :: args
-		ast.XBin _ a b _ => [a, b]
-		ast.XTry inner _ | ast.XField inner _ _ | ast.XIs inner _ _ => [inner]
-		ast.XRecord _ _ inits _ => values inits
-		ast.XWith base inits _ => base :: values inits
-		ast.XDeeper inits _ => values inits
-		_ => []
+parts match
+	ast.XTuple items _ | ast.XList items _ | ast.XInterp items _ => items
+	ast.XApp f args _ => f :: args
+	ast.XBin _ a b _ => [a, b]
+	ast.XTry inner _ | ast.XField inner _ _ | ast.XIs inner _ _ => [inner]
+	ast.XRecord _ _ inits _ => values inits
+	ast.XWith base inits _ => base :: values inits
+	ast.XDeeper inits _ => values inits
+	_ => []
 
 values : [(Str, ast.Expr, Int)] -> [ast.Expr]
 values inits = list.map (\(_, value, _) -> value) inits

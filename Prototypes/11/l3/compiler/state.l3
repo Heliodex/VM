@@ -61,10 +61,9 @@ occurs st v t =
 		core.TC _ args => occursIn st v args
 
 occursIn : St -> Int -> [core.T] -> Bool
-occursIn st v ts =
-	match ts
-		[] => False
-		t :: more => occurs st v t or occursIn st v more
+occursIn st v match
+	[] => False
+	t :: more => occurs st v t or occursIn st v more
 
 renderAll : St -> [core.T] -> Str -> Bool -> Str
 renderAll st ts separator inner = str.join separator (list.map (\t -> render st t inner) ts)

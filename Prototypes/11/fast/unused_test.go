@@ -79,8 +79,8 @@ func TestL3Unused(t *testing.T) {
 		},
 		{
 			name: "an arm's name",
-			source: "pub f : Option Int -> Int\nf o =\n\tmatch o\n\t\tSome n => 1\n\t\tNone => 0\n",
-			want: bound("4", "8", "n"),
+			source: "pub f : Option Int -> Int\nf match\n\tSome n => 1\n\tNone => 0\n",
+			want: bound("3", "7", "n"),
 		},
 		{
 			name: "a name after as",

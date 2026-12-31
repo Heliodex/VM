@@ -107,21 +107,19 @@ check ctx st p want names =
 
 ; A number that a pattern of the first code point of a Str asks for and that is no code point, if there is one.
 noCode : core.CPat -> Option Int
-noCode p =
-	match p
-		core.CNum n if n < 0 or n > 1114111 or n >= 55296 and n < 57344 => Some n
-		core.CAs inner _ => noCode inner
-		core.COr alts _ => noCodeIn alts
-		_ => None
+noCode match
+	core.CNum n if n < 0 or n > 1114111 or n >= 55296 and n < 57344 => Some n
+	core.CAs inner _ => noCode inner
+	core.COr alts _ => noCodeIn alts
+	_ => None
 
 noCodeIn : [core.CPat] -> Option Int
-noCodeIn alts =
-	match alts
-		[] => None
-		one :: more =>
-			match noCode one
-				None => noCodeIn more
-				found => found
+noCodeIn match
+	[] => None
+	one :: more =>
+		match noCode one
+			None => noCodeIn more
+			found => found
 
 someCode : env.Ctx -> Option Int -> Int -> Result ~ Str
 someCode ctx found pos =
@@ -225,32 +223,29 @@ others ctx st alts want pos before first found spots =
 
 ; Where a pattern is.
 pub position : ast.Pat -> Int
-position p =
-	match p
-		ast.PAny at => at
-		ast.PVar _ at | ast.PNum _ at | ast.PChar _ at | ast.PText _ at | ast.PTuple _ at | ast.PList _ at | ast.PAlt _ at => at
-		ast.PConsP _ _ at | ast.PStrCons _ _ at | ast.PAs _ _ at => at
-		ast.PCtor _ _ _ at | ast.PRecord _ _ _ at => at
-		ast.PSucc _ at | ast.PPrefix _ _ at => at
+position match
+	ast.PAny at => at
+	ast.PVar _ at | ast.PNum _ at | ast.PChar _ at | ast.PText _ at | ast.PTuple _ at | ast.PList _ at | ast.PAlt _ at => at
+	ast.PConsP _ _ at | ast.PStrCons _ _ at | ast.PAs _ _ at => at
+	ast.PCtor _ _ _ at | ast.PRecord _ _ _ at => at
+	ast.PSucc _ at | ast.PPrefix _ _ at => at
 
 ; The names a pattern binds, and where, in the order they are bound.
 pub binders : ast.Pat -> [(Str, Int)]
-binders p =
-	match p
-		ast.PVar name pos => [(name, pos)]
-		ast.PAs inner name pos => binders inner ++ [(name, pos)]
-		ast.PSucc inner _ | ast.PPrefix _ inner _ => binders inner
-		ast.PTuple items _ | ast.PList items _ | ast.PAlt items _ => bindersOf items
-		ast.PConsP h t _ | ast.PStrCons h t _ => bindersOf [h, t]
-		ast.PCtor _ _ args _ => bindersOf args
-		ast.PRecord _ _ fields _ => bindersOf (list.map (\(_, one, _) -> one) fields)
-		_ => []
+binders match
+	ast.PVar name pos => [(name, pos)]
+	ast.PAs inner name pos => binders inner ++ [(name, pos)]
+	ast.PSucc inner _ | ast.PPrefix _ inner _ => binders inner
+	ast.PTuple items _ | ast.PList items _ | ast.PAlt items _ => bindersOf items
+	ast.PConsP h t _ | ast.PStrCons h t _ => bindersOf [h, t]
+	ast.PCtor _ _ args _ => bindersOf args
+	ast.PRecord _ _ fields _ => bindersOf (list.map (\(_, one, _) -> one) fields)
+	_ => []
 
 pub bindersOf : [ast.Pat] -> [(Str, Int)]
-bindersOf ps =
-	match ps
-		[] => []
-		one :: more => binders one ++ bindersOf more
+bindersOf match
+	[] => []
+	one :: more => binders one ++ bindersOf more
 
 ; The variable that receives a parameter or a let's value: the name's own when the pattern is a name, so that nothing is copied.
 pub holder : core.CPat -> state.St -> (Int, state.St)

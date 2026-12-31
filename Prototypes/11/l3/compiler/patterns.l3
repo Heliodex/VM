@@ -97,10 +97,9 @@ applied ts =
 
 ; name + 1, after its +. It takes brackets where a constructor with values does.
 successor : Str -> Int -> Int -> [tok.Tok] -> Result (ast.Pat, Bool, [tok.Tok]) Str
-successor name at plus ts =
-	match ts
-		tok.Tok { kind = tok.KdInt 1 } :: rest => Ok (ast.PSucc (if name == "_" then ast.PAny at else ast.PVar name at) at, False, rest)
-		_ => stream.errorAt plus "the only patterns with a + are name + 1 and _ + 1"
+successor name at plus match
+	tok.Tok { kind = tok.KdInt 1 } :: rest => Ok (ast.PSucc (if name == "_" then ast.PAny at else ast.PVar name at) at, False, rest)
+	_ => stream.errorAt plus "the only patterns with a + are name + 1 and _ + 1"
 
 constructed : Str -> Str -> [tok.Tok] -> Int -> Result (ast.Pat, Bool, [tok.Tok]) Str
 constructed m n ts at =

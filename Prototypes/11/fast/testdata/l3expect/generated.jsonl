@@ -113,15 +113,15 @@
 {"src":"pub f : a\nother _ (Some z) =\n\t\\x ->\n\t\tlet Some m.P { y = ~, y = 'c' } y = \"s\" is [1 :: x, Some 1, _]\n\t\tlet (True) = Some\n\t\tif { ['c', []] with y = p.f.g, x } then\n\t\t\tlet m.C m.C :: 'c' y =\n\t\t\t\tlet P { y = Some _ } = m.C\n\t\t\t\tlet P { x } = m.y\n\t\t\t\t(\\x ->\n\t\t\t\t\tp.f)\n\t\t\tlet True =\n\t\t\t\tlet [[]] = x\n\t\t\t\tlet \"s\" = (x)\n\t\t\t\ty\n\t\t\tf\n\t\telse p.f.g P { y = C }?\n; c\ng : m.T Str -> Str -> b\ng x y = { m.y with x, y = p.f (m.y, p.f, \"s\") (x) C?? p.f.g }\n\n","out":"refused: a.l3: line 1, column 1: f has a signature but no definition directly below it"}
 {"src":"type T a =\n\t| C a (~) [b]\nuse a/b as z\n; c\n","out":"refused: a.l3: cannot find a/b.l3"}
 {"src":"g : Eq a, Key b. Str\ng [a] 1 = [\\x y ->\n\tlet [w, w] as v = C\n\t\\(c, b) -> (m.y, [], -1)]\n","out":"refused: a.l3: line 1, column 5: a is not in the signature"}
-{"src":"pub f : Int -> Int\nf n =\n\tmatch n\n\t\t3 if 1 > 0 => 1\n\t\t2 => 1\n\t\t-1 => 1\n\t\t_ => 0\n","out":"accepted"}
-{"src":"pub f : Str -> Int\nf n =\n\tmatch n\n\t\t\"ab\" => 1\n\t\t_ => 0\n","out":"accepted"}
-{"src":"pub f : Int -> Int\nf n =\n\tmatch n\n\t\t(1) if 1 > 0 => 1\n\t\t(97) => 1\n\t\t_ => 0\n","out":"accepted"}
-{"src":"pub f : Int -> Int\nf n =\n\tmatch n\n\t\t2 => 1\n\t\t_ => 0\n","out":"accepted"}
-{"src":"f : Str -> Int\nf n =\n\tmatch n\n\t\t\"b\" => 1\n","out":"refused: a.l3: line 3, column 2: match does not cover _"}
-{"src":"pub f : Str -> Int\nf n =\n\tmatch n\n\t\t\"ab\" => 1\n\t\t\"a\" if 1 > 0 => 1\n\t\t_ => 0\n","out":"accepted"}
-{"src":"pub f : Int -> Int\nf n =\n\tmatch n\n\t\t3 if 1 > 0 => 1\n\t\t97 if 1 > 0 => 1\n\t\t'a' if 1 > 0 => 1\n\t\t'a' if 1 > 0 => 1\n\t\t1 => 1\n\t\t97 => 1\n\t\t_ => 0\n","out":"accepted"}
-{"src":"pub f : Int -> Int\nf n =\n\tmatch n\n\t\t_ => 1\n","out":"accepted"}
-{"src":"pub f : Str -> Int\nf n =\n\tmatch n\n\t\t\"b\" if 1 > 0 => 1\n\t\t\"ab\" => 1\n\t\t_ => 0\n","out":"accepted"}
-{"src":"pub f : Int -> Int\nf n =\n\tmatch n\n\t\t1 if 1 > 0 => 1\n\t\t_ => 0\n","out":"accepted"}
-{"src":"pub f : Str -> Int\nf n =\n\tmatch n\n\t\t\"\" => 1\n\t\t_ => 0\n","out":"accepted"}
-{"src":"pub f : Str -> Int\nf n =\n\tmatch n\n\t\t\"b\" => 1\n\t\t\"\" => 1\n\t\t_ => 0\n","out":"accepted"}
+{"src":"pub f : Int -> Int\nf match\n\t3 if 1 > 0 => 1\n\t2 => 1\n\t-1 => 1\n\t_ => 0\n","out":"accepted"}
+{"src":"pub f : Str -> Int\nf match\n\t\"ab\" => 1\n\t_ => 0\n","out":"accepted"}
+{"src":"pub f : Int -> Int\nf match\n\t(1) if 1 > 0 => 1\n\t(97) => 1\n\t_ => 0\n","out":"accepted"}
+{"src":"pub f : Int -> Int\nf match\n\t2 => 1\n\t_ => 0\n","out":"accepted"}
+{"src":"f : Str -> Int\nf match\n\t\"b\" => 1\n","out":"refused: a.l3: line 2, column 3: match does not cover _"}
+{"src":"pub f : Str -> Int\nf match\n\t\"ab\" => 1\n\t\"a\" if 1 > 0 => 1\n\t_ => 0\n","out":"accepted"}
+{"src":"pub f : Int -> Int\nf match\n\t3 if 1 > 0 => 1\n\t97 if 1 > 0 => 1\n\t'a' if 1 > 0 => 1\n\t'a' if 1 > 0 => 1\n\t1 => 1\n\t97 => 1\n\t_ => 0\n","out":"accepted"}
+{"src":"pub f : Int -> Int\nf match\n\t_ => 1\n","out":"accepted"}
+{"src":"pub f : Str -> Int\nf match\n\t\"b\" if 1 > 0 => 1\n\t\"ab\" => 1\n\t_ => 0\n","out":"accepted"}
+{"src":"pub f : Int -> Int\nf match\n\t1 if 1 > 0 => 1\n\t_ => 0\n","out":"accepted"}
+{"src":"pub f : Str -> Int\nf match\n\t\"\" => 1\n\t_ => 0\n","out":"accepted"}
+{"src":"pub f : Str -> Int\nf match\n\t\"b\" => 1\n\t\"\" => 1\n\t_ => 0\n","out":"accepted"}

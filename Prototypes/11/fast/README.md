@@ -88,7 +88,7 @@ There was a second L3 compiler, written in L2 (up to commit 264f3f2, in what was
 - **What must hold of any input** (`crash_test.go`): texts, tokens and changed declarations made at random never stop a stage; a message's line is in the source; and an accepted generated program's tests never stop with an error. `P11_L3CRASH_FULL=1` takes many more, for some minutes, and `-fuzz FuzzL3Compile` more still.
 - **The fixed point** (`TestL3Seed`): the seed compiles the compiler to itself.
 
-**Prototype 10** (`same_test.go`) is the second implementation: the same example programs, recorded sources and generated ones are compiled and run on both, and their refusals, test results, output and error messages compared. Where the two are meant to differ, the test names the case and leaves it out. Patterns on a `Str` are only in Prototype 11 (`strpat_test.go`).
+**Prototype 10** (`same_test.go`) is the second implementation: the same example programs, recorded sources and generated ones are compiled and run on both, and their refusals, test results, output and error messages compared. Where the two are meant to differ, the test names the case and leaves it out. Prototype 10 is given a definition that ends in `match` written out with a parameter. Patterns on a `Str` are only in Prototype 11 (`strpat_test.go`).
 
 What was lost with the compiler in L2:
 

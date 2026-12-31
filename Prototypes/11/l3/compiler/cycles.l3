@@ -35,21 +35,19 @@ way edges goal level next seen =
 
 ; The first value of the file, as written, that needs itself.
 first : Str -> Map Str [Str] -> [ast.Decl] -> Result ~ Str
-first path edges ds =
-	match ds
-		[] => Ok ~
-		ast.DDef (ast.Def { name, params, at }) :: more if params is [] =>
-			match way edges name [[name]] [] map.empty
-				None => first path edges more
-				Some names =>
-					let line = env.lineOf at
-					Err `{path}.l3: line {str.show_int line}, column {str.show_int (at - line * 100000)}: the value {name} needs itself: {str.join " -> " names}`
-		_ :: more => first path edges more
+first path edges match
+	[] => Ok ~
+	ast.DDef (ast.Def { name, params, at }) :: more if params is [] =>
+		match way edges name [[name]] [] map.empty
+			None => first path edges more
+			Some names =>
+				let line = env.lineOf at
+				Err `{path}.l3: line {str.show_int line}, column {str.show_int (at - line * 100000)}: the value {name} needs itself: {str.join " -> " names}`
+	_ :: more => first path edges more
 
 pub check : [ast.Unit] -> Result ~ Str
-check files =
-	match files
-		[] => Ok ~
-		ast.Unit { path, decls } :: more =>
-			let _ = first path (graph decls map.empty) decls ?
-			check more
+check match
+	[] => Ok ~
+	ast.Unit { path, decls } :: more =>
+		let _ = first path (graph decls map.empty) decls ?
+		check more

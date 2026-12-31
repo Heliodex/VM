@@ -12,15 +12,14 @@ alias K = tree.I -> Int -> tree.I
 
 ; The parts of a core that are evaluated, all of them, and in this order.
 children : core.Core -> [core.Core]
-children c =
-	match c
-		core.KCell a b => [a, b]
-		core.KCtor _ parts => parts
-		core.KTup parts => parts
-		core.KApp f args => f :: args
-		core.KPrim _ args => args
-		core.KField record _ _ _ => [record]
-		_ => []
+children match
+	core.KCell a b => [a, b]
+	core.KCtor _ parts => parts
+	core.KTup parts => parts
+	core.KApp f args => f :: args
+	core.KPrim _ args => args
+	core.KField record _ _ _ => [record]
+	_ => []
 
 build : core.Core -> [tree.I] -> tree.I
 build c vs =
@@ -110,11 +109,10 @@ distinct tags found =
 		tag :: more => distinct more (if list.contains tag found then found else tag :: found)
 
 ofTag : Int -> [(Int, core.CArm)] -> [core.CArm]
-ofTag tag run =
-	match run
-		[] => []
-		(other, arm) :: more if other == tag => arm :: ofTag tag more
-		_ :: more => ofTag tag more
+ofTag tag match
+	[] => []
+	(other, arm) :: more if other == tag => arm :: ofTag tag more
+	_ :: more => ofTag tag more
 
 ; The arms of one tag, within its case. next is what follows when none matches.
 chain : [core.CArm] -> tree.I -> (core.Core -> tree.I) -> Bool -> tree.I -> tree.I

@@ -20,10 +20,9 @@ pub readsLayout : [Frame] -> Bool
 readsLayout frames = frames is Frame { levels = _ :: _ } :: _
 
 top : [Int] -> Int
-top levels =
-	match levels
-		level :: _ => level
-		[] => -1
+top match
+	level :: _ => level
+	[] => -1
 
 dedent : [Int] -> Int -> tok.Place -> [tok.Tok] -> ([Int], [tok.Tok])
 dedent levels indent at done =
@@ -33,10 +32,9 @@ dedent levels indent at done =
 
 ; Whether a line that starts with this continues the line above.
 continues : tok.Kind -> Bool
-continues kind =
-	match kind
-		tok.KdSym s => isBinary s
-		_ => False
+continues match
+	tok.KdSym s => isBinary s
+	_ => False
 
 pub isBinary : Str -> Bool
 isBinary s =
@@ -62,11 +60,10 @@ lineStart kind levels indent at done =
 				Ok (left, tok.layout tok.KdNL at :: out)
 
 outermost : [Int] -> Int
-outermost levels =
-	match levels
-		[level] => level
-		_ :: outer => outermost outer
-		[] => 0
+outermost match
+	[level] => level
+	_ :: outer => outermost outer
+	[] => 0
 
 ; Layout at the first token of a line, where layout is read.
 pub newLine : tok.Kind -> State -> Int -> tok.Place -> Result State Str

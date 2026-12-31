@@ -62,22 +62,20 @@ named ctx k name ts pos seen =
 
 ; The first type in t that its file keeps to itself.
 hidden : env.Ctx -> core.T -> Option Str
-hidden ctx t =
-	match t
-		core.TV _ => None
-		core.TC name args =>
-			match env.typeAt ctx name
-				Some info if info.vis < 1 => Some (ty.short name)
-				_ => firstHidden ctx args
+hidden ctx match
+	core.TV _ => None
+	core.TC name args =>
+		match env.typeAt ctx name
+			Some info if info.vis < 1 => Some (ty.short name)
+			_ => firstHidden ctx args
 
 firstHidden : env.Ctx -> [core.T] -> Option Str
-firstHidden ctx ts =
-	match ts
-		[] => None
-		t :: more =>
-			match hidden ctx t
-				None => firstHidden ctx more
-				found => found
+firstHidden ctx match
+	[] => None
+	t :: more =>
+		match hidden ctx t
+			None => firstHidden ctx more
+			found => found
 
 ; That what is pub, named name, mentions no private type.
 pub noLeak : env.Ctx -> [core.T] -> Str -> Int -> Result ~ Str

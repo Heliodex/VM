@@ -1,18 +1,15 @@
 ; The value, or the first argument.
 pub or_else : a -> Option a -> a
-or_else default option =
-	match option
-		Some x => x
-		None => default
+or_else default match
+	Some x => x
+	None => default
 
 pub map : (a -> b) -> Option a -> Option b
-map f option =
-	match option
-		Some x => Some (f x)
-		None => None
+map f match
+	Some x => Some (f x)
+	None => None
 
 pub ok_or : e -> Option a -> Result a e
-ok_or e option =
-	match option
-		Some x => Ok x
-		None => Err e
+ok_or e match
+	Some x => Ok x
+	None => Err e

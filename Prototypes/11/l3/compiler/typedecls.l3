@@ -20,35 +20,32 @@ add ctx vis name vars def pos =
 				Ok (env.setType ctx k (env.TInfo { vis, params = vars, def }))
 
 emptyDef : ast.TBody -> env.TDef
-emptyDef body =
-	match body
-		ast.BSum _ => env.TDSum []
-		ast.BRec _ => env.TDRec []
+emptyDef match
+	ast.BSum _ => env.TDSum []
+	ast.BRec _ => env.TDRec []
 
 ; Puts each type and alias in the environment.
 pub declare : env.Ctx -> [ast.Decl] -> Result env.Ctx Str
-declare ctx ds =
-	match ds
-		[] => Ok ctx
-		ast.DType (ast.TypeDecl { vis, name, vars, body, at = pos }) :: more =>
-			let after = add ctx vis name vars (emptyDef body) pos ?
-			declare after more
-		ast.DAlias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
-			let after = add ctx vis name vars (env.TDSyn syn pos) pos ?
-			declare after more
-		_ :: more => declare ctx more
+declare ctx match
+	[] => Ok ctx
+	ast.DType (ast.TypeDecl { vis, name, vars, body, at = pos }) :: more =>
+		let after = add ctx vis name vars (emptyDef body) pos ?
+		declare after more
+	ast.DAlias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
+		let after = add ctx vis name vars (env.TDSyn syn pos) pos ?
+		declare after more
+	_ :: more => declare ctx more
 
 ; What each alias stands for.
 pub aliases : env.Ctx -> [ast.Decl] -> Result env.Ctx Str
-aliases ctx ds =
-	match ds
-		[] => Ok ctx
-		ast.DAlias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
-			let k = ty.key ctx.mod name
-			let t = resolve.resolve ctx syn vars False [k] ?
-			let _ = resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
-			aliases (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDAlias t })) more
-		_ :: more => aliases ctx more
+aliases ctx match
+	[] => Ok ctx
+	ast.DAlias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
+		let k = ty.key ctx.mod name
+		let t = resolve.resolve ctx syn vars False [k] ?
+		let _ = resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
+		aliases (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDAlias t })) more
+	_ :: more => aliases ctx more
 
 resolveAll : env.Ctx -> [ast.Syn] -> [Str] -> Result [core.T] Str
 resolveAll ctx syns vars =
@@ -100,20 +97,19 @@ recordFields ctx fields vars vis seen =
 
 ; The constructors and fields of each type.
 pub types : env.Ctx -> [ast.Decl] -> Result env.Ctx Str
-types ctx ds =
-	match ds
-		[] => Ok ctx
-		ast.DType (ast.TypeDecl { vis, name, vars, body, at = pos }) :: more =>
-			let k = ty.key ctx.mod name
-			match body
-				ast.BSum ctors =>
-					let shared = Shared { owner = k, vars, vis, siblings = siblings ctors 0 }
-					let (after, found) = addCtors ctx ctors shared 0 [] ?
-					types (env.setType after k (env.TInfo { vis, params = vars, def = env.TDSum found })) more
-				ast.BRec written =>
-					match env.ctorAt ctx k
-						Some _ => env.errAt ctx pos (name .. " is both a record and a constructor")
-						None =>
-							let fields = recordFields ctx written vars vis [] ?
-							types (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDRec fields })) more
-		_ :: more => types ctx more
+types ctx match
+	[] => Ok ctx
+	ast.DType (ast.TypeDecl { vis, name, vars, body, at = pos }) :: more =>
+		let k = ty.key ctx.mod name
+		match body
+			ast.BSum ctors =>
+				let shared = Shared { owner = k, vars, vis, siblings = siblings ctors 0 }
+				let (after, found) = addCtors ctx ctors shared 0 [] ?
+				types (env.setType after k (env.TInfo { vis, params = vars, def = env.TDSum found })) more
+			ast.BRec written =>
+				match env.ctorAt ctx k
+					Some _ => env.errAt ctx pos (name .. " is both a record and a constructor")
+					None =>
+						let fields = recordFields ctx written vars vis [] ?
+						types (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDRec fields })) more
+	_ :: more => types ctx more

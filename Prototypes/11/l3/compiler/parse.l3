@@ -149,7 +149,7 @@ signature ts =
 defParams : [tok.Tok] -> [ast.Pat] -> stream.Parsed [ast.Pat]
 defParams ts found =
 	match ts
-		tok.Tok { kind = tok.KdSym "=" } :: more => Ok (list.reverse found, more)
+		tok.Tok { kind = tok.KdSym ("=" | "match") } :: _ => Ok (list.reverse found, ts)
 		_ if patterns.starts ts =>
 			let (p, rest) = patterns.atom ts ?
 			defParams rest (p :: found)
@@ -158,10 +158,33 @@ defParams ts found =
 ; The parameters and body of a definition, whose name is first.
 definition : [tok.Tok] -> Result ([ast.Pat], ast.Expr) Str
 definition ts =
-	let (found, afterEquals) = defParams (stream.rest ts) [] ?
-	let (e, left) = exprs.body afterEquals ?
+	let (found, after) = defParams (stream.rest ts) [] ?
+	let (all, e, left) = definitionBody found after ?
 	let _ = marked ts e ?
-	done left (found, e)
+	done left (all, e)
+
+; The parameters and body from the = or the match that ends the parameters that are named.
+definitionBody : [ast.Pat] -> [tok.Tok] -> Result ([ast.Pat], ast.Expr, [tok.Tok]) Str
+definitionBody found ts =
+	match ts
+		tok.Tok { kind = tok.KdSym "match", at } :: more => lastMatched found more at
+		_ =>
+			let (e, left) = exprs.body (stream.rest ts) ?
+			Ok (found, e, left)
+
+; What follows the match that ends a definition's parameters: the arms. The definition takes one parameter more than it names, which is what they match. It is called match, a keyword, so that nothing written can name it.
+lastMatched : [ast.Pat] -> [tok.Tok] -> Int -> Result ([ast.Pat], ast.Expr, [tok.Tok]) Str
+lastMatched found ts at =
+	match ts
+		tok.Tok { kind = tok.KdIn } :: more =>
+			let first = stream.position more
+			if first % 100000 != 2 then
+				stream.errorAt first "the arms of a definition that ends in match are indented by one tab"
+			else
+				let (written, left) = exprs.arms more [] ?
+				let all = found ++ [ast.PVar "match" at]
+				Ok (all, ast.XMatch (ast.XName "match" at) written at, left)
+		_ => stream.unexpected ts "arms on the lines below, indented"
 
 ; That the marks of a body are where they may be. Only a declaration with an @ is walked.
 marked : [tok.Tok] -> ast.Expr -> Result ~ Str
@@ -177,16 +200,17 @@ testBody : [(Str, ast.Syn, Int)] -> [tok.Tok] -> Int -> Result ast.Decl Str
 testBody vars ts at =
 	let (e, left) = exprs.body ts ?
 	let _ = marked ts e ?
-	done left (ast.DTest (ast.TestDecl { vars, expr = e, at }))
+	match left
+		tok.Tok { kind = tok.KdSym "match", at = written } :: _ => stream.errorAt written "only a top-level definition can end in match, not a test"
+		_ => done left (ast.DTest (ast.TestDecl { vars, expr = e, at }))
 
 ; A property's body goes below its variables. So that a body written after a built-in type is reported where it starts, the name takes only as many types as it has parameters.
 builtinArity : Str -> Option Int
-builtinArity name =
-	match name
-		"Int" | "Str" | "Bool" | "NonZero" | "Natural" | "Positive" => Some 0
-		"Option" => Some 1
-		"Map" | "Result" => Some 2
-		_ => None
+builtinArity match
+	"Int" | "Str" | "Bool" | "NonZero" | "Natural" | "Positive" => Some 0
+	"Option" => Some 1
+	"Map" | "Result" => Some 2
+	_ => None
 
 typesUpTo : [tok.Tok] -> Int -> [ast.Syn] -> stream.Parsed [ast.Syn]
 typesUpTo ts n found =
@@ -263,18 +287,16 @@ isSignature ts = ts is tok.Tok { kind = tok.KdName _ } :: tok.Tok { kind = tok.K
 
 ; The signature's definition is the piece after it.
 definitionOf : Int -> Str -> Int -> ([(Str, Str, Int)], ast.Syn) -> [[tok.Tok]] -> Result ast.Decl Str
-definitionOf vis name at (found, t) next =
-	match next
-		ts :: _ if not (isSignature ts) and definesName name ts =>
-			let (ps, e) = definition ts ?
-			Ok (ast.DDef (ast.Def { vis, name, constraints = found, signature = t, params = ps, body = e, at }))
-		_ => stream.errorAt at (name .. " has a signature but no definition directly below it")
+definitionOf vis name at (found, t) match
+	ts :: _ if not (isSignature ts) and definesName name ts =>
+		let (ps, e) = definition ts ?
+		Ok (ast.DDef (ast.Def { vis, name, constraints = found, signature = t, params = ps, body = e, at }))
+	_ => stream.errorAt at (name .. " has a signature but no definition directly below it")
 
 definesName : Str -> [tok.Tok] -> Bool
-definesName name ts =
-	match ts
-		tok.Tok { kind = tok.KdName w } :: _ => w == name
-		_ => False
+definesName name match
+	tok.Tok { kind = tok.KdName w } :: _ => w == name
+	_ => False
 
 visibility : [tok.Tok] -> stream.Parsed Int
 visibility ts =

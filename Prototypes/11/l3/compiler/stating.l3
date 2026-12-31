@@ -14,11 +14,10 @@ use unify
 
 ; How often the arguments name this local.
 uses : Str -> [ast.Expr] -> Int
-uses name args =
-	match args
-		[] => 0
-		(ast.XName found _ | ast.XAt found _) :: more if found == name => 1 + uses name more
-		_ :: more => uses name more
+uses name match
+	[] => 0
+	(ast.XName found _ | ast.XAt found _) :: more if found == name => 1 + uses name more
+	_ :: more => uses name more
 
 ; That each mark is of a local that may be bound again, and of no other argument or name on the left.
 allowed : env.Ctx -> [(Str, Int)] -> marks.Marked -> [(Str, Int)] -> Result ~ Str
@@ -54,13 +53,12 @@ shaped ctx st vt whole pos =
 
 ; The types of the marked names, in order.
 old : env.Ctx -> [(Str, Int)] -> [core.T]
-old ctx names =
-	match names
-		[] => []
-		(name, _) :: more =>
-			match map.get ctx.locals name
-				Some (_, t) => t :: old ctx more
-				None => old ctx more
+old ctx match
+	[] => []
+	(name, _) :: more =>
+		match map.get ctx.locals name
+			Some (_, t) => t :: old ctx more
+			None => old ctx more
 
 ; That what is given back for each state has the type the state had.
 same : env.Ctx -> state.St -> [(Str, Int)] -> [core.T] -> [core.T] -> Result state.St Str
@@ -90,11 +88,10 @@ single found other =
 
 ; The patterns on the left that each take one value: a tuple's parts, or else the pattern whole. A line has none.
 items : Option ast.Pat -> [ast.Pat]
-items left =
-	match left
-		None => []
-		Some (ast.PTuple parts _) => parts
-		Some p => [p]
+items match
+	None => []
+	Some (ast.PTuple parts _) => parts
+	Some p => [p]
 
 pub stating : inferred.Infer -> env.Ctx -> state.St -> Option ast.Pat -> marks.Marked -> ast.Expr -> core.T -> inferred.Inferred
 stating infer ctx st left found body want =

@@ -28,16 +28,14 @@ fieldTypes found args =
 		None => []
 
 ctorFields : Map Str core.T -> [(Str, [core.T])] -> [core.T]
-ctorFields names ctors =
-	match ctors
-		[] => []
-		(_, ts) :: more => ty.substAll names ts ++ ctorFields names more
+ctorFields names match
+	[] => []
+	(_, ts) :: more => ty.substAll names ts ++ ctorFields names more
 
 recordTypes : Map Str core.T -> [(Str, core.T)] -> [core.T]
-recordTypes names fields =
-	match fields
-		[] => []
-		(_, t) :: more => ty.subst names t :: recordTypes names more
+recordTypes names match
+	[] => []
+	(_, t) :: more => ty.subst names t :: recordTypes names more
 
 ; The type does not have the class. It is shown only here: need looks at every part of a type, and showing each would take time that grows with the cube of its depth.
 refused : state.St -> core.T -> Str -> Result state.St Str
@@ -84,20 +82,18 @@ needAll ctx st ts class seen =
 			needAll ctx st more class seen
 
 pub needVar : env.Ctx -> state.St -> Int -> [Str] -> Result state.St Str
-needVar ctx st v classes =
-	match classes
-		[] => Ok st
-		class :: more =>
-			need ctx @st (core.TV v) class [] ?
-			needVar ctx st v more
+needVar ctx st v match
+	[] => Ok st
+	class :: more =>
+		need ctx @st (core.TV v) class [] ?
+		needVar ctx st v more
 
 needClasses : env.Ctx -> state.St -> core.T -> [Str] -> Result state.St Str
-needClasses ctx st t classes =
-	match classes
-		[] => Ok st
-		class :: more =>
-			need ctx @st t class [] ?
-			needClasses ctx st t more
+needClasses ctx st t match
+	[] => Ok st
+	class :: more =>
+		need ctx @st t class [] ?
+		needClasses ctx st t more
 
 bindTo : env.Ctx -> state.St -> Int -> core.T -> Result state.St Str
 bindTo ctx st v t =
@@ -162,11 +158,10 @@ conversion st found want =
 
 ; What no number of a sign type is, for a message about a number that is compared or matched.
 pub bound : Str -> Str
-bound name =
-	match name
-		"Positive" => "a Positive is always above 0"
-		"Natural" => "a Natural is never below 0"
-		_ => "a NonZero is never 0"
+bound match
+	"Positive" => "a Positive is always above 0"
+	"Natural" => "a Natural is never below 0"
+	_ => "a NonZero is never 0"
 
 ; Whether a number is of a sign type.
 pub isOf : Str -> Int -> Bool
