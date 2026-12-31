@@ -310,6 +310,23 @@ isDigit c = '0' <= c <= '9'
 
 **Why:** a range test named its value twice, and its ends could be read in any order.
 
+### A check on its own line
+
+**Not implemented yet.** A line of a block may be a `?` whose value is `~`, with no `let`. It is run for the error it may return:
+
+```
+env.unused ctx name pos ?
+let t = resolve.resolve ctx syn ?
+env.at ctx pos (bare t) ?
+```
+
+- The line ends with `?`, on a `Result ~ e` or an `Option ~`. A line with any other value is an error, so nothing that matters is dropped unsaid.
+- It is not the last line of its block, which is the block's value.
+- **It is the only way to write it:** `let _ = e ?` and `let ~ = e ?` where the value is `~` are errors that say to drop the `let`.
+- A line with state marks is as before.
+
+**Why:** a check was written as a `let` that threw away nothing.
+
 ### Testing a pattern
 
 `value is pattern` is `True` when the value matches the pattern, and else `False`.
