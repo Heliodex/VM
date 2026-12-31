@@ -43,7 +43,7 @@ aliases ctx match
 	ast.Decl.Alias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
 		let k = ty.key ctx.mod name
 		let t = resolve.resolve ctx syn vars False [k] ?
-		let _ = resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
+		resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
 		aliases (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDef.Alias t })) more
 	_ :: more => aliases ctx more
 
@@ -77,7 +77,7 @@ addCtors ctx ctors shared tag found =
 		(name, args, pos) :: more =>
 			let ts = resolveAll ctx args shared.vars ?
 			let written = qualified ctx (ty.short shared.owner) name
-			let _ = resolve.noLeak ctx (if shared.vis == 2 then ts else []) written pos ?
+			resolve.noLeak ctx (if shared.vis == 2 then ts else []) written pos ?
 			let k = ty.key ctx.mod written
 			match env.ctorAt ctx k
 				Some _ => env.errAt ctx pos `the constructor {written} is declared twice`
@@ -96,7 +96,7 @@ recordFields ctx fields vars vis seen =
 				env.errAt ctx pos (name .. " is declared twice")
 			else
 				let t = resolve.resolve ctx syn vars False [] ?
-				let _ = resolve.noLeak ctx (if vis == 2 then [t] else []) name pos ?
+				resolve.noLeak ctx (if vis == 2 then [t] else []) name pos ?
 				let rest = recordFields ctx more vars vis (name :: seen) ?
 				Ok ((name, t) :: rest)
 

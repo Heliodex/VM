@@ -160,7 +160,7 @@ definition : [tok.Tok] -> Result ([ast.Pat], ast.Expr) Str
 definition ts =
 	let (found, after) = defParams (stream.rest ts) [] ?
 	let (all, e, left) = definitionBody found after ?
-	let _ = marked ts e ?
+	marked ts e ?
 	done left (all, e)
 
 ; The parameters and body from the = or the match that ends the parameters that are named.
@@ -199,7 +199,7 @@ marked ts e =
 testBody : [(Str, ast.Syn, Int)] -> [tok.Tok] -> Int -> Result ast.Decl Str
 testBody vars ts at =
 	let (e, left) = exprs.body ts ?
-	let _ = marked ts e ?
+	marked ts e ?
 	match left
 		tok.Tok { kind = tok.Kind.Sym "match", at = written } :: _ => stream.errorAt written "only a top-level definition can end in match, not a test"
 		_ => done left (ast.Decl.Test (ast.TestDecl { vars, expr = e, at }))

@@ -61,6 +61,6 @@ pub check : [ast.Unit] -> Result core.Checked Str
 check files =
 	let environment = units env.emptyEnv files 0 ?
 	let (codes, props) = split environment.tests [] []
-	let _ = cycles.check files ?
-	let _ = unused.check files (list.map (\(code, _) -> code) environment.cores ++ codes) props ?
+	cycles.check files ?
+	unused.check files (list.map (\(code, _) -> code) environment.cores ++ codes) props ?
 	Ok (core.Checked { cores = list.reverse environment.cores, main = environment.main, tests = codes, props })

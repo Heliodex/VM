@@ -44,7 +44,7 @@ constants ctx ds last =
 			else if last and name == "main" and vis > 0 then
 				env.errAt ctx pos "p11 runs only a main of type Str -> Str or Str -> Result Str Str"
 			else
-				let _ = env.unprefixed ctx name pos ?
+				env.unprefixed ctx name pos ?
 				constants { ctx with env.consts = map.put ctx.env.consts k (value, vis) } more last
 		_ :: more => constants ctx more last
 
@@ -62,10 +62,10 @@ signatures ctx ds n last seen =
 			else if name == "not" and ctx.mod != "prelude" then
 				env.shadows ctx name "a built-in value" pos
 			else
-				let _ = env.unprefixed ctx name pos ?
+				env.unprefixed ctx name pos ?
 				let t = resolve.resolve ctx signature [] True [] ?
 				let cs = classes ctx constraints (ty.varsIn t []) ?
-				let _ = resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
+				resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
 				let values = map.put ctx.env.values k (env.GVal { number = n, classes = cs, type_ = t, vis })
 				let main = last and name == "main" and vis > 0
 				let after = { ctx with env.values = values, env.main = (if main then n else ctx.env.main) }
@@ -122,7 +122,7 @@ definition ctx (ast.Def { name, params = pats, body, at = pos }) =
 		Some (ts, ret) =>
 			let inside = { ctx with ret = ret, rigid = rigids constraints map.empty }
 			let (cps, ids, st, names) = binding.params inside state.start pats ts binding.noNames ?
-			let _ = written inside pats body ?
+			written inside pats body ?
 			let (b, _) = infer.infer (binding.withNames inside names) st body ret ?
 			let line = env.lineCode ctx pos
 			if pats is [] then

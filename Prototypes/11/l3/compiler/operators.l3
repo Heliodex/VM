@@ -23,7 +23,7 @@ binary infer ctx st op a b pos want =
 		unify.expect ctx @st pos ty.tBool want ?
 		let ca = infer ctx @st a ty.tBool ?
 		let cb = infer ctx @st b ty.tBool ?
-		let _ = (if op == "and" then unranged ctx (lastAnd a) (firstAnd b) else Ok ~)?
+		(if op == "and" then unranged ctx (lastAnd a) (firstAnd b) else Ok ~)?
 		if op == "and" then
 			Ok (core.Core.If ca cb (core.Core.Int 0), st)
 		else
@@ -68,7 +68,7 @@ arithmetic infer ctx st op operands pos want =
 	let right = side infer ctx @st b (if dividing then core.T.Named "NonZero" [] else ty.tInt) ?
 	; Whether a number written out may be of a sign type: a sign type is wanted, or is what the other side is. A divisor does not ask it of what it divides.
 	let called = ty.isSign wanted or (signed left and op != "neg") or (signed right and not dividing)
-	let _ = divisible ctx op b right pos ?
+	divisible ctx op b right pos ?
 	let lefts = if op == "neg" then negatable left called else choices left called
 	let rights = if dividing then divisors right called else (if op == "neg" then choices right (called or signed right) else choices right called)
 	let found = results op lefts rights
@@ -283,7 +283,7 @@ unranged : env.Ctx -> ast.Expr -> ast.Expr -> Result ~ Str
 unranged ctx a b =
 	match (bounding a, bounding b)
 		(Some first, Some second) =>
-			let _ = apart ctx first second second.at ?
+			apart ctx first second second.at ?
 			apart ctx second first second.at
 		_ => Ok ~
 

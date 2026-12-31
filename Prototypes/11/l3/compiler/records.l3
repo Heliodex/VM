@@ -42,7 +42,7 @@ given inits name = option.map (\(_, value, _) -> value) (list.find (\(field, _, 
 pub record : inferred.Infer -> env.Ctx -> state.St -> Str -> Str -> [(Str, ast.Expr, Int)] -> Int -> core.T -> inferred.Inferred
 record infer ctx st prefix name inits pos want =
 	let (k, params, declared) = env.recordFind ctx prefix name pos ?
-	let _ = env.checkNames ctx inits declared [] name ?
+	env.checkNames ctx inits declared [] name ?
 	let us = state.freshN @st (list.length params)
 	unify.expect ctx @st pos (core.T.Named k us) want ?
 	let cs = fields infer ctx @st declared (ty.zip params us map.empty) name inits pos ?
@@ -78,7 +78,7 @@ changed infer ctx st c inits pos want =
 							if not (ownType ctx k) and info.vis < 2 then
 								env.errAt ctx pos (ty.short k .. " is not pub(all): its fields are its file's own")
 							else
-								let _ = env.checkNames ctx inits declared [] (ty.short k) ?
+								env.checkNames ctx inits declared [] (ty.short k) ?
 								let params = ty.zip info.params args map.empty
 								let old = state.newId @st
 								let cs = copied infer ctx @st declared params inits (old, list.length declared) 0 ?

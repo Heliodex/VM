@@ -32,7 +32,7 @@ bindName ctx st names name pos t =
 					unify.expect ctx @st pos t t2 ?
 					Ok (id, st, { names with cur = map.put names.cur name (id, t2), count = names.count + 1 })
 		None =>
-			let _ = env.unused ctx name pos ?
+			env.unused ctx name pos ?
 			let id = state.newId @st
 			Ok (id, st, { names with cur = map.put names.cur name (id, t), count = names.count + 1 })
 
@@ -78,7 +78,7 @@ check ctx st p want names =
 		ast.Pat.StrCons h t pos =>
 			unify.expect ctx @st pos ty.tStr want ?
 			let a = check ctx @st h ty.tInt @names ?
-			let _ = someCode ctx (noCode a) (position h) ?
+			someCode ctx (noCode a) (position h) ?
 			let b = check ctx @st t ty.tStr @names ?
 			Ok (core.CPat.StrCons a b, st, names)
 		ast.Pat.Prefix s after pos =>
@@ -191,7 +191,7 @@ builtType ctx st k =
 record : env.Ctx -> state.St -> Str -> Str -> [(Str, ast.Pat, Int)] -> Int -> core.T -> Names -> Bound
 record ctx st prefix name fields pos want names =
 	let (k, vars, declared) = env.recordFind ctx prefix name pos ?
-	let _ = env.checkNames ctx fields declared [] name ?
+	env.checkNames ctx fields declared [] name ?
 	let us = state.freshN @st (list.length vars)
 	unify.expect ctx @st pos (core.T.Named k us) want ?
 	let cs = checkFields ctx @st declared (ty.zip vars us map.empty) fields pos @names ?
@@ -281,7 +281,7 @@ params ctx st pats ts names =
 	match (pats, ts)
 		(p :: more, t :: rest) =>
 			let c = check ctx @st p t @names ?
-			let _ = live ctx cover.nothing c ?
+			live ctx cover.nothing c ?
 			if cover.irrefutable c then
 				let id = holder c @st
 				let (cs, ids) = params ctx @st more rest @names ?

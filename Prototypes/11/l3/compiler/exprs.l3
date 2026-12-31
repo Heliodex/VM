@@ -26,7 +26,7 @@ block ts =
 	match ts
 		tok.Tok { kind = tok.Kind.Sym "let", at } :: more =>
 			let (p, afterPattern) = patterns.pattern more ?
-			let _ = noMatch afterPattern ?
+			noMatch afterPattern ?
 			let afterEquals = stream.expect afterPattern "=" ?
 			let (value, rest) = body afterEquals ?
 			match rest
@@ -44,7 +44,7 @@ block ts =
 						Some found => lastLine found.names
 						None => Ok (e, left)
 				tok.Tok { kind = tok.Kind.NL } :: next if not (stream.isSymbol next "|") =>
-					if marks.of e is not None then
+					if marks.of e is not None or e is ast.Expr.Try _ _ and asks ts (stream.position rest) then
 						let (following, left) = block next ?
 						Ok (ast.Expr.Line e following at, left)
 					else if e is not ast.Expr.If _ _ _ _ | ast.Expr.Match _ _ _ | ast.Expr.Lam _ _ _ and hasMark ts (stream.position rest) then
@@ -52,6 +52,14 @@ block ts =
 					else
 						stream.errorAt (stream.position next) "a block is any number of lets and then one expression"
 				_ => stream.unexpected rest "the end of the line"
+
+; Whether the line that ends at the position end does so with ?, which makes a check of it.
+asks : [tok.Tok] -> Int -> Bool
+asks ts end =
+	match ts
+		tok.Tok { kind = tok.Kind.Sym "?" } :: tok.Tok { at } :: _ if at == end => True
+		tok.Tok { at } :: more if at < end => asks more end
+		_ => False
 
 ; That a let is not written as a definition that ends in match, after its names.
 noMatch : [tok.Tok] -> Result ~ Str
@@ -101,7 +109,7 @@ arrowed match
 
 matching : [tok.Tok] -> Int -> stream.Parsed ast.Expr
 matching ts at =
-	let _ = valued ts at ?
+	valued ts at ?
 	let (value, rest) = orExpr ts ?
 	match rest
 		tok.Tok { kind = tok.Kind.In } :: more =>
@@ -136,7 +144,7 @@ guard ts =
 lambda : [tok.Tok] -> Int -> stream.Parsed ast.Expr
 lambda ts at =
 	let (params, rest) = patterns.arguments ts [] ?
-	let _ = arrowed rest ?
+	arrowed rest ?
 	match params
 		[] => stream.unexpected ts "a parameter"
 		_ =>
@@ -174,7 +182,7 @@ comparison ts =
 			ranged op (a, b) at left
 		; is is one of the comparisons, with a pattern, alternatives and all, on its right.
 		tok.Tok { kind = tok.Kind.Sym "is", at } :: more =>
-			let _ = plainNot ts a ?
+			plainNot ts a ?
 			match more
 				; is not is not (a is P), with the whole pattern. No pattern is the name not.
 				tok.Tok { kind = tok.Kind.Name "not" } :: after =>
@@ -444,7 +452,7 @@ merged match
 			(name, at) :: inside =>
 				let same = list.filter (\other -> startsWith name other) more
 				let others = list.filter (\other -> not (startsWith name other)) more
-				let _ = apart name (inside is []) same ?
+				apart name (inside is []) same ?
 				let after = merged others ?
 				if inside is [] then
 					Ok ((name, value, at) :: list.map (whole value) same ++ after)

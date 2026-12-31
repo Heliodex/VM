@@ -15,7 +15,7 @@ bareAll : [core.T] -> Result ~ Str
 bareAll match
 	[] => Ok ~
 	one :: more =>
-		let _ = bare one ?
+		bare one ?
 		bareAll more
 
 ; Refuses a written type that mentions a function or a type variable.
@@ -118,7 +118,7 @@ variables ctx written found =
 			if map.has found.names name then
 				env.errAt ctx pos (name .. " is declared twice")
 			else
-				let _ = env.unused ctx name pos ?
+				env.unused ctx name pos ?
 				let t = resolve.resolve ctx syn [] True [] ?
 				match bare t
 					Err message => env.errAt ctx pos message

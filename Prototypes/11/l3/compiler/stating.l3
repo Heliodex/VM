@@ -96,14 +96,14 @@ items match
 pub stating : inferred.Infer -> env.Ctx -> state.St -> Option ast.Pat -> marks.Marked -> ast.Expr -> core.T -> inferred.Inferred
 stating infer ctx st left found body want =
 	let patterns = items left
-	let _ = allowed ctx found.names found (binding.bindersOf patterns) ?
+	allowed ctx found.names found (binding.bindersOf patterns) ?
 	let pos =
 		match found.names
 			(_, at) :: _ => at
 			[] => 0
 	let vt = state.fresh @st
 	let v = infer ctx @st found.call vt ?
-	let _ = complete ctx st vt found.tried pos ?
+	complete ctx st vt found.tried pos ?
 	let values = state.freshN @st (list.length patterns)
 	let given = state.freshN @st (list.length found.names)
 	let all = values ++ given
@@ -112,13 +112,13 @@ stating infer ctx st left found body want =
 	let had = old ctx found.names
 	same ctx @st found.names given had ?
 	; A type that was not yet known is now.
-	let _ = complete ctx st vt found.tried pos ?
+	complete ctx st vt found.tried pos ?
 	let names = binding.noNames
 	let cps = binding.checkEach ctx @st patterns values @names [] ?
 	let (states, binds) = rebound @st found.names had
 	let parts = cps ++ binds
 	let p = single parts (core.CPat.Prod parts)
-	let _ = binding.live ctx cover.nothing p ?
+	binding.live ctx cover.nothing p ?
 	if cover.irrefutable p then
 		let id = binding.holder p @st
 		let inside = binding.withNames ctx names

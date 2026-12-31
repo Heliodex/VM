@@ -19,8 +19,8 @@ check ok message = if ok then Ok ~ else Err message
 
 both : Int -> Checked Int
 both n =
-	let ~ = check (n > 0) "not positive" ?
-	let _ = check (n < 10) "too big" ?
+	check (n > 0) "not positive" ?
+	check (n < 10) "too big" ?
 	Ok (n * 2)
 
 test both 3 == Ok 6 and both 0 == Err "not positive" and both 10 == Err "too big"

@@ -134,7 +134,7 @@ one : [Int] -> Cursor -> Result ([Int], Cursor) Str
 one text cursor =
 	let mayNegate = cursor.spaced or atStart cursor.state.done
 	let read = reader.read text mayNegate cursor.at ?
-	let _ = spacing read cursor ?
+	spacing read cursor ?
 	let next = emit read.kind read.rest read.width cursor ?
 	Ok (read.rest, next)
 

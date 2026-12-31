@@ -29,7 +29,7 @@ all : [Int] -> Result ~ Str
 all match
 	[] => Ok ~
 	x :: rest =>
-		let ~ = check x ?
+		check x ?
 		all rest
 
 named : ~ -> Done

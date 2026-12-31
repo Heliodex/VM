@@ -49,5 +49,5 @@ pub check : [ast.Unit] -> Result ~ Str
 check match
 	[] => Ok ~
 	ast.Unit { path, decls } :: more =>
-		let _ = first path (graph decls map.empty) decls ?
+		first path (graph decls map.empty) decls ?
 		check more

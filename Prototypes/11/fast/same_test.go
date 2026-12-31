@@ -47,6 +47,8 @@ type (
 //
 // A chain of < and <= is given to Prototype 10 as the two comparisons it is, joined by and. A program that Prototype 11 refuses for lack of a chain, or one with a chain that it refuses at all, is left out (chainsApart).
 //
+// A check on its own line is given to Prototype 10 as a let _ (checkLines). A program that Prototype 11 refuses for a check, or for a let in place of one, is left out (checksApart).
+//
 // A constructor is written with its type's name only in Prototype 11, so Prototype 10 is given each without it, and the names are taken off what Prototype 11 says (unqualified). A program that needs the names to tell two constructors apart, or that Prototype 11 refuses for lack of one, can't be compared, and neither can one that Prototype 11 words as only it does (namesApart).
 //
 // It cannot check what only Prototype 11 has, and a mistake that both share passes.
@@ -130,6 +132,37 @@ func asPrototype10(line string, column int) (string, int) {
 	return unqualified(line, column)
 }
 
+// A line that ends in ? and has no let, = or @, which in a block that goes on at the same indentation is a check.
+var checkLine = regexp.MustCompile(`^(\t+)([^\t;@=|][^@=]*\?)$`)
+
+// checkLines puts let _ = before each check.
+func checkLines(lines []string) {
+	for i, line := range lines {
+		m := checkLine.FindStringSubmatch(line)
+		if m == nil || strings.HasPrefix(m[2], "let ") {
+			continue
+		}
+
+		for _, next := range lines[i+1:] {
+			rest := strings.TrimLeft(next, "\t")
+			if rest == "" || strings.HasPrefix(rest, ";") {
+				continue
+			}
+
+			if len(next)-len(rest) == len(m[1]) {
+				lines[i] = m[1] + "let _ = " + m[2]
+			}
+
+			break
+		}
+	}
+}
+
+// checksApart is whether the two differ for checks.
+func checksApart(refused string) bool {
+	return strings.Contains(refused, "a check")
+}
+
 // writtenOut loads each file with its definitions that end in match, and its constructors, written as Prototype 10 has them.
 func writtenOut(load Loader) Loader {
 	return func(path string) (string, bool) {
@@ -143,6 +176,8 @@ func writtenOut(load Loader) Loader {
 				lines[i] = chain.ReplaceAllString(lines[i], "$1 $2 $3 and $3 $4 $5")
 			}
 		}
+
+		checkLines(lines)
 
 		return strings.Join(lines, "\n"), ok
 	}
@@ -396,7 +431,7 @@ func (s *sameness) compare(name string, load Loader, path string, inputs []strin
 
 		s.apart += len(stopped)
 
-		if was != is && (strSymbol(load, path, b.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused)) {
+		if was != is && (strSymbol(load, path, b.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused) || checksApart(b.refused)) {
 			s.apart++
 
 			return
@@ -519,7 +554,7 @@ func TestSameAsPrototype10(t *testing.T) {
 	}
 
 	s.workers.wait()
-	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth the cons of a Str, a definition that ends in match, chains of comparisons or the names of constructors set apart", s.compared, s.accepted, s.apart)
+	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth the cons of a Str, a definition that ends in match, chains of comparisons, checks or the names of constructors set apart", s.compared, s.accepted, s.apart)
 
 	if s.accepted < generated/3 {
 		t.Errorf("only %d accepted programs are compared", s.accepted)

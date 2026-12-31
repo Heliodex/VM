@@ -273,11 +273,11 @@ infer ctx st e want =
 			match marks.of value
 				Some found => stating.stating infer ctx st (Some pat) found body want
 				None => matching.letting infer ctx st pat value body want
-		ast.Expr.Line value body _ =>
+		ast.Expr.Line value body pos =>
 			match marks.of value
 				Some found => stating.stating infer ctx st None found body want
-				; The parser makes a line only of a marked call.
-				None => infer ctx st body want
+				; The parser makes a line otherwise only of a check.
+				None => matching.checking infer ctx st value body pos want
 		ast.Expr.Brackets inner _ => infer ctx st inner want
 		; The parser lets no mark be anywhere else.
 		ast.Expr.At name pos => env.errAt ctx pos (marks.misplaced name)

@@ -66,17 +66,17 @@ placed e ending =
 	match e
 		ast.Expr.At name at => Err (at, misplaced name)
 		ast.Expr.Let _ value body _ =>
-			let _ = valuePlaced value ending ?
+			valuePlaced value ending ?
 			placed body ending
 		ast.Expr.Line value body _ =>
-			let _ = valuePlaced value ending ?
+			valuePlaced value ending ?
 			placed body ending
 		ast.Expr.If c yes no _ =>
-			let _ = placed c False ?
-			let _ = placed yes ending ?
+			placed c False ?
+			placed yes ending ?
 			placed no ending
 		ast.Expr.Match value arms _ =>
-			let _ = placed value False ?
+			placed value False ?
 			armsPlaced arms ending
 		ast.Expr.Lam _ body _ => placed body True
 		ast.Expr.Brackets inner _ => placed inner ending
@@ -105,8 +105,8 @@ armsPlaced arms ending =
 	match arms
 		[] => Ok ~
 		ast.Arm { guard, body } :: more =>
-			let _ = allPlaced guard ?
-			let _ = placed body ending ?
+			allPlaced guard ?
+			placed body ending ?
 			armsPlaced more ending
 
 ; Each of these is followed by other code of the function.
@@ -114,7 +114,7 @@ allPlaced : [ast.Expr] -> Result ~ (Int, Str)
 allPlaced match
 	[] => Ok ~
 	one :: more =>
-		let _ = placed one False ?
+		placed one False ?
 		allPlaced more
 
 ; The expressions an expression is made of, where placed does not say.

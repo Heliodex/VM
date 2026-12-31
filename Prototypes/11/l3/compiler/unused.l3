@@ -376,7 +376,7 @@ readIn found match
 unit : ast.Unit -> Map Str Bool -> Map Str Bool -> Result ~ Str
 unit (ast.Unit { path, std, decls = ds }) dotted made =
 	let all = itemsOf ds []
-	let _ = first path (unusedNames ds all ++ phantoms ds) ?
+	first path (unusedNames ds all ++ phantoms ds) ?
 	if std then
 		Ok ~
 	else
@@ -390,7 +390,7 @@ units files reads made =
 	match files
 		[] => Ok ~
 		one :: more =>
-			let _ = unit one reads made ?
+			unit one reads made ?
 			units more reads made
 
 ; That nothing in the files is unused. codes is the whole checked program: every definition and test. props is what the tests' values are made from.

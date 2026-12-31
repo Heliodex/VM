@@ -348,6 +348,18 @@ Medians of 7 alternating runs, before → after the split, 4 cores with a load o
 | The range rule is reported after both sides are checked, so after their other mistakes, and also where the rewritten chain would compute the upper bound later or earlier than the `and` did. | The spec asks for the chain wherever the name is bounded from both sides. | | `binary` |
 | The comparison with Prototype 10 gives it a chain of names and literals as two comparisons, and leaves out what Prototype 11 refuses for a range, and any other refusal of a source with a chain. | Only Prototype 11 has chains. | | `chainsApart` in `same_test.go` |
 
+## A check on its own line
+
+`../l3/SPEC.md`, "A check on its own line". The parser makes it a `Line`, as it does a marked call with no `let`, and the checker a `Let` of a variable that nothing reads (`checking` in `matching.l3`). The error for `let _` and `let ~` is beside it (`needsLet`).
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| The `?` is the last thing on the line: `(check n ?)` is not a check, and gets "a block is any number of lets and then one expression". | The spec says the line ends with `?`. | Look through brackets. | `asks` in `exprs.l3` |
+| A value that nothing gives a type, as of `stop : Str -> Result a e`, is a check's, and `let _` of one is refused. | It can be written as a line, which is to be the only way. | Keep `let _` for it too. | `needsLet` |
+| `let _ = (e ?)` is refused like `let _ = e ?`, though the line then needs its brackets off. | The brackets change nothing. | | |
+| A line with marks is as before, and so is `let _ = f @st x ?`, also where the value beside the state is `~`: the line `f @st x ?` would give back the state only. | The spec says a line with state marks is as before. | | |
+| The comparison with Prototype 10 gives it a check as `let _ = …`, and leaves out what Prototype 11 refuses in words about a check. | Only Prototype 11 has them. | | `checkLines`, `checksApart` in `same_test.go` |
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:
