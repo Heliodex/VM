@@ -90,7 +90,7 @@ run lines world out =
 seedOf : [Str] -> Result (Int, [Str]) Str
 seedOf match
 	first :: rest =>
-		match str.split ' ' first
+		match str.split " " first
 			["seed", n] =>
 				let seed = str.parse_int n ?
 				Ok (seed, rest)

@@ -690,7 +690,15 @@ length   : [a] -> Int
 reverse  : [a] -> [a]
 map      : (a -> b) -> [a] -> [b]
 filter   : (a -> Bool) -> [a] -> [a]
+; what the function gives Some of
+filter_map : (a -> Option b) -> [a] -> [b]
+; all that the function gives, or its first Err, where it stops
+try_map  : (a -> Result b e) -> [a] -> Result [b] e
+; from the first up to the second, which is left out; [] if it is not above the first
+range    : Int -> Int -> [Int]
 fold     : (b -> a -> b) -> b -> [a] -> b
+; as fold, until the first Err
+try_fold : (b -> a -> Result b e) -> b -> [a] -> Result b e
 sum      : [Int] -> Int
 contains : Eq a. a -> [a] -> Bool
 ; whether the function is True of any; stops at the first
@@ -709,7 +717,16 @@ chars     : Str -> [Int]
 of        : [Int] -> Option Str
 length    : Str -> Int
 join      : Str -> [Str] -> Str
-split     : Int -> Str -> [Str]
+; the text before and after the first match of the first argument
+find      : Str -> Str -> Option (Str, Str)
+; the text between the matches of the first argument, from the first on; "" splits nowhere
+split     : Str -> Str -> [Str]
+; what follows the first argument, when the second starts with it
+strip_prefix : Str -> Str -> Option Str
+; the longest start whose code points the function is True of, and the rest
+span      : (Int -> Bool) -> Str -> (Str, Str)
+; what comes before the longest such end, and that end
+span_end  : (Int -> Bool) -> Str -> (Str, Str)
 lines     : Str -> [Str]
 show_int  : Int -> Str
 ; Err "not a number"
@@ -745,6 +762,12 @@ positive    : Int -> Option Positive
 value       : NonZero, Natural or Positive -> Int
 as_natural  : Positive -> Natural
 as_non_zero : Positive -> NonZero
+```
+
+Each of `find`, `split`, `strip_prefix`, `span` and `span_end` takes time in proportion to the length of what it is given. `find ""` finds `""` at the start. To trim the end of a line:
+
+```
+let (body, _) = str.span_end (\c -> c == ' ') line
 ```
 
 **Key order.** `map.entries` gives a map's entries in increasing order of the keys, whatever order they were put in:

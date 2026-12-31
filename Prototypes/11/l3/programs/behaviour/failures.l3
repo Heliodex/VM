@@ -25,7 +25,7 @@ apply line op a b =
 
 eval : Int -> Str -> Result Int Error
 eval line text =
-	match str.split ' ' text
+	match str.split " " text
 		[a, op, b] =>
 			; The first ? to fail is the one that is returned.
 			let x = number a ?

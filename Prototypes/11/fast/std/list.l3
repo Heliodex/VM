@@ -34,10 +34,50 @@ filterOnto keep done match
 pub filter : (a -> Bool) -> [a] -> [a]
 filter keep xs = filterOnto keep [] xs
 
+filterMapOnto : (a -> Option b) -> [b] -> [a] -> [b]
+filterMapOnto f done match
+	[] => reverse done
+	x :: rest =>
+		match f x
+			Some y => filterMapOnto f (y :: done) rest
+			None => filterMapOnto f done rest
+
+; What the function gives Some of.
+pub filter_map : (a -> Option b) -> [a] -> [b]
+filter_map f xs = filterMapOnto f [] xs
+
+tryMapOnto : (a -> Result b e) -> [b] -> [a] -> Result [b] e
+tryMapOnto f done match
+	[] => Ok (reverse done)
+	x :: rest =>
+		match f x
+			Ok y => tryMapOnto f (y :: done) rest
+			Err e => Err e
+
+; All that the function gives, or its first Err: it stops there.
+pub try_map : (a -> Result b e) -> [a] -> Result [b] e
+try_map f xs = tryMapOnto f [] xs
+
+rangeOnto : Int -> Int -> [Int] -> [Int]
+rangeOnto from to done = if to <= from then done else rangeOnto from (to - 1) (to - 1 :: done)
+
+; From from up to to, which is left out.
+pub range : Int -> Int -> [Int]
+range from to = rangeOnto from to []
+
 pub fold : (b -> a -> b) -> b -> [a] -> b
 fold f start match
 	[] => start
 	x :: rest => fold f (f start x) rest
+
+; As fold, until the function gives an Err.
+pub try_fold : (b -> a -> Result b e) -> b -> [a] -> Result b e
+try_fold f start match
+	[] => Ok start
+	x :: rest =>
+		match f start x
+			Ok next => try_fold f next rest
+			Err e => Err e
 
 pub sum : [Int] -> Int
 sum xs = fold (\total x -> total + x) 0 xs

@@ -278,7 +278,7 @@ test list.sort_by (\a b -> a < b) [2, 1] == [1, 2]
 test list.sort_by (\(a, _) (b, _) -> a < b) [(1, "b"), (0, "c"), (1, "a")] == [(0, "c"), (1, "b"), (1, "a")]
 test str.of (str.chars "héllo") == Some "héllo" and str.length "héllo" == 5
 test str.join ", " ["a", "b", "c"] == "a, b, c" and str.join "," [] == "" and str.join "-" ["x"] == "x"
-test str.split ',' "a,b,,c" == ["a", "b", "", "c"]
+test str.split "," "a,b,,c" == ["a", "b", "", "c"]
 test str.lines "a\nb\n" == ["a", "b"] and str.lines "" == [] and str.lines "\n" == [""]
 test str.show_int 0 == "0" and str.show_int -120 == "-120" and str.show_int 123456789012345678901 != ""
 test str.parse_int "-42" == Ok -42 and str.parse_int "x" == Err "not a number" and str.parse_int "-" == Err "not a number"

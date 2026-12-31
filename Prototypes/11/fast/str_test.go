@@ -2,11 +2,35 @@ package fast
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+	"unicode/utf8"
 )
+
+// runOnText is what the main of a program gives on a text, within a minute.
+func runOnText(t *testing.T, source, input string) string {
+	t.Helper()
+
+	c, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, source)
+	}
+
+	late, stop := startClock(time.Minute)
+
+	defer stop()
+
+	o, err := c.mainWithin([]byte(input), late)
+	if err != nil || o.Status != "value" {
+		t.Fatal(err, o.Status, o.Message)
+	}
+
+	return textOf(o.Value)
+}
 
 // str.chars and str.of undo each other at every length about the runs that of encodes in, and of refuses a number that is no code point wherever it is.
 func TestStrCharsAndOf(t *testing.T) {
@@ -126,52 +150,223 @@ func TestStrCoding(t *testing.T) {
 	}
 }
 
-// str.split, which searches the bytes, splits as Go does at separators of every width.
-func TestStrSplit(t *testing.T) {
-	const text string = "a€é😀b€€è😁₭a\néé" + "😀"
+// every is all the strings of the letters up to length long.
+func every(letters []string, length int) []string {
+	out := []string{""}
+	last := out
 
+	for range length {
+		var next []string
+
+		for _, s := range last {
+			for _, c := range letters {
+				next = append(next, s+c)
+			}
+		}
+
+		out = append(out, next...)
+		last = next
+	}
+
+	return out
+}
+
+// str.find, str.split and str.strip_prefix give what Go's strings does: for every short mark and text of two letters, where marks repeat themselves in every way, and for longer ones made at random from letters of several widths.
+func TestStrMarks(t *testing.T) {
 	t.Parallel()
 
-	stages, err := SeedStages()
-	if err != nil {
-		t.Fatal(err)
+	var pairs [][2]string
+
+	for _, mark := range every([]string{"a", "b"}, 5) {
+		for _, text := range every([]string{"a", "b"}, 8) {
+			pairs = append(pairs, [2]string{mark, text})
+		}
 	}
 
-	// A separator of each width, each with another that shares its first byte or its last.
-	separators := []rune{'a', 'é', 'è', '€', '₭', '😀', '😁'}
+	r := rand.New(rand.NewPCG(51, 52))
+	made := func(letters []string, length int) string {
+		var b strings.Builder
 
-	var calls []string
+		for range length {
+			b.WriteString(letters[r.IntN(len(letters))])
+		}
 
-	for _, r := range separators {
-		calls = append(calls, fmt.Sprintf(`str.join "|" (str.split %d s)`, r))
+		return b.String()
 	}
 
-	// A number that is no code point splits nowhere.
-	calls = append(calls, `str.join "|" (str.split (-1) s)`, `str.join "|" (str.split 55296 s)`)
-
-	c, err := Compile(stages, files({
-		"a.l3": "use str\npub main : Str -> Str\nmain s = str.join \"/\" [" + strings.Join(calls, ", ") + "]\n",
-	}), "a.l3")
-	if err != nil {
-		t.Fatal(err)
+	for range 3_000 {
+		// A mark that is a repeated block, perhaps broken at one place, is what the two ways of searching differ on.
+		letters := []string{"a", "b", "é", "è", "€", "😀"}[:2+r.IntN(5)]
+		mark := strings.Repeat(made(letters, 1+r.IntN(4)), 1+r.IntN(5)) + made(letters, r.IntN(3))
+		text := made(letters, r.IntN(20)) + strings.Repeat(mark[:r.IntN(len(mark)+1)], r.IntN(4)) + mark + made(letters, r.IntN(30))
+		pairs = append(pairs, [2]string{mark, strings.ToValidUTF8(text, "a")})
 	}
 
-	for _, s := range []string{"", text, string(separators), "no separator", "é"} {
-		o, err := c.Main([]byte(s))
-		if err != nil || o.Status != "value" {
-			t.Fatal(err, o.Status, o.Message)
+	var input, want []string
+
+	for _, p := range pairs {
+		mark, text := p[0], p[1]
+		found, split, stripped := "-", text, "-"
+
+		if before, after, ok := strings.Cut(text, mark); ok {
+			found = before + "|" + after
 		}
 
-		var want []string
-
-		for _, r := range separators {
-			want = append(want, strings.Join(strings.Split(s, string(r)), "|"))
+		if mark != "" {
+			split = strings.Join(strings.Split(text, mark), "|")
 		}
 
-		want = append(want, s, s)
-
-		if got := textOf(o.Value); got != strings.Join(want, "/") {
-			t.Errorf("%q: %q, not %q", s, got, strings.Join(want, "/"))
+		if rest, ok := strings.CutPrefix(text, mark); ok {
+			stripped = "+" + rest
 		}
+
+		input = append(input, mark+","+text)
+		want = append(want, found+";"+split+";"+stripped)
+	}
+
+	got := runOnText(t, `use list
+use option
+use str
+
+found : Str -> Str -> Str
+found mark text =
+	match str.find mark text
+		Some (before, after) => before .. "|" .. after
+		None => "-"
+
+one : Str -> Str
+one line =
+	match str.split "," line
+		[mark, text] =>
+			let stripped = str.strip_prefix mark text |> option.map (\rest -> "+" .. rest) |> option.or_else "-"
+			str.join ";" [found mark text, str.join "|" (str.split mark text), stripped]
+		_ => "?"
+
+pub main : Str -> Str
+main input = str.join "\n" (list.map one (str.split "\n" input))
+`, strings.Join(input, "\n"))
+
+	lines := strings.Split(got, "\n")
+	if len(lines) != len(want) {
+		t.Fatalf("%d lines, not %d", len(lines), len(want))
+	}
+
+	for i, line := range lines {
+		if line != want[i] {
+			t.Fatalf("%q: %q, not %q", input[i], line, want[i])
+		}
+	}
+}
+
+// str.span and str.span_end cut where Go's strings finds the first code point that does not pass, from either end, at every width of a character.
+func TestStrSpan(t *testing.T) {
+	t.Parallel()
+
+	var input, want []string
+
+	for _, text := range every([]string{" ", "a", "é", "€", "😀"}, 5) {
+		for _, c := range []rune{' ', 'é', '€', '😀'} {
+			other := func(r rune) bool { return r != c }
+			first := strings.IndexFunc(text, func(r rune) bool { return r != c })
+
+			if first < 0 {
+				first = len(text)
+			}
+
+			last := strings.LastIndexFunc(text, func(r rune) bool { return r != c })
+			if last >= 0 {
+				_, width := utf8.DecodeRuneInString(text[last:])
+				last += width
+			} else {
+				last = 0
+			}
+
+			// And the other way about, with what passes all but c.
+			head := strings.IndexFunc(text, func(r rune) bool { return !other(r) })
+			if head < 0 {
+				head = len(text)
+			}
+
+			input = append(input, string(c)+","+text)
+			want = append(want, strings.Join([]string{text[:first], text[first:], text[:last], text[last:], text[:head], text[head:]}, "|"))
+		}
+	}
+
+	got := runOnText(t, `use list
+use str
+
+one : Str -> Str
+one line =
+	match str.split "," line
+		[c :. _, text] =>
+			let (a, b) = str.span (\d -> d == c) text
+			let (d, e) = str.span_end (\f -> f == c) text
+			let (f, g) = str.span (\h -> h != c) text
+			str.join "|" [a, b, d, e, f, g]
+		_ => "?"
+
+pub main : Str -> Str
+main input = str.join "\n" (list.map one (str.split "\n" input))
+`, strings.Join(input, "\n"))
+
+	lines := strings.Split(got, "\n")
+	if len(lines) != len(want) {
+		t.Fatalf("%d lines, not %d", len(lines), len(want))
+	}
+
+	for i, line := range lines {
+		if line != want[i] {
+			t.Fatalf("%q: %q, not %q", input[i], line, want[i])
+		}
+	}
+}
+
+// The functions of str that search or walk take time in proportion to what they are given: on long inputs made to be bad for a search that starts again at each place, or a walk that copies, each is done in far less than the minute a quadratic one would take.
+func TestStrLong(t *testing.T) {
+	t.Parallel()
+
+	const size = 200_000
+
+	a := strings.Repeat("a", size)
+	mark := strings.Repeat("a", size/4)
+
+	for name, c := range map[string]struct {
+		body, input, want string
+	}{
+		"find a mark that fails at its end": {
+			body: `str.find (s .. "b") (s .. s .. s .. s) is None`,
+			input: mark,
+		},
+		"find a mark that fails at its start": {
+			body: `str.find ("b" .. s) (s .. s .. s .. s) is None`,
+			input: mark,
+		},
+		"find a mark that repeats": {
+			body: `str.find (s .. "b" .. s) (s .. s .. s .. "b" .. s) is Some _`,
+			input: mark,
+		},
+		"split into many": {
+			body: `list.length (str.split "a" s) > 1`,
+			input: a,
+		},
+		"strip_prefix": {
+			body: `str.strip_prefix s (s .. "b") == Some "b"`,
+			input: a,
+		},
+		"span": {
+			body: `str.span (\c -> c == 'a') s == (s, "")`,
+			input: a,
+		},
+		"span_end": {
+			body: `str.span_end (\c -> c == 'a') s == ("", s)`,
+			input: a,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := runOnText(t, "use list\nuse str\npub main : Str -> Str\nmain s =\n\tlet all = list.length (str.lines s)\n\tif all == 1 and "+c.body+" then \"yes\" else \"no\"\n", c.input)
+			if got != "yes" {
+				t.Error(got)
+			}
+		})
 	}
 }

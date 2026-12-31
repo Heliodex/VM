@@ -17,7 +17,7 @@ pub(all) type Command =
 
 pub parse : Str -> Result Command Str
 parse line =
-	match str.split ' ' line
+	match str.split " " line
 		["n" | "north"] => Ok (Command.Go w.Dir.North)
 		["s" | "south"] => Ok (Command.Go w.Dir.South)
 		["e" | "east"] => Ok (Command.Go w.Dir.East)

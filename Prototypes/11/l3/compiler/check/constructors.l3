@@ -29,7 +29,7 @@ private written = `{written} belongs to a type that is not pub(all)`
 noCtor : env.Ctx -> Str -> Str -> Str -> Str
 noCtor ctx prefix path name =
 	let written = env.after prefix name
-	match str.split '.' name
+	match str.split "." name
 		[own] if builtin own => `{own} is built in: write it alone`
 		[_, own] if builtin own => `{own} is built in: write it alone`
 		[own] =>
@@ -71,7 +71,7 @@ inFile : env.Ctx -> Str -> Str -> Str -> Int -> [Str]
 inFile ctx prefix path own vis =
 	list.fold (\found (k, c) ->
 		let written = ty.short k
-		match str.split '.' written
+		match str.split "." written
 			[_, last] if last == own and c.vis >= vis and k == ty.key path written => found ++ [env.after prefix written]
 			_ => found) [] (map.entries ctx.env.ctors)
 

@@ -9,7 +9,7 @@ pub(all) type Line = { name : Str, count : Int, price : money.Money }
 ; name count cents
 read : Str -> Option Line
 read line =
-	match str.split ' ' line
+	match str.split " " line
 		[name, count, price] =>
 			match (str.parse_int count, str.parse_int price)
 				(Ok n, Ok p) => Some (Line { name, count = n, price = money.cents p })

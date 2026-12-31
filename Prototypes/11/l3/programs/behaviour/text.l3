@@ -33,7 +33,7 @@ test str.of [55295, 57344, 1114111] is Some _
 test "" < "a" and "Z" < "a" and "ab" < "b" and "a" < "aa" and "é" > "z" and not ("a" < "a")
 test "a" <= "a" and "b" >= "a" and "a" == "a" and "a" != "A"
 test str.join "" [] == "" and str.join ", " ["", ""] == ", " and str.join "--" ["a", "b", "c"] == "a--b--c"
-test str.split ' ' "" == [""] and str.split ' ' " " == ["", ""] and str.split ',' "a," == ["a", ""]
+test str.split " " "" == [""] and str.split " " " " == ["", ""] and str.split "," "a," == ["a", ""]
 test str.lines "a" == ["a"] and str.lines "a\n\nb" == ["a", "", "b"] and str.lines "a\n\n" == ["a", ""]
 test str.lines "a\r\n" == ["a\r"]
 test str.parse_int "007" == Ok 7 and str.parse_int "-0" == Ok 0 and str.parse_int "" == Err "not a number"

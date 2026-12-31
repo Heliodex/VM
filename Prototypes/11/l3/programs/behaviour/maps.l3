@@ -48,7 +48,7 @@ count m word = map.put m word (option.or_else 0 (map.get m word) + 1)
 
 pub main : Str -> Str
 main text =
-	let words = list.filter (\w -> w != "") (list.fold (\all line -> all ++ str.split ' ' line) [] (str.lines text))
+	let words = list.filter (\w -> w != "") (list.fold (\all line -> all ++ str.split " " line) [] (str.lines text))
 	let found = map.entries (list.fold count map.empty words)
 	str.join "" (list.map (\(w, n) -> str.join "" [w, ":", str.show_int n, ";"]) found)
 

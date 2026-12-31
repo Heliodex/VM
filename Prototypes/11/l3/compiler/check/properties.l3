@@ -36,17 +36,17 @@ bare match
 ; The prefix that a file writes before what the file of the key k declares. A file that does not use that one cannot write it, and is shown the prefix a use of it would give.
 prefixOf : env.Ctx -> Str -> Str
 prefixOf ctx k =
-	match str.split ':' k
+	match str.split ":" k
 		path :: _ if path != ctx.mod =>
 			match list.find (\(_, used) -> used == path) (map.entries ctx.uses)
 				Some (prefix, _) => prefix
-				None => list.fold (\_ part -> part) path (str.split '/' path)
+				None => list.fold (\_ part -> part) path (str.split "/" path)
 		_ => ""
 
 ; The constructors of a type, each as the file writes it: a built-in one has no prefix.
 writtenCtors : Str -> [(Str, [core.T])] -> [(Str, [core.T], [Str])]
 writtenCtors prefix ctors =
-	list.map (\(name, ts) -> (if str.split '.' name is [_, _] then env.after prefix name else name, ts, [])) ctors
+	list.map (\(name, ts) -> (if str.split "." name is [_, _] then env.after prefix name else name, ts, [])) ctors
 
 definitionOf : env.Ctx -> Str -> env.TInfo -> core.PDef
 definitionOf ctx k info =

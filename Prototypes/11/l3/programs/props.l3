@@ -56,7 +56,7 @@ test for n : Int
 test for s : Str
 	str.of (str.chars s) == Some s
 test for s : Str
-	str.join "," (str.split ',' s) == s
+	str.join "," (str.split "," s) == s
 test for s : Str
 	let joined = str.join "\n" (str.lines s)
 	if endsLine s then joined .. "\n" == s else joined == s

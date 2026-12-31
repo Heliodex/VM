@@ -57,6 +57,8 @@ type (
 //
 // Two messages say more in Prototype 11, and are compared as far as Prototype 10's go: that about as, which says what to write, and that about an undefined name that a file of the library has (sameWords).
 //
+// The functions of the library that Prototype 10 has not, or has otherwise, it is given in L3, in a file of its own (standIn, stoodIn).
+//
 // It cannot check what only Prototype 11 has, and a mistake that both share passes.
 
 // sameFuel and sameLimit stop a main of Prototype 10 and of this one that does not end.
@@ -182,9 +184,147 @@ func unjoinedApart(refused string) bool {
 	return strings.Contains(refused, "differ in one part")
 }
 
+// standInName is the file that holds what Prototype 10's library has not.
+const standInName = "stand_in"
+
+// The functions that Prototype 10 is given in standIn.
+var stoodInUse = regexp.MustCompile(`\b(str)\.(find|split|strip_prefix|span_end|span)\b|\b(list)\.(range|filter_map|try_map|try_fold)\b`)
+
+const standIn = `use list
+use option
+use str
+
+; What follows mark, when the text starts with it.
+after : [Int] -> [Int] -> Option [Int]
+after mark text =
+	match (mark, text)
+		([], _) => Some text
+		(m :: more, c :: rest) if c == m => after more rest
+		_ => None
+
+cut : [Int] -> [Int] -> [Int] -> Option ([Int], [Int])
+cut mark before text =
+	match after mark text
+		Some rest => Some (list.reverse before, rest)
+		None =>
+			match text
+				[] => None
+				c :: rest => cut mark (c :: before) rest
+
+made : [Int] -> Str
+made codes = option.or_else "" (str.of codes)
+
+pub str_find : Str -> Str -> Option (Str, Str)
+str_find mark text =
+	match cut (str.chars mark) [] (str.chars text)
+		Some (before, rest) => Some (made before, made rest)
+		None => None
+
+pub str_split : Str -> Str -> [Str]
+str_split mark text =
+	if mark == "" then
+		[text]
+	else
+		match str_find mark text
+			Some (before, rest) => before :: str_split mark rest
+			None => [text]
+
+pub str_strip_prefix : Str -> Str -> Option Str
+str_strip_prefix mark text = option.map made (after (str.chars mark) (str.chars text))
+
+passing : (Int -> Bool) -> [Int] -> [Int] -> ([Int], [Int])
+passing fits before text =
+	match text
+		c :: rest if fits c => passing fits (c :: before) rest
+		_ => (before, text)
+
+pub str_span : (Int -> Bool) -> Str -> (Str, Str)
+str_span fits text =
+	let (before, rest) = passing fits [] (str.chars text)
+	(made (list.reverse before), made rest)
+
+pub str_span_end : (Int -> Bool) -> Str -> (Str, Str)
+str_span_end fits text =
+	let (end, rest) = passing fits [] (list.reverse (str.chars text))
+	(made (list.reverse rest), made end)
+
+pub list_range : Int -> Int -> [Int]
+list_range from to = if from >= to then [] else from :: list_range (from + 1) to
+
+pub list_filter_map : (a -> Option b) -> [a] -> [b]
+list_filter_map f xs =
+	match xs
+		[] => []
+		x :: rest =>
+			match f x
+				Some y => y :: list_filter_map f rest
+				None => list_filter_map f rest
+
+pub list_try_fold : (b -> a -> Result b e) -> b -> [a] -> Result b e
+list_try_fold f start xs =
+	match xs
+		[] => Ok start
+		x :: rest =>
+			match f start x
+				Ok next => list_try_fold f next rest
+				Err e => Err e
+
+pub list_try_map : (a -> Result b e) -> [a] -> Result [b] e
+list_try_map f xs =
+	match xs
+		[] => Ok []
+		x :: rest =>
+			match f x
+				Ok y =>
+					match list_try_map f rest
+						Ok ys => Ok (y :: ys)
+						Err e => Err e
+				Err e => Err e
+`
+
+// stoodIn is a file's text with each function that Prototype 10 has not taken from standIn. A file whose uses would be left with nothing of them gets a definition that uses each.
+func stoodIn(text string) string {
+	kept := map[string]string{
+		"str": "pub stand_in_str : Str -> Int\nstand_in_str = str.length\n",
+		"list": "pub stand_in_list : [Int] -> Int\nstand_in_list = list.sum\n",
+	}
+	found := map[string]bool{}
+
+	lines := strings.Split(text, "\n")
+
+	// A comment names functions that the file does not use.
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimLeft(line, "\t "), ";") {
+			continue
+		}
+
+		for _, m := range stoodInUse.FindAllStringSubmatch(line, -1) {
+			found[m[1]+m[3]] = true
+		}
+
+		lines[i] = stoodInUse.ReplaceAllString(line, standInName+".${1}${3}_${2}${4}")
+	}
+
+	if len(found) == 0 {
+		return text
+	}
+
+	text = strings.Join(lines, "\n") + "\nuse " + standInName + "\n"
+
+	for _, module := range sortedKeys(found) {
+		text += "\n" + kept[module]
+	}
+
+	return text
+}
+
 // writtenOut loads each file with its definitions that end in match, and its constructors, written as Prototype 10 has them.
 func writtenOut(load Loader) Loader {
 	return func(path string) (string, bool) {
+		if path == standInName+".l3" {
+			return standIn, true
+		}
+
 		text, ok := load(path)
 		lines := strings.Split(matchHeader.ReplaceAllString(text, "$1 "+outName+" = match "+outName+"$2"), "\n")
 
@@ -198,7 +338,7 @@ func writtenOut(load Loader) Loader {
 
 		checkLines(lines)
 
-		return strings.Join(lines, "\n"), ok
+		return stoodIn(strings.Join(lines, "\n")), ok
 	}
 }
 

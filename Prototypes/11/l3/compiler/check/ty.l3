@@ -66,7 +66,7 @@ lastPart found match
 
 ; The name of a key, without the file's path.
 pub short : Str -> Str
-short name = lastPart name (str.split ':' name)
+short name = lastPart name (str.split ":" name)
 
 ; Replaces the names of a declaration's or signature's variables.
 pub subst : Map Str core.T -> core.T -> core.T
