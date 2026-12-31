@@ -13,9 +13,7 @@ shift by c =
 
 turn : Int -> Int -> Int -> Int
 turn first by c =
-	match (c - first + by) % 26
-		Ok n => first + n
-		Err _ => c
+	first + (c - first + by) % 26
 
 caesar : Int -> Str -> Str
 caesar by s = str.of (list.map (shift by) (str.chars s))

@@ -260,7 +260,7 @@ application ts =
 
 startsOperand : [tok.Tok] -> Bool
 startsOperand ts =
-	(stream.kind ts is tok.KdInt _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _
+	(stream.kind ts is tok.KdInt _ | tok.KdChar _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _
 		| tok.KdSym ("(" | "[" | "{" | "neg" | "~" | "@" | "`"))
 
 arguments : [tok.Tok] -> [ast.Expr] -> stream.Parsed [ast.Expr]
@@ -306,6 +306,8 @@ atom : [tok.Tok] -> stream.Parsed ast.Expr
 atom ts =
 	match ts
 		tok.Tok { kind = tok.KdInt n, at } :: more => Ok (ast.XInt n at, more)
+		; In brackets, which make it other than a number as written.
+		tok.Tok { kind = tok.KdChar n, at } :: more => Ok (ast.XBrackets (ast.XInt n at) at, more)
 		tok.Tok { kind = tok.KdStr s, at } :: more => Ok (ast.XStr s at, more)
 		tok.Tok { kind = tok.KdName w, at } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: after if not (stream.spaced after) =>
 			match after
@@ -317,7 +319,7 @@ atom ts =
 		tok.Tok { kind = tok.KdSym "(", at } :: more =>
 			let (items, left) = stream.commas expr ")" more ?
 			match items
-				[one] => Ok ((if marks.kept one then ast.XBrackets one at else one), left)
+				[one] => Ok ((if marks.kept one or one is ast.XInt _ _ then ast.XBrackets one at else one), left)
 				_ :: _ => Ok (ast.XTuple items at, left)
 				[] => stream.unexpected more "a value"
 		tok.Tok { kind = tok.KdSym "[", at } :: more =>

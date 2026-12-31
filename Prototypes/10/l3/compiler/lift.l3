@@ -173,9 +173,7 @@ path n form =
 	if n < 2 then
 		form
 	else
-		match (n / 2, n % 2)
-			(Ok half, Ok odd) => FPrim (8 + odd) [path half form]
-			_ => form
+		FPrim (8 + n % 2) [path (n / 2) form]
 
 expression : code.Code -> Scope -> St -> (Form, St)
 expression c scope st =

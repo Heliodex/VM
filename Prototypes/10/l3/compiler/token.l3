@@ -3,6 +3,8 @@ use str
 
 pub(all) type Kind =
 	| KdInt Int
+	; A character literal, which is an Int but is not a number as written.
+	| KdChar Int
 	| KdStr Str
 	| KdName Str
 	| KdUpper Str

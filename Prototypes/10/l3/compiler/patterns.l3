@@ -105,7 +105,7 @@ field ts =
 
 pub starts : [tok.Tok] -> Bool
 starts ts =
-	stream.kind ts is tok.KdInt _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _ | tok.KdSym ("(" | "[" | "~" | "`")
+	stream.kind ts is tok.KdInt _ | tok.KdChar _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _ | tok.KdSym ("(" | "[" | "~" | "`")
 
 pub arguments : [tok.Tok] -> [ast.Pat] -> stream.Parsed [ast.Pat]
 arguments ts found =
@@ -118,7 +118,7 @@ arguments ts found =
 pub atom : [tok.Tok] -> stream.Parsed ast.Pat
 atom ts =
 	match ts
-		tok.Tok { kind = tok.KdInt n, at } :: more => Ok (ast.PNum n at, more)
+		tok.Tok { kind = tok.KdInt n | tok.KdChar n, at } :: more => Ok (ast.PNum n at, more)
 		tok.Tok { kind = tok.KdStr s, at } :: more => Ok (ast.PText s at, more)
 		tok.Tok { kind = tok.KdSym "`", at } :: _ => stream.errorAt at "a backtick string cannot be a pattern"
 		tok.Tok { kind = tok.KdName w, at } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: tok.Tok { kind = tok.KdUpper n, spaced = False } :: more =>

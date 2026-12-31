@@ -6,17 +6,27 @@ test 2 + 3 * 4 - 5 == 9 and (2 + 3) * 4 == 20 and 2 * 3 + 4 * 5 == 26
 test 100 - 10 - 1 == 89
 test -(3 + 4) == -7 and 3 - -4 == 7 and -3 * -3 == 9
 ; Division rounds down, and the remainder has the sign of the divisor.
-test 7 / 2 == Ok 3 and 7 % 2 == Ok 1
-test -7 / 2 == Ok -4 and -7 % 2 == Ok 1
-test 7 / -2 == Ok -4 and 7 % -2 == Ok -1
-test -7 / -2 == Ok 3 and -7 % -2 == Ok -1
-test 6 / -2 == Ok -3 and 6 % -2 == Ok 0 and 0 / 5 == Ok 0
-test 0 / 0 == Err "division by zero" and 0 % 0 == Err "remainder by zero"
+; By a number that is not 0 they give an Int.
+test 7 / 2 == 3 and 7 % 2 == 1
+test -7 / 2 == -4 and -7 % 2 == 1
+test 7 / -2 == -4 and 7 % -2 == -1
+test -7 / -2 == 3 and -7 % -2 == -1
+test 6 / -2 == -3 and 6 % -2 == 0 and 0 / 5 == 0
+
+; By anything else they give a result.
+two : Int
+two = 2
+
+none : Int
+none = 0
+
+test 7 / two == Ok 3 and -7 % two == Ok 1 and 7 / (2) == Ok 3 and 97 / 'a' == Ok 1
+test 0 / none == Err "division by zero" and 0 % none == Err "remainder by zero"
 test 9223372036854775807 + 1 == 9223372036854775808
 test -9223372036854775808 - 1 == -9223372036854775809
 test 4294967296 * 4294967296 == 18446744073709551616
-test 100000000000000000000 / 7 == Ok 14285714285714285714 and 100000000000000000000 % 7 == Ok 2
-test -100000000000000000000 / 7 == Ok -14285714285714285715 and -100000000000000000000 % 7 == Ok 5
+test 100000000000000000000 / 7 == 14285714285714285714 and 100000000000000000000 % 7 == 2
+test -100000000000000000000 / 7 == -14285714285714285715 and -100000000000000000000 % 7 == 5
 test 100000000000000000000 - 99999999999999999999 == 1
 test 9223372036854775808 > 9223372036854775807 and -9223372036854775809 < -9223372036854775808
 test str.show_int -9223372036854775809 == "-9223372036854775809"

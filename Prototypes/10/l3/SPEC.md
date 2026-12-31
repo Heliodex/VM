@@ -290,7 +290,11 @@ A **character literal** such as `'a'` is an `Int`, its code point: `'a' == 97`. 
 
 `Bool` is a type, `True` or `False`. A condition must be a `Bool`.
 
-`/` and `%` give a `Result Int Str`, which is `Err` for a zero divisor, so the zero case has to be handled. `/` rounds down, towards negative infinity, and `%` has the sign of the divisor: `-7 / 2` gives `-4` and `-7 % 2` gives `1`, `7 / -2` gives `-4` and `7 % -2` gives `-1`.
+`/` and `%` by a number give an `Int`: `n / 10`, `n % -2`. By anything else they give a `Result Int Str`, which is `Err` for a zero divisor, so the zero case has to be handled. `/` rounds down, towards negative infinity, and `%` has the sign of the divisor: `-7 / 2` is `-4` and `-7 % 2` is `1`, `7 / -2` is `-4` and `7 % -2` is `-1`.
+
+- A **number** is an integer literal written as the divisor itself, with or without its `-`: `2`, `-2`.
+- A divisor of `0` or `-0` is a compile error.
+- Anything else gives a result, even if it is plain what it is: a name, also of a constant; a character literal, `n / 'a'`; anything in brackets, `n / (2)`, also `n / (0)`; `n / -(2)`; `n / (1 + 1)`.
 
 ```
 average : [Int] -> Result Int Str
@@ -557,6 +561,8 @@ This orders keys only: `<` and `sort` still take only `Int`s and `Str`s.
 ## 10. Left out on purpose
 
 Type classes beyond `Ord`, `Eq` and `Key`, user-defined operators, mutation, effects, exceptions, macros, and a separate character type.
+
+A type of integers that are not zero, so that dividing by a name could give an `Int`, is an idea under discussion. It is not decided, and is not to be implemented.
 
 ### Planned, not decided: integer range patterns
 

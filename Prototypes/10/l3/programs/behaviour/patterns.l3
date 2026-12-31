@@ -29,7 +29,7 @@ describe t =
 		(Number (1 | 2 | 3)) as small => "small " .. show small
 		Number -1 => "minus one"
 		Number n if n < 0 => "negative"
-		Number n if n % 2 == Ok 0 => "even"
+		Number n if n % 2 == 0 => "even"
 		Number _ => "odd"
 		Mark ('!' | '?') => "loud"
 		Mark '.' => "stop"

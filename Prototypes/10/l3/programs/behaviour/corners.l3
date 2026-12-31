@@ -89,7 +89,7 @@ items tree after =
 test items (list.fold (\t x -> insert x t) Leaf [5, 3, 8, 3, 1]) [] == [1, 3, 3, 5, 8]
 
 half : Int -> Option Int
-half n = if n % 2 == Ok 0 then option_of (n / 2) else None
+half n = if n % 2 == 0 then option_of (Ok (n / 2)) else None
 
 option_of : Result a e -> Option a
 option_of r =

@@ -35,10 +35,8 @@ lines s =
 
 digits : Int -> [Int] -> [Int]
 digits n done =
-	match (n / 10, n % 10)
-		(Ok q, Ok r) if q == 0 => r + '0' :: done
-		(Ok q, Ok r) => digits q (r + '0' :: done)
-		_ => done
+	let digit = n % 10 + '0'
+	if n < 10 then digit :: done else digits (n / 10) (digit :: done)
 
 pub show_int : Int -> Str
 show_int n = if n < 0 then of ('-' :: digits (0 - n) []) else of (digits n [])

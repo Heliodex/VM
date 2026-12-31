@@ -118,3 +118,9 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 ## Nested record update
 
 48. **Changing a field of a field.** *Resolved:* the user decided on `{ ctx with env.types = t }`, only after `with`, to any depth; paths under one field merged; overlapping paths an error; a path needing `= value`; the base evaluated once (SPEC.md section 5). *Chosen:* the values are evaluated in the order the record declares its fields, at each depth, as `with` already does, and not in the order written; the fields read on the way do not count as reads for the unused-field rule.
+
+## Division
+
+49. **`/` and `%` by a number.** *Resolved:* the user decided that with a non-zero integer literal as the divisor, negated or not, they give `Int`; a literal zero is an error; any other divisor gives `Result Int Str` (SPEC.md section 4). *Chosen* at the edges, the most restrictive way: a character literal is not an integer literal; a literal in brackets is not one, so `n / (0)` is not an error but an `Err` when run; nor is `-(2)` or a computation. There are no partial forms of an operator, so none to decide.
+
+50. **A type of non-zero integers.** *Open:* an idea under discussion. Not decided, and not to be implemented.

@@ -78,6 +78,9 @@ prim op args =
 		(20, a :: []) => ICon 1073741824 a
 		(21, [a, b]) => division 3 "division by zero" a b
 		(22, [a, b]) => division 4 "remainder by zero" a b
+		; The divisor is a number that is not 0.
+		(23, [a, b]) => IPrim 3 [a, b]
+		(24, [a, b]) => IPrim 4 [a, b]
 		_ => IPrim op args
 
 pub applyAll : I -> [I] -> I

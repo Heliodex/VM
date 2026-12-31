@@ -36,12 +36,22 @@ binary infer ctx st op a b pos want =
 	else
 		match arithmetic op
 			Some code =>
-				let result = if code < 20 then ty.tInt else ty.resultOf ty.tInt ty.tStr
-				unify.expect ctx @st pos result want ?
-				let ca = infer ctx @st a ty.tInt ?
-				let cb = infer ctx @st b ty.tInt ?
-				Ok (core.KPrim code [ca, cb], st)
+				match b
+					; A divisor written as a number is known: 0 always fails, and any other never does.
+					ast.XInt 0 at if code > 20 => env.errAt ctx at `{op} by 0 always fails`
+					ast.XInt _ _ if code > 20 => numeric infer ctx st (code + 2) a b pos ty.tInt want
+					_ =>
+						let result = if code < 20 then ty.tInt else ty.resultOf ty.tInt ty.tStr
+						numeric infer ctx st code a b pos result want
 			None => other infer ctx st op a b pos want
+
+; An operator on two Ints, whose value is a result.
+numeric : inferred.Infer -> env.Ctx -> state.St -> Int -> ast.Expr -> ast.Expr -> Int -> core.T -> core.T -> inferred.Inferred
+numeric infer ctx st code a b pos result want =
+	unify.expect ctx @st pos result want ?
+	let ca = infer ctx @st a ty.tInt ?
+	let cb = infer ctx @st b ty.tInt ?
+	Ok (core.KPrim code [ca, cb], st)
 
 other : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
 other infer ctx st op a b pos want =

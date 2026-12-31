@@ -620,7 +620,7 @@ pub tick : Int -> Int -> (Int, Int)
 tick k n = (n, n + k)
 
 pub even : Int -> Int -> Result Int Str
-even k n = if n % 2 == Ok 0 then Ok (n + k) else Err "odd"
+even k n = if n % 2 == 0 then Ok (n + k) else Err "odd"
 
 `
 
@@ -732,7 +732,7 @@ func (g *l3Typed) leaf(t string) string {
 	case "Option Int":
 		return g.pick("None", "(Some 1)")
 	case "Result Int Str":
-		return g.pick("(Ok 1)", `(Err "no")`, "(1 / 0)")
+		return g.pick("(Ok 1)", `(Err "no")`, "(1 / (1 - 1))")
 	case "Int -> Int":
 		return g.pick(`(\n -> n)`, `(pick True (\n -> n + 1) (\n -> n))`)
 	default:
@@ -785,10 +785,16 @@ func (g *l3Typed) expr(t string, depth int) string {
 	}
 
 	switch g.canon(t) {
+	case "Result Int Str":
+		if g.r.IntN(5) == 0 {
+			return "(" + next("Int") + g.pick(" / ", " % ") + "(" + next("Int") + " + 0))"
+		}
 	case "Int":
-		switch g.r.IntN(5) {
+		switch g.r.IntN(6) {
 		case 0:
 			return "(" + next("Int") + g.pick(" + ", " - ", " * ") + next("Int") + ")"
+		case 4:
+			return "(" + next("Int") + g.pick(" / ", " % ") + g.pick("2", "-3", "100") + ")"
 		case 1:
 			return "(" + next("P Int") + ").y"
 		case 2:

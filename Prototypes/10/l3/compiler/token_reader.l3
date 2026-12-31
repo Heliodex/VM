@@ -121,7 +121,7 @@ read text mayNegate at =
 		'\'' :: rest =>
 			let (back, left, width) = quoted rest '\'' [] 1 at ?
 			match back
-				[one] => Ok (Read { kind = tok.KdInt one, rest = left, width })
+				[one] => Ok (Read { kind = tok.KdChar one, rest = left, width })
 				_ => tok.error at "a character literal holds one character"
 		_ => punctuation text at
 

@@ -38,14 +38,12 @@ rest ts = list.drop 1 ts
 
 pub errorAt : Int -> Str -> Result a Str
 errorAt at message =
-	match (at / 100000, at % 100000)
-		(Ok line, Ok col) => tok.error (tok.Place { line, col }) message
-		(Err e, _) | (_, Err e) => Err e
+	tok.error (tok.Place { line = at / 100000, col = at % 100000 }) message
 
 describe : [tok.Tok] -> Str
 describe ts =
 	match kind ts
-		tok.KdInt _ => "a number"
+		tok.KdInt _ | tok.KdChar _ => "a number"
 		tok.KdStr _ => "a string"
 		tok.KdName w | tok.KdUpper w => w
 		tok.KdSym "neg" => "-"

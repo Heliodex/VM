@@ -32,10 +32,10 @@ test [1, 2] |> list.reverse |> list.sum == 3
 test 3 == [1] ++ [2] |> list.sum
 test 0 :: [1, 2] |> list.length == 3
 test "a" .. "b" |> str.length == 2 and 1 + 1 |> int.abs == 2
-test 7 / 2 == Ok 3 and 7 % 2 == Ok 1
-test 1 / 0 == Err "division by zero"
-test 1 % 0 == Err "remainder by zero"
-test -7 / 2 == Ok -4
+test 7 / 2 == 3 and 7 % 2 == 1
+test 1 / (1 - 1) == Err "division by zero"
+test 1 % (1 - 1) == Err "remainder by zero"
+test -7 / 2 == -4
 
 diverge : Int -> Bool
 diverge n = diverge n

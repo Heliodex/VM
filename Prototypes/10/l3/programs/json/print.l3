@@ -23,9 +23,7 @@ hex c n rest =
 	if n == 0 then
 		rest
 	else
-		match (c % 16, c / 16)
-			(Ok d, Ok q) => hex q (n - 1) (hexChar d :: rest)
-			_ => rest
+		hex (c / 16) (n - 1) (hexChar (c % 16) :: rest)
 
 short : Int -> Int
 short c =

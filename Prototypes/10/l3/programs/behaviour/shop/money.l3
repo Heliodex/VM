@@ -20,9 +20,7 @@ two n = if n < 10 then "0" .. str.show_int n else str.show_int n
 
 pub show : Money -> Str
 show (Money a) =
-	match (a / 100, a % 100)
-		(Ok whole, Ok part) => str.join "" [str.show_int whole, ".", two part]
-		_ => "?"
+	str.join "" [str.show_int (a / 100), ".", two (a % 100)]
 
 ; Run too when a file that uses this one is compiled.
 test show (add (cents 5) (times 2 (cents 100))) == "2.05"

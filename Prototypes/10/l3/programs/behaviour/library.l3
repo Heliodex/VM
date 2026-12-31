@@ -24,7 +24,7 @@ test result.map (\x -> x + 1) (Err "e") == Err "e" and result.map_err (\e -> e .
 test int.min 2 2 == 2 and int.max -1 -2 == -1 and int.abs 0 == 0
 
 test list.any (\x -> x > 2) [1, 2, 3] and not (list.any (\x -> x > 3) [1, 2, 3]) and not (list.any (\_ -> True) [])
-test list.find (\x -> x % 2 == Ok 0) [1, 4, 5, 6] == Some 4 and list.find (\x -> x > 9) [1] == None and list.find (\_ -> True) [] == None
+test list.find (\x -> x % 2 == 0) [1, 4, 5, 6] == Some 4 and list.find (\x -> x > 9) [1] == None and list.find (\_ -> True) [] == None
 test list.find (\(n, _) -> n == 2) [(1, "a"), (2, "b"), (2, "c")] == Some (2, "b")
 ; Both stop at the first: the function would not end on what follows.
 test list.any (\x -> x == 1 or forever x) [0 + 1, 2]
@@ -45,7 +45,7 @@ build n done = if n == 100000 then done else build (n + 1) (n :: done)
 
 test fuel 100000000: list.length many == 100000
 test fuel 100000000: list.sum (list.map (\x -> x * 2) many) == 9999900000
-test fuel 100000000: list.length (list.filter (\x -> x % 2 == Ok 0) many) == 50000
+test fuel 100000000: list.length (list.filter (\x -> x % 2 == 0) many) == 50000
 test fuel 100000000: list.nth 99999 (list.sort (list.reverse many)) == Some 99999
 
 test range 0 5 == [0, 1, 2, 3, 4] and [1, 2] ++ [] == [1, 2] and [] ++ [1] == [1]
