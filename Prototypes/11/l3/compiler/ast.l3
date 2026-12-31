@@ -1,4 +1,4 @@
-; The syntax the parser gives. The Go code reads some of these by the places of the constructors, of their values and of the fields of records (../../fast/l3.go, l3boot.go). A position is line * 100000 + column.
+; The syntax the parser gives. The Go code reads some of these by the places of the constructors, of their values and of the fields of records (../../fast/compile.go, boot.go). A position is line * 100000 + column.
 
 pub(all) type Syn =
 	| YVar Str Int

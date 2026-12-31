@@ -2,6 +2,25 @@
 
 An L3-only machine and toolchain, made from a copy of Prototype 10 in the steps of `../PLAN.md`. The machine is specified in `../SPEC.md`, and L3 in `../l3/SPEC.md`. How it is built and what it costs is in `../DESIGN.md`.
 
+## Packages
+
+| | |
+| --- | --- |
+| `machine/` | The machine of `../SPEC.md` and nothing else: values, forms and their checks, the evaluator, and the binary format of programs. It imports no other package of this module, and knows nothing of L3. |
+| `.` (`fast`) | The L3 tooling on it: finding and compiling files, the linker, the cache, the tests and properties. |
+| `cmd/p11` | The command. |
+
+The machine exports the values and how to make and read blocks and lists; a `Program` of `Def`s, whose bodies are trees of `Node`s that only `SetBody` accepts, which checks them; `Run`, with `StackLimit`; and `EncodeProgram` and `DecodeProgram`.
+
+| File of `machine/` | |
+| --- | --- |
+| `value.go`, `int.go`, `map.go` | the values |
+| `order.go` | keys, order and equality |
+| `prim.go` | the primitives |
+| `program.go`, `check.go` | definitions and forms, and what is checked and found out before a run |
+| `run.go`, `eval.go`, `quick.go`, `stack.go` | a run: the evaluator with its own stack, the recursive one for small forms, and the stacks |
+| `number.go`, `encode.go`, `decode.go` | the binary format |
+
 ## Running
 
     go run ./cmd/p11 ../l3/programs/words.l3                  # the tests of its files
@@ -20,14 +39,14 @@ An L3-only machine and toolchain, made from a copy of Prototype 10 in the steps 
 | `lower.l3` | that | the desugarer's code |
 | `lift.l3` | that | the module |
 
-`l3.go` finds the files a program uses, and runs the stages from their seed, `testdata/l3seed.p11`.
+`files.go` finds the files a program uses, `compile.go` runs the stages from their seed, `testdata/l3seed.p11`, and `link.go` makes a program of what `lift` gives. `shape.go` reads the compiler's values, and refuses one of another shape.
 
 - All the files of a program are compiled together into one module.
-- Compiled files are cached in the user's cache folder, under `p11`: each file's declarations, each program's module, and what each file's tests gave (`../../10/DESIGN.md`, Caching). A run with nothing changed takes about 10 ms, and one after an edit 130 to 200 ms and the tests of the files that the edit reaches. `-nocache` turns it off. Nothing is ever removed from the folder; it is safe to delete.
+- Compiled files are cached in the user's cache folder, under `p11`, in a format of the tools' own (`valuefmt.go`): each file's declarations, each program's module, and what each file's tests gave (`../../10/DESIGN.md`, Caching). A run with nothing changed takes about 10 ms, and one after an edit 130 to 200 ms and the tests of the files that the edit reaches. `-nocache` turns it off. Nothing is ever removed from the folder; it is safe to delete.
 - A `?` is compiled by writing the function it is in as continuations, only where there is one.
 - A pattern compiles to a test that is true or false, so no arm's code is written twice. Arms are tried in order; a run of arms that start with constructors is a switch on the tag. The last arm is not tested.
 - `map.get` and `map.has` are built in on the machine's `lookup`. Nothing else is lowered to it.
-- A property (`test for`) is compiled as a function of its variables. The checker also gives the types of the variables and the definitions they reach, which are kept with the program's module, and `property.go` makes up, shrinks and writes the values. There are 100 runs from a fixed seed. See `../l3/QUESTIONS.md` 24 to 32 for the choices and limits.
+- A property (`test for`) is compiled as a function of its variables. The checker also gives the types of the variables and the definitions they reach, which are kept with the program's module; `property.go` reads them, and `generate.go`, `shrink.go` and `write.go` make up, shrink and write the values. There are 100 runs from a fixed seed. See `../l3/QUESTIONS.md` 24 to 32 for the choices and limits.
 - `std/` is the library. The map's primitives and those on the bytes of a `Str` are built into the checker for the files that use them. A `Str` is bytes of UTF-8, which the library encodes and decodes.
 
 ## Building the L3 compiler
@@ -38,7 +57,7 @@ After a change to `../l3/compiler/` or to a file of `std/` that it uses, from th
 
 It compiles the new sources with the seed there is, then with what that made, until the seed compiles the sources to itself, and writes it. `go test` fails while the committed seed is not such a fixed point. So a change that the compiler's own sources are to use takes two steps: first teach it to the compiler and rebuild, then use it. So does a change to the layout of a type that the Go code reads (`ast.l3`'s declarations, `core.l3`'s checked program): make one generation of the seed with the Go code as it was, then change the Go code and rebuild to the fixed point.
 
-A stage is not a program that L3's rules allow: its entry is a `pub` function of any type, not `main`. `l3boot.go` can name one, to build the compiler, and nothing else can: `p11` has no way to run a function other than `main`. It finds the name among the file's parsed definitions, and points the body of the lowered code at that definition, so neither compiler nor the language knows of it.
+A stage is not a program that L3's rules allow: its entry is a `pub` function of any type, not `main`. `boot.go` can name one, to build the compiler, and nothing else can: `p11` has no way to run a function other than `main`. It finds the name among the file's parsed definitions, and points the body of the lowered code at that definition, so neither compiler nor the language knows of it.
 
 ## Testing
 
@@ -51,7 +70,7 @@ Run from this folder:
 | `go run ./cmd/p11 -stack-mb 4096 file.l3 input` | a run whose stack may hold 4 GB, rather than 1 |
 | `P11_SAME_FULL=1 go test -run SameAs` | the comparison with Prototype 10 on every recorded case and many more generated programs |
 | `P11_STRPAT_FULL=1 go test -run StrPatternsRandom` | many more random matches on a `Str`, for some minutes |
-| `P11_MEASURE=1 go test -count=1 -run Measure -v` | time and allocations on the self-compile, words and json; with `-tags p11count`, steps too |
+| `P11_MEASURE=1 go test -count=1 -run Measure -v` | time and allocations on the self-compile, words and json |
 
 Go keeps the results and runs a package again only when what it read has changed. `go.mod` is one folder up, so that `../l3/` is in the module and a change to a file there, or a file added or removed, counts. So may a change to any other file beside them, such as a document.
 
@@ -65,11 +84,11 @@ Go keeps the results and runs a package again only when what it read has changed
 
 There was a second L3 compiler, written in L2 (up to commit 264f3f2, in what was then `../l3/compiler/`), and the tests compared the two on every input. In its place:
 
-- **Recorded outcomes** (`testdata/l3expect/`, `l3expect_test.go`): each source with the refusal and its position, or, when accepted, the result of each test, what `main` gives, and the values of a generated function `obs`. All but `behaviour.jsonl` were recorded from the compiler in L2, so they keep what it said (794 sources, 120 accepted). `behaviour.jsonl` runs the programs of `../l3/programs/behaviour/`, which go through the language's constructs and the library; its outcomes were written by hand from the specification, not recorded, and recording again must not be how one of them comes to change. They say nothing of bytes, so a change to how code is made leaves them alone. A change that means to alter them: `P11_L3EXPECT_WRITE=1 go test -count=1 -run L3Expected`, and read the difference. To add a case, add a line with a `src` and no `out`, and run the same.
-- **What must hold of any input** (`l3crash_test.go`): texts, tokens and changed declarations made at random never stop a stage; a message's line is in the source; and an accepted generated program's tests never stop with an error. `P11_L3CRASH_FULL=1` takes many more, for some minutes, and `-fuzz FuzzL3Compile` more still.
+- **Recorded outcomes** (`testdata/l3expect/`, `expect_test.go`): each source with the refusal and its position, or, when accepted, the result of each test, what `main` gives, and the values of a generated function `obs`. All but `behaviour.jsonl` were recorded from the compiler in L2, so they keep what it said (794 sources, 120 accepted). `behaviour.jsonl` runs the programs of `../l3/programs/behaviour/`, which go through the language's constructs and the library; its outcomes were written by hand from the specification, not recorded, and recording again must not be how one of them comes to change. They say nothing of bytes, so a change to how code is made leaves them alone. A change that means to alter them: `P11_L3EXPECT_WRITE=1 go test -count=1 -run L3Expected`, and read the difference. To add a case, add a line with a `src` and no `out`, and run the same.
+- **What must hold of any input** (`crash_test.go`): texts, tokens and changed declarations made at random never stop a stage; a message's line is in the source; and an accepted generated program's tests never stop with an error. `P11_L3CRASH_FULL=1` takes many more, for some minutes, and `-fuzz FuzzL3Compile` more still.
 - **The fixed point** (`TestL3Seed`): the seed compiles the compiler to itself.
 
-**Prototype 10** (`same_test.go`) is the second implementation: the same example programs, recorded sources and generated ones are compiled and run on both, and their refusals, test results, output and error messages compared. Where the two are meant to differ, the test names the case and leaves it out. Patterns on a `Str` are only in Prototype 11 (`l3strpat_test.go`).
+**Prototype 10** (`same_test.go`) is the second implementation: the same example programs, recorded sources and generated ones are compiled and run on both, and their refusals, test results, output and error messages compared. Where the two are meant to differ, the test names the case and leaves it out. Patterns on a `Str` are only in Prototype 11 (`strpat_test.go`).
 
 What was lost with the compiler in L2:
 

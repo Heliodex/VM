@@ -6,10 +6,11 @@ The machine of [`SPEC.md`](SPEC.md) and the L3 toolchain on it, in `fast/` and `
 
 | | |
 | --- | --- |
-| Values | Go's `Small` and `*big.Int`, `Bytes` (a `string`, so a slice shares it), `*Fn` and `*Map`. A block of none is `NilT`, of two a `*Cell`, of any other size a `*Block` (`fast/block.go`). |
-| Forms | A tree of `Node`s (`fast/node.go`). A constructor with no value, `make` of one constant, is made once when the program is loaded. |
-| Evaluator | A loop with its own stack of what waits and of the parts evaluated, in chunks, capped at 1 GB (`-stack-mb`). A node that calls nothing and is at most 16 forms tall is evaluated by Go's recursion, which is faster (`fast/eval.go`). |
-| `switch`, `fall` | Where a `fall` leads and the slots there are found when a program is loaded (`fast/switch.go`). Labels below 1,024 are looked up in a table. |
+| Package | `fast/machine`, which is the specification and nothing else; the L3 tooling is `fast`, on top of it (`fast/README.md`). |
+| Values | Go's `Small` and `*big.Int`, `Bytes` (a `string`, so a slice shares it), `*Fn` and `*Map`. A block of none is `NilT`, of two a `*Pair` (a `[2]Value`), of any other size a `*Block` (`machine/value.go`). |
+| Forms | A tree of `Node`s (`machine/program.go`). A `make` of constants is made once when the program is loaded. |
+| Evaluator | A loop with its own stack of what waits and of the parts evaluated, in chunks, capped at 1 GB (`-stack-mb`). A node that calls nothing and is at most 16 forms tall is evaluated by Go's recursion, which is faster (`machine/eval.go`, `quick.go`, `stack.go`). |
+| `switch`, `fall` | Where a `fall` leads and the slots there are found when a program is loaded (`machine/check.go`). Labels below 1,024, and below 8 for each case, are looked up in a table. |
 | Refused when loaded | All of `SPEC.md` 8.3, a slot that does not exist included. |
 | Time | A test or a property has 10 seconds (`-timeout`), looked at when a function or a top-level value is entered. |
 
@@ -30,7 +31,7 @@ A change that the seed there is cannot take in one go is made in generations: `P
 
 ## Measures
 
-Step 1, which is Prototype 10's code, against the end. Medians of 7 alternating runs on 4 cores with a load of about 5 to 6 from other work; times that differ by less than about 5% are noise. The self-compile is of each version's own sources, so its two sides also differ in what is compiled. Words and json are the same programs. `P11_MEASURE=1 go test -run Measure -v` gives them, with `-tags p11count` for steps.
+Step 1, which is Prototype 10's code, against the end. Medians of 7 alternating runs on 4 cores with a load of about 5 to 6 from other work; times that differ by less than about 5% are noise. The self-compile is of each version's own sources, so its two sides also differ in what is compiled. Words and json are the same programs. `P11_MEASURE=1 go test -run Measure -v` gives times and allocations; the steps were counted by a build that has since been removed.
 
 | | time, s | steps, millions | allocations, millions | MB allocated |
 | --- | --- | --- | --- | --- |

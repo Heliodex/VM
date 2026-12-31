@@ -4,7 +4,7 @@ use code
 use list
 use map
 
-; The forms of the machine (../../../10/SPEC.md). The module reader reads them by their places, which are those of the type Form below.
+; The forms of the machine (../../SPEC.md). The linker (../../fast/link.go) reads them by their places, which are those of the type Form below.
 pub(all) type Form =
 	| FLit Int
 	| FArg Int

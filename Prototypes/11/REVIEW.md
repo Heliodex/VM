@@ -285,6 +285,28 @@ It gave out the 16-byte headers of slices, and the integers of `length`, from ar
 
 The lexer on `Str` patterns was tried again on those arrays, and **dropped**. With names built as before it made 2.25 → 1.91 million allocations but took 77 → 87 MB and 1.07 → 1.18 s. With names taken as slices, by a new `str.upTo`, it made 2.25 → 1.59 million, lexed 4.5% faster and compiled itself 1.9% faster, under the 5% rule. Without the arrays that form made 3.61 million and gained no time. It is in the history too ("the lexer walks the source by patterns on a Str", and its revert).
 
+## The machine as its own package (cleanup)
+
+A pass over all the Go code, for smaller and better divided code, with the language, the program format and the machine's behaviour unchanged. Files named in the sections above are as they were then: `eval.go`, `value.go`, `switch.go` and `format.go` are now in `fast/machine`, `l3.go`, `l3boot.go` and `l3tests.go` are `compile.go`, `boot.go` and `runtests.go`, and the test files have lost their `l3`.
+
+Medians of 7 alternating runs, before → after the split, 4 cores with a load of 2 to 6:
+
+| | time, s | allocations, millions | MB allocated |
+| --- | --- | --- | --- |
+| self-compile | 2.87 → 2.68 | 6.64 → 6.45 | 270 → 263 |
+| words | 1.09 → 0.98 | 2.65 → 2.65 | 94 → 94 |
+| json | 0.64 → 0.60 | 1.41 → 1.40 | 42 → 42 |
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| The step counting is gone, with `-tags p11count`. | The measuring it was for is done, and it was in every path of the evaluator. | Keep it. | Revert "remove the step counting" |
+| The format of values is the cache's own, in `fast/valuefmt.go`, with no maps or functions. It is not the old one: the cache is read again. | `SPEC.md` has no format of values, and the compiler keeps no map. A map in what it gives would make the cache keep nothing of it, which the cache's tests would show. | A format in the machine. | `valuefmt.go` |
+| A run's `At` is every definition on the stack, once; the tooling keeps the lines and takes four. | The machine knows no lines. | `Def.Line` in the machine. | `Places` in `compile.go` |
+| Any `make` of constants is made once, not only a constructor with no value. | It needs nothing of how a compiler lays values out, and `SPEC.md` 1 allows it. | None at all. | `constant` in `machine/check.go` |
+| `StackLimit` is still one variable for every run. | As before; the compiler's stages take it too. | A limit given to `Run`. | `machine/run.go` |
+| `quick` is kept beside `run`, though each form is then said twice. | Without it (`maxHeight = 0`) the self-compile takes 43% longer, words 45% and json 66%, medians of 3. | Everything on the own stack. | `maxHeight` in `machine/check.go` |
+| `fast` keeps its name, though the machine has left it. | Renaming it changes every path in the documents. | `l3`, or `tool`. | |
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:
@@ -298,8 +320,5 @@ Speed, roughly by what there is to gain:
 
 Simplicity:
 
-1. Blocks of two are a Go type of their own (`*Cell`) beside `*Block`: every walk of a value has both cases. Whether it still saves memory is worth measuring.
-2. `quick` and `run` in `eval.go` say each form twice.
-3. The value format is used only by the cache, and could be smaller or go.
-4. The `Str` pattern lowering decodes UTF-8 in forms written out in `pattern_code.l3`, apart from the library's decoding: one of them could use the other.
-5. `-tags p11count` and the counters could go once there is no more measuring to do.
+1. `quick` and `run` in `machine/` say each form twice.
+2. The `Str` pattern lowering decodes UTF-8 in forms written out in `pattern_code.l3`, apart from the library's decoding: one of them could use the other.

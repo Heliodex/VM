@@ -25,7 +25,7 @@ type (
 	}
 )
 
-// The cache (../../10/DESIGN.md). What is compiled is stored under a key made from the compiler and the texts it is made from (l3.go, l3tests.go). An entry is bytes, after a checksum.
+// The cache (../../10/DESIGN.md). What is compiled is stored under a key made from the compiler and the texts it is made from (compile.go, runtests.go). An entry is bytes, after a checksum.
 
 // cacheVersion changes when what an entry holds does; a change to the compiler changes the key by itself.
 const cacheVersion = 6

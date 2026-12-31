@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-const l3Main = "pub main : Str -> Str\nmain t = t\n\n"
-
 // A line may start with a comma, and strings, characters and comments are not looked at.
 func TestL3CommaStartsLine(t *testing.T) {
 	const source string = "pub main : Str -> Str\nmain _ =\n\tlet _ = [1\n\t\t, 2\n  , 3\n\t; a , comment\n\t\t, ' ', ',']\n\t\" ,\"\n"
