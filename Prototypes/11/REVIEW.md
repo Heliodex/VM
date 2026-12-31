@@ -61,3 +61,22 @@ Before (commit 3ab8564) and after, medians of 7 alternating runs:
 | Recorded `obs` lines were re-recorded (29 of them). `FormatValue` cannot tell a constructor from a tuple, and prints both as `⟨…⟩`. Each line holds the same integers and strings in the same order as before; every other line is unchanged. | The values are laid out differently. | Print by type. | `fast/format_value.go` |
 | The value format gained a block (tag 5) and lost the constructor (tag 4). | The cache holds values. | | `fast/format.go` |
 | Primitives keep their old numbers, with −1 arity for those removed. | As the plan says, until step 14. | | `primArity` |
+
+## Constants and matched tuples (step 6)
+
+Medians of 7 alternating runs.
+
+| | time | steps | allocations | allocated |
+| --- | --- | --- | --- | --- |
+| **Constants**, before → after | | | | |
+| self-compile | 3.38 → 3.26 s | 188.3 → 188.0 M | 12.16 → 11.84 M | 458 → 443 MB |
+| words | 1.15 → 1.05 s | 62.6 → 62.1 M | 2.81 → 2.33 M (−17%) | 119 → 96 MB (−19%) |
+| json | 0.42 → 0.43 s | 33.7 M | 0.89 M | 30 MB |
+| **Matched tuple**, before → after | | | | |
+| self-compile | 3.12 → 3.09 s | 188.0 → 187.5 M | 11.84 → 11.70 M | 443 → 438 MB |
+| words | 1.05 → 1.04 s | 62.1 → 61.6 M | 2.33 → 2.29 M | 96 → 95 MB |
+| json | 0.43 → 0.42 s | 33.7 → 33.5 M | 0.89 → 0.88 M | 30 → 29 MB |
+
+- **Constants: kept.**
+- **Not building a matched tuple: dropped** by the 5% rule. The plan counted on 14% of words' allocations, from a `match (word, text)` that `words.l3` no longer has. It is committed and then reverted: `git revert` of the revert brings it back (the seed is then rebuilt). The other choice is to keep it, as it is cheap (about 40 lines of L3) and helps programs that match tuples in loops.
+- **Only constructors with no value are constants.** `SPEC.md` lets the machine build any constant `make` once, which would include today's string literals. That is left to steps 8 to 10, which make literals bytes. To change: `mark` in `fast/value.go`.
