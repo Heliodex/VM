@@ -1,6 +1,8 @@
 package fast
 
 import (
+	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -87,5 +89,45 @@ func TestBytesKeptAndKeyed(t *testing.T) {
 	m := (*Map)(nil).Put(Bytes("b"), Small(2)).Put(Bytes("a"), Small(1))
 	if got, ok := m.Get(Bytes("b")); !ok || got != Small(2) {
 		t.Errorf("get: %v %v", got, ok)
+	}
+}
+
+// The library decodes and encodes UTF-8 as Go does, at every width of a character.
+func TestStrCoding(t *testing.T) {
+	t.Parallel()
+
+	stages, err := L3Stages()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	edges := []rune{0, 1, 'a', 0x7f, 0x80, 0x7ff, 0x800, 0xd7ff, 0xe000, 0xfffd, 0xffff, 0x10000, 0x3ffff, 0x40000, 0x10ffff}
+	text := string(edges) + "é€😀 ab"
+
+	for _, r := range edges {
+		text += string(r) + string(r)
+	}
+
+	c, err := CompileL3(stages, files({
+		"a.l3": "use list\nuse option\nuse str\npub main : Str -> Str\nmain s = `{str.show_int (str.length s)} {str.join \",\" (list.map str.show_int (str.chars s))} {option.or_else \"\" (str.of (str.chars s))}{s .. s}`\n",
+	}), "a.l3")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var codes []string
+
+	for _, r := range text {
+		codes = append(codes, strconv.Itoa(int(r)))
+	}
+
+	o, err := c.Main([]byte(text))
+	if err != nil || o.Status != "value" {
+		t.Fatal(err, o.Status, o.Message)
+	}
+
+	want := fmt.Sprintf("%d %s %s%s%s", len(codes), strings.Join(codes, ","), text, text, text)
+	if got := pipeText(o.Value); got != want {
+		t.Errorf("%q, not %q", got, want)
 	}
 }

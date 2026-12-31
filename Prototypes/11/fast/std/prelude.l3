@@ -9,15 +9,10 @@ append xs ys =
 		[] => ys
 		x :: rest => x :: append rest ys
 
+; byte_join is built in: the bytes of valid Strs, one after another, are one.
 pub concat : Str -> Str -> Str
-concat a b = of (append (chars a) (chars b))
+concat a b = byte_join [a, b]
 
 ; A backtick string: its pieces joined.
 pub interpolate : [Str] -> Str
-interpolate parts = of (spread parts)
-
-spread : [Str] -> [Int]
-spread parts =
-	match parts
-		[] => []
-		one :: more => append (chars one) (spread more)
+interpolate parts = byte_join parts

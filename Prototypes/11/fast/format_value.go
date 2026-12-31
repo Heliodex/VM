@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// FormatValue is a value as text: an integer, ~ for the block of none, [a b] for a list, a Str in quotes, ⟨a b⟩ for any other block, {key: value} for a map and <fn> for a function. It goes by the value alone, so a constructor or a tuple that looks like a Str or a list is written as one.
+// FormatValue is a value as text: an integer, ~ for the block of none, [a b] for a list, bytes in quotes when they are UTF-8 and in hexadecimal when not, ⟨a b⟩ for any other block, {key: value} for a map and <fn> for a function. It goes by the value alone, so a constructor or a tuple that looks like a list is written as one.
 func FormatValue(v Value) string {
 	all := func(values []Value) string {
 		out := make([]string, len(values))
@@ -19,18 +19,13 @@ func FormatValue(v Value) string {
 
 	switch x := v.(type) {
 	case *Cell:
-		if s, ok := quoted(x); ok {
-			return s
-		}
-
 		var items []Value
 
 		cur := Value(x)
 
 		for {
 			c, ok := cur.(*Cell)
-			// A Str is a block of two as a list is, and is not the rest of one.
-			if !ok || c.Head == Small(strTag) {
+			if !ok {
 				break
 			}
 
@@ -46,6 +41,10 @@ func FormatValue(v Value) string {
 	case *Block:
 		return "⟨" + all(x.Fields) + "⟩"
 	case Bytes:
+		if s, ok := quoted(x); ok {
+			return s
+		}
+
 		return fmt.Sprintf("<% x>", string(x))
 	case *Fn:
 		return "<fn>"

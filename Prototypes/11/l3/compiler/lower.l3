@@ -32,7 +32,7 @@ build c vs =
 			match vs
 				f :: args => tree.applyAll f args
 				[] => tree.INil
-		core.KPrim op _ => tree.prim op vs
+		core.KPrim op _ => tree.IPrim op vs
 		core.KField _ i count _ =>
 			match vs
 				v :: _ => tree.part v i count

@@ -57,14 +57,6 @@ lets binds body =
 		[] => body
 		(id, value) :: more => letI id value (lets more body)
 
-pub prim : Int -> [I] -> I
-prim op args =
-	match (op, args)
-		; The list of a Str's code points, and the Str of a list.
-		(11, a :: []) => IField 1 a
-		(20, a :: []) => ctor 1073741824 [a]
-		_ => IPrim op args
-
 pub applyAll : I -> [I] -> I
 applyAll f args =
 	match args

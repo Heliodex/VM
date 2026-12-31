@@ -37,12 +37,6 @@ strFile environment =
 	global @environment "str:byte_join" [] joinType 0 (unary 10)
 	global environment "str:byte_pack" [] (ty.arrow (ty.listOf ty.tInt) ty.tStr) 0 (unary 12)
 
-chars : core.T
-chars = ty.arrow ty.tStr (ty.listOf ty.tInt)
-
-of : core.T
-of = ty.arrow (ty.listOf ty.tInt) ty.tStr
-
 mapFile : env.Env -> env.Env
 mapFile environment =
 	let k = ty.rigid "k"
@@ -80,13 +74,9 @@ pub add : env.Env -> Str -> env.Env
 add environment path =
 	match path
 		"prelude" =>
-			global @environment "prelude:chars" [] chars 0 (unary 11)
-			global @environment "prelude:of" [] of 0 (unary 20)
 			global @environment "prelude:byte_join" [] joinType 0 (unary 10)
 			global environment "prelude:not" [] (ty.arrow ty.tBool ty.tBool) 1 (lambda [0] (core.KIf (core.KLocal 0) (core.KInt 0) (core.KInt 1)))
 		"str" =>
-			global @environment "str:chars" [] chars 1 (unary 11)
-			global @environment "str:pack" [] of 0 (unary 20)
 			strFile environment
 		"map" => mapFile environment
 		"int" => intFile environment

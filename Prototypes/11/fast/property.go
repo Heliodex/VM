@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"unicode/utf8"
 )
 
 // Properties (../l3/SPEC.md section 7). The checker gives, with each property, the types of its variables and the definitions of the types they reach. Values are made up, shrunk and written here, as values of the machine, by those types.
@@ -215,7 +216,7 @@ func readGenType(v Value) *genType {
 }
 
 // replaced is items with item i changed.
-func replaced(items []Value, i int, v Value) []Value {
+func replaced[T any](items []T, i int, v T) []T {
 	out := slices.Clone(items)
 	out[i] = v
 
@@ -223,7 +224,7 @@ func replaced(items []Value, i int, v Value) []Value {
 }
 
 // shorter are lists with a run of the items left out, the longest runs first.
-func shorter(items []Value) (out [][]Value) {
+func shorter[T any](items []T) (out [][]T) {
 	for n := len(items); n > 0; n /= 2 {
 		for i := 0; i+n <= len(items); i += n {
 			out = append(out, slices.Concat(items[:i], items[i+n:]))
@@ -439,7 +440,7 @@ func (p *property) simplest(t *genType) Value {
 	case "NonZero", "Positive":
 		return Small(1)
 	case "Str":
-		return strOf(NIL)
+		return Bytes("")
 	case "list", "~":
 		return NIL
 	case "Map":
@@ -535,19 +536,19 @@ func (g *generator) fresh(t *genType, depth int) (Value, int) {
 		return Small(g.rng.IntN(2)), 1
 	case "Str":
 		n := g.length()
-		runes := make([]Value, n)
+		runes := make([]rune, n)
 
 		for i := range runes {
 			if i > 0 && g.rng.IntN(4) == 0 {
 				runes[i] = runes[g.rng.IntN(i)]
 			} else {
-				runes[i] = Small(genRunes[g.rng.IntN(len(genRunes))])
+				runes[i] = genRunes[g.rng.IntN(len(genRunes))]
 			}
 		}
 
 		g.budget -= n / 2
 
-		return strOf(listOf(runes)), 1 + n/2
+		return Bytes(runes), 1 + n/2
 	case "list":
 		// A list of a type that has no value here is empty.
 		if !g.p.can(t.args[0], depth) {
@@ -820,9 +821,7 @@ func (p *property) weight(v Value, t *genType) (n int) {
 
 	switch t.name {
 	case "Str":
-		codes, _ := codesOf(v)
-
-		return 2 + len(listItems(codes))
+		return 2 + utf8.RuneCountInString(pipeText(v))
 	case "list":
 		n = 1
 
@@ -876,16 +875,15 @@ func (p *property) shrink(v Value, t *genType) (out []Value) {
 
 		return nil
 	case "Str":
-		codes, _ := codesOf(v)
-		items := listItems(codes)
+		items := []rune(pipeText(v))
 
 		for _, s := range shorter(items) {
-			out = append(out, strOf(listOf(s)))
+			out = append(out, Bytes(s))
 		}
 
 		for i, c := range items {
-			if c != Small('a') {
-				out = append(out, strOf(listOf(replaced(items, i, Small('a')))))
+			if c != 'a' {
+				out = append(out, Bytes(replaced(items, i, 'a')))
 			}
 		}
 

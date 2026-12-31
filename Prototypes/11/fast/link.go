@@ -1,6 +1,9 @@
 package fast
 
-import "fmt"
+import (
+	"fmt"
+	"unicode/utf8"
+)
 
 // Modules and the linker (../../10/DESIGN.md). A module is one file's definitions, as the lift stage gives them (../l3/compiler/lift.l3), and Link makes the table the machine runs.
 type (
@@ -162,9 +165,18 @@ func (l *linker) form(v Value) *Node {
 			Kids: append([]*Node{l.form(p[0])}, l.forms(p[1])...),
 		}
 	case fmMake:
+		kids := l.forms(valuesOf(v, 1)[0])
+
+		if s, ok := literalStr(kids); ok {
+			return {
+				Op:  OpLit,
+				Lit: s,
+			}
+		}
+
 		return {
 			Op:   OpMake,
-			Kids: l.forms(valuesOf(v, 1)[0]),
+			Kids: kids,
 		}
 	case fmField:
 		p := valuesOf(v, 2)
@@ -251,4 +263,30 @@ func Link(m *Module) (p *Program, err error) {
 		Defs:  l.defs,
 		Entry: entry.Index,
 	}, nil
+}
+
+// literalStr is the bytes of a string literal, which the lowering writes as a constructor of the list of its code points, under a tag that no sum reaches. It goes when the lowering gives literals as constants.
+func literalStr(kids []*Node) (Bytes, bool) {
+	if len(kids) != 2 || kids[0].Op != OpLit || kids[0].Lit != Small(1<<30) {
+		return "", false
+	}
+
+	var out []byte
+
+	for n := kids[1]; ; n = n.Kids[1] {
+		if n.Op == OpMake && len(n.Kids) == 0 {
+			return Bytes(out), true
+		}
+
+		if n.Op != OpMake || len(n.Kids) != 2 || n.Kids[0].Op != OpLit {
+			return "", false
+		}
+
+		c, ok := n.Kids[0].Lit.(Small)
+		if !ok {
+			return "", false
+		}
+
+		out = utf8.AppendRune(out, rune(c))
+	}
 }

@@ -99,7 +99,7 @@ func TestL3BuiltInOfThisFile(t *testing.T) {
 
 	b := &l3Build{
 		stages: L3Stages,
-		load:   l3Loader("chars : Int\nchars = 1\n"),
+		load:   l3Loader("byte_at : Int\nbyte_at = 1\n"),
 		done:   {},
 	}
 

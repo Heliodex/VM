@@ -4,50 +4,30 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 )
 
-// pipeSource is the text of a source file or an expression, as a Str, as the stages read it (../../10/SPEC.md). The text must be UTF-8. A byte that does not belong to a valid character is an error, with its offset; so is a surrogate, which UTF-8 does not allow.
-func pipeSource(s string) (Value, error) {
-	items := make([]Value, 0, len(s))
+// The tools' side of Str: L3 keeps one as bytes that are valid UTF-8 (../l3/SPEC.md), which the machine does not know, so text is checked here on its way in.
 
+// pipeSource is the text of a source file or an expression, as a Str, as the stages read it. The text must be UTF-8. A byte that does not belong to a valid character is an error, with its offset; so is a surrogate, which UTF-8 does not allow.
+func pipeSource(s string) (Value, error) {
 	for i := 0; i < len(s); {
 		r, size := utf8.DecodeRuneInString(s[i:])
 		if r == utf8.RuneError && size == 1 {
 			return nil, fmt.Errorf("the source is not UTF-8: the byte at offset %d is not part of a character", i)
 		}
 
-		items = append(items, Small(r))
 		i += size
 	}
 
-	return strOf(pipeList(items)), nil
+	return Bytes(s), nil
 }
 
-// pipeText is the text of a Str, as UTF-8, for messages and names. A value that is not a Str has no text, and an item that is not a codepoint is written as "?".
+// pipeText is the text of a Str, for messages and names. A value that is not one has no text.
 func pipeText(v Value) string {
-	var b strings.Builder
+	s, _ := v.(Bytes)
 
-	v, _ = codesOf(v)
-
-	for {
-		c, ok := v.(*Cell)
-		if !ok {
-			break
-		}
-
-		s, ok := c.Head.(Small)
-		if !ok || s < 0 || s > utf8.MaxRune || s >= 0xd800 && s <= 0xdfff {
-			b.WriteString("?")
-		} else {
-			b.WriteRune(rune(s))
-		}
-
-		v = c.Tail
-	}
-
-	return b.String()
+	return string(s)
 }
 
 // StringValue is UTF-8 text as a Str.
@@ -56,52 +36,13 @@ func StringValue(text []byte) (Value, error) {
 		return nil, errors.New("the text is not valid UTF-8")
 	}
 
-	v := NIL
-
-	for len(text) > 0 {
-		r, size := utf8.DecodeLastRune(text)
-		text = text[:len(text)-size]
-		v = &Cell{
-			Head: Small(r),
-			Tail: v,
-		}
-	}
-
-	return strOf(v), nil
+	return Bytes(text), nil
 }
 
-// codepoints gives a list of code points as text.
-func codepoints(v Value) (string, bool) {
-	var b strings.Builder
-
-	for v != NIL {
-		c, ok := v.(*Cell)
-		if !ok {
-			return "", false
-		}
-
-		n, ok := c.Head.(Small)
-		if !ok || n < 0 || n > unicode.MaxRune || !utf8.ValidRune(rune(n)) {
-			return "", false
-		}
-
-		b.WriteRune(rune(n))
-
-		v = c.Tail
-	}
-
-	return b.String(), true
-}
-
-// quoted gives a Str as quoted text, a literal that reads back as it: ", \\, newline, tab, carriage return and NUL are escaped, and every other character is written as it is. It is false for a value that is not a Str, and for one that holds a number that is no code point.
+// quoted gives a Str as quoted text, a literal that reads back as it: ", \\, newline, tab, carriage return and NUL are escaped, and every other character is written as it is. It is false for a value that is not a Str.
 func quoted(v Value) (string, bool) {
-	codes, ok := codesOf(v)
-	if !ok {
-		return "", false
-	}
-
-	s, ok := codepoints(codes)
-	if !ok {
+	s, ok := v.(Bytes)
+	if !ok || !utf8.ValidString(string(s)) {
 		return "", false
 	}
 
@@ -109,7 +50,7 @@ func quoted(v Value) (string, bool) {
 
 	b.WriteByte('"')
 
-	for _, r := range s {
+	for _, r := range string(s) {
 		switch {
 		case r == '"' || r == '\\':
 			b.WriteByte('\\')

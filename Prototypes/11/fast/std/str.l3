@@ -1,8 +1,42 @@
-; chars is built in, and pack, which makes a Str of numbers that are known to be code points: it is this file's own.
+; A Str is bytes that this file and the prelude keep valid UTF-8. byte_count, byte_at, byte_join and byte_pack are built in.
 use list
 
+; The code points, read from the end so that the list is made once.
+pub chars : Str -> [Int]
+chars s = decoded s (byte_count s) []
+
+decoded : Str -> Int -> [Int] -> [Int]
+decoded s end done =
+	if end == 0 then
+		done
+	else
+		let last = byte_at s (end - 1)
+		if last < 128 then
+			decoded s (end - 1) (last :: done)
+		else
+			wider s (end - 2) (last - 128) 64 done
+
+; A character of more than one byte, read from its last: value is what has been read of it, and scale the worth of the byte at i.
+wider : Str -> Int -> Int -> Int -> [Int] -> [Int]
+wider s i value scale done =
+	let b = byte_at s i
+	if b < 192 then
+		wider s (i - 1) (value + (b - 128) * scale) (scale * 64) done
+	else
+		let lead = if b < 224 then b - 192 else if b < 240 then b - 224 else b - 240
+		decoded s i (value + lead * scale :: done)
+
+; How many code points: the bytes but those that continue one.
 pub length : Str -> Int
-length s = list.length (chars s)
+length s = counted s 0 (byte_count s) 0
+
+counted : Str -> Int -> Int -> Int -> Int
+counted s i end found =
+	if i == end then
+		found
+	else
+		let b = byte_at s i
+		counted s (i + 1) end (if b >= 128 and b < 192 then found else found + 1)
 
 ; Whether a number is a Unicode code point, which a surrogate is not.
 isCode : Int -> Bool
@@ -10,27 +44,45 @@ isCode c = c >= 0 and c < 55296 or c >= 57344 and c <= 1114111
 
 ; None for a list that holds any number that is no code point.
 pub of : [Int] -> Option Str
-of codes = if list.any (\c -> not (isCode c)) codes then None else Some (pack codes)
+of codes = if list.any (\c -> not (isCode c)) codes then None else Some (packed codes)
 
 test of [65, 1114111, 55295, 57344] is Some _
 test of [-1] is None and of [1114112] is None and of [65, 55296] is None and of [57343] is None
 
-; The separator and the parts, the last part first, put together from the end.
-joinBack : [Int] -> [Str] -> [Int] -> [Int]
-joinBack separator parts done =
-	match parts
+; The Str of numbers that are known to be code points.
+packed : [Int] -> Str
+packed codes = byte_pack (encoded (list.reverse codes) [])
+
+; The UTF-8 bytes of code points, given the last first.
+encoded : [Int] -> [Int] -> [Int]
+encoded back done =
+	match back
 		[] => done
-		[first] => chars first ++ done
-		last :: rest => joinBack separator rest (separator ++ chars last ++ done)
+		c :: more if c < 128 => encoded more (c :: done)
+		c :: more if c < 2048 => encoded more (192 + c / 64 :: low c :: done)
+		c :: more if c < 65536 => encoded more (224 + c / 4096 :: low (c / 64) :: low c :: done)
+		c :: more => encoded more (240 + c / 262144 :: low (c / 4096) :: low (c / 64) :: low c :: done)
+
+; The byte that continues a character with the last six bits of n.
+low : Int -> Int
+low n = 128 + (n - n / 64 * 64)
+
+; The parts with the separator between them.
+between : Str -> [Str] -> [Str]
+between separator parts =
+	match parts
+		[] => []
+		[_] => parts
+		first :: rest => first :: separator :: between separator rest
 
 pub join : Str -> [Str] -> Str
-join separator parts = pack (joinBack (chars separator) (list.reverse parts) [])
+join separator parts = byte_join (between separator parts)
 
 splitFrom : Int -> [Int] -> [Int] -> [Str] -> [Str]
 splitFrom separator text part parts =
 	match text
-		[] => list.reverse (pack (list.reverse part) :: parts)
-		c :: rest if c == separator => splitFrom separator rest [] (pack (list.reverse part) :: parts)
+		[] => list.reverse (packed (list.reverse part) :: parts)
+		c :: rest if c == separator => splitFrom separator rest [] (packed (list.reverse part) :: parts)
 		c :: rest => splitFrom separator rest (c :: part) parts
 
 ; There is always at least one part.
@@ -49,8 +101,9 @@ digits n done =
 	let digit = n % 10 + '0'
 	if n < 10 then digit :: done else digits (n / 10) (digit :: done)
 
+; Digits and - are one byte each.
 pub show_int : Int -> Str
-show_int n = if n < 0 then pack ('-' :: digits (0 - n) []) else pack (digits n [])
+show_int n = if n < 0 then byte_pack ('-' :: digits (0 - n) []) else byte_pack (digits n [])
 
 number : [Int] -> Int -> Result Int Str
 number text so_far =

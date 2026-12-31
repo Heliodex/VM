@@ -48,9 +48,6 @@ type (
 	}
 )
 
-// strTag is the tag of a Str: a constructor whose value is the list of its code points. The tag is one no sum reaches. The lowering has the same number (../l3/compiler/).
-const strTag = 1 << 30
-
 // NIL is the nil value.
 var NIL Value = NilT{}
 
@@ -93,15 +90,6 @@ func NewDef(index, arity int, body *Node) *Def {
 	}
 
 	return d
-}
-
-// codesOf is the list of code points of a Str.
-func codesOf(v Value) (Value, bool) {
-	if tag, ok := tagOf(v); !ok || tag != strTag {
-		return nil, false
-	}
-
-	return valuesOf(v, 1)[0], true
 }
 
 // letDepth is the most lets of a node that are inside one another.
@@ -155,9 +143,4 @@ func mark(n *Node) int {
 	n.simple = height <= maxHeight
 
 	return height
-}
-
-// strOf is the Str whose code points are the list.
-func strOf(codes Value) Value {
-	return ctor(strTag, codes)
 }

@@ -26,7 +26,7 @@ type (
 // The cache (../../10/DESIGN.md). What is compiled is stored under a key made from the compiler and the texts it is made from (l3.go, l3tests.go). An entry is a value in the machine's binary format.
 
 // cacheVersion changes when what an entry holds does; a change to the compiler changes the key by itself.
-const cacheVersion = 4
+const cacheVersion = 5
 
 // CompilerID is the hash of the running program, which holds the whole L3 compiler: its Go code, the seeds and the standard library. /proc/self/exe is the file that is running even when another has since been built at its path.
 var CompilerID = sync.OnceValues(func() ([]byte, error) {
