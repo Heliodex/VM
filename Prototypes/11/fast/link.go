@@ -24,18 +24,17 @@ type (
 	}
 )
 
-// The constructors of lift.l3's type Form, by tag. Nothing makes FImport.
+// The constructors of lift.l3's type Form, by tag.
 const (
 	fmLit = iota
-	fmNil
 	fmArg
 	fmGlobal
-	_ // FImport
 	fmCall
-	fmCon
 	fmIf
 	fmLet
 	fmPrim
+	fmMake
+	fmField
 )
 
 func badf(format string, args ...any) {
@@ -71,15 +70,6 @@ func numberOf(v Value) int {
 	return int(s)
 }
 
-func pairOf(v Value) *Cell {
-	c, ok := v.(*Cell)
-	if !ok {
-		badf("a module has %T where a pair belongs", v)
-	}
-
-	return c
-}
-
 // ModuleOf reads the lift stage's output, (export . (count . definitions)).
 func ModuleOf(v Value) (m *Module, err error) {
 	defer func() {
@@ -93,26 +83,24 @@ func ModuleOf(v Value) (m *Module, err error) {
 		}
 	}()
 
-	top := pairOf(v)
-	table := pairOf(top.Tail)
+	top := fieldsOf(v, 3)
 	m = {
-		Export: numberOf(top.Head),
-		defs:   make([]moduleDef, numberOf(table.Head)),
+		Export: numberOf(top[0]),
+		defs:   make([]moduleDef, numberOf(top[1])),
 	}
 
-	for list := table.Tail; list != NIL; list = pairOf(list).Tail {
-		d := pairOf(pairOf(list).Head)
-		i := numberOf(d.Head)
+	for list := top[2]; list != NIL; list = fieldsOf(list, 2)[1] {
+		d := fieldsOf(fieldsOf(list, 2)[0], 4)
+		i := numberOf(d[0])
 
 		if i >= len(m.defs) {
 			badf("definition %d is past the table", i)
 		}
 
-		rest := pairOf(pairOf(d.Tail).Tail)
 		m.defs[i] = {
-			arity: numberOf(pairOf(d.Tail).Head),
-			line:  numberOf(rest.Head),
-			body:  rest.Tail,
+			arity: numberOf(d[1]),
+			line:  numberOf(d[2]),
+			body:  d[3],
 		}
 	}
 
@@ -120,79 +108,83 @@ func ModuleOf(v Value) (m *Module, err error) {
 }
 
 func (l *linker) forms(list Value) (out []*Node) {
-	for ; list != NIL; list = pairOf(list).Tail {
-		out = append(out, l.form(pairOf(list).Head))
+	for ; list != NIL; list = fieldsOf(list, 2)[1] {
+		out = append(out, l.form(fieldsOf(list, 2)[0]))
 	}
 
 	return out
 }
 
 func (l *linker) form(v Value) *Node {
-	c, ok := v.(*Con)
+	tag, ok := tagOf(v)
 	if !ok {
 		badf("a form is %T", v)
 	}
 
-	switch c.Tag {
+	switch tag {
 	case fmLit:
 		return {
 			Op:  OpLit,
-			Lit: c.Payload,
-		}
-	case fmNil:
-		return {
-			Op:  OpLit,
-			Lit: NIL,
+			Lit: valuesOf(v, 1)[0],
 		}
 	case fmArg:
 		return {
 			Op:    OpArg,
-			Index: numberOf(c.Payload),
+			Index: numberOf(valuesOf(v, 1)[0]),
 		}
 	case fmGlobal:
-		return l.global(numberOf(c.Payload))
-	}
-
-	switch p := pairOf(c.Payload); c.Tag {
+		return l.global(numberOf(valuesOf(v, 1)[0]))
 	case fmCall:
+		p := valuesOf(v, 2)
+
 		return {
 			Op:   OpCall,
-			Kids: append([]*Node{l.form(p.Head)}, l.forms(p.Tail)...),
+			Kids: append([]*Node{l.form(p[0])}, l.forms(p[1])...),
 		}
-	case fmCon:
+	case fmMake:
 		return {
-			Op:   OpCon,
-			Tag:  numberOf(p.Head),
-			Kids: {l.form(p.Tail)},
+			Op:   OpMake,
+			Kids: l.forms(valuesOf(v, 1)[0]),
+		}
+	case fmField:
+		p := valuesOf(v, 2)
+
+		return {
+			Op:    OpField,
+			Index: numberOf(p[0]),
+			Kids:  {l.form(p[1])},
 		}
 	case fmIf:
-		rest := pairOf(p.Tail)
+		p := valuesOf(v, 3)
 
 		return {
 			Op:   OpIf,
-			Kids: {l.form(p.Head), l.form(rest.Head), l.form(rest.Tail)},
+			Kids: {l.form(p[0]), l.form(p[1]), l.form(p[2])},
 		}
 	case fmLet:
+		p := valuesOf(v, 2)
+
 		return {
 			Op:   OpLet,
-			Kids: {l.form(p.Head), l.form(p.Tail)},
+			Kids: {l.form(p[0]), l.form(p[1])},
 		}
 	case fmPrim:
-		tag := numberOf(p.Head)
-		kids := l.forms(p.Tail)
+		p := valuesOf(v, 2)
+		op := numberOf(p[0])
+		kids := l.forms(p[1])
 
-		if tag >= len(primArity) || len(kids) != primArity[tag] {
-			badf("primitive %d with %d arguments", tag, len(kids))
+		if arity(op) != len(kids) {
+			badf("primitive %d with %d arguments", op, len(kids))
 		}
 
 		return {
 			Op:   OpPrim,
-			Tag:  tag,
+			Tag:  op,
 			Kids: kids,
 		}
 	}
 
-	badf("a form has tag %d", c.Tag)
+	badf("a form has tag %d", tag)
 
 	return nil
 }

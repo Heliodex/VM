@@ -5,39 +5,46 @@ import (
 	"strings"
 )
 
-// FormatValue is a value as text: a Str in quotes, an integer, ~ for nil, [a b] for a list, ⟨a b⟩ for a pair, K<tag>(payload) for a constructor, {key: value} for a map and <fn> for a function.
+// FormatValue is a value as text: an integer, ~ for the block of none, [a b] for a list, a Str in quotes, ⟨a b⟩ for any other block, {key: value} for a map and <fn> for a function. It goes by the value alone, so a constructor or a tuple that looks like a Str or a list is written as one.
 func FormatValue(v Value) string {
+	all := func(values []Value) string {
+		out := make([]string, len(values))
+
+		for i, v := range values {
+			out[i] = FormatValue(v)
+		}
+
+		return strings.Join(out, " ")
+	}
+
 	switch x := v.(type) {
 	case *Cell:
-		var items []string
+		if s, ok := quoted(x); ok {
+			return s
+		}
+
+		var items []Value
 
 		cur := Value(x)
 
 		for {
 			c, ok := cur.(*Cell)
-			if !ok {
+			// A Str is a block of two as a list is, and is not the rest of one.
+			if !ok || c.Head == Small(strTag) {
 				break
 			}
 
-			items = append(items, FormatValue(c.Head))
+			items = append(items, c.Head)
 			cur = c.Tail
 		}
 
 		if cur == NIL {
-			return "[" + strings.Join(items, " ") + "]"
+			return "[" + all(items) + "]"
 		}
 
-		return "⟨" + FormatValue(x.Head) + " " + FormatValue(x.Tail) + "⟩"
-	case *Con:
-		if s, ok := quoted(x); ok {
-			return s
-		}
-
-		if codes, ok := codesOf(x); ok {
-			return "(str " + FormatValue(codes) + ")"
-		}
-
-		return fmt.Sprintf("K%d(%s)", x.Tag, FormatValue(x.Payload))
+		return "⟨" + all([]Value{x.Head, x.Tail}) + "⟩"
+	case *Block:
+		return "⟨" + all(x.Fields) + "⟩"
 	case *Fn:
 		return "<fn>"
 	case *Map:

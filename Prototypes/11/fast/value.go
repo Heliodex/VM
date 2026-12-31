@@ -30,48 +30,46 @@ type (
 		Args []Value
 	}
 
-	// NilT is the nil value, the empty list. There is one.
+	// NilT is the block of none, the empty list. There is one.
 	NilT struct{}
 
 	// Small is an integer that fits in an int64.
 	Small int64
 
-	// Value is one of: Small, *big.Int, NilT, *Cell, *Con, *Fn or *Map.
+	// Value is one of: Small, *big.Int, NilT, *Cell, *Block, *Fn or *Map.
 	Value any
 
-	// Cell is a pair (Head . Tail).
+	// Cell is the block of two, such as a list that is not empty: its head and its tail.
 	Cell struct {
 		Head, Tail Value
 	}
-
-	// Con is a constructor: a tag and a payload.
-	Con struct {
-		Tag     int
-		Payload Value
-	}
 )
 
-// strTag is the tag of a Str: a constructor whose payload is the list of its code points. The tag is one no sum reaches. The lowering has the same number (../l3/compiler/).
+// strTag is the tag of a Str: a constructor whose value is the list of its code points. The tag is one no sum reaches. The lowering has the same number (../l3/compiler/).
 const strTag = 1 << 30
 
 // NIL is the nil value.
 var NIL Value = NilT{}
 
-// KindOf is the kind number of a value (../../10/SPEC.md section 1).
+// The kinds of values, in the order of keys.
+const (
+	kindInt = iota
+	kindBlock
+	kindFn
+	kindMap
+)
+
+// KindOf is the kind number of a value: integers, blocks, functions and maps, in this order.
 func KindOf(v Value) int {
 	switch v.(type) {
-	case *Cell:
-		return 2
-	case *Con:
-		return 5
+	case *Cell, *Block, NilT:
+		return kindBlock
 	case *Fn:
-		return 3
+		return kindFn
 	case *Map:
-		return 7
+		return kindMap
 	case *big.Int, Small:
-		return 0
-	case NilT:
-		return 1
+		return kindInt
 	}
 
 	panic("fast: a value of no kind")
@@ -93,12 +91,11 @@ func NewDef(index, arity int, body *Node) *Def {
 
 // codesOf is the list of code points of a Str.
 func codesOf(v Value) (Value, bool) {
-	c, ok := v.(*Con)
-	if !ok || c.Tag != strTag {
+	if tag, ok := tagOf(v); !ok || tag != strTag {
 		return nil, false
 	}
 
-	return c.Payload, true
+	return valuesOf(v, 1)[0], true
 }
 
 // letDepth is the most lets of a node that are inside one another.
@@ -144,8 +141,5 @@ func mark(n *Node) int {
 
 // strOf is the Str whose code points are the list.
 func strOf(codes Value) Value {
-	return &Con{
-		Tag:     strTag,
-		Payload: codes,
-	}
+	return ctor(strTag, codes)
 }

@@ -7,9 +7,9 @@ type valuePair struct {
 	a, b Value
 }
 
-// deepEqual compares two values, and gives whether they are the same, or an error message when the comparison reaches a value it cannot compare. It visits the heads and the tails in order, and stops at the first difference, so a value after the difference is not reached.
+// deepEqual compares two values, and gives whether they are the same, or an error message when the comparison reaches a value it cannot compare. It visits the items of blocks in order, and stops at the first difference, so a value after the difference is not reached.
 //
-// Two values are the same when they have the same kind and the same contents: integers by value, nil, cells by head and tail, constructors by tag and payload, maps by their keys and values. A function is an error when the walk reaches it: it has no a comparison that is well defined on the values it stands for.
+// Two values are the same when they have the same kind and the same contents: integers by value, blocks by their widths and then item by item, maps by their keys and values. A function is an error when the walk reaches it: it has no a comparison that is well defined on the values it stands for.
 //
 // What is still to be compared is kept in a slice, not on Go's stack, so values of any depth can be compared.
 func deepEqual(a, b Value) (bool, string) {
@@ -21,7 +21,7 @@ func deepEqual(a, b Value) (bool, string) {
 	for {
 		ka, kb := KindOf(a), KindOf(b)
 
-		if ka == 3 || kb == 3 {
+		if ka == kindFn || kb == kindFn {
 			return false, "equal of a function"
 		}
 
@@ -30,27 +30,41 @@ func deepEqual(a, b Value) (bool, string) {
 		}
 
 		switch ka {
-		case 0:
+		case kindInt:
 			if compare(a, b) != 0 {
 				return false, ""
 			}
-		case 1:
-		case 2:
-			ca, cb := a.(*Cell), b.(*Cell)
-			todo = append(todo, {ca.Tail, cb.Tail})
-			a, b = ca.Head, cb.Head
+		case kindBlock:
+			switch x := a.(type) {
+			case NilT:
+				if _, ok := b.(NilT); !ok {
+					return false, ""
+				}
+			case *Cell:
+				y, ok := b.(*Cell)
+				if !ok {
+					return false, ""
+				}
 
-			continue
-		case 5:
-			ca, cb := a.(*Con), b.(*Con)
-			if ca.Tag != cb.Tag {
-				return false, ""
+				todo = append(todo, {x.Tail, y.Tail})
+				a, b = x.Head, y.Head
+
+				continue
+			case *Block:
+				y, ok := b.(*Block)
+				if !ok || len(x.Fields) != len(y.Fields) {
+					return false, ""
+				}
+
+				for i := len(x.Fields) - 1; i > 0; i-- {
+					todo = append(todo, {x.Fields[i], y.Fields[i]})
+				}
+
+				a, b = x.Fields[0], y.Fields[0]
+
+				continue
 			}
-
-			a, b = ca.Payload, cb.Payload
-
-			continue
-		case 7:
+		case kindMap:
 			ma, mb := a.(*Map), b.(*Map)
 			if ma.Len() != mb.Len() {
 				return false, ""

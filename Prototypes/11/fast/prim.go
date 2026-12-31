@@ -11,19 +11,14 @@ func bit(b bool) Value {
 	return Small(0)
 }
 
-// less is < on anything but two Smalls: two integers, or two Strs, which are ordered by their code points, a prefix first, as map keys are (key.go).
+// less is < on anything but two Smalls, by the order of keys (key.go). A function or a map that the comparison reaches is an error.
 func less(a, b Value) (Value, string) {
-	if isInt(a) && isInt(b) {
-		return bit(compare(a, b) < 0), ""
+	c, ok := order(a, b)
+	if !ok {
+		return nil, "< of a function or a map"
 	}
 
-	if x, ok := codesOf(a); ok {
-		if y, ok := codesOf(b); ok {
-			return bit(order(x, y) < 0), ""
-		}
-	}
-
-	return nil, "< needs two integers or two strings"
+	return bit(c < 0), ""
 }
 
 // prim applies primitive tag to vals (../../10/SPEC.md section 4). It gives the result, or a message when the primitive is an error. The message is empty when there is none.
@@ -74,40 +69,6 @@ func prim(tag int, vals []Value) (Value, string) {
 		}
 
 		return bit(same), ""
-	case 7:
-		return Small(KindOf(vals[0])), ""
-	case 8:
-		c, ok := vals[0].(*Cell)
-		if !ok {
-			return nil, "head of a value that is not a cell"
-		}
-
-		return c.Head, ""
-	case 9:
-		c, ok := vals[0].(*Cell)
-		if !ok {
-			return nil, "tail of a value that is not a cell"
-		}
-
-		return c.Tail, ""
-	case 10:
-		if c, ok := vals[0].(*Con); ok {
-			return Small(c.Tag), ""
-		}
-
-		return Small(-1), ""
-	case 11:
-		c, ok := vals[0].(*Con)
-		if !ok {
-			return nil, "payload of a value that is not a constructor"
-		}
-
-		return c.Payload, ""
-	case primCons:
-		return &Cell{
-			Head: vals[0],
-			Tail: vals[1],
-		}, ""
 	case primEmpty:
 		return (*Map)(nil), ""
 	case primEntries:

@@ -4,18 +4,17 @@ use code
 use list
 use map
 
-; The forms of the machine (../../../10/SPEC.md). The module reader reads them by their places, which are those of the type Form below. FImport has one although nothing makes it.
+; The forms of the machine (../../../10/SPEC.md). The module reader reads them by their places, which are those of the type Form below.
 pub(all) type Form =
 	| FLit Int
-	| FNil
 	| FArg Int
 	| FGlobal Int
-	| FImport Int
 	| FCall Form [Form]
-	| FCon Int Form
 	| FIf Form Form Form
 	| FLet Form Form
 	| FPrim Int [Form]
+	| FMake [Form]
+	| FField Int Form
 
 ; A definition of the module: its number, its arity, the line of its source and its body.
 pub alias Def = (Int, Int, Int, Form)
@@ -76,13 +75,13 @@ freeVars c depth =
 		code.QInt _ | code.QNil => []
 		code.CVar i => if i < depth then [] else [i - depth]
 		code.CLam body => freeVars body (depth + 1)
-		code.CApp a b | code.CCell a b | code.CPrim2 _ a b => union (freeVars a depth) (freeVars b depth)
+		code.CApp a b => union (freeVars a depth) (freeVars b depth)
 		code.CIf a b d => union (freeVars a depth) (union (freeVars b depth) (freeVars d depth))
-		code.CPrimN _ args => freeAll args depth
+		code.CPrimN _ args | code.CMake args => freeAll args depth
 		code.CMutual members body =>
 			let inner = depth + list.length members
 			union (freeAll members inner) (freeVars body inner)
-		code.CIndex _ a | code.CMark _ a | code.CConstruct _ a | code.CTagof a | code.CPayload a | code.CPrim1 _ a => freeVars a depth
+		code.CMark _ a | code.CField _ a => freeVars a depth
 
 ; Those of the free variables that are not definitions, and so have to be passed.
 captured : Env -> [Int] -> [Int]
@@ -167,26 +166,14 @@ applied f x =
 		FCall g args => FCall g (args ++ [x])
 		_ => FCall f [x]
 
-; The n'th part of a product, from the form of the product: n says the way to it in binary.
-path : Int -> Form -> Form
-path n form =
-	if n < 2 then
-		form
-	else
-		FPrim (8 + n % 2) [path (n / 2) form]
-
 expression : code.Code -> Scope -> St -> (Form, St)
 expression c scope st =
 	match c
 		code.QInt n => (FLit n, st)
-		code.QNil => (FNil, st)
+		code.QNil => (FMake [], st)
 		code.CVar i => (bindForm (variable scope.env i), st)
 		code.CLam _ => function c scope st
 		code.CApp f x => application f x scope st
-		code.CCell a b => prim2 12 a b scope st
-		code.CIndex n of =>
-			let ofForm = expression of scope @st
-			(path n ofForm, st)
 		code.CIf a b d =>
 			let aForm = expression a scope @st
 			let bForm = expression b scope @st
@@ -203,13 +190,12 @@ expression c scope st =
 			let forms = capturedForms scope.env caps
 			let env = bindGroup 0 (list.length members) d (\i -> BClosure i forms) scope.env
 			expression body ({ scope with env }) st
-		code.CConstruct tag of =>
+		code.CMake items =>
+			let forms = expressions items scope @st
+			(FMake forms, st)
+		code.CField i of =>
 			let ofForm = expression of scope @st
-			(FCon tag ofForm, st)
-		code.CTagof a => prim1 10 a scope st
-		code.CPayload a => prim1 11 a scope st
-		code.CPrim1 op a => prim1 (op - 11) a scope st
-		code.CPrim2 op a b => prim2 (op - 11) a b scope st
+			(FField i ofForm, st)
 
 expressions : [code.Code] -> Scope -> St -> ([Form], St)
 expressions codes scope st =
@@ -219,17 +205,6 @@ expressions codes scope st =
 			let form = expression c scope @st
 			let forms = expressions more scope @st
 			(form :: forms, st)
-
-prim1 : Int -> code.Code -> Scope -> St -> (Form, St)
-prim1 op a scope st =
-	let form = expression a scope @st
-	(FPrim op [form], st)
-
-prim2 : Int -> code.Code -> code.Code -> Scope -> St -> (Form, St)
-prim2 op a b scope st =
-	let aForm = expression a scope @st
-	let bForm = expression b scope @st
-	(FPrim op [aForm, bForm], st)
 
 groupCaptures : [code.Code] -> Env -> [Int]
 groupCaptures members env = captured env (freeVars (code.CMutual members code.QNil) 0)

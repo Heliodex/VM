@@ -14,10 +14,7 @@ func TestKeyEncoding(t *testing.T) {
 			Head: Small(1),
 			Tail: NIL,
 		},
-		&Con{
-			Tag:     2,
-			Payload: NIL,
-		},
+		block([]Value{Small(2)}),
 	}
 
 	var m *Map

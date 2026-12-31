@@ -44,19 +44,6 @@ func pipeList(items []Value) Value {
 	return v
 }
 
-func tuple(items ...Value) Value {
-	v := items[len(items)-1]
-
-	for _, item := range slices.Backward(items[:len(items)-1]) {
-		v = &Cell{
-			Head: item,
-			Tail: v,
-		}
-	}
-
-	return v
-}
-
 // listItems are the items of a list.
 func listItems(v Value) (items []Value) {
 	for c, ok := v.(*Cell); ok; c, ok = c.Tail.(*Cell) {

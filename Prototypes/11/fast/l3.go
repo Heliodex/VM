@@ -62,8 +62,11 @@ const (
 	TestLimit = 10 * time.Second
 	declTest  = 4
 	// The constructors of ast.l3's Decl that are read here, by tag.
-	declUse   = 0
-	lineFiles = 1_000_000
+	declUse = 0
+	// useValues is the number of values of DUse, and checkedFields of the fields of core.l3's Checked.
+	useValues     = 3
+	checkedFields = 4
+	lineFiles     = 1_000_000
 )
 
 var (
@@ -93,10 +96,7 @@ func (c *L3Compiled) mainWithin(input []byte, late *atomic.Bool) (Outcome, error
 		return {}, fmt.Errorf("the input: %w", err)
 	}
 
-	return runWithin(c.Program, &Cell{
-		Head: Small(-1),
-		Tail: v,
-	}, late), nil
+	return runWithin(c.Program, record(Small(-1), v), late), nil
 }
 
 // Place says where a function a run stopped in is written.
@@ -115,10 +115,7 @@ func (c *L3Compiled) RunTest(i int) (o Outcome, values string, machine bool) {
 
 	defer stop()
 
-	input := &Cell{
-		Head: Small(c.Tests[i].index),
-		Tail: NIL,
-	}
+	input := record(Small(c.Tests[i].index), NIL)
 
 	if p := c.Tests[i].property; p == nil {
 		o = runWithin(c.Program, input, late)
@@ -150,8 +147,8 @@ func (c *L3Compiled) Test(i int) Outcome {
 
 // L3Output is what main gave, a Str or a Result Str Str, as text, and whether it is an Err.
 func L3Output(v Value) (text string, failed bool) {
-	if con, ok := v.(*Con); ok && con.Tag < 2 {
-		return pipeText(con.Payload), con.Tag == 1
+	if tag, ok := tagOf(v); ok && tag < 2 {
+		return pipeText(valuesOf(v, 1)[0]), tag == 1
 	}
 
 	return pipeText(v), false
@@ -212,7 +209,7 @@ func (u l3Unit) value() (Value, error) {
 		return nil, err
 	}
 
-	return tuple(p, boolValue(u.std), u.decls), nil
+	return record(p, boolValue(u.std), u.decls), nil
 }
 
 func stageRun(stages Stages, stage string, input Value) (Value, error) {
@@ -231,16 +228,17 @@ func stageResult(stages Stages, stage string, input Value) (Value, error) {
 		return nil, err
 	}
 
-	con, ok := v.(*Con)
+	tag, ok := tagOf(v)
 	if !ok {
 		return nil, fmt.Errorf("the %s stage gave %T, not a result", stage, v)
 	}
 
-	if con.Tag != 0 {
-		return nil, errors.New(pipeText(con.Payload))
+	result := valuesOf(v, 1)[0]
+	if tag != 0 {
+		return nil, errors.New(pipeText(result))
 	}
 
-	return con.Payload, nil
+	return result, nil
 }
 
 // module checks and lowers the files, and lifts them into the entry that is kept: (1 when there is a main, else 0 . (what each test's values are made from . the lift stage's output)).
@@ -255,11 +253,10 @@ func (b *l3Build) module(units []Value) (Value, error) {
 		return nil, err
 	}
 
-	// core.l3's Checked is a record: ⟨definitions main tests properties⟩.
-	parts := checked.(*Cell)
-	rest := parts.Tail.(*Cell)
-	hasMain := boolValue(rest.Head.(Small) >= 0)
-	props := rest.Tail.(*Cell).Tail
+	// core.l3's Checked is a record: definitions, main, tests, properties.
+	parts := fieldsOf(checked, checkedFields)
+	hasMain := boolValue(parts[1].(Small) >= 0)
+	props := parts[3]
 
 	code, err := stageRun(stages, "lower", checked)
 	if err != nil {
@@ -271,7 +268,7 @@ func (b *l3Build) module(units []Value) (Value, error) {
 		return nil, err
 	}
 
-	return tuple(hasMain, props, lifted), nil
+	return record(hasMain, props, lifted), nil
 }
 
 // parse gives a file's declarations, and the key they are kept under. A file that does not parse is not kept.
@@ -356,8 +353,8 @@ func (b *l3Build) file(path, name string) error {
 	}
 
 	for d := decls; d != NIL; d = d.(*Cell).Tail {
-		if con := d.(*Cell).Head.(*Con); con.Tag == declUse {
-			used := pipeText(con.Payload.(*Cell).Head)
+		if decl := d.(*Cell).Head; isDecl(decl, declUse) {
+			used := pipeText(valuesOf(decl, useValues)[0])
 			if used == "prelude" {
 				return fmt.Errorf("%s.l3: prelude is not a file that can be used", path)
 			}
@@ -437,8 +434,8 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 		}
 
 		for d := u.decls; d != NIL; d = d.(*Cell).Tail {
-			con := d.(*Cell).Head.(*Con)
-			if con.Tag != declTest {
+			decl := d.(*Cell).Head
+			if !isDecl(decl, declTest) {
 				continue
 			}
 
@@ -449,8 +446,8 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 				continue
 			}
 
-			// ast.l3's TestDecl: ⟨variables expression position⟩
-			at := con.Payload.(*Cell).Tail.(*Cell).Tail
+			// ast.l3's TestDecl: variables, expression, position.
+			at := fieldsOf(valuesOf(decl, 1)[0], 3)[2]
 
 			c.Tests = append(c.Tests, L3Test{
 				File:    u.path + ".l3",
@@ -488,14 +485,13 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 		}
 	}
 
-	kept, ok := entry.(*Cell)
-	if !ok {
+	if w, ok := width(entry); !ok || w != 3 {
 		return nil, fmt.Errorf("a compiled program is %T", entry)
 	}
 
-	c.HasMain = kept.Head == Small(1)
-	rest := kept.Tail.(*Cell)
-	props := listItems(rest.Head)
+	kept := fieldsOf(entry, 3)
+	c.HasMain = kept[0] == Small(1)
+	props := listItems(kept[1])
 
 	for i, test := range c.Tests {
 		if c.Tests[i].property = readProperty(props[test.index]); c.Tests[i].property == nil {
@@ -507,7 +503,7 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 		}
 	}
 
-	m, err := ModuleOf(rest.Tail)
+	m, err := ModuleOf(kept[2])
 	if err != nil {
 		return nil, err
 	}
@@ -517,6 +513,13 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 	}
 
 	return c, nil
+}
+
+// isDecl is whether a declaration has this tag.
+func isDecl(d Value, tag int) bool {
+	t, ok := tagOf(d)
+
+	return ok && t == tag
 }
 
 // CompileL3 compiles the program whose file is at path (ending .l3), reading with load the files it uses.

@@ -10,10 +10,11 @@ type (
 	//	arg:     Index
 	//	global:  Def
 	//	call:    Kids = f, e1 … en
-	//	con:     Tag, Kids = e
 	//	if:      Kids = c, t, e
 	//	let:     Kids = e, b
 	//	prim:    Tag, Kids = the arguments
+	//	make:    Kids = the items
+	//	field:   Index, Kids = e
 	Node struct {
 		Op         Op
 		Lit        Value
@@ -30,24 +31,31 @@ const (
 	OpArg
 	OpGlobal
 	OpCall
-	OpCon
 	OpIf
 	OpLet
 	OpPrim
+	OpMake
+	OpField
 )
 
 const (
-	primCons  = 12
-	primEmpty = 13
-	// The primitives that are not an integer operation or a read of one value.
+	// The primitives that are not an integer operation.
 	primLess    = 5
 	primEq      = 6
-	primTagof   = 10
-	primPayload = 11
 	primGet     = 14
 	primPut     = 15
 	primEntries = 16
+	primEmpty   = 13
 )
 
-// primArity is the number of arguments of each primitive (../../10/SPEC.md section 4), by tag.
-var primArity = []int{2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 2, 0, 3, 3, 1}
+// primArity is the number of arguments of each primitive, by its number, and -1 for a number that is none's (SPEC.md section 5 numbers them anew).
+var primArity = []int{2, 2, 2, 2, 2, 2, 2, -1, -1, -1, -1, -1, -1, 0, 3, 3, 1}
+
+// arity is the number of arguments of a primitive, or -1 when there is none of this number.
+func arity(op int) int {
+	if op < 0 || op >= len(primArity) {
+		return -1
+	}
+
+	return primArity[op]
+}

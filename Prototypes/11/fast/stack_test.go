@@ -109,7 +109,7 @@ func TestMillionDeep(t *testing.T) {
 
 	const depth = 1_000_000
 
-	// Deep in the head of its cells and in its constructors' payloads.
+	// Deep in the heads of its lists and in the values of its constructors.
 	deep := func(last Value) Value {
 		v := last
 
@@ -120,10 +120,7 @@ func TestMillionDeep(t *testing.T) {
 					Tail: NIL,
 				}
 			} else {
-				v = &Con{
-					Tag:     1,
-					Payload: v,
-				}
+				v = ctor(1, v)
 			}
 		}
 
@@ -139,7 +136,7 @@ func TestMillionDeep(t *testing.T) {
 		t.Error("equal")
 	}
 
-	if !isKey(a) || order(a, b) != 0 || order(a, c) != -1 {
+	if !isKey(a) || before(a, b) || before(b, a) || !before(a, c) {
 		t.Error("keys")
 	}
 

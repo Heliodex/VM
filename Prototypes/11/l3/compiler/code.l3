@@ -1,4 +1,4 @@
-; The desugarer's code, which the lowering gives and lift takes. The constructors are in the order, and have the values, of what was the type Code in L2's lift.
+; The desugarer's code, which the lowering gives and lift takes: variables are de Bruijn indices, and a mutual group's members are bound in its body and in each other.
 
 pub(all) type Code =
 	| QInt Int
@@ -6,14 +6,9 @@ pub(all) type Code =
 	| CVar Int
 	| CLam Code
 	| CApp Code Code
-	| CCell Code Code
-	| CIndex Int Code
 	| CIf Code Code Code
 	| CPrimN Int [Code]
 	| CMark Int Code
 	| CMutual [Code] Code
-	| CConstruct Int Code
-	| CTagof Code
-	| CPayload Code
-	| CPrim1 Int Code
-	| CPrim2 Int Code Code
+	| CMake [Code]
+	| CField Int Code

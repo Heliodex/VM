@@ -78,6 +78,11 @@ func TestL3Seed(t *testing.T) {
 		}
 
 		seed = next
+
+		// A change of layout takes the Go code a generation at a time.
+		if os.Getenv("P11_SEED_ONCE") != "" {
+			break
+		}
 	}
 
 	if write {

@@ -15,7 +15,7 @@ func (m *Map) Each(f func(key, val Value) bool) bool {
 // Get gives the value of the key.
 func (m *Map) Get(key Value) (Value, bool) {
 	for m != nil {
-		switch c := order(key, m.key); {
+		switch c, _ := order(key, m.key); {
 		case c < 0:
 			m = m.left
 		case c > 0:
@@ -101,7 +101,7 @@ func (m *Map) Put(key, val Value) *Map {
 		return node(key, val, nil, nil)
 	}
 
-	switch c := order(key, m.key); {
+	switch c, _ := order(key, m.key); {
 	case c < 0:
 		return balance(m.key, m.val, m.left.Put(key, val), m.right)
 	case c > 0:

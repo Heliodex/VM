@@ -50,7 +50,7 @@ type (
 )
 
 const (
-	// The kinds of cont: an if, let or con waiting for its first part; a call or primitive waiting for one of its parts; a body being evaluated; a call that was given more arguments than the function takes; a top-level value being computed.
+	// The kinds of cont: an if, let or field waiting for its first part; a call or primitive waiting for one of its parts; a body being evaluated; a call that was given more arguments than the function takes; a top-level value being computed.
 	kFirst uint8 = iota
 	kParts
 	kBody
@@ -239,11 +239,37 @@ func (r *runState) quick(node *Node, env []Value) Value {
 		return node.Def.fn
 	case OpPrim:
 		return r.primOn(node, env)
-	case OpCon:
-		return &Con{
-			Tag:     node.Tag,
-			Payload: r.quick(node.Kids[0], env),
+	case OpMake:
+		switch len(node.Kids) {
+		case 0:
+			return NIL
+		case 2:
+			return &Cell{
+				Head: r.quick(node.Kids[0], env),
+				Tail: r.quick(node.Kids[1], env),
+			}
 		}
+
+		b := newBlock(len(node.Kids))
+
+		for i, kid := range node.Kids {
+			b.Fields[i] = r.quick(kid, env)
+		}
+
+		return b
+	case OpField:
+		// Most fields are read from a slot.
+		var of Value
+
+		if kid := node.Kids[0]; kid.Op == OpArg {
+			r.charge()
+
+			of = r.argOf(kid, env)
+		} else {
+			of = r.quick(kid, env)
+		}
+
+		return r.field(of, node.Index)
 	case OpIf:
 		if r.test(r.quick(node.Kids[0], env)) {
 			return r.quick(node.Kids[1], env)
@@ -286,6 +312,16 @@ func (r *runState) primOn(node *Node, env []Value) Value {
 	}
 
 	return res
+}
+
+// field is item i of a block.
+func (r *runState) field(v Value, i int) Value {
+	out, ok := item(v, i)
+	if !ok {
+		r.fail(fmt.Sprintf("field %d of a value that has no such field", i))
+	}
+
+	return out
 }
 
 // test is whether the condition of an if holds.
@@ -334,10 +370,10 @@ descend:
 	r.charge()
 
 	switch node.Op {
-	case OpCall, OpPrim:
+	case OpCall, OpPrim, OpMake:
 		i = 0
 		goto parts
-	case OpIf, OpLet, OpCon:
+	case OpIf, OpLet, OpField:
 		if first := node.Kids[0]; first.simple {
 			v = r.quick(first, env)
 			goto first
@@ -399,7 +435,7 @@ descend:
 	panic("the form is not one the machine knows")
 
 first:
-	// v is the first part of the if, let or con node.
+	// v is the first part of the if, let or field node.
 	switch node.Op {
 	case OpIf:
 		if r.test(v) {
@@ -411,10 +447,7 @@ first:
 		env = append(env, v)
 		node = node.Kids[1]
 	default:
-		v = &Con{
-			Tag:     node.Tag,
-			Payload: v,
-		}
+		v = r.field(v, node.Index)
 
 		goto ascend
 	}
@@ -422,7 +455,7 @@ first:
 	goto descend
 
 parts:
-	// The parts of the call or primitive node before i are on vs.
+	// The parts of the call, primitive or make node before i are on vs.
 	for ; i < len(node.Kids); i++ {
 		kid := node.Kids[i]
 
@@ -452,6 +485,13 @@ parts:
 
 		r.vs = r.vs[:base]
 		v = res
+
+		goto ascend
+	}
+
+	if node.Op == OpMake {
+		v = block(r.vs[base:])
+		r.vs = r.vs[:base]
 
 		goto ascend
 	}

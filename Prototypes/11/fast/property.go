@@ -160,7 +160,7 @@ func listOf(items []Value) Value {
 func mapParts(v Value) (keys, vals []Value) {
 	v.(*Map).Each(func(k, val Value) bool {
 		keys = append(keys, k)
-		vals = append(vals, val.(*Con).Payload)
+		vals = append(vals, valuesOf(val, 1)[0])
 
 		return true
 	})
@@ -192,47 +192,26 @@ func newGenType(name string, args ...*genType) *genType {
 	return t
 }
 
-// product is the parts of a tuple, a record or a constructor as one value: nested pairs, the last unwrapped, and nil for none.
-func product(parts []Value) Value {
-	if len(parts) == 0 {
-		return NIL
-	}
-
-	v := parts[len(parts)-1]
-
-	for i := len(parts) - 2; i >= 0; i-- {
-		v = &Cell{
-			Head: parts[i],
-			Tail: v,
-		}
-	}
-
-	return v
-}
-
 // build is the value of constructor i of t. A record is its fields alone.
 func (p *property) build(t *genType, i int, parts []Value) Value {
 	if p.defs[t.name].record {
-		return product(parts)
+		return record(parts...)
 	}
 
-	return &Con{
-		Tag:     i,
-		Payload: product(parts),
-	}
+	return ctor(i, parts...)
 }
 
-// readGenType reads the checker's type T: TV (tag 0), or TC (tag 1) of (name . arguments).
+// readGenType reads the checker's type T: TV (tag 0) of a number, or TC (tag 1) of a name and arguments.
 func readGenType(v Value) *genType {
-	pair := v.(*Con).Payload.(*Cell)
+	pair := valuesOf(v, 2)
 
 	var args []*genType
 
-	for _, a := range listItems(pair.Tail) {
+	for _, a := range listItems(pair[1]) {
 		args = append(args, readGenType(a))
 	}
 
-	return newGenType(pipeText(pair.Head), args...)
+	return newGenType(pipeText(pair[0]), args...)
 }
 
 // replaced is items with item i changed.
@@ -312,9 +291,7 @@ func smallerSigned(v Value, name string) (out []Value) {
 
 // some is a value as a map holds it: inside Some, the first constructor of Option.
 func some(v Value) Value {
-	return &Con{
-		Payload: v,
-	}
+	return ctor(0, v)
 }
 
 func mapValue(keys, vals []Value) Value {
@@ -474,7 +451,7 @@ func (p *property) simplest(t *genType) Value {
 			parts[i] = p.simplest(a)
 		}
 
-		return product(parts)
+		return record(parts...)
 	}
 
 	d := p.depth(t)
@@ -617,7 +594,7 @@ func (g *generator) fresh(t *genType, depth int) (Value, int) {
 	case "tup":
 		parts, total := g.parts(t.args, depth)
 
-		return product(parts), total + 1
+		return record(parts...), total + 1
 	}
 
 	ctors := g.p.ctors(t)
@@ -641,10 +618,10 @@ func (g *generator) fresh(t *genType, depth int) (Value, int) {
 	return g.p.build(t, i, parts), total + 1
 }
 
-// readProperty reads the checker's Prop, (variables . definitions). It gives nil for a plain test.
+// readProperty reads the checker's Prop: variables and definitions. It gives nil for a plain test.
 func readProperty(v Value) *property {
-	top := v.(*Cell)
-	if top.Head == NIL {
+	top := fieldsOf(v, 2)
+	if top[0] == NIL {
 		return nil
 	}
 
@@ -654,62 +631,44 @@ func readProperty(v Value) *property {
 		inhabited: {},
 	}
 
-	for _, item := range listItems(top.Head) {
-		pair := item.(*Cell)
-		p.vars = append(p.vars, pipeText(pair.Head))
-		p.types = append(p.types, readGenType(pair.Tail))
+	for _, item := range listItems(top[0]) {
+		pair := fieldsOf(item, 2)
+		p.vars = append(p.vars, pipeText(pair[0]))
+		p.types = append(p.types, readGenType(pair[1]))
 	}
 
-	for _, item := range listItems(top.Tail) {
-		// (key . (parameters . (record . constructors)))
-		d := item.(*Cell)
-		rest := d.Tail.(*Cell)
-		last := rest.Tail.(*Cell)
+	for _, item := range listItems(top[1]) {
+		// core.l3's PDef: key, parameters, whether it is a record, constructors.
+		d := fieldsOf(item, 4)
 		def := &genDef{
-			record: last.Head == Small(1),
+			record: d[2] == Small(1),
 		}
 
-		for _, param := range listItems(rest.Head) {
+		for _, param := range listItems(d[1]) {
 			def.params = append(def.params, "'"+pipeText(param))
 		}
 
-		for _, c := range listItems(last.Tail) {
-			con := c.(*Cell)
-			types := con.Tail.(*Cell)
+		for _, c := range listItems(d[3]) {
+			parts := fieldsOf(c, 3)
 			ctor := genCtor{
-				name: pipeText(con.Head),
+				name: pipeText(parts[0]),
 			}
 
-			for _, t := range listItems(types.Head) {
+			for _, t := range listItems(parts[1]) {
 				ctor.fields = append(ctor.fields, readGenType(t))
 			}
 
-			for _, n := range listItems(types.Tail) {
+			for _, n := range listItems(parts[2]) {
 				ctor.names = append(ctor.names, pipeText(n))
 			}
 
 			def.ctors = append(def.ctors, ctor)
 		}
 
-		p.defs[pipeText(d.Head)] = def
+		p.defs[pipeText(d[0])] = def
 	}
 
 	return p
-}
-
-func unproduct(v Value, n int) []Value {
-	parts := make([]Value, n)
-
-	for i := range n {
-		if i < n-1 {
-			c := v.(*Cell)
-			parts[i], v = c.Head, c.Tail
-		} else {
-			parts[i] = v
-		}
-	}
-
-	return parts
 }
 
 // open gives a value of a type with a definition as its constructor and values.
@@ -717,12 +676,12 @@ func (p *property) open(v Value, t *genType) (int, genCtor, []Value) {
 	ctors := p.ctors(t)
 
 	if p.defs[t.name].record {
-		return 0, ctors[0], unproduct(v, len(ctors[0].fields))
+		return 0, ctors[0], fieldsOf(v, len(ctors[0].fields))
 	}
 
-	con := v.(*Con)
+	tag, _ := tagOf(v)
 
-	return con.Tag, ctors[con.Tag], unproduct(con.Payload, len(ctors[con.Tag].fields))
+	return tag, ctors[tag], valuesOf(v, len(ctors[tag].fields))
 }
 
 // within are the values of type want inside v, which is of type t.
@@ -745,7 +704,7 @@ func (p *property) within(v Value, t *genType, want string, out []Value) []Value
 			types = append(types, t.args[0])
 		}
 	case "tup":
-		parts, types = unproduct(v, len(t.args)), t.args
+		parts, types = fieldsOf(v, len(t.args)), t.args
 	default:
 		_, c, vals := p.open(v, t)
 		parts, types = vals, c.fields
@@ -805,7 +764,7 @@ func (p *property) write(v Value, t *genType, atom bool) string {
 			return t.args[0]
 		}) + "]"
 	case "tup":
-		return "(" + each(unproduct(v, len(t.args)), func(i int) *genType {
+		return "(" + each(fieldsOf(v, len(t.args)), func(i int) *genType {
 			return t.args[i]
 		}) + ")"
 	case "Map":
@@ -845,26 +804,55 @@ func (p *property) write(v Value, t *genType, atom bool) string {
 	return wrap(strings.Join(out, " "))
 }
 
-// weight is the number of parts of a value, a character included.
-func weight(v Value) (n int) {
-	switch x := v.(type) {
-	case *Cell:
-		return weight(x.Head) + weight(x.Tail)
-	case *Con:
-		return 1 + weight(x.Payload)
-	case *Map:
-		n = 1
+// weight is the number of parts of a value of t, a character included. A list counts its end, as nil and a product of nothing count one.
+func (p *property) weight(v Value, t *genType) (n int) {
+	sum := func(values []Value, types []*genType) (n int) {
+		if len(values) == 0 {
+			return 1
+		}
 
-		x.Each(func(k, val Value) bool {
-			n += weight(k) + weight(val)
-
-			return true
-		})
+		for i, v := range values {
+			n += p.weight(v, types[i])
+		}
 
 		return n
 	}
 
-	return 1
+	switch t.name {
+	case "Str":
+		codes, _ := codesOf(v)
+
+		return 2 + len(listItems(codes))
+	case "list":
+		n = 1
+
+		for _, item := range listItems(v) {
+			n += p.weight(item, t.args[0])
+		}
+
+		return n
+	case "Map":
+		n = 1
+		keys, vals := mapParts(v)
+
+		for i := range keys {
+			n += p.weight(keys[i], t.args[0]) + 1 + p.weight(vals[i], t.args[1])
+		}
+
+		return n
+	case "tup":
+		return sum(fieldsOf(v, len(t.args)), t.args)
+	case "Bool", "Int", "Natural", "NonZero", "Positive", "~":
+		return 1
+	}
+
+	_, c, values := p.open(v, t)
+
+	if p.defs[t.name].record {
+		return sum(values, c.fields)
+	}
+
+	return 1 + sum(values, c.fields)
 }
 
 // shrink gives values simpler than v, the simplest first.
@@ -941,11 +929,11 @@ func (p *property) shrink(v Value, t *genType) (out []Value) {
 
 		return out
 	case "tup":
-		parts := unproduct(v, len(t.args))
+		parts := fieldsOf(v, len(t.args))
 
 		for i, part := range parts {
 			for _, s := range p.shrink(part, t.args[i]) {
-				out = append(out, product(replaced(parts, i, s)))
+				out = append(out, record(replaced(parts, i, s)...))
 			}
 		}
 
@@ -956,9 +944,10 @@ func (p *property) shrink(v Value, t *genType) (out []Value) {
 
 	if !p.defs[t.name].record {
 		simplest := p.simplest(t)
-		w := weight(v)
+		w := p.weight(v, t)
+		first, _ := tagOf(simplest)
 
-		if sw := weight(simplest); sw < w || sw == w && simplest.(*Con).Tag < tag {
+		if sw := p.weight(simplest, t); sw < w || sw == w && first < tag {
 			out = append(out, simplest)
 		}
 
@@ -987,7 +976,7 @@ func (p *property) shrink(v Value, t *genType) (out []Value) {
 				}
 			}
 
-			if next := p.build(t, i, vals); weight(next) <= w {
+			if next := p.build(t, i, vals); p.weight(next, t) <= w {
 				out = append(out, next)
 			}
 		}

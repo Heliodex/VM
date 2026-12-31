@@ -15,8 +15,10 @@ func isKey(v Value) bool {
 			v = x.Head
 
 			continue
-		case *Con:
-			v = x.Payload
+		case *Block:
+			todo = append(todo, x.Fields[1:]...)
+			v = x.Fields[0]
+
 			continue
 		case *Fn, *Map:
 			return false
@@ -31,8 +33,8 @@ func isKey(v Value) bool {
 	}
 }
 
-// order is -1, 0 or 1 as the key a comes before, is the same as or comes after the key b. Integers come first, then nil, cells (by head, then tail) and constructors (by tag, then payload). A list, such as a string, is so ordered item by item.
-func order(a, b Value) int {
+// order is -1, 0 or 1 as a comes before, is the same as or comes after b (SPEC.md section 5.1). Integers come first, then blocks, which go item by item, a shorter beginning first. So a list, such as a string, is ordered item by item. It is false when the comparison reaches a function or a map, which have no order; no key holds one.
+func order(a, b Value) (int, bool) {
 	var room [8]valuePair
 
 	todo := room[:0]
@@ -41,11 +43,11 @@ func order(a, b Value) int {
 		if x, ok := a.(Small); ok {
 			if y, ok := b.(Small); ok {
 				if x != y {
-					return compare(x, y)
+					return compare(x, y), true
 				}
 
 				if len(todo) == 0 {
-					return 0
+					return 0, true
 				}
 
 				a, b = todo[len(todo)-1].a, todo[len(todo)-1].b
@@ -55,46 +57,72 @@ func order(a, b Value) int {
 			}
 		}
 
-		if ka, kb := KindOf(a), KindOf(b); ka != kb {
-			if ka < kb {
-				return -1
-			}
+		ka, kb := KindOf(a), KindOf(b)
 
-			return 1
+		switch {
+		case ka >= kindFn || kb >= kindFn:
+			return 0, false
+		case ka < kb:
+			return -1, true
+		case ka > kb:
+			return 1, true
 		}
 
 		switch x := a.(type) {
 		case *Cell:
-			y := b.(*Cell)
-			todo = append(todo, {x.Tail, y.Tail})
-			a, b = x.Head, y.Head
+			if y, ok := b.(*Cell); ok {
+				todo = append(todo, {x.Tail, y.Tail})
+				a, b = x.Head, y.Head
 
-			continue
-		case *Con:
-			y := b.(*Con)
-
-			switch {
-			case x.Tag < y.Tag:
-				return -1
-			case x.Tag > y.Tag:
-				return 1
+				continue
 			}
 
-			a, b = x.Payload, y.Payload
+			todo, a, b = pushItems(todo, a, b)
+
+			continue
+		case *Block:
+			todo, a, b = pushItems(todo, a, b)
 
 			continue
 		case NilT:
+			if _, ok := b.(NilT); !ok {
+				return -1, true
+			}
 		default:
 			if c := compare(a, b); c != 0 {
-				return c
+				return c, true
 			}
 		}
 
 		if len(todo) == 0 {
-			return 0
+			return 0, true
 		}
 
 		a, b = todo[len(todo)-1].a, todo[len(todo)-1].b
 		todo = todo[:len(todo)-1]
 	}
+}
+
+// pushItems gives the first pair of items of two blocks to compare, with the others to follow it in order, and after them their widths: a shorter beginning comes first.
+func pushItems(todo []valuePair, a, b Value) ([]valuePair, Value, Value) {
+	m, _ := width(a)
+	n, _ := width(b)
+	todo = append(todo, {Small(m), Small(n)})
+
+	for i := min(m, n) - 1; i >= 0; i-- {
+		x, _ := item(a, i)
+		y, _ := item(b, i)
+		todo = append(todo, {x, y})
+	}
+
+	next := todo[len(todo)-1]
+
+	return todo[:len(todo)-1], next.a, next.b
+}
+
+// before is whether the key a comes before the key b.
+func before(a, b Value) bool {
+	c, _ := order(a, b)
+
+	return c < 0
 }

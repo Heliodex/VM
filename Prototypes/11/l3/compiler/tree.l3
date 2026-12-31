@@ -14,48 +14,37 @@ pub(all) type I =
 	| IApp I I
 	| IIf I I I
 	| IPrim Int [I]
-	| ICon Int I
+	| IMake [I]
+	| IField Int I
 	| IMark Int I
 
 textI : [Int] -> I
 textI codes =
 	match codes
 		[] => INil
-		c :: more => IPrim 12 [II c, textI more]
+		c :: more => IMake [II c, textI more]
+
+; A constructor is the block of its tag and then its values.
+pub ctor : Int -> [I] -> I
+ctor tag values = IMake (II tag :: values)
 
 pub strI : Str -> I
-strI s = ICon 1073741824 (textI (str.chars s))
+strI s = ctor 1073741824 [textI (str.chars s)]
 
+; A tuple or record: the block of its fields, or the value itself when there is one.
 pub product : [I] -> I
 product l =
 	match l
 		[] => INil
 		[x] => x
-		x :: more => IPrim 12 [x, product more]
+		_ => IMake l
 
 pub eq : I -> I -> I
 eq a b = IPrim 6 [a, b]
 
-pub headI : I -> I
-headI a = IPrim 8 [a]
-
-pub tailI : I -> I
-tailI a = IPrim 9 [a]
-
-pub tagI : I -> I
-tagI a = IPrim 10 [a]
-
-pub payI : I -> I
-payI a = IPrim 11 [a]
-
-dropI : I -> Int -> I
-dropI e n = if n < 1 then e else dropI (tailI e) (n - 1)
-
 ; Part i of a product of count parts.
 pub part : I -> Int -> Int -> I
-part e i count =
-	let at = dropI e i
-	if i < count - 1 then headI at else at
+part e i count = if count < 2 then e else IField i e
 
 pub letI : Int -> I -> I -> I
 letI id value body = IApp (ILam id body) value
@@ -69,7 +58,9 @@ lets binds body =
 pub prim : Int -> [I] -> I
 prim op args =
 	match (op, args)
-		(20, a :: []) => ICon 1073741824 a
+		; The list of a Str's code points, and the Str of a list.
+		(11, a :: []) => IField 1 a
+		(20, a :: []) => ctor 1073741824 [a]
 		_ => IPrim op args
 
 pub applyAll : I -> [I] -> I
@@ -113,5 +104,6 @@ index e scope depth total =
 		IApp f a => code.CApp (index f scope depth total) (index a scope depth total)
 		IIf c a b => code.CIf (index c scope depth total) (index a scope depth total) (index b scope depth total)
 		IPrim op args => code.CPrimN op (indexAll args scope depth total)
-		ICon tag a => code.CConstruct tag (index a scope depth total)
+		IMake items => code.CMake (indexAll items scope depth total)
+		IField i a => code.CField i (index a scope depth total)
 		IMark line a => code.CMark line (index a scope depth total)

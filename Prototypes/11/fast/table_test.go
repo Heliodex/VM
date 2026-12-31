@@ -223,10 +223,6 @@ func TestMapPrimitives(t *testing.T) {
 			body: op(primGet, put(ab, 1, 11), lit(Small(1)), lit(NIL)),
 			want: Small(11),
 		},
-		"kind": {
-			body: op(7, empty),
-			want: Small(7),
-		},
 		"equal in any order": {
 			body: op(primEq, ab, ba),
 			want: Small(1),
@@ -249,7 +245,7 @@ func TestMapPrimitives(t *testing.T) {
 		},
 		"entries in key order": {
 			body: op(primEntries, ba),
-			want: pipeList({tuple(Small(1), Small(10)), tuple(Small(2), Small(20))}),
+			want: pipeList({record(Small(1), Small(10)), record(Small(2), Small(20))}),
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

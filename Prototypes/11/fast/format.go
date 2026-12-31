@@ -33,16 +33,17 @@ const (
 	vCell         = 1
 	vPos          = 2
 	vNeg          = 3
-	vCon          = 4
 	vMap          = 8
+	vBlock        = 5
 	fLit          = 0x10
 	fArg          = 0x11
 	fCall         = 0x12
 	fGlobal       = 0x13
-	fCon          = 0x14
 	fIf           = 0x16
 	fLet          = 0x17
 	fPrim         = 0x1a
+	fMake         = 0x18
+	fField        = 0x19
 	// maxPos is 2^53 - 1: the largest position a reader accepts (../../10/SPEC.md section 12.2).
 	maxPos = 1<<53 - 1
 )
@@ -229,14 +230,16 @@ func (w *writer) value(v Value) error {
 		}
 
 		return w.value(x.Tail)
-	case *Con:
-		w.buf = append(w.buf, vCon)
+	case *Block:
+		w.buf = append(w.buf, vBlock)
 
-		if err := w.pos(x.Tag); err != nil {
-			return err
+		w.mag(uint64(len(x.Fields)))
+
+		for _, f := range x.Fields {
+			if err := w.value(f); err != nil {
+				return err
+			}
 		}
-
-		return w.value(x.Payload)
 	case *Fn:
 		return errors.New("binary: a function has no binary form")
 	case *Map:
@@ -288,25 +291,28 @@ func (r *reader) value() (Value, error) {
 			Head: h,
 			Tail: tl,
 		}, nil
+	case vBlock:
+		n, err := r.pos("a count")
+		if err != nil {
+			return nil, err
+		}
+
+		var items []Value
+
+		for range n {
+			v, err := r.value()
+			if err != nil {
+				return nil, err
+			}
+
+			items = append(items, v)
+		}
+
+		return block(items), nil
 	case vPos:
 		return r.integer(false)
 	case vNeg:
 		return r.integer(true)
-	case vCon:
-		tag, err := r.pos("a tag")
-		if err != nil {
-			return nil, err
-		}
-
-		p, err := r.value()
-		if err != nil {
-			return nil, err
-		}
-
-		return &Con{
-			Tag:     tag,
-			Payload: p,
-		}, nil
 	case vMap:
 		n, err := r.pos("a count")
 		if err != nil {
@@ -328,7 +334,7 @@ func (r *reader) value() (Value, error) {
 				return nil, errors.New("binary: a map key has no function or map in it")
 			}
 
-			if last != nil && order(last, key) >= 0 {
+			if last != nil && !before(last, key) {
 				return nil, errors.New("binary: the keys of a map are in increasing order")
 			}
 
@@ -410,10 +416,22 @@ func (w *writer) form(n *Node) error {
 		}
 
 		return nil
-	case OpCon:
-		w.buf = append(w.buf, fCon)
+	case OpMake:
+		w.buf = append(w.buf, fMake)
 
-		if err := w.pos(n.Tag); err != nil {
+		w.mag(uint64(len(n.Kids)))
+
+		for _, k := range n.Kids {
+			if err := w.form(k); err != nil {
+				return err
+			}
+		}
+
+		return nil
+	case OpField:
+		w.buf = append(w.buf, fField)
+
+		if err := w.pos(n.Index); err != nil {
 			return err
 		}
 
@@ -439,7 +457,7 @@ func (w *writer) form(n *Node) error {
 
 		return nil
 	case OpPrim:
-		if n.Tag < 0 || n.Tag >= len(primArity) {
+		if arity(n.Tag) < 0 {
 			return fmt.Errorf("binary: primitive %d does not exist", n.Tag)
 		}
 
@@ -528,8 +546,29 @@ func (r *reader) form() (*Node, error) {
 			Op:  OpGlobal,
 			Def: r.defs[i],
 		}), nil
-	case fCon:
-		tag, err := r.pos("a tag")
+	case fMake:
+		n, err := r.pos("a count")
+		if err != nil {
+			return nil, err
+		}
+
+		var kids []*Node
+
+		for range n {
+			k, err := r.form()
+			if err != nil {
+				return nil, err
+			}
+
+			kids = append(kids, k)
+		}
+
+		return r.node({
+			Op:   OpMake,
+			Kids: kids,
+		}), nil
+	case fField:
+		i, err := r.pos("an item")
 		if err != nil {
 			return nil, err
 		}
@@ -540,9 +579,9 @@ func (r *reader) form() (*Node, error) {
 		}
 
 		return r.node({
-			Op:   OpCon,
-			Tag:  tag,
-			Kids: {e},
+			Op:    OpField,
+			Index: i,
+			Kids:  {e},
 		}), nil
 	case fIf:
 		kids := r.kids(3)
@@ -578,7 +617,7 @@ func (r *reader) form() (*Node, error) {
 			return nil, err
 		}
 
-		if op >= len(primArity) {
+		if arity(op) < 0 {
 			return nil, fmt.Errorf("binary: primitive %d does not exist", op)
 		}
 

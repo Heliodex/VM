@@ -23,22 +23,12 @@ const (
 // definitionLine is the line that the checker gives the pub function of this name among a file's declarations. file is the file's number among those checked together.
 func definitionLine(decls Value, file int, name string) (int, error) {
 	for _, d := range listItems(decls) {
-		con := d.(*Con)
-		if con.Tag != declDef {
+		if tag, _ := tagOf(d); tag != declDef {
 			continue
 		}
 
-		var fields [defFields]Value
-
-		// Def is a record: the product of its fields.
-		rest := con.Payload
-
-		for i := range defFields - 1 {
-			cell := rest.(*Cell)
-			fields[i], rest = cell.Head, cell.Tail
-		}
-
-		fields[defFields-1] = rest
+		// Def is a record.
+		fields := fieldsOf(valuesOf(d, 1)[0], defFields)
 
 		if pipeText(fields[defName]) != name {
 			continue
@@ -92,8 +82,8 @@ func l3Entry(stages Stages, load Loader, path, name string) (*Program, error) {
 	// The definitions are numbered in the checker's order, each with the line it is on.
 	number, found := 0, -1
 
-	for _, d := range listItems(checked.(*Cell).Head) {
-		if d.(*Cell).Tail == Small(line) {
+	for _, d := range listItems(fieldsOf(checked, checkedFields)[0]) {
+		if fieldsOf(d, 2)[1] == Small(line) {
 			if found >= 0 {
 				return nil, fmt.Errorf("%s: more than one definition is on the line of %s", path, name)
 			}
@@ -108,17 +98,11 @@ func l3Entry(stages Stages, load Loader, path, name string) (*Program, error) {
 		return nil, fmt.Errorf("%s: the checker gave no definition of %s", path, name)
 	}
 
-	// The lowered code is one mutual group, ⟨members body⟩, and its body is the variable for the member that the program is. The last member is variable 0.
-	group := code.(*Con)
-	parts := group.Payload.(*Cell)
-	body := parts.Tail.(*Con)
-	named := &Con{
-		Tag: group.Tag,
-		Payload: tuple(parts.Head, &Con{
-			Tag:     body.Tag,
-			Payload: Small(len(listItems(parts.Head)) - 1 - found),
-		}),
-	}
+	// The lowered code is one mutual group of its members and its body, and the body is the variable for the member that the program is. The last member is variable 0.
+	group, _ := tagOf(code)
+	parts := valuesOf(code, 2)
+	body, _ := tagOf(parts[1])
+	named := ctor(group, parts[0], ctor(body, Small(len(listItems(parts[0]))-1-found)))
 
 	lifted, err := stageRun(stages, "lift", named)
 	if err != nil {

@@ -98,11 +98,11 @@ var (
 		"Natural",
 		"NonZero",
 	}
-	// The records of ast.l3 that are not the one value of a constructor, whose fields are read in the same way. Those of the declarations are: a constructor of a record is laid out as one of its fields.
-	l3Records = map[string]string{"Arm": "(Pat [Expr] Expr i)", "Def": "(i s [(s s i)] Syn [Pat] Expr i)"}
+	// The records of ast.l3 that are not the one value of a constructor, whose fields are read in the same way. The declarations that hold one record are among them.
+	l3Records = map[string]string{"AliasDecl": "(i s [s] Syn i)", "Arm": "(Pat [Expr] Expr i)", "ConstDecl": "(i s i i)", "Def": "(i s [(s s i)] Syn [Pat] Expr i)", "TestDecl": "([(s Syn i)] Expr i)", "TypeDecl": "(i s [s] TBody i)"}
 	// The values of each constructor of the types of ast.l3, in order: i is an Int, s a Str, a name of a type, [x] a list and (x y) a tuple; o is an Option, which is carried as it is.
 	l3Syntax = map[string][]string{
-		"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i", "i s i i"},
+		"Decl": {"s s i", "TypeDecl", "AliasDecl", "Def", "TestDecl", "ConstDecl"},
 		"Expr": {
 			"i i",
 			"i i",
@@ -293,18 +293,10 @@ func (n *l3Node) value() Value {
 	case n.kind[0] == '[':
 		return pipeList(kids)
 	case n.kind[0] == '(' || l3Records[n.kind] != "":
-		return tuple(kids...)
-	case len(kids) == 0:
-		return &Con{
-			Tag:     n.tag,
-			Payload: NIL,
-		}
+		return record(kids...)
 	}
 
-	return &Con{
-		Tag:     n.tag,
-		Payload: tuple(kids...),
-	}
+	return ctor(n.tag, kids...)
 }
 
 func (n *l3Node) walk(f func(*l3Node)) {
@@ -323,21 +315,6 @@ func (p l3Pool) add(n *l3Node) {
 	})
 }
 
-// l3Product splits a product of n values.
-func l3Product(v Value, n int) []Value {
-	out := make([]Value, n)
-
-	for i := range n - 1 {
-		out[i], v = v.(*Cell).Head, v.(*Cell).Tail
-	}
-
-	if n > 0 {
-		out[n-1] = v
-	}
-
-	return out
-}
-
 func l3Read(kind string, v Value) *l3Node {
 	n := &l3Node{
 		kind: kind,
@@ -353,21 +330,20 @@ func l3Read(kind string, v Value) *l3Node {
 	case kind[0] == '(':
 		types := l3Fields(kind[1 : len(kind)-1])
 
-		for i, x := range l3Product(v, len(types)) {
+		for i, x := range fieldsOf(v, len(types)) {
 			n.kids = append(n.kids, l3Read(types[i], x))
 		}
 	case l3Records[kind] != "":
 		types := l3Fields(l3Records[kind][1 : len(l3Records[kind])-1])
 
-		for i, x := range l3Product(v, len(types)) {
+		for i, x := range fieldsOf(v, len(types)) {
 			n.kids = append(n.kids, l3Read(types[i], x))
 		}
 	default:
-		con := v.(*Con)
-		n.tag = con.Tag
+		n.tag, _ = tagOf(v)
 		types := l3Fields(l3Syntax[kind][n.tag])
 
-		for i, x := range l3Product(con.Payload, len(types)) {
+		for i, x := range valuesOf(v, len(types)) {
 			n.kids = append(n.kids, l3Read(types[i], x))
 		}
 	}

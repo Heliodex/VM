@@ -41,3 +41,23 @@ A timed test can still fail on a loaded machine. That follows from decision 8 of
 - The comparison test imports Prototype 10's Go package directly (`replace proto10 => ../10` in `go.mod`), so changes there would show up here.
 - 10's `SPEC.md` and `DESIGN.md` were not copied; 11 points to them.
 - Steps measured for the self-compile (196.4 million at step 1) differ from `MEASUREMENTS.md` (173.4 million): the inputs and code are not the same.
+
+## Blocks (step 5)
+
+Before (commit 3ab8564) and after, medians of 7 alternating runs:
+
+| | time | steps | allocations | allocated |
+| --- | --- | --- | --- | --- |
+| self-compile | 3.47 → 3.09 s (−11%) | 195.4 → 188.3 M | 13.47 → 12.16 M (−10%) | 427 → 458 MB (**+7%**) |
+| words | 1.09 → 1.07 s | 62.3 → 62.6 M | 2.81 → 2.81 M | 106 → 119 MB (**+12%**) |
+| json | 0.46 → 0.42 s | 33.6 → 33.7 M | 0.89 → 0.89 M | 29 → 30 MB |
+
+**Kept, although it fails the 5% rule's second half on memory:** it is decision 2, and the switch needs it. A constructor is now one item larger than it was, and one with no value is 40 bytes where it was 24; step 6 makes those constants. To reverse: revert the step 5 commit.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| A block of none is Go's `NilT`, one of two a `*Cell`, any other a `*Block`. | Lists take no more memory, as the plan allows. | One Go type. | `fast/block.go` |
+| `lt` is the general order of `SPEC.md` 5.1 already: it no longer knows a `Str`. | A `Str` is an ordinary block now. | Keep the special case until bytes. | `less` in `fast/prim.go` |
+| Recorded `obs` lines were re-recorded (29 of them). `FormatValue` cannot tell a constructor from a tuple, and prints both as `⟨…⟩`. Each line holds the same integers and strings in the same order as before; every other line is unchanged. | The values are laid out differently. | Print by type. | `fast/format_value.go` |
+| The value format gained a block (tag 5) and lost the constructor (tag 4). | The cache holds values. | | `fast/format.go` |
+| Primitives keep their old numbers, with −1 arity for those removed. | As the plan says, until step 14. | | `primArity` |

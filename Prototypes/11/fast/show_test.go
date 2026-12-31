@@ -10,8 +10,14 @@ func show(v Value) string {
 	switch x := v.(type) {
 	case *Cell:
 		return "[" + show(x.Head) + " . " + show(x.Tail) + "]"
-	case *Con:
-		return fmt.Sprintf("con %d %s", x.Tag, show(x.Payload))
+	case *Block:
+		out := "block"
+
+		for _, f := range x.Fields {
+			out += " " + show(f)
+		}
+
+		return "(" + out + ")"
 	case *Fn:
 		s := fmt.Sprintf("fn %d", x.Def.Index)
 
