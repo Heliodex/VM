@@ -133,6 +133,10 @@ walkExpr refs e =
 		ast.XIs value pat _ => walkPat (walkExpr refs value) pat
 		ast.XInt _ _ | ast.XChar _ _ | ast.XStr _ _ => refs
 
+; The names that an expression refers to that are not bound in it, and some that are: locals, which no top-level definition shares a name with.
+pub refersTo : ast.Expr -> [Str]
+refersTo e = keysOf "" (walkExpr none e).names
+
 ; A declaration: its key among those of its file ("" for a test), whether it is used whatever refers to it, where it is, what to say when it is not used, and what it refers to.
 type Item = { key : Str, root : Bool, at : Int, message : Str, refs : Refs }
 

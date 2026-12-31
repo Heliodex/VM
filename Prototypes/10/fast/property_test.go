@@ -58,8 +58,6 @@ size t =
 down : Int -> Bool
 down n = if n == 0 then True else down (n - 1)
 
-loop : Int
-loop = loop + 1
 
 `
 	cases := []struct{ test, want string }{
@@ -81,7 +79,6 @@ loop = loop + 1
 		{"test for r : (Rose)\n\tr == r", "pass"},
 		{"test for c : (other.Color)\n\tc == other.Red", "c = Green"},
 		{"test for n : Int\n\tother.box n == other.box n", "pass"},
-		{"test for n : Int\n\tn == 0 or loop == 1", "n = 1: error"},
 		{"test fuel 1000: for n : Int\n\tdown n", "n = 100: out_of_fuel"},
 		{"test fuel 50: for n : Int\n\tmatch n\n\t\t0 => True\n\t\t_ => down (0 - 1)", "n = 1: out_of_fuel"},
 	}

@@ -31,7 +31,7 @@ test swap (Pair 1 2) == Pair 2 1
 
 - A `pub` signature or `pub(all) type` may not mention a type that is not `pub`.
 - Definitions may refer to each other in any order. There is no `let rec`, `letrec`, `mutual` or `fix`.
-- A definition with no parameters is a value, computed when first used, once. It may not need itself.
+- A definition with no parameters is a value, computed when first used, once. It may not need itself: nothing that its body refers to, and nothing that those definitions refer to, and so on, may be the value. This is a compile error that names the chain, as `the value a needs itself: a -> f -> a`. A reference counts wherever it is written, also in a lambda or a branch that is never run, so `next = \n -> next (n - 1)` is refused: give it the parameter. Functions that call themselves or one another, with no value in the chain, are as they were.
 - There are no sections and no `---`. A comment starts with `;`, goes to the end of its line, and has that line to itself: only indentation may be before it, inside brackets too. A `;` in a string or a character literal starts no comment.
 
 **Why:** a file had one value, so the library was one file per function, and the compiler kept its own copies of helpers.

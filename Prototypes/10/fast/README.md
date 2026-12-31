@@ -60,7 +60,7 @@ Go keeps the results and runs a package again only when what it read has changed
 ## Not done
 
 - A plain test that fails is reported by its line, without the two values.
-- A value that needs itself is reported by the machine by its number, not its name.
+- In L2, a value that needs itself is reported by the machine by its number, not its name. L3 refuses one when it compiles.
 
 ## What the L3 compiler is tested against
 

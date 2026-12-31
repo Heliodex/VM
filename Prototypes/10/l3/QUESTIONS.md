@@ -145,6 +145,8 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 61. **Settled comparisons.** *Resolved:* the user decided that comparing a sign type with a number is an error, saying why, where the answer is always the same, and allowed where it can differ; literal comparisons only (SPEC.md section 5). *Chosen:* so `z > 0` and `z >= 0` are allowed on a `NonZero`; a `const` counts as its number; numbers inside tuples or lists that are compared keep the rule of values (`(p, 1) == (0, 1)` is `0 is not a Positive`); a pattern with a number outside the type is refused as before, with the new wording.
 
+62. **Values that need themselves.** *Resolved:* the user decided that a value that needs itself is a compile error, a value being a definition with no parameters, by the restrictive rule: it may not be referred to by anything it refers to, through any definitions, lambdas included (SPEC.md section 1). *Chosen:* the error is at the signature of the first such value written in the file, and names a shortest chain; it is reported after type errors and before unused things. Files cannot use one another in a circle, so a chain stays in one file. A `const` is a written number and cannot be in one. The machine keeps its check when run, which L3 no longer reaches, since L2 shares it.
+
 ## Constants
 
 57. **`const`.** *Resolved:* the user decided on `const name = number` and `pub const`, at the top level only, the right side one integer literal, negative or not; each use typed on its own, as if the number were written there; `const` a keyword; no shadowing, unused is an error, and `pub` and file prefixes as for definitions (SPEC.md section 5).
