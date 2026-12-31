@@ -74,24 +74,49 @@ called infer ctx st e want =
 	match e
 		ast.Expr.Brackets inner _ => called infer ctx st inner want
 		ast.Expr.Ctor prefix name pos if not (binding.isBuiltin prefix name) => constructed infer ctx st prefix name [] pos want
-		ast.Expr.App (ast.Expr.Ctor prefix name at) args _ =>
-			if binding.isBuiltin prefix name then
-				env.errAt ctx at (name .. " takes no values")
-			else
-				constructed infer ctx st prefix name args at want
-		ast.Expr.App f args pos => apply infer ctx st f args pos want
+		ast.Expr.App f args pos =>
+			match unwound f [args]
+				(ast.Expr.Ctor prefix name at, groups) =>
+					if binding.isBuiltin prefix name then
+						env.errAt ctx at (name .. " takes no values")
+					else
+						constructed infer ctx st prefix name (joinedUp groups) at want
+				(head, groups) => apply infer ctx st head groups pos want
 		_ =>
 			let c = infer ctx @st e want ?
 			Ok (Call.Head c, st)
 
-apply : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> [ast.Expr] -> Int -> core.T -> Result (Call, state.St) Str
-apply infer ctx st f args pos want =
+; The function of a call of calls, and its arguments in the groups they are written in, after these: (f a) x, which x |> f a is, has the function f and the groups a and x.
+unwound : ast.Expr -> [[ast.Expr]] -> (ast.Expr, [[ast.Expr]])
+unwound e groups =
+	match e
+		ast.Expr.App f args _ => unwound f (args :: groups)
+		ast.Expr.Brackets inner _ => unwound inner groups
+		_ => (e, groups)
+
+joinedUp : [[ast.Expr]] -> [ast.Expr]
+joinedUp match
+	[] => []
+	one :: more => one ++ joinedUp more
+
+; A call of calls is typed as the one call with all the arguments, so that what is wanted of its value is known when the first of them is checked, however it is written. The code is that of the calls as written.
+apply : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> [[ast.Expr]] -> Int -> core.T -> Result (Call, state.St) Str
+apply infer ctx st f groups pos want =
 	let ft = state.fresh @st
 	let call = called infer ctx @st f ft ?
+	let args = joinedUp groups
 	let (ts, ret) = peel ctx @st ft args (ft, list.length args, pos) [] ?
 	unify.expect ctx @st pos ret want ?
-	let cs = arguments infer ctx @st args ts ?
-	Ok (Call.Apply call cs, st)
+	applied infer ctx st call groups ts
+
+applied : inferred.Infer -> env.Ctx -> state.St -> Call -> [[ast.Expr]] -> [core.T] -> Result (Call, state.St) Str
+applied infer ctx st call groups ts =
+	match groups
+		[] => Ok (call, st)
+		args :: more =>
+			let count = list.length args
+			let cs = arguments infer ctx @st args (list.take count ts) ?
+			applied infer ctx st (Call.Apply call cs) more (list.drop count ts)
 
 constructed : inferred.Infer -> env.Ctx -> state.St -> Str -> Str -> [ast.Expr] -> Int -> core.T -> Result (Call, state.St) Str
 constructed infer ctx st prefix name args pos want =

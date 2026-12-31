@@ -423,3 +423,11 @@ Asked for: the values of the comparison that failed. What was decided without as
 | --- | --- | --- | --- |
 | The pattern is printed from its syntax with the brackets it needs. Where alternatives follow the name, the message writes `(p \| …) as name`. | The others are not read yet. | Read on, and write them all. | `l3/compiler/parse/patterns.l3` |
 | `add use str` is said only where the name is before a `.`, and for the library's files by a list, which a test holds to the folder. It is said whether or not the file has what follows the `.`. | A bare `str` is rarely meant as the file, and a file that is not used is not read. | Read the library's files to see. | `notDefined` in `l3/compiler/check/infer.l3` |
+
+## A pipeline and its call
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| Calls of calls are typed as one call, however they are written: `(f a) x` too, not only `\|>`. The code is unchanged. | A pipeline is `(f a) x`, and the two were to type alike. | Mark a pipeline in the syntax, and join only that. | `apply` in `l3/compiler/check/calls.l3` |
+| Evaluation is not made the same: `x \|> f a` runs `f a` before `x`, `f a x` runs both arguments first. So only which of two stops is reported can differ. | The fix asked for is of typing. | Lower a pipeline to the one call. | `lower/` |
+| Still so, both written ways: a lambda that is itself the function, `p \|> (\x -> x.f)`, is checked before `p`, so `p`'s type is not known in it. | The spec says so. | Check the argument first. | `called` in `check/calls.l3` |
