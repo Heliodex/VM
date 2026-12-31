@@ -104,7 +104,7 @@ The machine's bytes are an immutable run of bytes, held in Go as a `string`, so 
 - **Coverage.** To the checker a `Str` is a list of code points: `""` is the empty one, `c :: rest` a longer one, a literal `"ab"` is `'a' :: 'b' :: ""` and `"ab" .. rest` is `'a' :: 'b' :: rest`. So the check of lists gives both answers exactly: `""` with `c :: rest` is exhaustive, and `"->" .. _` after `"-" .. _` is never reached. The literal patterns of today, which the checker takes as opaque values of a type with no end of them, become part of this.
 - **`as`, or-patterns and `is`** follow the rules of other patterns: `as` only after a pattern in brackets or one that needs none, as in `(c :: rest) as whole`; the alternatives of an or-pattern bind the same names; after `is` no names are bound, as in `s is "--" .. _`.
 - **Code.** A match asks the length, reads bytes to decode the first code point and its width, and compares a literal's bytes with the beginning. It takes a slice only for a `rest` that is used, which shares the bytes.
-- **To settle when built** (suggested): after `::`, any `Str` pattern, so `'a' :: 'b' :: rest` and `c :: ""` work; after `..`, only a name or `_`, so `"ab" .. ""` is refused in favour of `"ab"`; `"" .. rest` is refused, as it says nothing; a head that no code point can be, such as `-1`, is refused as never matching.
+- **Decided:** after `::`, any `Str` pattern, so `'a' :: 'b' :: rest` and `c :: ""` work; after `..`, only a name or `_`, so `"ab" .. ""` is refused in favour of `"ab"`; `"" .. rest` is refused, as it says nothing; a head that no code point can be, such as `-1`, is refused as never matching.
 
 ### Switch
 
