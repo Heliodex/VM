@@ -48,6 +48,17 @@ Where bytes do **not** help:
 ### Blocks
 
 - A block is a row of values with no tag. Forms `make e1 … en` and `field i e`, in place of `cons`, `head`, `tail`, `con`, `payload` and chains of them.
+- **Primitives that go.** The machine does not ask what sort a value is: L3's types have settled it.
+
+  | Gone | Instead |
+  | --- | --- |
+  | `cons` | `make h t` |
+  | `head`, `tail` | `field 0`, `field 1` |
+  | `payload` | `field`, the values of a constructor being from 1 up |
+  | `tagof` | `field 0`, then `switch` |
+  | `kind` | a comparison with the empty block, `make` |
+
+  A field a block does not have still ends the run. Reading a constructor where a list was meant does not, so a mistake of the compiler's can give a wrong answer where it used to stop.
 - **One compound value.** `[]` is the block of none, which `~` is too, and `h :: t` the block `[h, t]`. A test for the empty list compares with it. Go may keep a type of its own for blocks of two, so that lists take no more memory, which a program cannot see.
 - A tuple or record is the block of its fields; `~` is the block of none, and a tuple or record of one is still the value itself. A constructor is always a block, of its tag and then its fields, so one with no fields is `[tag]`, a shared constant. A bare integer would sort before every block, against the order of declaration.
 - One Go type, `Block{Fields []Value}`, whatever the size. For the small sizes (up to 4 or so), build it as a struct that embeds the `Block` with a fixed array beside it, and point `Fields` at that array: one allocation, at the cost of the slice header. Larger ones may take two.
