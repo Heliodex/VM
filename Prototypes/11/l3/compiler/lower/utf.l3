@@ -1,0 +1,58 @@
+; The forms that read a Str, which is bytes of UTF-8, with the machine's primitives, and the encoding of the code points that a pattern writes.
+use lower/tree
+
+; The variable that holds a Str that is read, or a part of one, and is not already in one.
+pub const holder = 999998
+
+pub size : tree.I -> tree.I
+size at = tree.I.Prim 10 [at]
+
+pub byte : tree.I -> Int -> tree.I
+byte at i = tree.I.Prim 11 [at, tree.I.Int i]
+
+pub below : tree.I -> Int -> tree.I
+below a n = tree.I.Prim 5 [a, tree.I.Int n]
+
+pub plus : tree.I -> tree.I -> tree.I
+plus a b = tree.I.Prim 0 [a, b]
+
+; The Str from byte n on.
+pub dropped : tree.I -> Int -> tree.I
+dropped at n = tree.held holder at (\v -> tree.I.Prim 12 [v, tree.I.Int n, size v])
+
+; The bytes after the first of a character, added to what its first byte gives: n of them from byte i.
+following : tree.I -> Int -> Int -> tree.I -> tree.I
+following v i n value =
+	if n == 0 then
+		value
+	else
+		let scaled = tree.I.Prim 2 [value, tree.I.Int 64]
+		following v (i + 1) (n - 1) (plus scaled (tree.I.Prim 1 [byte v i, tree.I.Int 128]))
+
+; The first code point of a Str that is not "". One of one byte is that byte.
+pub first : tree.I -> tree.I
+first at =
+	tree.held holder at (\v ->
+		let lead0 = byte v 0
+		let wide = \from n -> following v 1 n (tree.I.Prim 1 [lead0, tree.I.Int from])
+		tree.I.If (below lead0 128) lead0 (tree.I.If (below lead0 224) (wide 192 1) (tree.I.If (below lead0 240) (wide 224 2) (wide 240 3))))
+
+; The Str after its first code point.
+pub after : tree.I -> tree.I
+after at =
+	tree.held holder at (\v ->
+		let lead0 = byte v 0
+		let width = tree.I.If (below lead0 192) (tree.I.Int 1) (tree.I.If (below lead0 224) (tree.I.Int 2) (tree.I.If (below lead0 240) (tree.I.Int 3) (tree.I.Int 4)))
+		tree.I.Prim 12 [v, width, size v])
+
+; The UTF-8 bytes of code points.
+pub encoded : [Int] -> [Int]
+encoded match
+	[] => []
+	c :: more if c < 128 => c :: encoded more
+	c :: more if c < 2048 => 192 + c / 64 :: low c :: encoded more
+	c :: more if c < 65536 => 224 + c / 4096 :: low (c / 64) :: low c :: encoded more
+	c :: more => 240 + c / 262144 :: low (c / 4096) :: low (c / 64) :: low c :: encoded more
+
+low : Int -> Int
+low n = 128 + (n - n / 64 * 64)

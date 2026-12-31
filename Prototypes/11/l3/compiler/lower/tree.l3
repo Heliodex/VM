@@ -45,6 +45,13 @@ part e i count = if count < 2 then e else I.Field i e
 pub letI : Int -> I -> I -> I
 letI id value body = I.App (I.Lam id body) value
 
+; What build makes of value, which is first held in the variable id when it is not in one, so that it is worked out once. Nothing that build makes reads an outer use of id.
+pub held : Int -> I -> (I -> I) -> I
+held id value build =
+	match value
+		I.Var _ => build value
+		_ => letI id value (build (I.Var id))
+
 pub lets : [(Int, I)] -> I -> I
 lets binds body =
 	match binds

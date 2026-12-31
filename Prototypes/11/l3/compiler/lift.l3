@@ -1,5 +1,4 @@
-; Lift, the last stage of the compiler: the lowering's code to a module of the machine, a list of definitions and the number of the one that is the program. Every function becomes a definition, which takes the variables it captures before its own parameters. It began as lift in L2, written in L3 (Prototype 10).
-; The lowering of L3 makes one module, with its recursion in mutual groups.
+; Lift, the last stage of the compiler: the lowering's code to a module of the machine, a list of definitions and the number of the one that is the program. Every function becomes a definition, which takes the variables it captures before its own parameters.
 use code
 use list
 use map
@@ -38,6 +37,10 @@ type Env = { binds : Map Int Bind, depth : Int }
 
 ; What is the same all through an expression: the variables, the next free slot, and the line.
 type Scope = { env : Env, next : Int, line : Int }
+
+; The scope with one more variable, in the next free slot.
+slotted : Scope -> Scope
+slotted (Scope { env, next, line }) = Scope { env = bind env (Bind.Slot next), next = next + 1, line }
 
 noEnv : Env
 noEnv = Env { binds = map.empty, depth = 0 }
@@ -208,8 +211,7 @@ expression c scope st =
 		code.Code.Lookup m k found missing =>
 			let mForm = expression m scope @st
 			let kForm = expression k scope @st
-			let inside = Scope { env = bind scope.env (Bind.Slot scope.next), next = scope.next + 1, line = scope.line }
-			let foundForm = expression found inside @st
+			let foundForm = expression found (slotted scope) @st
 			let missingForm = expression missing scope @st
 			(Form.Lookup mForm kForm foundForm missingForm, st)
 		code.Code.Field i of =>
@@ -286,8 +288,7 @@ letIn body x scope st =
 			let env = bind scope.env (Bind.Global g)
 			expression body ({ scope with env }) st
 		None =>
-			let inside = Scope { env = bind scope.env (Bind.Slot scope.next), next = scope.next + 1, line = scope.line }
-			let form = expression body inside @st
+			let form = expression body (slotted scope) @st
 			(Form.Let value form, st)
 
 applyIt : code.Code -> code.Code -> Scope -> St -> (Form, St)
