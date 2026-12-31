@@ -165,7 +165,7 @@ Four places need care:
 
 Each step ends with `go test ./...` passing, the seed a fixed point, the recorded outcomes unchanged (but where the step says), a commit, and the counts of steps and allocations noted.
 
-1. Copy to `Prototypes/11`, rename the module and command, keep the counters as a build-tagged or test-only tool.
+1. Copy to `Prototypes/11`, rename the module and command, keep the counters as a build-tagged or test-only tool. Add a test that runs the same L3 programs on Prototype 10 and 11 and compares their results and error messages: example programs, recorded sources and generated ones. It runs through every later step.
 2. Remove L2: its folder, seed, pipeline and program files, and `l3lift_test.go`. Keep what the L3 code shares with them.
 3. Remove fuel and bound tests by time. Outcomes change.
 4. Own stack, with the 1 GB limit. Go only. Go or no-go by the measure above. If it is not kept, how to meet the limit on Go's stack has to be worked out, as going over Go's own limit cannot be recovered from.
@@ -185,7 +185,7 @@ Each step ends with `go test ./...` passing, the seed a fixed point, the recorde
 
 ## Risks
 
-- **No second implementation.** With L2 gone, the comparison of the two lifts goes too. What is left is the recorded outcomes, the fuzzers and the fixed point, and the outcomes are thin on behaviour.
+- **Prototype 10 as the second implementation.** With L2 gone, the comparison of the two lifts goes too, and the recorded outcomes are thin on behaviour. So Prototype 10 is compared with, as in step 1. Where 11 is meant to differ (fuel and time limits, patterns on a `Str`, the depth that can be reached), the comparison names the case and leaves it out. It cannot check what only 11 has, and a mistake both share passes.
 - **A wrong seed.** A fixed point can be wrong and stable. Commit each generation, so there is always one to go back to.
 - **The Go code reads layouts by place**, so changing products breaks quietly. Read them through one helper that checks the number of fields.
 - **Own stack** may be slower than Go's.
