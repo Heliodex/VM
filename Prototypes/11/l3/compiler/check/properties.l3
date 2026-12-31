@@ -28,13 +28,9 @@ bareAll match
 bare : core.T -> Result ~ Str
 bare match
 	core.T.Var _ => Err noVariable
-	core.T.Named name args =>
-		if ty.isRigid name then
-			Err noVariable
-		else if name == "->" then
-			Err noFunction
-		else
-			bareAll args
+	core.T.Named ("'" .. _) _ => Err noVariable
+	core.T.Named "->" _ => Err noFunction
+	core.T.Named _ args => bareAll args
 
 ; The prefix that a file writes before what the file of the key k declares. A file that does not use that one cannot write it, and is shown the prefix a use of it would give.
 prefixOf : env.Ctx -> Str -> Str

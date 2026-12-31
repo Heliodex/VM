@@ -46,17 +46,14 @@ resolveEach ctx vars any seen match
 named : env.Ctx -> Str -> Str -> [core.T] -> Int -> [Str] -> Result core.T Str
 named ctx k name ts pos seen =
 	match env.typeAt ctx k
-		Some info =>
-			match info.def
-				env.TDef.Alias t => Ok (ty.subst (ty.zip info.params ts map.empty) t)
-				env.TDef.Syn syn _ =>
-					if list.contains k seen then
-						env.errAt ctx pos `the alias {name} refers to itself`
-					else
-						let t = resolve ctx info.params False (k :: seen) syn ?
-						Ok (ty.subst (ty.zip info.params ts map.empty) t)
-				_ => Ok (core.T.Named k ts)
-		None => Ok (core.T.Named k ts)
+		Some (env.TInfo { params, def = env.TDef.Alias t }) => Ok (ty.subst (ty.zip params ts map.empty) t)
+		Some (env.TInfo { params, def = env.TDef.Syn syn _ }) =>
+			if list.contains k seen then
+				env.errAt ctx pos `the alias {name} refers to itself`
+			else
+				let t = resolve ctx params False (k :: seen) syn ?
+				Ok (ty.subst (ty.zip params ts map.empty) t)
+		_ => Ok (core.T.Named k ts)
 
 ; The first type in t that its file keeps to itself.
 hidden : env.Ctx -> core.T -> Option Str

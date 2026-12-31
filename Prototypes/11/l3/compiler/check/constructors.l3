@@ -34,21 +34,16 @@ noCtor ctx prefix path name =
 		[_, own] if builtin own => `{own} is built in: write it alone`
 		[own] =>
 			match writings ctx prefix own
-				[] =>
-					match inaccessible ctx prefix path own
-						True => private written
-						False => missed prefix path written own
+				[] if inaccessible ctx prefix path own => private written
+				[] => missed prefix path written own
 				found => `{written} is written with its type's name: write {str.join " or " found}`
 		[type_, own] =>
 			match aliased ctx path type_ own
 				Some k => `{type_} is an alias, and a constructor is written with the name of the type that declares it: write {env.after prefix (ty.short k)}`
 				None =>
 					match writings ctx prefix own
-						[] =>
-							if env.typeAt ctx (ty.key path type_) is None then
-								missed prefix path written name
-							else
-								`{env.after prefix type_} has no constructor {own}`
+						[] if env.typeAt ctx (ty.key path type_) is None => missed prefix path written name
+						[] => `{env.after prefix type_} has no constructor {own}`
 						found => `{written} is not a constructor: write {str.join " or " found}`
 		_ => `{written} is not a constructor`
 

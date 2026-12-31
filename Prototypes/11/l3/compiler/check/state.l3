@@ -78,19 +78,11 @@ render st t inner =
 		core.T.Var _ => "_"
 		core.T.Named "list" args => "[" .. renderAll st args "" False .. "]"
 		core.T.Named "tup" args => "(" .. renderAll st args ", " False .. ")"
-		core.T.Named "->" args =>
-			match args
-				[a, b] => bracketed (renderLeft st a .. " -> " .. render st b False) inner
-				_ => "->"
-		core.T.Named name args =>
-			if ty.isRigid name then
-				match name
-					_ :. rest => rest
-					"" => name
-			else
-				match args
-					[] => ty.short name
-					_ => bracketed (ty.short name .. " " .. renderAll st args " " True) inner
+		core.T.Named "->" [a, b] => bracketed (renderLeft st a .. " -> " .. render st b False) inner
+		core.T.Named "->" _ => "->"
+		core.T.Named ("'" .. variable) _ => variable
+		core.T.Named name [] => ty.short name
+		core.T.Named name args => bracketed (ty.short name .. " " .. renderAll st args " " True) inner
 
 ; The left side of an arrow: an arrow there needs brackets, and an application does not.
 renderLeft : St -> core.T -> Str

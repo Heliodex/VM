@@ -65,10 +65,7 @@ pub placed : ast.Expr -> Bool -> Result ~ (Int, Str)
 placed e ending =
 	match e
 		ast.Expr.At name at => Err (at, misplaced name)
-		ast.Expr.Let _ value body _ =>
-			valuePlaced value ending ?
-			placed body ending
-		ast.Expr.Line value body _ =>
+		ast.Expr.Let _ value body _ | ast.Expr.Line value body _ =>
 			valuePlaced value ending ?
 			placed body ending
 		ast.Expr.If c yes no _ =>

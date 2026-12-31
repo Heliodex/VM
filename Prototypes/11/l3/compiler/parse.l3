@@ -292,16 +292,11 @@ definesName name match
 visibility : [tok.Tok] -> stream.Parsed Int
 visibility ts =
 	match ts
-		tok.Tok { kind = tok.Kind.Sym "pub" } :: rest =>
-			match rest
-				tok.Tok { kind = tok.Kind.Sym "(" } :: more =>
-					let (word, after) = stream.lowerName more ?
-					let left = stream.expect after ")" ?
-					if word == "all" then
-						Ok (2, left)
-					else
-						stream.unexpected more "all"
-				_ => Ok (1, rest)
+		tok.Tok { kind = tok.Kind.Sym "pub" } :: tok.Tok { kind = tok.Kind.Sym "(" } :: more =>
+			let (word, after) = stream.lowerName more ?
+			let left = stream.expect after ")" ?
+			if word == "all" then Ok (2, left) else stream.unexpected more "all"
+		tok.Tok { kind = tok.Kind.Sym "pub" } :: rest => Ok (1, rest)
 		_ => Ok (0, ts)
 
 ; The declaration that starts a piece; more is the pieces after it, of which a signature's definition is the first.
