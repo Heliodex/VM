@@ -105,7 +105,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 ## Kept test results
 
-45. **What a file's results are kept under.** *Chosen:* the compiler (the hash of the `p11` binary, which holds the seed and the standard library), the file's path and text, and in the same way the files it uses. A file's results are kept or not as a whole: one run that ends `host_limit` keeps none of them. `out_of_fuel` is counted in steps, so it is kept. The program is still compiled whole, or read from the cache, before any result is used.
+45. **What a file's results are kept under.** *Chosen:* the compiler (the hash of the `p11` binary, which holds the seed and the standard library), the file's path and text, and in the same way the files it uses. A file's results are kept or not as a whole: one run that ends `host_limit` keeps none of them. (Prototype 11 has no fuel: a timeout keeps none of them either.) The program is still compiled whole, or read from the cache, before any result is used.
 
 ## Backtick strings
 

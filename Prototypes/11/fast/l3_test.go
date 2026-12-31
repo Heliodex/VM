@@ -66,16 +66,3 @@ func files(texts map[string]string) Loader {
 		return s, ok
 	}
 }
-
-func TestL3HugeFuel(t *testing.T) {
-	t.Parallel()
-
-	c, err := compileL3(t, files(map[string]string{"a.l3": "test fuel 99999999999999999999: True\n"}), "a.l3")
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if o := c.Test(0); !Passed(o) {
-		t.Errorf("%s %s", o.Status, o.Message)
-	}
-}

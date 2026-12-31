@@ -75,7 +75,7 @@ isEven n = if n == 0 then True else isOdd (n - 1)
 isOdd : Int -> Bool
 isOdd n = if n == 0 then False else isEven (n - 1)
 
-test fuel 100000000: isEven 100000 and not (isEven 100001)
+test isEven 100000 and not (isEven 100001)
 
 ; Tail calls through match, let, and, or and ?, many times over.
 down : Int -> Int -> Int

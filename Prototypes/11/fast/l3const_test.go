@@ -19,7 +19,7 @@ func TestL3Const(t *testing.T) {
 		"pub d : Int -> Int\nd a = a % n\nconst n = 7\n",
 		"use lib\npub p : Positive\np = lib.size\npub d : Int -> Int\nd a = a / lib.size + lib.below\n",
 		"type R = { n : Int }\nconst n = 1\npub f : Int\nf =\n\tmatch R { n }\n\t\tR { n = 1 } => n\n\t\t_ => 0\n",
-		"const n = 3\ntest fuel 100: n == 3\n",
+		"const n = 3\ntest n == 3\n",
 	} {
 		if _, err := compileL3(t, files(map[string]string{"a.l3": source, "lib.l3": lib}), "a.l3"); err != nil {
 			t.Errorf("%q: %v", source, err)

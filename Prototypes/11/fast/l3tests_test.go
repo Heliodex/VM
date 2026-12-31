@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The tests of every file are run, but the standard library's, and a file's results are kept until it, or a file it uses however indirectly, changes.
@@ -103,7 +104,7 @@ func TestL3RunTestsHostLimit(t *testing.T) {
 	t.Parallel()
 
 	load := files({
-		"a.l3": "f : Int -> Int\nf n = if n == 0 then 0 else 1 + f (n - 1)\ntest fuel 1000000000: f 10000000 == 0\n",
+		"a.l3": "f : Int -> Int\nf n = if n == 0 then 0 else 1 + f (n - 1)\ntest f 10000000 == 0\n",
 	})
 	cache := &Cache{
 		Dir: t.TempDir(),
@@ -117,6 +118,62 @@ func TestL3RunTestsHostLimit(t *testing.T) {
 
 		if r := c.RunTests()[0]; r.Cached || len(r.Failures) != 1 || r.Failures[0].Status != "host_limit" {
 			t.Errorf("%+v", r)
+		}
+	}
+}
+
+// A test that ran out of time is not kept, so it runs again, and says which flag raises the limit.
+func TestL3RunTestsTimeout(t *testing.T) {
+	t.Parallel()
+
+	load := files({
+		"a.l3": "spin : Int -> Int\nspin n = spin n\ntest spin 0 == 0\n",
+	})
+	cache := &Cache{
+		Dir: t.TempDir(),
+	}
+
+	for range 2 {
+		c, err := CompileL3Cached(cache, []byte("test"), load, "a.l3")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		c.Limit = 100 * time.Millisecond
+		r := c.RunTests()[0]
+
+		if r.Cached || len(r.Failures) != 1 || r.Failures[0].Status != "timeout" {
+			t.Fatalf("%+v", r)
+		}
+
+		if want := "it was not over after 100ms; -timeout raises the limit"; r.Failures[0].Message != want {
+			t.Errorf("%q, not %q", r.Failures[0].Message, want)
+		}
+	}
+}
+
+// A failure whose shrinking the clock ended is not kept either: elsewhere it may be shrunk further.
+func TestL3RunTestsShrinkingCut(t *testing.T) {
+	t.Parallel()
+
+	load := files({
+		"a.l3": "spin : Int -> Bool\nspin n = spin n\ntest for n : Int\n\tif n > 5000 and n < 1000000 then spin n else n < 1000000\n",
+	})
+	cache := &Cache{
+		Dir: t.TempDir(),
+	}
+
+	for range 2 {
+		c, err := CompileL3Cached(cache, []byte("test"), load, "a.l3")
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		c.Limit = 300 * time.Millisecond
+		r := c.RunTests()[0]
+
+		if r.Cached || len(r.Failures) != 1 || r.Failures[0].Status != "value" || r.Failures[0].Values == "" {
+			t.Fatalf("%+v", r)
 		}
 	}
 }

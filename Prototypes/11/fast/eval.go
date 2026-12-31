@@ -1,16 +1,20 @@
 package fast
 
-import "fmt"
+import (
+	"fmt"
+	"sync/atomic"
+)
 
-// The evaluator. A node is evaluated by a call, and its value is returned, so the Go stack holds the forms that are waiting: an operand is evaluated before the operation, as the spec's order says (../../10/SPEC.md section 3). The steps are the spec's: a node is charged when it is entered, and a saturated entry of a function is charged when it is applied. Errors and running out of fuel end the run by a panic, which Run and RunBody recover.
+// The evaluator. A node is evaluated by a call, and its value is returned, so the Go stack holds the forms that are waiting: an operand is evaluated before the operation, as the spec's order says (../../10/SPEC.md section 3). Steps are only counted when measuring (counters.go). A run may have a time limit, which is looked at when a function or a top-level value is entered: nothing else repeats. Errors and running out of time end the run by a panic, which Run and RunBody recover.
 //
 // A call in tail position is not a recursion: its body returns the call to a loop (runBody), which applies it, so a loop of any length uses the Go stack of one call.
 //
 // The depth of nested evaluations is limited (MaxNesting): a run that goes deeper ends with the status "host_limit", which the spec does not have, rather than with the Go stack overflowing.
 type (
-	// recRun is one run: its steps and fuel, its depth of nested evaluations, the operands on vs, and the tail call a body returns (tailFv, tailArgs).
+	// recRun is one run: its steps, the flag that its time is over, its depth of nested evaluations, the operands on vs, and the tail call a body returns (tailFv, tailArgs).
 	recRun struct {
-		steps, fuel int64
+		steps int64
+		late *atomic.Bool
 		depth int
 		vs []Value
 		tailFv Value
@@ -72,18 +76,25 @@ func (r *recRun) at() (out []*Def) {
 	return out
 }
 
-// charge is the step of a form or an entry: out of fuel before it, or one more step.
+// charge counts the step of a form or an entry, when measuring.
 func (r *recRun) charge() {
-	if r.steps >= r.fuel {
+	if counting {
+		r.steps++
+	}
+}
+
+// enter is the entry of a function or of a top-level value: the run ends if its time is over.
+func (r *recRun) enter() {
+	if r.late.Load() {
 		panic(stopRun{
 			o: {
-				Status: "out_of_fuel",
+				Status: "timeout",
 				Steps: r.steps,
 			},
 		})
 	}
 
-	r.steps++
+	r.charge()
 }
 
 func (r *recRun) fail(msg string) {
@@ -167,7 +178,7 @@ func (r *recRun) global(def *Def) Value {
 
 	r.busy[def.Index] = true
 
-	r.charge()
+	r.enter()
 
 	v := r.runBody(def, nil)
 	r.values[def.Index] = v
@@ -327,7 +338,7 @@ func (r *recRun) apply(fv Value, args []Value) Value {
 
 		slots, extra := r.makeFrame(def, have, args)
 
-		r.charge()
+		r.enter()
 
 		v := r.runBody(def, slots)
 
@@ -371,7 +382,7 @@ func (r *recRun) runBody(def *Def, frame []Value) Value {
 
 		slots, extra := r.makeFrame(next, have, args)
 
-		r.charge()
+		r.enter()
 		r.putFrame(frame)
 
 		if len(extra) > 0 {
@@ -385,10 +396,10 @@ func (r *recRun) runBody(def *Def, frame []Value) Value {
 	}
 }
 
-// runRecursive runs f with a fresh run, and gives its outcome: a value, an error, out of fuel or a host limit.
-func runRecursive(p *Program, fuel int64, f func(r *recRun) Value) (out Outcome) {
+// runRecursive runs f with a fresh run, and gives its outcome: a value, an error, a timeout or a host limit. The run ends with a timeout once late is set.
+func runRecursive(p *Program, late *atomic.Bool, f func(r *recRun) Value) (out Outcome) {
 	r := &recRun{
-		fuel: fuel,
+		late: late,
 		values: make([]Value, len(p.Defs)),
 		busy: make([]bool, len(p.Defs)),
 	}

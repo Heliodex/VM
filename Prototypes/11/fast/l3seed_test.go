@@ -28,7 +28,7 @@ func TestL3Entry(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if o := RunBody(p, Small(21), Unlimited); o.Status != "value" || o.Value != Small(42) {
+	if o := RunBody(p, Small(21)); o.Status != "value" || o.Value != Small(42) {
 		t.Errorf("twice 21: %s %v %s", o.Status, o.Value, o.Message)
 	}
 

@@ -4,28 +4,42 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	p10 "proto10/fast"
 )
 
-// Prototype 10 is the second implementation: the same L3 programs are compiled and run on both, and must give the same refusals, the same results of their tests, the same output of main and the same error messages. Steps and memory are not compared. Where the two are meant to differ, the case is named here and left out, and counted. P11_SAME_FULL=1 takes every recorded case and many more generated ones.
+// Prototype 10 is the second implementation: the same L3 programs are compiled and run on both, and must give the same refusals, the same results of their tests, the same output of main and the same error messages. Steps and memory are not compared. Where the two are meant to differ, what differs is named here, left out, and counted: a test or a run of main that fuel stopped on Prototype 10, or time on this one, as only one of them has each. P11_SAME_FULL=1 takes every recorded case and many more generated ones.
 //
 // It cannot check what only Prototype 11 has, and a mistake that both share passes.
 
-// sameFuel stops a main that does not end.
-const sameFuel = 100_000_000
+// sameFuel and sameLimit stop a main of Prototype 10 and of this one that does not end.
+const (
+	sameFuel = 100_000_000
+	sameLimit = 2 * time.Second
+)
 
 // sameRun is what one of the two gave.
 type sameRun struct {
-	text string
-	// apart is why the two may differ here, or "".
-	apart string
+	// refused is the refusal, or "" for a program that is accepted.
+	refused string
+	// tests are the report on each file, as JSON, and mains what main gave on each input.
+	tests []L3Report
+	mains []string
+	// stopped are the tests that fuel or time stopped, by file and line, and the inputs whose main was, by number.
+	stopped map[string]bool
+}
+
+// sameStopped is whether a run was stopped by what only one of the two has.
+func sameStopped(status string) bool {
+	return status == "out_of_fuel" || status == "timeout"
 }
 
 // sameName makes a message of Prototype 10 name this command.
@@ -33,95 +47,171 @@ func sameName(s string) string {
 	return strings.ReplaceAll(s, "p10 ", "p11 ")
 }
 
-func sameJSON(v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return err.Error()
+// add notes the tests of the reports that were stopped.
+func (r *sameRun) add() {
+	for _, report := range r.tests {
+		for _, f := range report.Failures {
+			if sameStopped(f.Status) {
+				r.stopped[fmt.Sprintf("%s line %d", report.File, f.Line)] = true
+			}
+		}
 	}
-
-	return string(b)
 }
 
-func same11(load Loader, path string, inputs []string, cache *Cache) sameRun {
+// text is all that was given but what either run stopped.
+func (r *sameRun) text(stopped map[string]bool) string {
+	if r.refused != "" {
+		return r.refused
+	}
+
+	out := []string{"accepted"}
+
+	for _, report := range r.tests {
+		report.Cached = false
+		report.Failures = slices.DeleteFunc(slices.Clone(report.Failures), func(f L3Failure) bool {
+			return stopped[fmt.Sprintf("%s line %d", report.File, f.Line)]
+		})
+
+		if len(report.Failures) == 0 {
+			report.Failures = nil
+		}
+
+		b, err := json.Marshal(report)
+		if err != nil {
+			return err.Error()
+		}
+
+		out = append(out, string(b))
+	}
+
+	for i, m := range r.mains {
+		if !stopped[fmt.Sprintf("main %d", i)] {
+			out = append(out, m)
+		}
+	}
+
+	return strings.Join(out, "\n")
+}
+
+// sameMain is what main gave, as text.
+func sameMain(status, message string, output string, failed bool, at []string) string {
+	if status == "value" {
+		return fmt.Sprintf("main: %q, failed %v", output, failed)
+	}
+
+	return fmt.Sprintf("main: %s %s %s", status, message, strings.Join(at, " "))
+}
+
+func same11(load Loader, path string, inputs []string, cache *Cache) (r sameRun) {
+	r.stopped = {}
 	c, err := CompileL3Cached(cache, nil, load, path)
+
 	if err != nil {
-		return {
-			text: l3Refusal(err),
+		r.refused = l3Refusal(err)
+		return r
+	}
+
+	c.Limit = sameLimit
+	r.tests = c.RunTests()
+
+	r.add()
+
+	if !c.HasMain {
+		return r
+	}
+
+	for i, in := range inputs {
+		late, stop := startClock(sameLimit)
+		o, err := c.mainWithin([]byte(in), late)
+
+		stop()
+
+		if err != nil {
+			r.mains = append(r.mains, "main: "+err.Error())
+			continue
 		}
-	}
 
-	out := []string{"accepted", sameJSON(c.RunTests())}
+		var (
+			output string
+			failed bool
+			at []string
+		)
 
-	if c.HasMain {
-		for _, in := range inputs {
-			o, err := c.Main([]byte(in), sameFuel)
-			if err != nil {
-				out = append(out, "main: "+err.Error())
-				continue
-			}
-
-			var text string
-
-			if o.Status == "value" {
-				var failed bool
-
-				text, failed = L3Output(o.Value)
-				text = fmt.Sprintf("%q, failed %v", text, failed)
-			} else {
-				for _, def := range o.At {
-					file, line := c.Place(def)
-					text += fmt.Sprintf(" %s:%d", file, line)
-				}
-			}
-
-			out = append(out, fmt.Sprintf("main: %s %s %s", o.Status, o.Message, text))
+		if o.Status == "value" {
+			output, failed = L3Output(o.Value)
 		}
+
+		for _, def := range o.At {
+			file, line := c.Place(def)
+			at = append(at, fmt.Sprintf("%s:%d", file, line))
+		}
+
+		if sameStopped(o.Status) {
+			r.stopped[fmt.Sprintf("main %d", i)] = true
+		}
+
+		r.mains = append(r.mains, sameMain(o.Status, o.Message, output, failed, at))
 	}
 
-	return {
-		text: strings.Join(out, "\n"),
-	}
+	return r
 }
 
-func same10(load Loader, path string, inputs []string, cache *p10.Cache) sameRun {
+func same10(load Loader, path string, inputs []string, cache *p10.Cache) (r sameRun) {
+	r.stopped = {}
 	c, err := p10.CompileL3Cached(cache, nil, p10.Loader(load), path)
+
 	if err != nil {
-		return {
-			text: sameName(l3Refusal(err)),
+		r.refused = sameName(l3Refusal(err))
+		return r
+	}
+
+	// The reports of the two have the same fields.
+	b, err := json.Marshal(c.RunTests())
+	if err == nil {
+		err = json.Unmarshal([]byte(sameName(string(b))), &r.tests)
+	}
+
+	if err != nil {
+		r.refused = err.Error()
+		return r
+	}
+
+	r.add()
+
+	if !c.HasMain {
+		return r
+	}
+
+	for i, in := range inputs {
+		o, err := c.Main([]byte(in), sameFuel)
+		if err != nil {
+			r.mains = append(r.mains, "main: "+err.Error())
+			continue
 		}
-	}
 
-	out := []string{"accepted", sameName(sameJSON(c.RunTests()))}
+		var (
+			output string
+			failed bool
+			at []string
+		)
 
-	if c.HasMain {
-		for _, in := range inputs {
-			o, err := c.Main([]byte(in), sameFuel)
-			if err != nil {
-				out = append(out, "main: "+err.Error())
-				continue
-			}
-
-			var text string
-
-			if o.Status == "value" {
-				var failed bool
-
-				text, failed = p10.L3Output(o.Value)
-				text = fmt.Sprintf("%q, failed %v", text, failed)
-			} else {
-				for _, def := range o.At {
-					file, line := c.Place(def)
-					text += fmt.Sprintf(" %s:%d", file, line)
-				}
-			}
-
-			out = append(out, fmt.Sprintf("main: %s %s %s", o.Status, o.Message, text))
+		if o.Status == "value" {
+			output, failed = p10.L3Output(o.Value)
 		}
+
+		for _, def := range o.At {
+			file, line := c.Place(def)
+			at = append(at, fmt.Sprintf("%s:%d", file, line))
+		}
+
+		if sameStopped(o.Status) {
+			r.stopped[fmt.Sprintf("main %d", i)] = true
+		}
+
+		r.mains = append(r.mains, sameMain(o.Status, o.Message, output, failed, at))
 	}
 
-	return {
-		text: strings.Join(out, "\n"),
-	}
+	return r
 }
 
 type sameness struct {
@@ -130,34 +220,34 @@ type sameness struct {
 	new *Cache
 	old *p10.Cache
 	// compared, accepted and apart are written by the workers.
-	compared, accepted int
-	apart map[string]int
+	compared, accepted, apart int
 }
 
 func (s *sameness) compare(name string, load Loader, path string, inputs []string) {
 	s.workers.do(func() {
 		a, b := same10(load, path, inputs, s.old), same11(load, path, inputs, s.new)
-		why := a.apart
+		stopped := map[string]bool{}
 
-		if why == "" {
-			why = b.apart
-		}
+		maps.Copy(stopped, a.stopped)
+		maps.Copy(stopped, b.stopped)
+
+		was, is := a.text(stopped), b.text(stopped)
 
 		s.workers.mu.Lock()
 
 		defer s.workers.mu.Unlock()
 
-		switch {
-		case why != "":
-			s.apart[why]++
-		case a.text != b.text:
-			s.t.Errorf("%s:\nPrototype 10: %.2000s\nPrototype 11: %.2000s", name, a.text, b.text)
-		default:
-			s.compared++
+		s.apart += len(stopped)
 
-			if strings.HasPrefix(a.text, "accepted") {
-				s.accepted++
-			}
+		if was != is {
+			s.t.Errorf("%s:\nPrototype 10: %.2000s\nPrototype 11: %.2000s", name, was, is)
+			return
+		}
+
+		s.compared++
+
+		if a.refused == "" {
+			s.accepted++
 		}
 	})
 }
@@ -174,7 +264,6 @@ func TestSameAsPrototype10(t *testing.T) {
 		old: {
 			Dir: t.TempDir(),
 		},
-		apart: {},
 	}
 	full := os.Getenv("P11_SAME_FULL") != ""
 	each, generated := 4, 60
@@ -257,14 +346,7 @@ func TestSameAsPrototype10(t *testing.T) {
 
 	s.workers.wait()
 
-	var apart []string
-
-	for why, n := range s.apart {
-		apart = append(apart, fmt.Sprintf("%d %s", n, why))
-	}
-
-	slices.Sort(apart)
-	t.Logf("%d programs the same, %d of them accepted; left out: %s", s.compared, s.accepted, strings.Join(apart, ", "))
+	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel or time stopped", s.compared, s.accepted, s.apart)
 
 	if s.accepted < generated/3 {
 		t.Errorf("only %d accepted programs are compared", s.accepted)

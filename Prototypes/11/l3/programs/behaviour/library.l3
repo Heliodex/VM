@@ -43,9 +43,9 @@ many = list.reverse (build 0 [])
 build : Int -> [Int] -> [Int]
 build n done = if n == 100000 then done else build (n + 1) (n :: done)
 
-test fuel 100000000: list.length many == 100000
-test fuel 100000000: list.sum (list.map (\x -> x * 2) many) == 9999900000
-test fuel 100000000: list.length (list.filter (\x -> x % 2 == 0) many) == 50000
-test fuel 100000000: list.nth 99999 (list.sort (list.reverse many)) == Some 99999
+test list.length many == 100000
+test list.sum (list.map (\x -> x * 2) many) == 9999900000
+test list.length (list.filter (\x -> x % 2 == 0) many) == 50000
+test list.nth 99999 (list.sort (list.reverse many)) == Some 99999
 
 test range 0 5 == [0, 1, 2, 3, 4] and [1, 2] ++ [] == [1, 2] and [] ++ [1] == [1]

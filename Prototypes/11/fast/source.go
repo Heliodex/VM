@@ -15,9 +15,6 @@ type (
 	Stages map[string]*Program
 )
 
-// Unlimited is more fuel than a run can use.
-const Unlimited = int64(1 << 60)
-
 // FileLoader reads the files under a programs folder.
 func FileLoader(root string) Loader {
 	if root != "" && !strings.HasSuffix(root, "/") {

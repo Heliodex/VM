@@ -173,11 +173,11 @@ marked ts e =
 	else
 		Ok ~
 
-testBody : [(Str, ast.Syn, Int)] -> [tok.Tok] -> Int -> Int -> Option Int -> Result ast.Decl Str
-testBody vars ts fuel at stale =
+testBody : [(Str, ast.Syn, Int)] -> [tok.Tok] -> Int -> Result ast.Decl Str
+testBody vars ts at =
 	let (e, left) = exprs.body ts ?
 	let _ = marked ts e ?
-	done left (ast.DTest (ast.TestDecl { vars, expr = e, fuel, at, stale }))
+	done left (ast.DTest (ast.TestDecl { vars, expr = e, at }))
 
 ; A property's body goes below its variables. So that a body written after a built-in type is reported where it starts, the name takes only as many types as it has parameters.
 builtinArity : Str -> Option Int
@@ -247,35 +247,16 @@ forVars ts found =
 				tok.Tok { kind = tok.KdSym "," } :: more => forVars more all
 				_ => Ok (list.reverse all, left)
 
-; Where a declaration ends in fuel n, which is where a test's limit once went: it is only said if fuel turns out not to be a name.
-oldFuel : [tok.Tok] -> Option Int
-oldFuel back =
-	match back
-		tok.Tok { kind = tok.KdDe | tok.KdNL | tok.KdEof } :: more => oldFuel more
-		tok.Tok { kind = tok.KdInt _ } :: tok.Tok { kind = tok.KdName "fuel", at } :: _ => Some at
-		_ => None
-
+; A test from what follows the word test.
 testDecl : [tok.Tok] -> Int -> Result ast.Decl Str
 testDecl ts at =
-	; fuel n: before the expression is the test's limit. fuel is otherwise a name like any other.
-	match ts
-		tok.Tok { kind = tok.KdName "fuel" } :: tok.Tok { kind = tok.KdInt n } :: tok.Tok { kind = tok.KdSym ":", at = colon, spaced } :: rest =>
-			if spaced then
-				stream.errorAt colon "write fuel 100: with the : against the number"
-			else
-				testOf rest n at None
-		_ => testOf ts 0 at (oldFuel (list.reverse ts))
-
-; A test from what follows its limit.
-testOf : [tok.Tok] -> Int -> Int -> Option Int -> Result ast.Decl Str
-testOf ts fuel at stale =
 	match ts
 		tok.Tok { kind = tok.KdName "for" } :: more =>
 			let (vars, left) = forVars more [] ?
 			match left
-				tok.Tok { kind = tok.KdIn } :: _ => testBody vars left fuel at stale
+				tok.Tok { kind = tok.KdIn } :: _ => testBody vars left at
 				_ => stream.errorAt (stream.position left) "the body of a property goes on the line below its variables, indented"
-		_ => testBody [] ts fuel at stale
+		_ => testBody [] ts at
 
 isSignature : [tok.Tok] -> Bool
 isSignature ts = ts is tok.Tok { kind = tok.KdName _ } :: tok.Tok { kind = tok.KdSym ":" } :: _

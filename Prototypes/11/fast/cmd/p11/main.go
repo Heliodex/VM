@@ -6,6 +6,8 @@
 //
 // The tests are those of every file the program is made of, but the standard library's, and what a file's gave is kept until the file or one it uses changes.
 //
+// A test may take 10 seconds, or what -timeout says.
+//
 // Files are read under the root, which is the file's folder unless -root says otherwise. Compiled programs are kept in the user's cache folder, under p11; -nocache turns that off.
 package main
 
@@ -43,13 +45,14 @@ func main() {
 	root := flag.String("root", "", "the folder files are read under (default: the file's)")
 	noCache := flag.Bool("nocache", false, "compile every file and run every test, and keep nothing")
 	stdin := flag.Bool("stdin", false, "run main on the standard input")
+	limit := flag.Duration("timeout", fast.TestLimit, "the time a test may take, such as 30s or 2m")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: p11 [-root dir] [-nocache] file.l3 [input]\n       p11 [-root dir] [-nocache] -stdin file.l3")
+		fmt.Fprintln(os.Stderr, "usage: p11 [-root dir] [-nocache] [-timeout d] file.l3 [input]\n       p11 [-root dir] [-nocache] -stdin file.l3")
 	}
 
 	flag.Parse()
 
-	if flag.NArg() < 1 || flag.NArg() > 2 || *stdin && flag.NArg() != 1 {
+	if flag.NArg() < 1 || flag.NArg() > 2 || *stdin && flag.NArg() != 1 || *limit <= 0 {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -69,5 +72,5 @@ func main() {
 		fail(fmt.Errorf("%s does not end in .l3", path))
 	}
 
-	runL3(*root, filepath.ToSlash(name), flag.Args()[1:], *stdin, userCache(*noCache))
+	runL3(*root, filepath.ToSlash(name), flag.Args()[1:], *stdin, *limit, userCache(*noCache))
 }

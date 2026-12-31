@@ -9,13 +9,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
-// l3Case is a source, compiled as the file a.l3 beside l3CheckFiles, or else a file of the prototype. In is what main is run on.
+// l3Case is a source, compiled as the file a.l3 beside l3CheckFiles, or else a file of the prototype. In is what main is run on. Limit is the milliseconds that a test, main and obs may take, when the usual limit is not wanted: for a case that does not end, so that what it gives is the same however fast the machine is.
 type l3Case struct {
 	File string `json:"file,omitempty"`
 	In string `json:"in,omitempty"`
 	Src string `json:"src,omitempty"`
+	Limit int `json:"limit,omitempty"`
 	Out string `json:"out"`
 }
 
@@ -131,7 +133,7 @@ func l3Refusal(err error) string {
 
 func l3Stop(o Outcome) string {
 	switch o.Status {
-	case "host_limit", "out_of_fuel":
+	case "host_limit", "timeout":
 		return o.Status
 	}
 
@@ -151,10 +153,14 @@ func (c l3Case) outcome(tb testing.TB, cache *Cache) string {
 		return l3Refusal(err)
 	}
 
+	if c.Limit > 0 {
+		compiled.Limit = time.Duration(c.Limit) * time.Millisecond
+	}
+
 	out := []string{"accepted"}
 
 	for i, test := range compiled.Tests {
-		o, values := compiled.RunTest(i)
+		o, values, _ := compiled.RunTest(i)
 		why := "False"
 
 		switch {
@@ -178,7 +184,10 @@ func (c l3Case) outcome(tb testing.TB, cache *Cache) string {
 	}
 
 	if compiled.HasMain {
-		switch o, err := compiled.Main([]byte(c.In), TestFuel); {
+		late, stop := startClock(compiled.Limit)
+		defer stop()
+
+		switch o, err := compiled.mainWithin([]byte(c.In), late); {
 		case err != nil:
 			out = append(out, "main: "+err.Error())
 		case o.Status != "value":
@@ -201,7 +210,16 @@ func (c l3Case) outcome(tb testing.TB, cache *Cache) string {
 			return l3Refusal(err)
 		}
 
-		if o := RunBody(p, Small(0), TestFuel); o.Status != "value" {
+		late, stop := startClock(compiled.Limit)
+		defer stop()
+
+		o := runRecursive(p, late, func(r *recRun) Value {
+			v, _ := r.eval(p.Defs[p.Entry].Body, {Small(0)}, false)
+
+			return v
+		})
+
+		if o.Status != "value" {
 			out = append(out, "obs stops: "+l3Stop(o))
 		} else {
 			out = append(out, "obs: "+FormatValue(o.Value))

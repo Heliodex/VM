@@ -5,12 +5,13 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"proto11/fast"
 )
 
 // An L3 program file: with no input the tests of its files are run, but the standard library's; with one, or with -stdin, its main is run on the text.
-func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
+func runL3(root, name string, args []string, stdin bool, limit time.Duration, cache *fast.Cache) {
 	// Without knowing which compiler this is, nothing kept can be trusted.
 	var id []byte
 
@@ -28,6 +29,7 @@ func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
 		fail(err)
 	}
 
+	c.Limit = limit
 	places := func(at []fast.L3Place) {
 		for _, p := range at {
 			text, ok := load(p.File)
@@ -50,7 +52,7 @@ func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
 			input = []byte(args[0])
 		}
 
-		o, err := c.Main(input, fast.Unlimited)
+		o, err := c.Main(input)
 		if err != nil {
 			fail(err)
 		}
@@ -95,8 +97,8 @@ func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
 			why := "is False"
 
 			switch f.Status {
-			case "out_of_fuel":
-				why = "ran out of fuel: it may not end"
+			case "timeout":
+				why = "timed out: " + f.Message
 			case "value":
 			default:
 				why = "stopped: " + f.Status + " " + f.Message

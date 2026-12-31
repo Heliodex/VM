@@ -162,7 +162,7 @@ func TestMeasure(t *testing.T) {
 		}
 
 		measure(t, p.name, func() error {
-			o, err := c.Main(p.input, Unlimited)
+			o, err := c.Main(p.input)
 			if err == nil && o.Status != "value" {
 				err = fmt.Errorf("%s %s", o.Status, o.Message)
 			}

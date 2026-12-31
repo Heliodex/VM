@@ -44,5 +44,5 @@ test for p : P
 test for p : (Int, Int)
 	match p
 		(a, b) => a >= 0 or b >= 0
-test fuel 1000: for n : Int
+test for n : Int
 	n == n

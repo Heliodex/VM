@@ -42,7 +42,7 @@ func (c *L3Compiled) runFile(first, end int) L3Report {
 		}
 	}
 
-	// A run that the host's own limit stopped may end otherwise on another machine.
+	// A run that the host's own limit or the clock stopped may end otherwise on another machine.
 	keep := true
 	r := L3Report{
 		File: c.Tests[first].File,
@@ -50,12 +50,12 @@ func (c *L3Compiled) runFile(first, end int) L3Report {
 	}
 
 	for i := first; i < end; i++ {
-		o, values := c.RunTest(i)
+		o, values, machine := c.RunTest(i)
 		if Passed(o) {
 			continue
 		}
 
-		keep = keep && o.Status != "host_limit"
+		keep = keep && o.Status != "host_limit" && !machine
 		f := L3Failure{
 			Line: c.Tests[i].Line,
 			Status: o.Status,

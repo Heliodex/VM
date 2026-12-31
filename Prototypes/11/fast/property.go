@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 )
 
 // Properties (../l3/SPEC.md section 7). The checker gives, with each property, the types of its variables and the definitions of the types they reach. Values are made up, shrunk and written here, as values of the machine, by those types.
@@ -64,9 +65,8 @@ const (
 	maxDepth = 64
 	maxTypeSize = 200
 	maxSearch = 100_000
-	// A failure is shrunk by at most maxShrinks runs, which use at most shrinkFuel times the fuel of one.
+	// A failure is shrunk by at most maxShrinks runs, and only while there is time.
 	maxShrinks = 2_000
-	shrinkFuel = 20
 	// maxSeen is the most values of a type kept for using again.
 	maxSeen = 16
 )
@@ -1002,20 +1002,18 @@ func (p *property) shrink(v Value, t *genType) (out []Value) {
 	return out
 }
 
-// minimize replaces failing values by simpler ones that fail the same way, until none does or the bound is met.
-func (p *property) minimize(args []Value, out Outcome, fuel int64, run func([]Value) Outcome) ([]Value, Outcome) {
-	var (
-		runs int
-		steps int64
-	)
+// minimize replaces failing values by simpler ones that fail the same way, until none does, the bound on runs is met or the time is over. cut says that it was the time.
+func (p *property) minimize(args []Value, out Outcome, late *atomic.Bool, run func([]Value) Outcome) (_ []Value, _ Outcome, cut bool) {
+	var runs int
 
 	spent := func() bool {
-		return runs >= maxShrinks || steps/shrinkFuel >= fuel
+		cut = cut || late.Load()
+
+		return cut || runs >= maxShrinks
 	}
 	try := func(next []Value) bool {
 		o := run(next)
 		runs++
-		steps += o.Steps
 
 		if Passed(o) || o.Status != out.Status {
 			return false
@@ -1075,11 +1073,11 @@ func (p *property) minimize(args []Value, out Outcome, fuel int64, run func([]Va
 	for step() {
 	}
 
-	return args, out
+	return args, out, cut || late.Load()
 }
 
-// run tries the property on values from a fixed seed, and gives a passing outcome, or that of the simplest failure found and its values as text. run gives the outcome of the property on some values.
-func (p *property) run(fuel int64, run func([]Value) Outcome) (Outcome, string) {
+// run tries the property on values from a fixed seed, and gives a passing outcome, or that of the simplest failure found and its values as text. run gives the outcome of the property on some values, and late is set when the property's time is over. cut says that the time ended the shrinking, so that a simpler failure may be there.
+func (p *property) run(late *atomic.Bool, run func([]Value) Outcome) (_ Outcome, _ string, cut bool) {
 	g := &generator{
 		p: p,
 		rng: rand.New(rand.NewPCG(1, 2)),
@@ -1100,15 +1098,19 @@ func (p *property) run(fuel int64, run func([]Value) Outcome) (Outcome, string) 
 			continue
 		}
 
-		args, out = p.minimize(args, out, fuel, run)
+		// A run that the clock stopped is not shrunk: there is no time for it.
+		if out.Status != "timeout" {
+			args, out, cut = p.minimize(args, out, late, run)
+		}
+
 		parts := make([]string, len(args))
 
 		for i, a := range args {
 			parts[i] = p.vars[i] + " = " + p.write(a, p.types[i], false)
 		}
 
-		return out, strings.Join(parts, ", ")
+		return out, strings.Join(parts, ", "), cut
 	}
 
-	return out, ""
+	return out, "", false
 }

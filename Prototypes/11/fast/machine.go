@@ -1,7 +1,12 @@
 package fast
 
+import (
+	"sync/atomic"
+	"time"
+)
+
 type (
-	// Outcome is the result of a run (../../10/SPEC.md section 5). Status is "value", "error" or "out_of_fuel". Steps is the fuel used. A run that nests its evaluations deeper than MaxNesting ends with "host_limit", a status of the host, which the spec does not have (eval.go).
+	// Outcome is the result of a run (../SPEC.md section 2). Status is "value", "error", or a resource limit: "timeout" for the time limit, and "host_limit" for a run that nests its evaluations deeper than MaxNesting (eval.go). Steps are counted only when measuring (counters.go).
 	Outcome struct {
 		Status string
 		Value Value
@@ -12,16 +17,35 @@ type (
 	}
 )
 
+// noLimit is never set: the flag of a run with no time limit.
+var noLimit atomic.Bool
+
+// startClock gives a flag that is set once d has passed, for the runs that share that time, and what stops the clock.
+func startClock(d time.Duration) (late *atomic.Bool, stop func()) {
+	late = &atomic.Bool{}
+	t := time.AfterFunc(d, func() {
+		late.Store(true)
+	})
+
+	return late, func() {
+		t.Stop()
+	}
+}
+
 // Run applies a program's entry to an input. The application is an entry, so it costs one step.
-func Run(p *Program, input Value, fuel int64) Outcome {
-	return runRecursive(p, fuel, func(r *recRun) Value {
+func Run(p *Program, input Value) Outcome {
+	return runWithin(p, input, &noLimit)
+}
+
+func runWithin(p *Program, input Value, late *atomic.Bool) Outcome {
+	return runRecursive(p, late, func(r *recRun) Value {
 		return r.apply(p.Defs[p.Entry].fn, {input})
 	})
 }
 
-// RunBody evaluates the entry's body with the input as its argument, with no entry step. The examples and the tests use it.
-func RunBody(p *Program, input Value, fuel int64) Outcome {
-	return runRecursive(p, fuel, func(r *recRun) Value {
+// RunBody evaluates the entry's body with the input as its argument, with no entry step. The compiler's stages and the tests use it.
+func RunBody(p *Program, input Value) Outcome {
+	return runRecursive(p, &noLimit, func(r *recRun) Value {
 		v, _ := r.eval(p.Defs[p.Entry].Body, {input}, false)
 
 		return v

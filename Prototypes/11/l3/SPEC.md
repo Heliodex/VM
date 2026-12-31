@@ -488,21 +488,17 @@ match xs
 
 ```
 test reverse [1, 2, 3] == [3, 2, 1]
-test fuel 100000: main "a b a" == "2\ta\n1\tb\n"
+test main "a b a" == "2\ta\n1\tb\n"
 test sort_by (\a b -> a < b) [2, 1] == [1, 2]
 ```
 
 A test is any expression of type `Bool`, type checked, in the scope of its file, private names included.
 
-A test's limit goes before it, and is optional: `test fuel 10000: expr`, or for a property `test fuel 10000: for n : Int` with the body below.
-
-- Only the words `test fuel`, a number and a `:` written against the number set a limit. `10000 :` is an error.
-- `fuel` is not a keyword: `test fuel 5 == 5` calls a function `fuel`.
-- A test that ends in `fuel n` where nothing is called `fuel`, and does not check for that, is told where the limit goes.
+A test may take 10 seconds, and `p11 -timeout` changes that. One that runs out of time fails with a message that says so. The number of steps is not limited. So whether a test passes can depend on the machine it runs on and on what else that machine is doing.
 
 `p11 file.l3` runs the tests of every file of the program, the given one and those it uses however indirectly, but not the standard library's. A failure says which file it is in. The files used come first.
 
-**Results are kept.** A test is pure, and a property's values come from a fixed seed, so what a file's tests give depends only on the compiler and on the text of the file and of those it uses. `p11` keeps it under those: a change to any of them runs the file's tests again, and a change to a file that only uses it, or to one it has nothing to do with, does not. What the host's own limit stopped (`host_limit`) depends on the machine, and is not kept. `-nocache` keeps and reads nothing.
+**Results are kept.** A test is pure, and a property's values come from a fixed seed, so what a file's tests give depends only on the compiler and on the text of the file and of those it uses. `p11` keeps it under those: a change to any of them runs the file's tests again, and a change to a file that only uses it, or to one it has nothing to do with, does not. What the clock or the host's own limit stopped (a timeout, `host_limit`) depends on the machine, and is not kept; nor is a property's failure whose shrinking the clock ended. `-nocache` keeps and reads nothing.
 
 **Why:** tests could only call the file's value on an input, so `map` and `filter` could not be tested where they were.
 
@@ -522,7 +518,7 @@ test for xs : [Int], n : Int
 - It is run 100 times. Values favour the awkward ones: `0`, `-1`, `[]`, `""` and repeats.
 - The random seed is fixed, so a run gives the same result every time.
 - A failure is **shrunk**, and the simplest failing values found are reported: `failed for xs = [0], n = -1`.
-- `fuel` bounds each run.
+- The time limit is the whole property's: its runs and the shrinking of a failure share it. Shrinking takes at most 2,000 runs, and stops when the time is over, so a simpler failure may be left unfound. A run that the clock stops is not shrunk.
 - To skip values a property is not about, write `if n < 0 then True else …`.
 - A type here may not hold a function or a type variable.
 - A value of a sign type, here or inside another, is always one of the type, also as it is shrunk: the simplest are `1` for `NonZero` and `Positive` and `0` for `Natural`. When run it is the same as an `Int`.

@@ -102,7 +102,7 @@ var (
 	l3Records = map[string]string{"Arm": "(Pat [Expr] Expr i)", "Def": "(i s [(s s i)] Syn [Pat] Expr i)"}
 	// The values of each constructor of the types of ast.l3, in order: i is an Int, s a Str, a name of a type, [x] a list and (x y) a tuple; o is an Option, which is carried as it is.
 	l3Syntax = map[string][]string{
-		"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i i o", "i s i i"},
+		"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i", "i s i i"},
 		"Expr": {
 			"i i",
 			"i i",
@@ -1218,11 +1218,11 @@ func (g l3Generator) declaration() string {
 	case 3:
 		return pub + "alias A" + vars + " = " + g.typ(1)
 	case 4:
-		return "test " + g.pick("", "fuel 100: ") + g.expr(1, 0)
+		return "test " + g.expr(1, 0)
 	case 5:
-		return "test" + g.pick("", " fuel 100:") + g.block(1, 0)
+		return "test" + g.block(1, 0)
 	case 6:
-		return "test " + g.pick("", "fuel 100: ") + "for " + g.list(3, func() string {
+		return "test for " + g.list(3, func() string {
 			return "x : " + g.typ(2)
 		}) + "\n\t" + g.expr(2, 1)
 	}

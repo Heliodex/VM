@@ -175,7 +175,7 @@ func runTable(t *testing.T, defs []*Def, input Value) Outcome {
 		t.Fatal(err)
 	}
 
-	return Run(p, input, 1_000_000)
+	return Run(p, input)
 }
 
 func table(arities ...int) (defs []*Def) {
@@ -310,7 +310,7 @@ func TestTopLevelValue(t *testing.T) {
 
 	want(t, out, Small(84))
 	// The entry, its add and two globals, then the value once: its entry, its add and two literals.
-	if out.Steps != 8 {
+	if counting && out.Steps != 8 {
 		t.Fatalf("%d steps, want 8: the value is computed once", out.Steps)
 	}
 }

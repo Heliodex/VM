@@ -3,6 +3,7 @@ package fast
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 const otherFile = "pub(all) type Color = Red | Green | Blue\npub type Box = Box Int\npub box : Int -> Box\nbox n = Box n\n"
@@ -31,7 +32,7 @@ func TestPropertyCached(t *testing.T) {
 		}
 
 		for j := range c.Tests {
-			o, values := c.RunTest(j)
+			o, values, _ := c.RunTest(j)
 
 			if got := o.Status + " " + values; i == 0 {
 				first = append(first, got)
@@ -158,7 +159,7 @@ func failures(t *testing.T, text string) (out []string) {
 	}
 
 	for i := range c.Tests {
-		switch o, values := c.RunTest(i); {
+		switch o, values, _ := c.RunTest(i); {
 		case Passed(o):
 			out = append(out, "pass")
 		case o.Status == "value":
@@ -186,10 +187,6 @@ size t =
 	match t
 		Leaf => 0
 		Node l _ r => size l + 1 + size r
-
-down : Int -> Bool
-down n = if n == 0 then True else down (n - 1)
-
 
 `
 
@@ -270,14 +267,6 @@ down n = if n == 0 then True else down (n - 1)
 			test: "test for n : Int\n\tother.box n == other.box n",
 			want: "pass",
 		},
-		{
-			test: "test fuel 1000: for n : Int\n\tdown n",
-			want: "n = 100: out_of_fuel",
-		},
-		{
-			test: "test fuel 50: for n : Int\n\tmatch n\n\t\t0 => True\n\t\t_ => down (0 - 1)",
-			want: "n = 1: out_of_fuel",
-		},
 	}
 	text := header
 
@@ -291,5 +280,25 @@ down n = if n == 0 then True else down (n - 1)
 		if got[i] != c.want {
 			t.Errorf("%s: %q, not %q", c.test, got[i], c.want)
 		}
+	}
+}
+
+// A property whose run does not end is stopped by its limit, and says the values it was trying: there is no time left to shrink them.
+func TestPropertyTimeout(t *testing.T) {
+	t.Parallel()
+
+	const source = "down : Int -> Bool\ndown n = if n == 0 then True else down (n - 1)\n\ntest for n : Int\n\tdown n\n"
+
+	c, err := compileL3(t, files({
+		"a.l3": source,
+	}), "a.l3")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c.Limit = 200 * time.Millisecond
+
+	if o, values, machine := c.RunTest(0); o.Status != "timeout" || !strings.HasPrefix(values, "n = -") || !machine {
+		t.Errorf("%s %q %v", o.Status, values, machine)
 	}
 }

@@ -97,12 +97,12 @@ func TestL3Unit(t *testing.T) {
 	}
 
 	for i, test := range c.Tests {
-		if o, values := c.RunTest(i); !Passed(o) {
+		if o, values, _ := c.RunTest(i); !Passed(o) {
 			t.Errorf("line %d: %s %s %s", test.Line, o.Status, o.Message, values)
 		}
 	}
 
-	o, err := c.Main([]byte("hi"), Unlimited)
+	o, err := c.Main([]byte("hi"))
 	if err != nil || o.Status != "value" || pipeText(o.Value) != "hi" {
 		t.Errorf("main: %v %s %s", err, o.Status, o.Message)
 	}
@@ -134,7 +134,7 @@ func TestL3UnitProperty(t *testing.T) {
 			t.Fatal(source, err)
 		}
 
-		if o, values := c.RunTest(0); Passed(o) || values != want {
+		if o, values, _ := c.RunTest(0); Passed(o) || values != want {
 			t.Errorf("%q: %s, failed for %q, not %q", source, o.Status, values, want)
 		}
 	}

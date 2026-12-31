@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 )
 
 // The L3 compiler (../l3/SPEC.md). It is five programs written in L3 (../l3/compiler/): the tokenizer and layout, the parser, the checker and the lowering. and lift. They are run from a seed (l3boot.go). The lowering gives the desugarer's code, which lift makes into a module. All the files of a program are checked together and make one module.
@@ -18,6 +20,8 @@ type (
 		Program *Program
 		HasMain bool
 		Tests []L3Test // those of every file but the standard library's, in the order the files were loaded
+		// Limit is the time a test may take, TestLimit unless it is changed. A property's runs, the shrinking of a failure included, share it.
+		Limit time.Duration
 		files []string
 		cache *Cache // nil for none
 		// Cached is whether the module was read from the cache, and Parsed counts the files that were parsed, not read from it.
@@ -25,11 +29,10 @@ type (
 		Parsed int
 	}
 
-	// L3Test is a test: its file and line, its fuel (0 when it states none) and, for a property, what its values are made from.
+	// L3Test is a test: its file and line and, for a property, what its values are made from.
 	L3Test struct {
 		File string
 		Line int
-		Fuel int64
 		property *property
 		index int // among the tests of every file, as the program numbers them
 		results string // the key of its file's results, with a cache
@@ -55,8 +58,8 @@ type (
 )
 
 const (
-	// TestFuel is the fuel of a test that states none.
-	TestFuel = 10_000_000
+	// TestLimit is the time a test may take when nothing says otherwise.
+	TestLimit = 10 * time.Second
 	declTest = 4
 	// The constructors of ast.l3's Decl that are read here, by tag.
 	declUse = 0
@@ -76,7 +79,11 @@ var (
 )
 
 // Main runs main on a text.
-func (c *L3Compiled) Main(input []byte, fuel int64) (Outcome, error) {
+func (c *L3Compiled) Main(input []byte) (Outcome, error) {
+	return c.mainWithin(input, &noLimit)
+}
+
+func (c *L3Compiled) mainWithin(input []byte, late *atomic.Bool) (Outcome, error) {
 	if !c.HasMain {
 		return {}, errors.New("the file has no pub main")
 	}
@@ -86,10 +93,10 @@ func (c *L3Compiled) Main(input []byte, fuel int64) (Outcome, error) {
 		return {}, fmt.Errorf("the input: %w", err)
 	}
 
-	return Run(c.Program, &Cell{
+	return runWithin(c.Program, &Cell{
 		Head: Small(-1),
 		Tail: v,
-	}, fuel), nil
+	}, late), nil
 }
 
 // Place says where a function a run stopped in is written.
@@ -102,38 +109,41 @@ func (c *L3Compiled) Place(d *Def) (file string, line int) {
 	return c.files[i], d.Line % lineFiles
 }
 
-// RunTest is Test, and for a property that fails gives the values it failed for, as text. Fuel bounds each of a property's runs.
-func (c *L3Compiled) RunTest(i int) (Outcome, string) {
-	fuel := c.Tests[i].Fuel
-	if fuel == 0 {
-		fuel = TestFuel
-	}
+// RunTest is Test, and for a property that fails gives the values it failed for, as text. machine says that the clock stopped something, so that the outcome may be another one elsewhere, and must not be kept.
+func (c *L3Compiled) RunTest(i int) (o Outcome, values string, machine bool) {
+	late, stop := startClock(c.Limit)
+
+	defer stop()
 
 	input := &Cell{
 		Head: Small(c.Tests[i].index),
 		Tail: NIL,
 	}
-	p := c.Tests[i].property
 
-	if p == nil {
-		return Run(c.Program, input, fuel), ""
+	if p := c.Tests[i].property; p == nil {
+		o = runWithin(c.Program, input, late)
+	} else {
+		o, values, machine = p.run(late, func(args []Value) Outcome {
+			return runRecursive(c.Program, late, func(r *recRun) Value {
+				// The entry gives the property's function, which takes the values.
+				f := r.apply(c.Program.Defs[c.Program.Entry].fn, {input})
+
+				return r.apply(f, args)
+			})
+		})
 	}
 
-	return p.run(fuel, func(args []Value) Outcome {
-		return runRecursive(c.Program, fuel, func(r *recRun) Value {
-			// The entry gives the property's function, which takes the values. Finding it is not part of the run that fuel bounds.
-			r.fuel = Unlimited
-			f := r.apply(c.Program.Defs[c.Program.Entry].fn, {input})
-			r.steps, r.fuel = 0, fuel
+	if o.Status == "timeout" {
+		o.Message = fmt.Sprintf("it was not over after %v; -timeout raises the limit", c.Limit)
+		machine = true
+	}
 
-			return r.apply(f, args)
-		})
-	})
+	return o, values, machine
 }
 
 // Test runs the i'th test. It passes when the outcome is the value 1, True.
 func (c *L3Compiled) Test(i int) Outcome {
-	o, _ := c.RunTest(i)
+	o, _, _ := c.RunTest(i)
 
 	return o
 }
@@ -206,7 +216,7 @@ func (u l3Unit) value() (Value, error) {
 }
 
 func stageRun(stages Stages, stage string, input Value) (Value, error) {
-	o := RunBody(stages[stage], input, Unlimited)
+	o := RunBody(stages[stage], input)
 	if o.Status != "value" {
 		return nil, fmt.Errorf("the %s stage is %s: %s", stage, o.Status, o.Message)
 	}
@@ -406,6 +416,7 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 	c := &L3Compiled{
 		cache: b.cache,
 		Parsed: b.parsed,
+		Limit: TestLimit,
 	}
 	// The key of each file's results is made of its text and the keys of those it uses, which come before it.
 	results := map[string]string{}
@@ -438,19 +449,12 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 				continue
 			}
 
-			// Fuel past what a Small holds is more than any run can use.
-			fuel := Unlimited
-			// ast.l3's TestDecl: ⟨variables expression fuel position stale⟩
-			rest := con.Payload.(*Cell).Tail.(*Cell).Tail.(*Cell)
-
-			if n, ok := rest.Head.(Small); ok {
-				fuel = min(int64(n), Unlimited)
-			}
+			// ast.l3's TestDecl: ⟨variables expression position⟩
+			at := con.Payload.(*Cell).Tail.(*Cell).Tail
 
 			c.Tests = append(c.Tests, L3Test{
 				File: u.path + ".l3",
-				Line: int(rest.Tail.(*Cell).Head.(Small)) / 100_000,
-				Fuel: fuel,
+				Line: int(at.(Small)) / 100_000,
 				index: index,
 				results: results[u.path],
 			})

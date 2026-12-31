@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -85,7 +86,7 @@ func FuzzL3Compile(f *testing.F) {
 
 // stage runs a stage, which must end with a value, unless its input nests too deeply.
 func (c *l3Crashing) stage(name, of string, input Value) (Value, bool) {
-	o := RunBody(c.stages[name], input, Unlimited)
+	o := RunBody(c.stages[name], input)
 	if o.Status != "value" && o.Status != "host_limit" {
 		c.t.Errorf("%s: the %s stage is %s: %s", of, name, o.Status, o.Message)
 	}
@@ -336,9 +337,11 @@ func TestL3TypedPrograms(t *testing.T) {
 			}
 
 			accepted[i] = true
+			// A generated program may not end, and that is not what is asked about here.
+			compiled.Limit = time.Second
 
 			for j := range compiled.Tests {
-				if o, _ := compiled.RunTest(j); o.Status == "error" {
+				if o, _, _ := compiled.RunTest(j); o.Status == "error" {
 					t.Errorf("%q: test %d: %s", text, j, o.Message)
 				}
 			}
