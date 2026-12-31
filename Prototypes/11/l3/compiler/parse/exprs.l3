@@ -151,6 +151,7 @@ guard ts =
 lambda : [tok.Tok] -> Int -> stream.Parsed ast.Expr
 lambda ts at =
 	let (params, rest) = patterns.arguments ts [] ?
+	patterns.unnamedParameter params rest ?
 	arrowed rest ?
 	match params
 		[] => stream.unexpected ts "a parameter"

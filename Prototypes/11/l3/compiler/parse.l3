@@ -152,7 +152,9 @@ defParams ts found =
 		_ if patterns.starts ts =>
 			let (p, rest) = patterns.atom ts ?
 			defParams rest (p :: found)
-		_ => stream.unexpected ts "a parameter or ="
+		_ =>
+			patterns.unnamedParameter (list.reverse found) ts ?
+			stream.unexpected ts "a parameter or ="
 
 ; The parameters and body of a definition, whose name is first.
 definition : [tok.Tok] -> Result ([ast.Pat], ast.Expr) Str

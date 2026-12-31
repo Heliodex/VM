@@ -25,6 +25,12 @@ global ctx st value pos want =
 	unify.expect ctx @st pos t want ?
 	Ok (core.Core.Global value.number, st)
 
+; A name before a . that means nothing: where the library has a file of that name, it is its use that is missing.
+notDefined : env.Ctx -> Str -> Int -> Result a Str
+notDefined ctx name pos =
+	let missing = if name is "int" | "list" | "map" | "option" | "result" | "str" then `: add use {name}, a file of the library` else ""
+	env.errAt ctx pos (name .. " is not defined" .. missing)
+
 unknownName : env.Ctx -> Str -> Int -> Result a Str
 unknownName ctx name pos =
 	if env.pathOf ctx name == "" then
@@ -58,7 +64,7 @@ qualified ctx st prefix name pos want =
 		let rc = nameRef ctx @st prefix pos rt ?
 		records.fieldOf ctx rc st rt name pos want
 	else if path == "" then
-		env.errAt ctx pos (prefix .. " is not defined")
+		notDefined ctx prefix pos
 	else
 		match (env.valueAt ctx (ty.key path name), env.constAt ctx (ty.key path name))
 			(Some g, _) if g.vis < 1 => env.errAt ctx pos `{prefix}.{name} is not pub`

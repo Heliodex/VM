@@ -314,6 +314,26 @@ func TestL3Errors(t *testing.T) {
 			want: "line 2, column 9: as follows a pattern that needs no brackets",
 		},
 		{
+			name: "as after :. says what to write",
+			source: "f : Str -> Int\nf match\n\tc :. _ as s => c\n\t_ => 0\n",
+			want: "line 3, column 9: as follows a pattern that needs no brackets, and no ::, :. or | follows its name: write (c :. _) as s",
+		},
+		{
+			name: "as on a value before alternatives",
+			source: "f : Option Int -> Int\nf match\n\tSome 1 as y | None => 1\n\t_ => 0\n",
+			want: "line 3, column 9: as follows a pattern that needs no brackets, and no ::, :. or | follows its name: write (Some 1 | …) as y",
+		},
+		{
+			name: "a library file that is not used",
+			source: "x : Int\nx = str.length \"\"\n",
+			want: "line 2, column 5: str is not defined: add use str, a file of the library",
+		},
+		{
+			name: "no file of the library",
+			source: "x : Int\nx = strr.length \"\"\n",
+			want: "line 2, column 5: strr is not defined",
+		},
+		{
 			name: "as with no name",
 			source: "f : Int -> Int\nf n =\n\tlet a as _ = n\n\ta\n",
 			want: "line 3, column 11: expected a name, but found _",
@@ -903,5 +923,30 @@ main text = text
 				t.Fatalf("got %v, want %q", err, c.want)
 			}
 		})
+	}
+}
+
+// The files of the library that a message says to use are those there are, but the prelude.
+func TestL3LibraryNames(t *testing.T) {
+	t.Parallel()
+
+	entries, err := stdFiles.ReadDir("std")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, e := range entries {
+		name := strings.TrimSuffix(e.Name(), ".l3")
+		if name == "prelude" {
+			continue
+		}
+
+		_, err := compileL3(t, files(map[string]string{
+			"a.l3": "x : Int\nx = " + name + ".nothing\ntest x == 1\n",
+		}), "a.l3")
+
+		if err == nil || !strings.Contains(err.Error(), "add use "+name+",") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

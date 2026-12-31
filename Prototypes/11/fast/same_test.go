@@ -55,6 +55,8 @@ type (
 //
 // A constructor is written with its type's name only in Prototype 11, so Prototype 10 is given each without it, and the names are taken off what Prototype 11 says (unqualified). A program that needs the names to tell two constructors apart, or that Prototype 11 refuses for lack of one, can't be compared, and neither can one that Prototype 11 words as only it does (namesApart).
 //
+// Two messages say more in Prototype 11, and are compared as far as Prototype 10's go: that about as, which says what to write, and that about an undefined name that a file of the library has (sameWords).
+//
 // It cannot check what only Prototype 11 has, and a mistake that both share passes.
 
 // sameFuel and sameLimit stop a main of Prototype 10 and of this one that does not end.
@@ -160,6 +162,14 @@ func checkLines(lines []string) {
 			break
 		}
 	}
+}
+
+// Where the two messages say the same and then go on each in its own way.
+var sameWording = regexp.MustCompile(`(as follows a pattern that needs no brackets)[^\n]*|(is not defined): add use [a-z]+, a file of the library`)
+
+// sameWords takes off a message what only one of the two says.
+func sameWords(s string) string {
+	return sameWording.ReplaceAllString(s, "$1$2")
 }
 
 // checksApart is whether the two differ for checks.
@@ -445,6 +455,10 @@ func (s *sameness) compare(name string, load Loader, path string, inputs []strin
 
 		was, is := a.text(stopped), b.text(stopped)
 		is, _ = unqualified(is, 0)
+
+		if a.refused != "" && b.refused != "" {
+			was, is = sameWords(was), sameWords(is)
+		}
 
 		// These messages name a constructor of another file with its prefix, which Prototype 10 leaves out.
 		if prefixedMessage.MatchString(is) {

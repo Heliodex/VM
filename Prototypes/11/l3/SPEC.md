@@ -579,7 +579,7 @@ match xs
 	(1 | 2) as small => ...
 ```
 
-  `x :: rest as y`, `Some y as z`, `1 | 2 as n` and `a as b as c` are errors. A parameter takes brackets round the whole: `f ((a, b) as pair) = …`. A name after `as` covers what its pattern covers.
+  `x :: rest as y`, `Some y as z`, `1 | 2 as n` and `a as b as c` are errors, which say what to write, as `(x :: rest) as y`. A parameter takes brackets round the whole: `f ((a, b) as pair) = …`. A name after `as` covers what its pattern covers.
 - An arm is `pattern => body`, the body on the same line or a block below. `->` is only for function types and lambdas.
 - An arm may have a guard, `if condition`. A guarded arm does not count towards covering.
 - Arms must cover every value, and each must be reachable. So must every alternative of an or-pattern, wherever the or-pattern is: in an arm, nested in another pattern, in a `let`, a parameter or after `is`. An alternative is reachable when some value that no arm above (without a guard) and no earlier alternative matches gets to it, so in `_ | 1` the `1` is an error.

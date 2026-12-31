@@ -63,8 +63,8 @@
 {"src":"use deep/shapes\nf : Bool\nf = shapes.max True False == True\n","out":"refused: a.l3: line 3, column 16: Bool cannot be ordered: < and the like compare Ints or Strs"}
 {"src":"f : Int ; one\nf = 1\n","out":"refused: a.l3: line 1, column 9: a comment goes on a line of its own: only indentation may be before it"}
 {"src":"f : Int\nf = 1;\n","out":"refused: a.l3: line 2, column 6: a comment goes on a line of its own: only indentation may be before it"}
-{"src":"f : Option Int -> Int\nf match\n\tSome x as y => x\n\t_ => 0\n","out":"refused: a.l3: line 3, column 9: as follows a pattern that needs no brackets, and no :: or | follows its name: write (Some x) as y, (h :: t) as xs or (A | B) as c"}
-{"src":"f : [Int] -> Int\nf match\n\th :: t as xs => h\n\t_ => 0\n","out":"refused: a.l3: line 3, column 9: as follows a pattern that needs no brackets, and no :: or | follows its name: write (Some x) as y, (h :: t) as xs or (A | B) as c"}
+{"src":"f : Option Int -> Int\nf match\n\tSome x as y => x\n\t_ => 0\n","out":"refused: a.l3: line 3, column 9: as follows a pattern that needs no brackets, and no ::, :. or | follows its name: write (Some x) as y"}
+{"src":"f : [Int] -> Int\nf match\n\th :: t as xs => h\n\t_ => 0\n","out":"refused: a.l3: line 3, column 9: as follows a pattern that needs no brackets, and no ::, :. or | follows its name: write (h :: t) as xs"}
 {"src":"f : Int -> Int\nf n =\n\tlet a as _ = n\n\ta\n","out":"refused: a.l3: line 3, column 11: expected a name, but found _"}
 {"src":"f : (Int, Int) -> Int\nf t =\n\tlet (a, b) as a = t\n\tb\n","out":"refused: a.l3: line 3, column 16: a is bound twice"}
 {"src":"f : Int -> Int\nf match\n\t(1 as m) | 2 => 0\n\t_ => 0\n","out":"refused: a.l3: line 3, column 2: every alternative must bind the same names"}
@@ -104,13 +104,13 @@
 {"src":"test f -n == 3","out":"refused: a.l3: line 1, column 6: f is not defined"}
 {"src":"test -r.x == -3","out":"refused: a.l3: line 1, column 7: r is not defined"}
 {"src":"use list\nuse str\nuse other\ntype Tree = Leaf | Node Tree Int Tree\ntype P = { name : Str, n : Int }\nalias Pair a = (a, a)\ntype Nest a = Stop a | Deeper (Nest [a])\ntype Rose = Rose [Rose]\n\nsize : Tree -> Int\nsize match\n\tTree.Leaf => 0\n\tTree.Node l _ r => size l + 1 + size r\n\ndown : Int -> Bool\ndown n = if n == 0 then True else down (n - 1)\n\nloop : Int\nloop = loop + 1\n\n","out":"refused: a.l3: cannot find other.l3"}
-{"src":"test for xs : [Int]\n\tlist.reverse (list.reverse xs) == xs","out":"refused: a.l3: line 2, column 2: list is not defined"}
-{"src":"test for xs : [Int], n : Int\n\tlist.take n xs ++ list.drop n xs == xs","out":"refused: a.l3: line 2, column 2: list is not defined"}
+{"src":"test for xs : [Int]\n\tlist.reverse (list.reverse xs) == xs","out":"refused: a.l3: line 2, column 2: list is not defined: add use list, a file of the library"}
+{"src":"test for xs : [Int], n : Int\n\tlist.take n xs ++ list.drop n xs == xs","out":"refused: a.l3: line 2, column 2: list is not defined: add use list, a file of the library"}
 {"src":"test for n : Int\n\tn < 1000000000000000000000000","out":"accepted\ntest line 1: False for n = 1000000000000000000000000"}
 {"src":"test for n : Int\n\tn > -40","out":"accepted\ntest line 1: False for n = -40"}
 {"src":"test for n : Int, m : Int\n\tn != m","out":"accepted\ntest line 1: False for n = 0, m = 0"}
 {"src":"test for b : Bool\n\tb","out":"accepted\ntest line 1: False for b = False"}
-{"src":"test for s : Str\n\tstr.length s < 3","out":"refused: a.l3: line 2, column 2: str is not defined"}
+{"src":"test for s : Str\n\tstr.length s < 3","out":"refused: a.l3: line 2, column 2: str is not defined: add use str, a file of the library"}
 {"src":"test for p : (Pair Int)\n\tp == (0, 0)","out":"refused: a.l3: line 1, column 15: Pair is not a type"}
 {"src":"test for t : (Tree)\n\tsize t < 2","out":"refused: a.l3: line 1, column 15: Tree is not a type"}
 {"src":"pub(all) type Color = Red | Green | Blue\npub type Box = Box Int\npub box : Int -> Box\nbox n = Box.Box n\n","out":"accepted"}

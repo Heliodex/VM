@@ -60,7 +60,11 @@ pastLayout ts =
 
 ; A | that no pattern takes, here or at the start of the next line, has its own message.
 pub asMessage : Str
-asMessage = "as follows a pattern that needs no brackets, and no :: or | follows its name: write (Some x) as y, (h :: t) as xs or (A | B) as c"
+asMessage = "as follows a pattern that needs no brackets, and no ::, :. or | follows its name: write (Some x) as y, (h :: t) as xs or (A | B) as c"
+
+; What to say where the pattern is at hand, with what to write for it.
+pub asWrite : Str -> Str
+asWrite written = "as follows a pattern that needs no brackets, and no ::, :. or | follows its name: write " .. written
 
 pub unexpected : [tok.Tok] -> Str -> Result a Str
 unexpected ts want =

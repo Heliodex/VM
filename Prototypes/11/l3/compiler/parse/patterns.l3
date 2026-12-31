@@ -1,6 +1,7 @@
 ; Patterns, of arms, parameters and lets.
 use ast
 use list
+use check/rewrite
 use parse/stream
 use token as tok
 
@@ -12,7 +13,24 @@ pattern ts =
 	else if stream.isSymbol rest "|" then
 		alternatives rest [p] (stream.position ts)
 	else
+		unnamed p rest ?
 		Ok (p, rest)
+
+; That no as follows p, which does not stand where it may: it says p with the brackets that it needs.
+unnamed : ast.Pat -> [tok.Tok] -> Result ~ Str
+unnamed p match
+	tok.Tok { kind = tok.Kind.Sym "as", at } :: tok.Tok { kind = tok.Kind.Name name } :: more =>
+		; where alternatives follow the name, the name is for them all
+		let written = if stream.isSymbol (stream.pastLayout more) "|" then `({rewrite.pattern p} | …) as {name}` else `{rewrite.whole p} as {name}`
+		stream.errorAt at (stream.asWrite written)
+	_ => Ok ~
+
+; The same after the parameters of a definition or a lambda, the last of which as is meant for: brackets go round the whole.
+pub unnamedParameter : [ast.Pat] -> [tok.Tok] -> Result ~ Str
+unnamedParameter found ts =
+	match (list.reverse found, ts)
+		(p :: _, tok.Tok { kind = tok.Kind.Sym "as", at } :: tok.Tok { kind = tok.Kind.Name name } :: _) => stream.errorAt at (stream.asWrite `({rewrite.whole p} as {name})`)
+		_ => Ok ~
 
 alternatives : [tok.Tok] -> [ast.Pat] -> Int -> stream.Parsed ast.Pat
 alternatives ts found at =
@@ -20,7 +38,10 @@ alternatives ts found at =
 		tok.Tok { kind = tok.Kind.Sym "|" } :: more =>
 			let (p, _, rest) = cons more ?
 			alternatives rest (p :: found) at
-		_ => Ok (ast.Pat.Alt (list.reverse found) at, ts)
+		_ =>
+			let all = ast.Pat.Alt (list.reverse found) at
+			unnamed all ts ?
+			Ok (all, ts)
 
 ; A pattern and the name that as, which the tokens start with, gives it.
 named : ast.Pat -> [tok.Tok] -> stream.Parsed ast.Pat
@@ -32,10 +53,17 @@ named p ts =
 		stream.unexpected after "a name"
 	else
 		let later = stream.pastLayout rest
-		if stream.isSymbol rest "::" or stream.isSymbol rest ":." or stream.isSymbol later "|" then
-			stream.errorAt (stream.position later) stream.asMessage
+		let made = ast.Pat.As p name at
+		let here = stream.position later
+		if stream.isSymbol rest "::" then
+			stream.errorAt here (stream.asWrite `({rewrite.pattern made}) :: …`)
+		else if stream.isSymbol rest ":." then
+			stream.errorAt here (stream.asWrite `({rewrite.pattern made}) :. …`)
+		else if stream.isSymbol later "|" then
+			stream.errorAt here (stream.asWrite `({rewrite.pattern p} | …) as {name}`)
 		else
-			Ok (ast.Pat.As p name at, rest)
+			unnamed made rest ?
+			Ok (made, rest)
 
 ; The pattern of an arm, whose alternatives may also each start a line: one indented as the arm's first line is, so that only a new line comes before the |.
 pub armPattern : [tok.Tok] -> stream.Parsed ast.Pat
@@ -54,9 +82,12 @@ armAlternatives ts found at =
 			let (p, _, rest) = cons more ?
 			armAlternatives rest (p :: found) at
 		_ =>
-			match found
-				[one] => Ok (one, ts)
-				_ => Ok (ast.Pat.Alt (list.reverse found) at, ts)
+			let all =
+				match found
+					[one] => one
+					_ => ast.Pat.Alt (list.reverse found) at
+			unnamed all ts ?
+			Ok (all, ts)
 
 ; A pattern, and whether it needs no brackets as a constructor's value: only such a one may be followed by as.
 cons : [tok.Tok] -> Result (ast.Pat, Bool, [tok.Tok]) Str

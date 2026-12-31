@@ -46,6 +46,10 @@ argument e =
 		ast.Expr.Int _ _ | ast.Expr.Char _ _ | ast.Expr.Str _ _ | ast.Expr.Name _ _ | ast.Expr.Qual _ _ _ | ast.Expr.Field _ _ _ => expression e
 		_ => `({expression e})`
 
+; A pattern as it is written where it must need no brackets as a constructor's value.
+pub whole : ast.Pat -> Str
+whole p = within 3 p
+
 ; A pattern, where loose is how much it may be: 0 for any, 1 for what :: and | may hold, 2 for a head of ::, 3 for what needs no brackets as a constructor's value.
 bracketed : Int -> Int -> Str -> Str
 bracketed loose most written = if loose > most then `({written})` else written

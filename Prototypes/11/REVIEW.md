@@ -416,3 +416,10 @@ Asked for: the values of the comparison that failed. What was decided without as
 | A map is written `{key: value}`, as a property's failure already did. | L3 writes no map. | `[(key, value)]`. | `fast/write.go` |
 | More than 200 characters of a value are cut, from 60 before the first that differs. A value is written to 200 deep and 65,536 parts, and a type read to 200 names. | A value can be any size. | Show all. | `fast/compared.go` |
 | A record of another file is now written with its prefix, in a property's values too. | It is what source writes. | | `definitionOf` in `check/properties.l3` |
+
+## What `as` and an undefined name say
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| The pattern is printed from its syntax with the brackets it needs. Where alternatives follow the name, the message writes `(p \| …) as name`. | The others are not read yet. | Read on, and write them all. | `l3/compiler/parse/patterns.l3` |
+| `add use str` is said only where the name is before a `.`, and for the library's files by a list, which a test holds to the folder. It is said whether or not the file has what follows the `.`. | A bare `str` is rarely meant as the file, and a file that is not used is not read. | Read the library's files to see. | `notDefined` in `l3/compiler/check/infer.l3` |

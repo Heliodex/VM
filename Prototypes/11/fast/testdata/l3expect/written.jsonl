@@ -172,10 +172,10 @@
 {"src":"f : Int\nf = match a\n\t() => 1\n","out":"refused: a.l3: line 3, column 2: expected a pattern, but found ("}
 {"src":"f : Int\nf = match a\n\t+ => 1\n","out":"refused: a.l3: line 3, column 4: expected a value, but found =>"}
 {"src":"f : Int\nf = match a\n\t{ => 1\n","out":"refused: a.l3: line 4, column 1: a bracket is never closed"}
-{"src":"f : Int\nf = match a\n\tx :: r as y => 1\n","out":"refused: a.l3: line 3, column 9: as follows a pattern that needs no brackets, and no :: or | follows its name: write (Some x) as y, (h :: t) as xs or (A | B) as c"}
-{"src":"f : Int\nf = match a\n\t1 as y | 2 => 1\n","out":"refused: a.l3: line 3, column 9: as follows a pattern that needs no brackets, and no :: or | follows its name: write (Some x) as y, (h :: t) as xs or (A | B) as c"}
-{"src":"f : Int\nf = match a\n\t1 as y\n\t| 2 => 1\n","out":"refused: a.l3: line 4, column 2: as follows a pattern that needs no brackets, and no :: or | follows its name: write (Some x) as y, (h :: t) as xs or (A | B) as c"}
-{"src":"f : Int\nf x as y = 1\n","out":"refused: a.l3: line 2, column 5: as follows a pattern that needs no brackets, and no :: or | follows its name: write (Some x) as y, (h :: t) as xs or (A | B) as c"}
+{"src":"f : Int\nf = match a\n\tx :: r as y => 1\n","out":"refused: a.l3: line 3, column 9: as follows a pattern that needs no brackets, and no ::, :. or | follows its name: write (x :: r) as y"}
+{"src":"f : Int\nf = match a\n\t1 as y | 2 => 1\n","out":"refused: a.l3: line 3, column 9: as follows a pattern that needs no brackets, and no ::, :. or | follows its name: write (1 | …) as y"}
+{"src":"f : Int\nf = match a\n\t1 as y\n\t| 2 => 1\n","out":"refused: a.l3: line 4, column 2: as follows a pattern that needs no brackets, and no ::, :. or | follows its name: write (1 | …) as y"}
+{"src":"f : Int\nf x as y = 1\n","out":"refused: a.l3: line 2, column 5: as follows a pattern that needs no brackets, and no ::, :. or | follows its name: write (x as y)"}
 {"src":"f : Int\nf = a is b is c\n","out":"refused: a.l3: line 2, column 12: comparisons do not chain: use and, or brackets"}
 {"src":"f : Int\nf = a == b is c\n","out":"refused: a.l3: line 2, column 12: comparisons do not chain: use and, or brackets"}
 {"src":"f : Int\nf = a is +\n","out":"refused: a.l3: line 2, column 10: expected a pattern, but found +"}
