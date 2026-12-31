@@ -22,7 +22,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 13. **What `main` may be.** *Resolved:* `Str -> Str` or `Str -> Result Str Str`, whose `Err` is written to the standard error; other types are refused (SPEC.md section 1).
 14. **A file of the program with a library file's name.** *Chosen:* an error. *Or:* the program's file wins.
 15. **`fuel`.** It is not a keyword. *Chosen:* `fuel n` is the last two words of a test. A test with none gets 10,000,000 steps.
-16. **Which tests run.** *Chosen:* those of the file given. Tests of the files it uses are checked but not run.
+16. **Which tests run.** *Resolved:* the user decided that those of every file of the program run, but the standard library's, and that their results are kept (SPEC.md section 7).
 17. **The library's edges.** *Chosen:* `nth` counts from 0; `take` and `drop` of 0 or less take and drop nothing; `sort_by`'s function is a strict "goes before".
 18. **`pub alias` and private types.** Section 1 names `pub` signatures and `pub(all)` types. *Chosen:* a `pub alias` may not mention a private type either. A private alias of public types may be used in a `pub` signature. The fields of a `pub` (not `pub(all)`) type may be private.
 19. **Unreachable alternatives.** *Resolved:* the user decided that an alternative of an or-pattern that is never reached is an error, like an arm, wherever the or-pattern is (SPEC.md section 6). *Chosen:* it is reported where the alternative's pattern is (for `h :: t`, at the `::`); arms with a guard take nothing away; the alternatives around a nested one are narrowed to the one that holds it, so the second `1` in `Some 1 | Some (1 | 2)` is reported.
@@ -102,3 +102,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
     - A field is read by `.field` and by a record pattern with anything but `_` for it. Not by `==`, ordering, map keys or `with`.
     - They are reported after every other mistake of the program.
 44. **A type parameter that no value holds.** *Resolved:* the user decided that it is an error, for `type` and `alias` of every visibility. *Chosen:* a parameter only passed back to the same type, or round a cycle of types, holds nothing, so it is one too. A function's argument type counts as holding, as its result does. It is reported at the `type` or `alias`.
+
+## Kept test results
+
+45. **What a file's results are kept under.** *Chosen:* the compiler (the hash of the `p10` binary, which holds the seed and the standard library), the file's path and text, and in the same way the files it uses. A file's results are kept or not as a whole: one run that ends `host_limit` keeps none of them. `out_of_fuel` is counted in steps, so it is kept. The program is still compiled whole, or read from the cache, before any result is used.

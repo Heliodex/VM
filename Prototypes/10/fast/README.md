@@ -4,7 +4,7 @@ The machine (`../SPEC.md`, this folder) and the L2 compiler (`../l2/`) are copie
 
 ## Running
 
-    go run ./cmd/p10 ../l3/programs/words.l3                  # the file's tests
+    go run ./cmd/p10 ../l3/programs/words.l3                  # the tests of its files
     go run ./cmd/p10 -stdin ../l3/programs/json.l3 < in.json  # main, on the standard input
     go run ./cmd/p10 ../l3/programs/words.l3 'a b a'          # main, on a text
 
@@ -27,7 +27,7 @@ A `.l2` file runs as with `p9`.
 Compiling L3 runs no L2. `lift.l3` gives the same bytes as L2's lift, which still compiles L2; `l3lift_test.go` holds the two together (`P10_L3LIFT_FULL=1` for the whole sweep). On very long matches, L2's reaches the machine's limit on nesting first.
 
 - All the files of a program are compiled together into one module.
-- Compiled files are cached in the user's cache folder, under `p10`: each file's declarations, and each program's module (`../DESIGN.md`, Caching). A run with nothing changed takes about 10 ms, and one after an edit 130 to 200 ms. `-nocache` turns it off. Nothing is ever removed from the folder; it is safe to delete.
+- Compiled files are cached in the user's cache folder, under `p10`: each file's declarations, each program's module, and what each file's tests gave (`../DESIGN.md`, Caching). A run with nothing changed takes about 10 ms, and one after an edit 130 to 200 ms and the tests of the files that the edit reaches. `-nocache` turns it off. Nothing is ever removed from the folder; it is safe to delete.
 - A `?` is compiled by writing the function it is in as continuations, only where there is one.
 - A pattern compiles to a test that is true or false, so no arm's code is written twice. Arms are tried in order, and tests are not shared between them. The last arm is not tested.
 - A map holds each value inside a `Some`, so `map.get` is one primitive.

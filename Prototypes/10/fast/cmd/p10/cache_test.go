@@ -82,3 +82,33 @@ func TestCachedOutput(t *testing.T) {
 		t.Error("another build read what the first one kept")
 	}
 }
+
+// A test that fails in a file that is used says which file it is in, also when the result was kept.
+func TestUsedFileFails(t *testing.T) {
+	dir := t.TempDir()
+	p10 := filepath.Join(dir, "p10")
+
+	if out, err := exec.Command("go", "build", "-o", p10, ".").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
+
+	for name, text := range map[string]string{
+		"a.l3": "use lib\npub x : Int\nx = lib.y\ntest x == 1\n",
+		"lib.l3": "pub y : Int\ny = 1\ntest y == 2\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	const want = "lib.l3 line 3: the test is False: test y == 2\n1 of 2 tests pass\n"
+
+	for i, args := range [][]string{{"-nocache"}, {}, {}} {
+		out, err := exec.Command(p10, append(args, filepath.Join(dir, "a.l3"))...).CombinedOutput()
+		if err == nil || string(out) != want {
+			t.Errorf("run %d: %v %q", i, err, out)
+		}
+	}
+}

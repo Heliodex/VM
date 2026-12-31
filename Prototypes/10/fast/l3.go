@@ -18,19 +18,22 @@ type (
 	L3Compiled struct {
 		Program *Program
 		HasMain bool
-		Tests []L3Test // those of the file that was compiled
+		Tests []L3Test // those of every file but the standard library's, in the order the files were loaded
 		files []string
-		firstTest int
+		cache *Cache // nil for none
 		// Cached is whether the module was read from the cache, and Parsed counts the files that were parsed, not read from it.
 		Cached bool
 		Parsed int
 	}
 
-	// L3Test is a test of the file: its line, its fuel (0 when it states none) and, for a property, what its values are made from.
+	// L3Test is a test: its file and line, its fuel (0 when it states none) and, for a property, what its values are made from.
 	L3Test struct {
+		File string
 		Line int
 		Fuel int64
 		property *property
+		index int // among the tests of every file, as the program numbers them
+		results string // the key of its file's results, with a cache
 	}
 
 	l3Unit struct {
@@ -38,6 +41,7 @@ type (
 		std bool
 		decls Value
 		key string // of the declarations: the compiler and the text
+		uses []string
 	}
 
 	l3Build struct {
@@ -215,6 +219,12 @@ func (b *l3Build) file(path, name string) error {
 		return fmt.Errorf("%s.l3: %w", path, err)
 	}
 
+	var uses []string
+
+	if path != "prelude" {
+		uses = []string{"prelude"}
+	}
+
 	for d := decls; d != NIL; d = d.(*Cell).Tail {
 		con := d.(*Cell).Head.(*Con)
 
@@ -228,6 +238,8 @@ func (b *l3Build) file(path, name string) error {
 			if err := b.file(used, used); err != nil {
 				return fmt.Errorf("%s.l3: %w", path, err)
 			}
+
+			uses = append(uses, used)
 		}
 	}
 
@@ -237,6 +249,7 @@ func (b *l3Build) file(path, name string) error {
 		std: stdErr == nil,
 		decls: decls,
 		key: key,
+		uses: uses,
 	})
 
 	return nil
@@ -350,10 +363,24 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 
 	c := &L3Compiled{
 		Parsed: b.parsed,
+		cache: b.cache,
 	}
 
-	for i, u := range b.units {
+	// The key of each file's results is made of its text and the keys of those it uses, which come before it.
+	results := map[string]string{}
+	tests := 0
+
+	for _, u := range b.units {
 		c.files = append(c.files, u.path+".l3")
+
+		if b.cache != nil {
+			parts := []string{u.path, fmt.Sprint(u.std), u.key}
+			for _, used := range u.uses {
+				parts = append(parts, results[used])
+			}
+
+			results[u.path] = b.key("l3 results", parts...)
+		}
 
 		for d := u.decls; d != NIL; d = d.(*Cell).Tail {
 			con := d.(*Cell).Head.(*Con)
@@ -362,8 +389,10 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 				continue
 			}
 
-			if i < len(b.units)-1 {
-				c.firstTest++
+			index := tests
+			tests++
+
+			if u.std {
 				continue
 			}
 
@@ -376,8 +405,11 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 			}
 
 			c.Tests = append(c.Tests, L3Test{
+				File: u.path + ".l3",
 				Line: int(rest.Tail.(Small)) / 100000,
 				Fuel: fuel,
+				index: index,
+				results: results[u.path],
 			})
 		}
 	}
@@ -418,13 +450,15 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 
 	rest := kept.Tail.(*Cell)
 
-	for i, p := range listItems(rest.Head)[c.firstTest:] {
-		if c.Tests[i].property = readProperty(p); c.Tests[i].property == nil {
+	props := listItems(rest.Head)
+
+	for i, test := range c.Tests {
+		if c.Tests[i].property = readProperty(props[test.index]); c.Tests[i].property == nil {
 			continue
 		}
 
 		if err := c.Tests[i].property.check(); err != nil {
-			return nil, fmt.Errorf("%s: line %d: %w", path, c.Tests[i].Line, err)
+			return nil, fmt.Errorf("%s: line %d: %w", test.File, test.Line, err)
 		}
 	}
 
@@ -457,7 +491,7 @@ func (c *L3Compiled) Main(input []byte, fuel int64) (Outcome, error) {
 	}, fuel), nil
 }
 
-// Test runs the i'th test of the file. It passes when the outcome is the value 1, True.
+// Test runs the i'th test. It passes when the outcome is the value 1, True.
 func (c *L3Compiled) Test(i int) Outcome {
 	o, _ := c.RunTest(i)
 
@@ -472,7 +506,7 @@ func (c *L3Compiled) RunTest(i int) (Outcome, string) {
 	}
 
 	input := &Cell{
-		Head: Small(c.firstTest + i),
+		Head: Small(c.Tests[i].index),
 		Tail: NIL,
 	}
 	p := c.Tests[i].property

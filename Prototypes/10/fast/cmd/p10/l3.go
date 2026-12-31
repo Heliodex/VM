@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// An L3 program file: with no input its tests are run; with one, or with -stdin, its main is run on the text.
+// An L3 program file: with no input the tests of its files are run, but the standard library's; with one, or with -stdin, its main is run on the text.
 func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
 	// Without knowing which compiler this is, nothing kept can be trusted.
 	var id []byte
@@ -28,15 +28,13 @@ func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
 		fail(err)
 	}
 
-	places := func(o fast.Outcome) {
-		for _, def := range o.At {
-			file, line := c.Place(def)
-
-			text, ok := load(file)
-			if lines := strings.Split(text, "\n"); ok && line > 0 && line <= len(lines) {
-				fmt.Fprintf(os.Stderr, "  in %s line %d: %s\n", file, line, strings.TrimSpace(lines[line-1]))
-			} else if line > 0 {
-				fmt.Fprintf(os.Stderr, "  in %s line %d\n", file, line)
+	places := func(at []fast.L3Place) {
+		for _, p := range at {
+			text, ok := load(p.File)
+			if lines := strings.Split(text, "\n"); ok && p.Line > 0 && p.Line <= len(lines) {
+				fmt.Fprintf(os.Stderr, "  in %s line %d: %s\n", p.File, p.Line, strings.TrimSpace(lines[p.Line-1]))
+			} else if p.Line > 0 {
+				fmt.Fprintf(os.Stderr, "  in %s line %d\n", p.File, p.Line)
 			}
 		}
 	}
@@ -59,7 +57,17 @@ func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
 
 		if o.Status != "value" {
 			fmt.Fprintln(os.Stderr, "p10:", o.Status, o.Message)
-			places(o)
+			var at []fast.L3Place
+
+			for _, def := range o.At {
+				file, line := c.Place(def)
+				at = append(at, fast.L3Place{
+					File: file,
+					Line: line,
+				})
+			}
+
+			places(at)
 			os.Exit(1)
 		}
 
@@ -74,39 +82,38 @@ func runL3(root, name string, args []string, stdin bool, cache *fast.Cache) {
 		return
 	}
 
-	text, _ := load(name)
-	lines := strings.Split(text, "\n")
-	passed := 0
+	total, passed := 0, 0
 
-	for i, test := range c.Tests {
-		o, values := c.RunTest(i)
+	for _, report := range c.RunTests() {
+		total += report.Total
+		passed += report.Total - len(report.Failures)
 
-		if fast.Passed(o) {
-			passed++
-			continue
+		text, _ := load(report.File)
+		lines := strings.Split(text, "\n")
+
+		for _, f := range report.Failures {
+			why := "is False"
+
+			switch f.Status {
+			case "out_of_fuel":
+				why = "ran out of fuel: it may not end"
+			case "value":
+			default:
+				why = "stopped: " + f.Status + " " + f.Message
+			}
+
+			if f.Values != "" {
+				why = "failed for " + f.Values + ": it " + why
+			}
+
+			fmt.Printf("%s line %d: the test %s: %s\n", report.File, f.Line, why, strings.TrimSpace(lines[f.Line-1]))
+			places(f.At)
 		}
-
-		why := "is False"
-
-		switch o.Status {
-		case "out_of_fuel":
-			why = "ran out of fuel: it may not end"
-		case "value":
-		default:
-			why = "stopped: " + o.Status + " " + o.Message
-		}
-
-		if values != "" {
-			why = "failed for " + values + ": it " + why
-		}
-
-		fmt.Printf("line %d: the test %s: %s\n", test.Line, why, strings.TrimSpace(lines[test.Line-1]))
-		places(o)
 	}
 
-	fmt.Printf("%d of %d tests pass\n", passed, len(c.Tests))
+	fmt.Printf("%d of %d tests pass\n", passed, total)
 
-	if passed < len(c.Tests) {
+	if passed < total {
 		os.Exit(1)
 	}
 }

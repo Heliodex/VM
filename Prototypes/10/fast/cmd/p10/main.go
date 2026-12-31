@@ -4,7 +4,7 @@
 //	p10 [-root dir] file.l2 input    runs the program on the input, an L2 expression, and prints the result
 //	p10 [-root dir] -stdin file.l2   runs it on the standard input, as a Str, and writes a Str result as it is
 //
-// A .l3 file (../../../l3/SPEC.md) takes the same forms; its input is the text itself, and its main is Str -> Str.
+// A .l3 file (../../../l3/SPEC.md) takes the same forms; its input is the text itself, and its main is Str -> Str. Its tests are those of every file it is made of, but the standard library's, and what a file's gave is kept until the file or one it uses changes.
 //
 // Imports are read under the root, which is the file's folder unless -root says otherwise. Compiled files are kept in the user's cache folder, under p10; -nocache turns that off.
 package main
@@ -63,7 +63,7 @@ func printAt(load fast.Loader, at []*fast.Def) {
 
 func main() {
 	root := flag.String("root", "", "the folder imports are read under (default: the file's)")
-	noCache := flag.Bool("nocache", false, "compile every file, and keep nothing")
+	noCache := flag.Bool("nocache", false, "compile every file and run every test, and keep nothing")
 	stdin := flag.Bool("stdin", false, "run the program on the standard input, as a Str")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: p10 [-root dir] [-nocache] file.l2 [input]\n       p10 [-root dir] [-nocache] -stdin file.l2")

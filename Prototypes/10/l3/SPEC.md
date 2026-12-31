@@ -395,6 +395,10 @@ test sort_by (\a b -> a < b) [2, 1] == [1, 2]
 
 A test is any expression of type `Bool`, type checked, in the scope of its file, private names included. `fuel` is optional.
 
+`p10 file.l3` runs the tests of every file of the program, the given one and those it uses however indirectly, but not the standard library's. A failure says which file it is in. The files used come first.
+
+**Results are kept.** A test is pure, and a property's values come from a fixed seed, so what a file's tests give depends only on the compiler and on the text of the file and of those it uses. `p10` keeps it under those: a change to any of them runs the file's tests again, and a change to a file that only uses it, or to one it has nothing to do with, does not. What the host's own limit stopped (`host_limit`) depends on the machine, and is not kept. `-nocache` keeps and reads nothing.
+
 **Why:** tests could only call the file's value on an input, so `map` and `filter` could not be tested where they were.
 
 ### Properties

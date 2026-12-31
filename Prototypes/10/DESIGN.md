@@ -52,7 +52,7 @@ The library is about half of lexing and parsing `words.l3`, and a sixth of that 
 
 ### What is kept
 
-Two things, in the folder L2's cache uses:
+Two things of compiling, in the folder L2's cache uses (test results are kept too: see Kept test results):
 
 - The declarations of each file, under the compiler and the file's text. Lexing and parsing read nothing else, so this is sound as it stands, and it takes the library out of the two slowest stages.
 - The lift stage's output for a program (with whether it has a main, and the types its properties make values of), under the compiler and, for every file in load order, its path, whether it is the library's, and its text. A run still reads every file and walks the `use`s, so there is no list of dependencies that could be out of date. On a hit no stage is decoded or run, and the result goes through the same `ModuleOf` and `Link` as a fresh one, with the same lines for reporting where a run stopped.
@@ -186,3 +186,15 @@ Whole `p10` processes with `-nocache`, medians of 9 runs, before and after lift 
 | `compiler/check.l3` | 1447 | 1407 | 34 | 24 |
 
 The times are within how much the runs vary. The memory was mostly L2's stages, all six of which were decoded for its lift.
+
+## Kept test results
+
+`p10` runs the tests of every file of an L3 program, but the standard library's (`fast/l3tests.go`). A file's results are kept under the compiler, its path and text, and in the same way the files it uses, so a change to an importer or an unrelated file does not run them again. The program is compiled whole, or read from the cache, first. Results with a run that ended `host_limit` are not kept.
+
+Whole `p10` processes running the tests, medians of 9 runs on a 4-core machine, with `-nocache` and with everything kept:
+
+| ms | `words.l3` | `json.l3` | `props.l3` | `core.l3` |
+|---|---|---|---|---|
+| `-nocache` | 247 | 349 | 223 | 617 |
+| nothing changed | 12 | 16 | 13 | 13 |
+

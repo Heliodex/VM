@@ -241,14 +241,14 @@ main text = text
 		t.Fatal(err)
 	}
 
-	// The tests of the files used are checked, and are not run.
-	if len(c.Tests) != 7 {
-		t.Fatalf("%d tests, want 7", len(c.Tests))
+	// The tests of the files used are run too, before those of the file that uses them. deep/private's one is False.
+	if len(c.Tests) != 8 || c.Tests[0].File != "deep/private.l3" {
+		t.Fatalf("%d tests, want 8, the first of deep/private", len(c.Tests))
 	}
 
 	for i, test := range c.Tests {
-		if o := c.Test(i); !Passed(o) {
-			t.Errorf("line %d: %s %s", test.Line, o.Status, o.Message)
+		if o := c.Test(i); Passed(o) != (test.File == "a.l3") {
+			t.Errorf("%s line %d: %s %s", test.File, test.Line, o.Status, o.Message)
 		}
 	}
 

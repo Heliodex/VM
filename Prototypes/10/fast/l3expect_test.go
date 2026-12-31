@@ -135,7 +135,12 @@ func (c l3Case) outcome(t testing.TB, cache *Cache) string {
 			why += " for " + values
 		}
 
-		out = append(out, fmt.Sprintf("test line %d: %s", test.Line, why))
+		at := fmt.Sprintf("line %d", test.Line)
+		if test.File != path {
+			at = test.File + " " + at
+		}
+
+		out = append(out, fmt.Sprintf("test %s: %s", at, why))
 	}
 
 	if compiled.HasMain {
