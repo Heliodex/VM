@@ -64,6 +64,23 @@ matches p at =
 		core.CAs inner _ => matches inner at
 		core.COr alts _ => alternatives alts at
 
+; The test and the names of a pattern on a tuple whose parts are at these places, which is a tuple's pattern or _.
+pub split : core.CPat -> [tree.I] -> (Test, [(Int, tree.I)])
+split p places =
+	match p
+		core.CProd ps => splitFields ps places
+		_ => (Always, [])
+
+splitFields : [core.CPat] -> [tree.I] -> (Test, [(Int, tree.I)])
+splitFields ps places =
+	match (ps, places)
+		(q :: more, at :: rest) =>
+			let here = matches q at
+			let found = binds q at
+			let (others, later) = splitFields more rest
+			(both here others, found ++ later)
+		_ => (Always, [])
+
 lookup : [(Int, tree.I)] -> Int -> tree.I
 lookup found id =
 	match list.find (\(name, _) -> name == id) found
