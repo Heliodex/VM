@@ -133,6 +133,11 @@ func mark(n *Node) int {
 		height = maxHeight + 1
 	}
 
+	// A constructor with no value is the same wherever it is made, so it is made once.
+	if n.Op == OpMake && len(n.Kids) == 1 && n.Kids[0].Op == OpLit {
+		n.Lit = block([]Value{n.Kids[0].Lit})
+	}
+
 	height = min(height, maxHeight+1)
 	n.simple = height <= maxHeight
 

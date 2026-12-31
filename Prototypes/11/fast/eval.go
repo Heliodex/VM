@@ -240,6 +240,10 @@ func (r *runState) quick(node *Node, env []Value) Value {
 	case OpPrim:
 		return r.primOn(node, env)
 	case OpMake:
+		if node.Lit != nil {
+			return node.Lit
+		}
+
 		switch len(node.Kids) {
 		case 0:
 			return NIL

@@ -13,7 +13,7 @@ type (
 	//	if:      Kids = c, t, e
 	//	let:     Kids = e, b
 	//	prim:    Tag, Kids = the arguments
-	//	make:    Kids = the items
+	//	make:    Kids = the items, and Lit the block when it is a constant (mark)
 	//	field:   Index, Kids = e
 	Node struct {
 		Op         Op
