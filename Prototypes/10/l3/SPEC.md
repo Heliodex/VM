@@ -413,11 +413,17 @@ match xs
 
 ```
 test reverse [1, 2, 3] == [3, 2, 1]
-test main "a b a" == "2\ta\n1\tb\n" fuel 100000
+test fuel 100000: main "a b a" == "2\ta\n1\tb\n"
 test sort_by (\a b -> a < b) [2, 1] == [1, 2]
 ```
 
-A test is any expression of type `Bool`, type checked, in the scope of its file, private names included. `fuel` is optional.
+A test is any expression of type `Bool`, type checked, in the scope of its file, private names included.
+
+A test's limit goes before it, and is optional: `test fuel 10000: expr`, or for a property `test fuel 10000: for n : Int` with the body below.
+
+- Only the words `test fuel`, a number and a `:` written against the number set a limit. `10000 :` is an error.
+- `fuel` is not a keyword: `test fuel 5 == 5` calls a function `fuel`.
+- A test that ends in `fuel n` where nothing is called `fuel`, and does not check for that, is told where the limit goes.
 
 `p10 file.l3` runs the tests of every file of the program, the given one and those it uses however indirectly, but not the standard library's. A failure says which file it is in. The files used come first.
 

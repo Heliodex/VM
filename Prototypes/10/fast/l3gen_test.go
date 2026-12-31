@@ -324,11 +324,11 @@ func (g l3Generator) declaration() string {
 	case 3:
 		return pub + "alias A" + vars + " = " + g.typ(1)
 	case 4:
-		return "test " + g.expr(1, 0) + g.pick("", " fuel 100")
+		return "test " + g.pick("", "fuel 100: ") + g.expr(1, 0)
 	case 5:
-		return "test" + g.block(1, 0) + g.pick("", " fuel 100")
+		return "test" + g.pick("", " fuel 100:") + g.block(1, 0)
 	case 6:
-		return "test for " + g.list(3, func() string { return "x : " + g.typ(2) }) + "\n\t" + g.expr(2, 1) + g.pick("", " fuel 100", "\n\tfuel 100")
+		return "test " + g.pick("", "fuel 100: ") + "for " + g.list(3, func() string { return "x : " + g.typ(2) }) + "\n\t" + g.expr(2, 1)
 	default:
 		name := g.pick("f", "g", "h")
 		constraints := g.pick("", "", "Ord a. ", "Eq a, Key b. ")

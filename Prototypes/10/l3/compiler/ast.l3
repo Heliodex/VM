@@ -72,7 +72,7 @@ pub(all) type TypeDecl = { vis : Int, name : Str, vars : [Str], body : TBody, at
 pub(all) type AliasDecl = { vis : Int, name : Str, vars : [Str], type_ : Syn, at : Int }
 
 ; fuel is 0 when the test states none.
-pub(all) type TestDecl = { vars : [(Str, Syn, Int)], expr : Expr, fuel : Int, at : Int }
+pub(all) type TestDecl = { vars : [(Str, Syn, Int)], expr : Expr, fuel : Int, at : Int, stale : Option Int }
 
 pub(all) type Decl =
 	| DUse Str Str Int

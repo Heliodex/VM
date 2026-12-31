@@ -70,7 +70,7 @@ func TestL3Programs(t *testing.T) {
 func TestL3HugeFuel(t *testing.T) {
 	t.Parallel()
 
-	c, err := compileL3(t, files(map[string]string{"a.l3": "test True fuel 99999999999999999999\n"}), "a.l3")
+	c, err := compileL3(t, files(map[string]string{"a.l3": "test fuel 99999999999999999999: True\n"}), "a.l3")
 	if err != nil {
 		t.Fatal(err)
 	}

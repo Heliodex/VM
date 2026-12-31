@@ -44,14 +44,14 @@ main text =
 	let sorted = list.sort_by (\(_, a) (_, b) -> a > b) (count text)
 	str.of (write (list.reverse sorted) [])
 
-test main "" == "" fuel 10000
-test main " .,\n" == "" fuel 10000
-test main "the cat saw The dog; the end." == "3\tthe\n1\tcat\n1\tdog\n1\tend\n1\tsaw\n" fuel 100000
-test main "b a ab a b a" == "3\ta\n2\tb\n1\tab\n" fuel 100000
-test main "ÉCOLE école Ärger ΑΒΓ αβγ МИР мир Ёж ёж" == "2\técole\n2\tαβγ\n2\tмир\n2\tёж\n1\tärger\n" fuel 100000
-test main "naïve—naïve… 日本語。日本語、x×y 😀hi❤️\r\n" == "2\tnaïve\n2\t日本語\n1\thi\n1\tx\n1\ty\n" fuel 100000
-test count "don't 'quoted' rock'n'roll dogs'" == [("dogs", 1), ("don't", 1), ("quoted", 1), ("rock'n'roll", 1)] fuel 100000
-test count "Don’t DON'T" == [("don't", 2)] fuel 100000
+test fuel 10000: main "" == ""
+test fuel 10000: main " .,\n" == ""
+test fuel 100000: main "the cat saw The dog; the end." == "3\tthe\n1\tcat\n1\tdog\n1\tend\n1\tsaw\n"
+test fuel 100000: main "b a ab a b a" == "3\ta\n2\tb\n1\tab\n"
+test fuel 100000: main "ÉCOLE école Ärger ΑΒΓ αβγ МИР мир Ёж ёж" == "2\técole\n2\tαβγ\n2\tмир\n2\tёж\n1\tärger\n"
+test fuel 100000: main "naïve—naïve… 日本語。日本語、x×y 😀hi❤️\r\n" == "2\tnaïve\n2\t日本語\n1\thi\n1\tx\n1\ty\n"
+test fuel 100000: count "don't 'quoted' rock'n'roll dogs'" == [("dogs", 1), ("don't", 1), ("quoted", 1), ("rock'n'roll", 1)]
+test fuel 100000: count "Don’t DON'T" == [("don't", 2)]
 
 ; A text twice over has each word twice as often.
 test for s : Str

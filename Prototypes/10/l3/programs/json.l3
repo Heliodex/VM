@@ -28,16 +28,16 @@ main source =
 		Ok value => Ok (printer.print value)
 		Err (left, why) => Err (report chars left why)
 
-test main "{\"a\": [1, 2.5, \"x\\u00e9\"], \"b\": {}}" == Ok "{\n  \"a\": [\n    1,\n    2.5,\n    \"xé\"\n  ],\n  \"b\": {}\n}\n" fuel 200000
-test main "\"\\ud83d\\ude00\"" == Ok "\"😀\"\n" fuel 100000
-test main "  -12e3  " == Ok "-12e3\n" fuel 100000
-test main "" == Err "line 1, column 1: a value is missing" fuel 100000
-test main "[1,\n 2,\n x]" == Err "line 3, column 2: a value is missing" fuel 100000
-test main "{\"é\": tru}" == Err "line 1, column 7: a value is missing" fuel 100000
-test main "\"abc" == Err "line 1, column 5: the string is never closed" fuel 100000
-test main "[1]]" == Err "line 1, column 4: more text after the value" fuel 100000
-test main "[true, false, null, 1e9]" == Ok "[\n  true,\n  false,\n  null,\n  1e9\n]\n" fuel 100000
-test main "\"\\b\\f\\r\\u0000\\u001f\\ud800\"" == Ok "\"\\b\\f\\r\\u0000\\u001f\\ud800\"\n" fuel 100000
+test fuel 200000: main "{\"a\": [1, 2.5, \"x\\u00e9\"], \"b\": {}}" == Ok "{\n  \"a\": [\n    1,\n    2.5,\n    \"xé\"\n  ],\n  \"b\": {}\n}\n"
+test fuel 100000: main "\"\\ud83d\\ude00\"" == Ok "\"😀\"\n"
+test fuel 100000: main "  -12e3  " == Ok "-12e3\n"
+test fuel 100000: main "" == Err "line 1, column 1: a value is missing"
+test fuel 100000: main "[1,\n 2,\n x]" == Err "line 3, column 2: a value is missing"
+test fuel 100000: main "{\"é\": tru}" == Err "line 1, column 7: a value is missing"
+test fuel 100000: main "\"abc" == Err "line 1, column 5: the string is never closed"
+test fuel 100000: main "[1]]" == Err "line 1, column 4: more text after the value"
+test fuel 100000: main "[true, false, null, 1e9]" == Ok "[\n  true,\n  false,\n  null,\n  1e9\n]\n"
+test fuel 100000: main "\"\\b\\f\\r\\u0000\\u001f\\ud800\"" == Ok "\"\\b\\f\\r\\u0000\\u001f\\ud800\"\n"
 
 ; The tree with every number written as a JSON number is, since any Str can be made up for one.
 numbered : v.Json -> v.Json

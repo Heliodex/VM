@@ -21,7 +21,7 @@ func TestL3TailCallsBesideTry(t *testing.T) {
 			t.Parallel()
 
 			c, err := compileL3(t, files(map[string]string{
-				"a.l3": "f : Int -> Option Int -> Option Int\n" + source + "\ntest f 1000000 (Some 1) == Some 1 fuel 1000000000\n",
+				"a.l3": "f : Int -> Option Int -> Option Int\n" + source + "\ntest fuel 1000000000: f 1000000 (Some 1) == Some 1\n",
 			}), "a.l3")
 			if err != nil {
 				t.Fatal(err)

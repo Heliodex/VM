@@ -82,8 +82,8 @@ loop = loop + 1
 		{"test for c : (other.Color)\n\tc == other.Red", "c = Green"},
 		{"test for n : Int\n\tother.box n == other.box n", "pass"},
 		{"test for n : Int\n\tn == 0 or loop == 1", "n = 1: error"},
-		{"test for n : Int\n\tdown n fuel 1000", "n = 100: out_of_fuel"},
-		{"test for n : Int\n\tmatch n\n\t\t0 => True\n\t\t_ => down (0 - 1) fuel 50", "n = 1: out_of_fuel"},
+		{"test fuel 1000: for n : Int\n\tdown n", "n = 100: out_of_fuel"},
+		{"test fuel 50: for n : Int\n\tmatch n\n\t\t0 => True\n\t\t_ => down (0 - 1)", "n = 1: out_of_fuel"},
 	}
 
 	text := header

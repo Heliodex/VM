@@ -78,8 +78,8 @@ applied n = list.map (\f -> f n) last
 test applied 1 == [1, 2]
 
 ; A test's lambda too.
-test list.map (\x ->
-	x + 1) [1] == [2] fuel 1000
+test fuel 1000: list.map (\x ->
+	x + 1) [1] == [2]
 
 pub swap : (Int -> Int) -> (Int ->
 	Int)

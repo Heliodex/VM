@@ -100,7 +100,7 @@ func TestL3RunTestsHostLimit(t *testing.T) {
 	t.Parallel()
 
 	load := files(map[string]string{
-		"a.l3": "f : Int -> Int\nf n = if n == 0 then 0 else 1 + f (n - 1)\ntest f 10000000 == 0 fuel 1000000000\n",
+		"a.l3": "f : Int -> Int\nf n = if n == 0 then 0 else 1 + f (n - 1)\ntest fuel 1000000000: f 10000000 == 0\n",
 	})
 	cache := &Cache{
 		Dir: t.TempDir(),

@@ -123,8 +123,8 @@
 {"src":"test for c : (other.Color)\n\tc == other.Red","out":"refused: a.l3: line 1, column 15: other is not a file this one uses"}
 {"src":"test for n : Int\n\tother.box n == other.box n","out":"refused: a.l3: line 2, column 2: other is not defined"}
 {"src":"test for n : Int\n\tn == 0 or loop == 1","out":"refused: a.l3: line 2, column 12: loop is not defined"}
-{"src":"test for n : Int\n\tdown n fuel 1000","out":"refused: a.l3: line 2, column 2: down is not defined"}
-{"src":"test for n : Int\n\tmatch n\n\t\t0 => True\n\t\t_ => down (0 - 1) fuel 50","out":"refused: a.l3: line 4, column 8: down is not defined"}
+{"src":"test fuel 1000: for n : Int\n\tdown n","out":"refused: a.l3: line 2, column 2: down is not defined"}
+{"src":"test fuel 50: for n : Int\n\tmatch n\n\t\t0 => True\n\t\t_ => down (0 - 1)","out":"refused: a.l3: line 4, column 8: down is not defined"}
 {"src":"test for x : a\n\tTrue","out":"refused: a.l3: line 1, column 10: a property's types cannot hold a type variable"}
 {"src":"test for x : [Int -> Int]\n\tTrue","out":"refused: a.l3: line 1, column 10: a property's types cannot hold a function"}
 {"src":"type F = F (Int -> Int)\ntest for x : (F)\n\tTrue","out":"refused: a.l3: line 2, column 10: a property's types cannot hold a function"}

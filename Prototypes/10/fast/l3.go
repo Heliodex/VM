@@ -396,7 +396,7 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 				continue
 			}
 
-			// ast.l3's TestDecl: ⟨variables expression fuel position⟩
+			// ast.l3's TestDecl: ⟨variables expression fuel position stale⟩
 			rest := con.Payload.(*Cell).Tail.(*Cell).Tail.(*Cell)
 			// Fuel past what a Small holds is more than any run can use.
 			fuel := Unlimited
@@ -406,7 +406,7 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 
 			c.Tests = append(c.Tests, L3Test{
 				File: u.path + ".l3",
-				Line: int(rest.Tail.(Small)) / 100000,
+				Line: int(rest.Tail.(*Cell).Head.(Small)) / 100000,
 				Fuel: fuel,
 				index: index,
 				results: results[u.path],

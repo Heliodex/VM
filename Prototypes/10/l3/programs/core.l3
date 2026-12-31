@@ -87,7 +87,7 @@ count : Int -> Int -> Int
 count n total = if n == 0 then total else count (n - 1) (total + 1)
 
 ; A call in tail position uses no stack, or this would nest too deep.
-test count 1000000 0 == 1000000 fuel 100000000
+test fuel 100000000: count 1000000 0 == 1000000
 
 ; Data.
 pub(all) type Shape =

@@ -3,6 +3,7 @@ use ast
 use core
 use env
 use infer
+use inferred
 use list
 use map
 use resolve
@@ -122,15 +123,27 @@ variables ctx written found =
 									types = (name, t) :: found.types,
 									defs })
 
+; A test that does not check and ends in fuel n, with no fuel to be seen, was written with its limit where it once went.
+checked : env.Ctx -> state.St -> ast.Expr -> Option Int -> inferred.Inferred
+checked ctx st e stale =
+	match infer.infer ctx st e ty.tBool
+		Err message =>
+			; A type of any kind is what is expected: only whether fuel is a name is asked.
+			let (any, inside) = state.fresh st
+			match stale
+				Some at if infer.infer ctx inside (ast.XName "fuel" at) any is Err _ => env.errAt ctx at "a test's limit goes before it: write test fuel 100000: …"
+				_ => Err message
+		found => found
+
 ; The tests of the file, added to those of the files before it, the last first.
 pub tests : env.Ctx -> [ast.Decl] -> [(core.Core, core.Prop)] -> Result [(core.Core, core.Prop)] Str
 tests ctx ds found =
 	match ds
 		[] => Ok found
-		ast.DTest (ast.TestDecl { vars = written, expr = e, at = pos }) :: more =>
+		ast.DTest (ast.TestDecl { vars = written, expr = e, at = pos, stale }) :: more =>
 			let vars = variables ctx written noVars ?
 			let inside = { ctx with ret = ty.tBool, locals = vars.locals }
-			let (c, _) = infer.infer inside vars.st e ty.tBool ?
+			let (c, _) = checked inside vars.st e stale ?
 			let code = if written is [] then c else core.KLam (list.reverse vars.ids) c (env.lineCode ctx pos)
 			tests ctx more ((code, core.Prop { vars = list.reverse vars.types, defs = vars.defs }) :: found)
 		_ :: more => tests ctx more found
