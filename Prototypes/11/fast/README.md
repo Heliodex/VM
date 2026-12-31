@@ -37,7 +37,7 @@ Beside `words` and `json`, `../l3/programs/` holds three larger trial programs, 
 | --- | --- | --- |
 | `lex.l3` | the source | tokens, with the layout as tokens |
 | `parse.l3` | tokens | declarations |
-| `check.l3` | the files of the program, each after those it uses | names resolved, types checked and then gone |
+| `check.l3` | the files of the program, each after those it uses | names resolved, types checked and then gone. It first leaves out the library's definitions that nothing reaches (`check/prune.l3`) |
 | `lower.l3` | that | the desugarer's code |
 | `lift.l3` | that | the module |
 
@@ -59,7 +59,7 @@ Those five files are at the top of the folder, with what passes between the stag
 - `map.get` and `map.has` are built in on the machine's `lookup`. Nothing else is lowered to it.
 - A property (`test for`) is compiled as a function of its variables. The checker also gives the types of the variables and the definitions they reach, which are kept with the program's module; `property.go` reads them, and `generate.go`, `shrink.go` and `write.go` make up, shrink and write the values. There are 100 runs from a fixed seed. See `../l3/QUESTIONS.md` 24 to 32 for the choices and limits.
 - A test whose value is that of comparisons gives, when one is False, its number and the values of its sides rather than `False` (`check/shown.l3`); the checker gives where each is and its type with the module, and `compared.go` writes the values.
-- `std/` is the library. The map's primitives and those on the bytes of a `Str` are built into the checker for the files that use them. A `Str` is bytes of UTF-8, which the library encodes and decodes.
+- `std/` is the library. A program has only the definitions of it that it reaches, so the others cost it nothing; each file compiled by itself is checked whole (`prune_test.go`). The map's primitives and those on the bytes of a `Str` are built into the checker for the files that use them. A `Str` is bytes of UTF-8, which the library encodes and decodes.
 
 ## Building the L3 compiler
 

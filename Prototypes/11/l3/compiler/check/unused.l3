@@ -2,6 +2,7 @@
 use ast
 use check/env
 use check/phantoms
+use check/prune
 use check/references
 use check/ty
 use core
@@ -144,8 +145,16 @@ readIn found match
 	core.Core.Match value branches => list.fold (\before (core.CArm { guard, body }) -> readIn (readAll before guard) body) (readIn found value) branches
 	c => readAll found (core.children c)
 
-unit : ast.Unit -> Map Str Bool -> Map Str Bool -> Result ~ Str
-unit (ast.Unit { path, std, decls = ds }) dotted made =
+; A file of the library that is not whole has lost what only the rest reached, so nothing is asked of it: that the library has nothing unused is asked when each of its files is compiled (../../../fast/prune_test.go).
+unit : ast.Unit -> Bool -> Map Str Bool -> Map Str Bool -> Result ~ Str
+unit (ast.Unit { path, std, decls = ds } as file) root dotted made =
+	if prune.whole file root then
+		looked path std ds dotted made
+	else
+		Ok ~
+
+looked : Str -> Bool -> [ast.Decl] -> Map Str Bool -> Map Str Bool -> Result ~ Str
+looked path std ds dotted made =
 	let all = itemsOf [] ds
 	first path (unusedNames ds all ++ phantoms.find ds) ?
 	if std then
@@ -160,7 +169,7 @@ units : Map Str Bool -> Map Str Bool -> [ast.Unit] -> Result ~ Str
 units reads made match
 	[] => Ok ~
 	one :: more =>
-		unit one reads made ?
+		unit one (more is []) reads made ?
 		units reads made more
 
 ; That nothing in the files is unused. codes is the whole checked program: every definition and test. props is what the tests' values are made from.

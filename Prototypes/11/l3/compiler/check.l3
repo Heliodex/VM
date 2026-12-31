@@ -5,6 +5,7 @@ use core
 use check/cycles
 use check/definitions
 use check/env
+use check/prune
 use list
 use map
 use check/properties
@@ -46,7 +47,8 @@ units environment file match
 		units after (file + 1) more
 
 pub check : [ast.Unit] -> Result core.Checked Str
-check files =
+check all =
+	let files = prune.library all
 	let environment = units env.emptyEnv 0 files ?
 	; The tests are kept the last first.
 	let codes = list.reverse (list.map (\(code, _) -> code) environment.tests)

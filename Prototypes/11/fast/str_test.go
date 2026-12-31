@@ -370,3 +370,27 @@ func TestStrLong(t *testing.T) {
 		})
 	}
 }
+
+// str.lines splits at newlines, one at the end not starting another line.
+func TestStrLines(t *testing.T) {
+	t.Parallel()
+
+	var calls, want []string
+
+	// Each text is written as a literal, with its newlines escaped.
+	for _, text := range every([]string{"a", "é", "\n"}, 5) {
+		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+		if text == "" {
+			lines = nil
+		}
+
+		want = append(want, fmt.Sprintf("%d:%s", len(lines), strings.Join(lines, "|")))
+		calls = append(calls, `one (str.lines "`+strings.ReplaceAll(text, "\n", `\n`)+`")`)
+	}
+
+	got := runOnText(t, "use list\nuse str\none : [Str] -> Str\none found = `{str.show_int (list.length found)}:{str.join \"|\" found}`\npub main : Str -> Str\nmain _ = str.join \"/\" ["+strings.Join(calls, ", ")+"]\n", "")
+
+	if got != strings.Join(want, "/") {
+		t.Errorf("%q, not %q", got, strings.Join(want, "/"))
+	}
+}

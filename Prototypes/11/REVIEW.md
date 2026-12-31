@@ -431,3 +431,20 @@ Asked for: the values of the comparison that failed. What was decided without as
 | Calls of calls are typed as one call, however they are written: `(f a) x` too, not only `\|>`. The code is unchanged. | A pipeline is `(f a) x`, and the two were to type alike. | Mark a pipeline in the syntax, and join only that. | `apply` in `l3/compiler/check/calls.l3` |
 | Evaluation is not made the same: `x \|> f a` runs `f a` before `x`, `f a x` runs both arguments first. So only which of two stops is reported can differ. | The fix asked for is of typing. | Lower a pipeline to the one call. | `lower/` |
 | Still so, both written ways: a lambda that is itself the function, `p \|> (\x -> x.f)`, is checked before `p`, so `p`'s type is not known in it. | The spec says so. | Check the argument first. | `called` in `check/calls.l3` |
+
+## More of the library
+
+Asked for: `str.find`, `span`, `span_end`, `strip_prefix`, `split` at a `Str`, `list.range`, `filter_map`, `try_map`, `try_fold` and `map.remove` (primitive 15). What was decided without asking:
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| The mark, or prefix, comes first: `str.find "](" text`, `str.strip_prefix "- " line`. `find ""` finds `""` at the start. | As `split`, and it reads with a partial call. `""` is at the start of every text. | `None` for `""`. | `std/str.l3` |
+| A mark of two bytes or more is searched for by two-way matching (Crochemore and Perrin). | The mark may come from the input, and the plain search takes the product of the two lengths. | The plain search: about 50 lines less. | `search`, `plan` in `std/str.l3` |
+| `str.lines` has a loop of its own for the newline. | Through `split` it brought the two-way search into every program that reads lines. | `split "\n"`. | `lines_back` |
+| The library's definitions that nothing reaches are left out before the check, by a pass of the checker. Types, aliases, tests and the prelude are kept. | Every definition added to a used file was checked and lowered: a small program took half as long again to compile. | Accept it; or drop them after the check, which saves less. | `check/prune.l3`, and `check all` in `check.l3` |
+| A file of the library that lost definitions is not checked for unused things; a test compiles each by itself, which keeps it whole. | What only the lost definitions used would be reported. | Check before leaving out. | `unit` in `check/unused.l3`, `prune_test.go` |
+| Prototype 10 is given the new functions written in L3, in a file of the comparison's. | Programs that use them stay compared, and it is a second account of what they give. | Leave such programs out. | `standIn` in `same_test.go` |
+| `l3/programs/behaviour/` keeps its hand-written `range` and `somes`, and so do the programs' functions on lists of code points. | The first are there to go through constructs; the library's functions are on `Str`. | | |
+| Commit 6891b4a has a test of `map.remove` that does not compile; the next one fixes it. | It was committed by mistake, and history is not rewritten. | | |
+
+The self-compile is about 4.6% slower (3.66 to 3.83 s, six alternating runs), the pass included, on sources that are not quite the same. words and json are within noise. Reading 2 MB of lines went from 1.4 s to 0.9 s.

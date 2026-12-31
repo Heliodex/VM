@@ -143,11 +143,23 @@ behind : Str -> Str -> Int -> Int -> Int -> Int
 behind s mark at i known =
 	if i > known and byte_at mark i == byte_at s (at + i) then behind s mark at (i - 1) known else i
 
-; Where the mark first is in s, at at or after. The bytes of the mark up to known are known to match there.
+; Where the byte b first is in s, at at or after and before end.
+byte_from : Str -> Int -> Int -> Int -> Option Int
+byte_from s b at end =
+	if at == end then
+		None
+	else if byte_at s at == b then
+		Some at
+	else
+		byte_from s b (at + 1) end
+
+; Where the mark first is in s, at at or after. A mark of one byte is just looked for. The bytes of the mark up to known are known to match there.
 search : Str -> Plan -> Int -> Int -> Option Int
 search s (Plan { mark, cut, period, repeats } as sought) at known =
 	let size = byte_count mark
-	if at + size > byte_count s then
+	if size == 1 then
+		byte_from s (byte_at mark 0) at (byte_count s)
+	else if at + size > byte_count s then
 		None
 	else
 		let i = ahead s mark at ((if cut > known then cut else known) + 1)
@@ -213,12 +225,25 @@ spannedBack fits s end =
 leading : Str -> Int -> Int
 leading s i = if 128 <= byte_at s i < 192 then leading s (i - 1) else i
 
+; The lines before end, from the byte at i back, put ahead of done. It looks for its one byte itself, so that a program that only reads lines has none of split in it.
+lines_back : Str -> Int -> Int -> [Str] -> [Str]
+lines_back s i end done =
+	if i < 0 then
+		byte_slice s 0 end :: done
+	else if byte_at s i == '\n' then
+		lines_back s (i - 1) i (byte_slice s (i + 1) end :: done)
+	else
+		lines_back s (i - 1) end done
+
 ; A newline at the end does not start another line, and "" has no lines.
 pub lines : Str -> [Str]
 lines s =
-	match list.reverse (split "\n" s)
-		"" :: before => list.reverse before
-		found => list.reverse found
+	let size = byte_count s
+	if size == 0 then
+		[]
+	else
+		let end = if byte_at s (size - 1) == '\n' then size - 1 else size
+		lines_back s (end - 1) end []
 
 digits : Int -> [Int] -> [Int]
 digits n done =
