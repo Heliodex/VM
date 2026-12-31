@@ -20,8 +20,6 @@ type (
 		steps int64
 		late *atomic.Bool
 		vs []Value
-		// made holds the slices this run makes (box.go).
-		made boxes
 		// ks is the top of the stack of what waits, and under the chunks below it, each of chunk entries, so that a deep stack is never copied. ks is empty only when the whole stack is. spare is a chunk that was emptied, kept for the next time.
 		ks, spare []cont
 		under [][]cont
@@ -417,7 +415,7 @@ func (s *runState) primOn(node *Node, env []Value) Value {
 		}
 	}
 
-	res, msg := prim(node.Tag, vals[:len(node.Kids)], &s.made)
+	res, msg := prim(node.Tag, vals[:len(node.Kids)])
 	if msg != "" {
 		s.fail(msg)
 	}
@@ -579,7 +577,7 @@ parts:
 	base = len(s.vs) - len(node.Kids)
 
 	if node.Op == OpPrim {
-		res, msg := prim(node.Tag, s.vs[base:], &s.made)
+		res, msg := prim(node.Tag, s.vs[base:])
 		if msg != "" {
 			s.fail(msg)
 		}

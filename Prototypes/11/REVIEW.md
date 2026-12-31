@@ -146,7 +146,7 @@ The lexer on eight of the compiler's files: 441 → 375 ms, 76 → 33 MB.
 | --- | --- | --- | --- |
 | The new primitives are 7 `length`, 8 `at`, 9 `slice`, 10 `join`, 12 `pack`. | Unused numbers, as the plan says, until step 14. 11 and 20 still meant `chars` and `of` to the older seed. | | `node.go`, `builtins.l3` |
 | Bytes are tag 6 in the value format. | 4 was the constructor until step 5. | | `format.go`; step 14 replaces the format |
-| `Bytes` is a Go `string` type, so one that is made at run time costs an allocation of 16 bytes beside its contents. (A slice costs a sixteenth of one since the review: below.) | It is what the plan says. | A pointer to a struct. | `value.go` |
+| `Bytes` is a Go `string` type, so one that is made at run time costs an allocation of 16 bytes beside its contents. | It is what the plan says. | A pointer to a struct. | `value.go` |
 | `concat` and backtick strings are `join`, and `str.join` puts the separators between the parts and joins once. | One pass, as the plan asks. | | `std/` |
 | `str.of` and the library's packing give ASCII to `pack` as it is (9b). | It was most of what step 9 lost. | Encode always. | `ascii` in `std/str.l3` |
 | `split` and `lines` still go through `chars`. | Step 12 is about such uses. | | `std/str.l3` |
@@ -277,44 +277,20 @@ The user decided that `::` is for lists only, in patterns and expressions, and t
 
 The seed took two generations: first the compiler learnt `:.` while `::` still went by type, then its sources took it and the choice was removed.
 
-## Slices without an allocation each (after review)
+## Slices without an allocation each, removed (after review)
 
-A `Value` holds a `Bytes` by a pointer to its header of 16 bytes, which Go allocates whenever a slice goes into one. The headers now come from arrays of 16 (`fast/box.go`), one allocation for each array, and `length`, which a slice to the end needs, takes its integers from arrays in the same way. It is all in Go: the machine's specification, the program format and the compiler are as they were. It uses `unsafe` to make an interface value that points into an array.
+**Removed by the user's decision.** Each slice made at run time is allocated alone again, and keeps only its own bytes.
 
-A `main` that does only this, on 40,000 lines of 15 characters, medians of 7 alternating runs:
+It gave out the 16-byte headers of slices, and the integers of `length`, from arrays of 16 (`fast/box.go`). Walking a `Str` by `:.` went 0.72 → 0.68 s and 5.40 → 2.02 million allocations, by prefix patterns 0.91 → 0.80 s and 4.80 → 0.41 million, and `str.split` with `str.lines` 0.89 → 0.83 s. Self-compile, words and json did not change. It was removed because it used `unsafe` to make interface values by hand, and one short slice could keep up to 15 others and their bytes alive. It is in the history ("slices of a Str take no allocation each").
 
-| | time | allocations | allocated |
-| --- | --- | --- | --- |
-| walking a `Str` by `_ :. rest`, three times | 0.72 → 0.68 s | 5.40 → 2.02 M | 58 MB |
-| the same with `"abc" .. rest` | 0.91 → 0.80 s | 4.80 → 0.41 M | 52 MB |
-| `str.split` at spaces and `str.lines` | 0.89 → 0.83 s | 2.00 → 1.85 M | 24 MB |
-
-Self-compile, words and json as they were then make few slices, and are unchanged: the same allocations, and times within noise. What is left of the first row is mostly the program's own counter, an integer past 255 at each step.
-
-| Decision | Why | Other option | To change |
-| --- | --- | --- | --- |
-| Arrays of 16. | 8 left 2.25 M allocations on the walk, and 64 gave 1.86 M for 4 MB more. | | `boxChunk` |
-| **An array lives while any slice in it does, and keeps the bytes of all of them alive.** A program that makes many long strings, keeps one short slice of a few and drops the rest may hold up to 16 times what it did. | It is the price of one allocation for many. | Drop `box.go`: each slice is allocated alone, and only keeps its own bytes. | |
-| Only `slice` and `length` use it. `join`, `pack` and arithmetic allocate as before. | Those two are what walking a `Str` makes. A table or arrays for every integer was not tried. | | `prim.go` |
-| No primitive was added. | A form that reads at an offset was not needed. | | |
-
-### The lexer on `Str` patterns, tried again
-
-**Dropped.** It was tried in two forms, both on the slices above:
-
-- **Names and literals built as before**, as lists reversed and packed: lexing the compiler's files made 2.25 → 1.91 M allocations, but took 77 → 87 MB and 1.07 → 1.18 s.
-- **Names taken as slices** of the source, by a new `str.upTo`: 2.25 → 1.59 M allocations, 77 → 78 MB. Without the arrays of `box.go` it made 3.61 M and gained no time.
-
-The second form's time, in 17 alternating pairs: lexing 4.5% faster by the median of the paired ratios (faster in 16), self-compile 1.9% (in 14), with 6.64 → 5.90 M allocations. json and words do not run the lexer and are unchanged. Two earlier and shorter sets gave 7% and 3% for lexing, on a machine with other work. It is under 5% of time and memory, so it is dropped.
-
-It is in the history: the commit "the lexer walks the source by patterns on a Str" and its revert. To bring it back, revert the revert and rebuild the seed. The other choice is to keep it for its allocations, which the rule does not count.
+The lexer on `Str` patterns was tried again on those arrays, and **dropped**. With names built as before it made 2.25 → 1.91 million allocations but took 77 → 87 MB and 1.07 → 1.18 s. With names taken as slices, by a new `str.upTo`, it made 2.25 → 1.59 million, lexed 4.5% faster and compiled itself 1.9% faster, under the 5% rule. Without the arrays that form made 3.61 million and gained no time. It is in the history too ("the lexer walks the source by patterns on a Str", and its revert).
 
 ## Where to go next
 
 Speed, roughly by what there is to gain:
 
 1. **`str.chars` and `str.of`** are still most of what json lost (above).
-2. **Integers without an allocation.** An integer past 255 is allocated wherever arithmetic makes it, such as a counter or a position. `box.go` does this for `length` only.
+2. **Integers without an allocation.** An integer past 255 is allocated wherever arithmetic makes it, such as a counter or a position.
 3. **Patterns on a `Str`** slice wherever a `rest` is bound and take `length` for it. A primitive for the end of bytes from a position would spare the second.
 4. **`Some` built to be taken apart** elsewhere: `match` on `list.find`, `list.nth` and the programs' own functions. Putting small functions in place would cover `map.get` too.
 5. **Matched tuples** (`match (a, b)`) were dropped by the 5% rule; a program that matches them in loops would gain.
