@@ -42,16 +42,29 @@ counted s i end found =
 isCode : Int -> Bool
 isCode c = c >= 0 and c < 55296 or c >= 57344 and c <= 1114111
 
+; Whether every number is a code point of one byte, so that a list of them is its own bytes.
+ascii : [Int] -> Bool
+ascii codes =
+	match codes
+		[] => True
+		c :: more => c >= 0 and c < 128 and ascii more
+
 ; None for a list that holds any number that is no code point.
 pub of : [Int] -> Option Str
-of codes = if list.any (\c -> not (isCode c)) codes then None else Some (packed codes)
+of codes =
+	if ascii codes then
+		Some (byte_pack codes)
+	else if list.any (\c -> not (isCode c)) codes then
+		None
+	else
+		Some (byte_pack (encoded (list.reverse codes) []))
 
 test of [65, 1114111, 55295, 57344] is Some _
 test of [-1] is None and of [1114112] is None and of [65, 55296] is None and of [57343] is None
 
 ; The Str of numbers that are known to be code points.
 packed : [Int] -> Str
-packed codes = byte_pack (encoded (list.reverse codes) [])
+packed codes = if ascii codes then byte_pack codes else byte_pack (encoded (list.reverse codes) [])
 
 ; The UTF-8 bytes of code points, given the last first.
 encoded : [Int] -> [Int] -> [Int]
