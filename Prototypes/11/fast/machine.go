@@ -6,12 +6,11 @@ import (
 )
 
 type (
-	// Outcome is the result of a run (../SPEC.md section 2). Status is "value", "error", or a resource limit: "timeout" for the time limit, and "host_limit" for a run whose stack goes over StackLimit (eval.go). Steps are counted only when measuring (counters.go).
+	// Outcome is the result of a run (../SPEC.md section 2). Status is "value", "error", or a resource limit: "timeout" for the time limit, and "host_limit" for a run whose stack goes over StackLimit (eval.go).
 	Outcome struct {
 		Status string
 		Value Value
 		Message string
-		Steps int64
 		// At is where a run that did not give a value was: the functions it was in, the innermost first, each once.
 		At []*Def
 	}
@@ -27,11 +26,10 @@ func RunBody(p *Program, input Value) Outcome {
 	})
 }
 
-func fail(msg string, steps int64) Outcome {
+func fail(msg string) Outcome {
 	return {
 		Status: "error",
 		Message: msg,
-		Steps: steps,
 	}
 }
 
@@ -41,7 +39,7 @@ func runWithin(p *Program, input Value, late *atomic.Bool) Outcome {
 	})
 }
 
-// Run applies a program's entry to an input. The application is an entry, so it costs one step.
+// Run applies a program's entry to an input.
 func Run(p *Program, input Value) Outcome {
 	return runWithin(p, input, &noLimit)
 }

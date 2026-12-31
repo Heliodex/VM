@@ -333,12 +333,19 @@ func TestTopLevelValue(t *testing.T) {
 	d := table(1, 0)
 	d[1].Body = op(0, lit(Small(40)), lit(Small(2)))
 	d[0].Body = op(0, ref(d[1]), ref(d[1]))
+
+	want(t, runTable(t, d, NIL), Small(84))
+
+	// The value is computed once: both uses are the very same block.
+	d[1].Body = op(primPut, op(primEmpty), lit(Small(1)), lit(Small(2)))
+	d[0].Body = {
+		Op: OpMake,
+		Kids: {ref(d[1]), ref(d[1])},
+	}
 	out := runTable(t, d, NIL)
 
-	want(t, out, Small(84))
-	// The entry, its add and two globals, then the value once: its entry, its add and two literals.
-	if counting && out.Steps != 8 {
-		t.Fatalf("%d steps, want 8: the value is computed once", out.Steps)
+	if c, ok := out.Value.(*Cell); !ok || c.Head.(*Map) != c.Tail.(*Map) {
+		t.Fatal("the value is computed again", out.Status, out.Message)
 	}
 }
 

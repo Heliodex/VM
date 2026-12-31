@@ -84,7 +84,6 @@ func measure(t *testing.T, name string, f func() error) {
 	runtime.GC()
 	runtime.ReadMemStats(&before)
 
-	steps := totalSteps.Load()
 	start := time.Now()
 
 	for range runs {
@@ -97,16 +96,10 @@ func measure(t *testing.T, name string, f func() error) {
 
 	runtime.ReadMemStats(&after)
 
-	counted := "not counted"
-
-	if counting {
-		counted = fmt.Sprintf("%.2f million", float64(totalSteps.Load()-steps)/runs/1e6)
-	}
-
-	t.Logf("%-12s steps %s, %.2f s, %.2f million allocations, %.0f MB, %d collections", name, counted, took.Seconds(), float64(after.Mallocs-before.Mallocs)/runs/1e6, float64(after.TotalAlloc-before.TotalAlloc)/runs/1e6, (after.NumGC-before.NumGC)/runs)
+	t.Logf("%-12s %.2f s, %.2f million allocations, %.0f MB, %d collections", name, took.Seconds(), float64(after.Mallocs-before.Mallocs)/runs/1e6, float64(after.TotalAlloc-before.TotalAlloc)/runs/1e6, (after.NumGC-before.NumGC)/runs)
 }
 
-// The measurements of ../MEASUREMENTS.md, of this machine and compiler: P11_MEASURE=1 go test -count=1 -run Measure -v. Steps are counted only with -tags p11count, which slows the machine a little, so times are taken without it.
+// The measurements of ../MEASUREMENTS.md, of this machine and compiler: P11_MEASURE=1 go test -count=1 -run Measure -v.
 
 // wordsInput is about 418 KB of words.
 func wordsInput() []byte {

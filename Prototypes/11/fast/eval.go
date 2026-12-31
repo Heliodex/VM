@@ -13,11 +13,10 @@ import (
 //
 // A node that calls nothing and is not tall (Node.simple) is evaluated by Go's own recursion (quick), which is faster, and is bounded by the node's height.
 //
-// Steps are only counted when measuring (counters.go). A run may have a time limit, which is looked at when a function or a top-level value is entered: nothing else repeats.
+// A run may have a time limit, which is looked at when a function or a top-level value is entered: nothing else repeats.
 type (
-	// runState is one run: its steps, the flag that its time is over, its two stacks, and what it has computed.
+	// runState is one run: the flag that its time is over, its two stacks, and what it has computed.
 	runState struct {
-		steps int64
 		late *atomic.Bool
 		vs []Value
 		// ks is the top of the stack of what waits, and under the chunks below it, each of chunk entries, so that a deep stack is never copied. ks is empty only when the whole stack is. spare is a chunk that was emptied, kept for the next time.
@@ -73,7 +72,7 @@ const (
 // StackLimit is the most bytes the stack of a run may hold: what waits for a value, the parts evaluated, and the frames and extra arguments of the calls that wait. A run that goes over it ends with the status "host_limit". The values themselves are not counted.
 var StackLimit int64 = 1 << 30
 
-// partial gives the function of def with the arguments it has, when they are fewer than its arity. It is not an entry, so it costs nothing.
+// partial gives the function of def with the arguments it has, when they are fewer than its arity.
 func partial(def *Def, have, args []Value) Value {
 	if len(have)+len(args) == 0 {
 		return def.fn
@@ -120,10 +119,6 @@ func runMachine(p *Program, late *atomic.Bool, f func(r *runState) Value) (out O
 	}
 
 	defer func() {
-		if counting {
-			totalSteps.Add(r.steps)
-		}
-
 		if p := recover(); p != nil {
 			stop, ok := p.(stopRun)
 			if !ok {
@@ -140,14 +135,6 @@ func runMachine(p *Program, late *atomic.Bool, f func(r *runState) Value) (out O
 	return {
 		Status: "value",
 		Value: v,
-		Steps: r.steps,
-	}
-}
-
-// charge counts the step of a form or an entry, when measuring.
-func (s *runState) charge() {
-	if counting {
-		s.steps++
 	}
 }
 
@@ -157,17 +144,14 @@ func (s *runState) enter() {
 		panic(stopRun{
 			o: {
 				Status: "timeout",
-				Steps: s.steps,
 			},
 		})
 	}
-
-	s.charge()
 }
 
 func (s *runState) fail(msg string) {
 	panic(stopRun{
-		o: fail(msg, s.steps),
+		o: fail(msg),
 	})
 }
 
@@ -301,7 +285,6 @@ func (s *runState) room() {
 			o: {
 				Status: "host_limit",
 				Message: fmt.Sprintf("the run's stack is over its limit of %d MB; -stack-mb changes the limit", s.limit>>20),
-				Steps: s.steps,
 			},
 		})
 	}
@@ -322,8 +305,6 @@ func (s *runState) test(v Value) bool {
 
 // quick gives the value of a simple node, by Go's recursion.
 func (s *runState) quick(node *Node, env []Value) Value {
-	s.charge()
-
 	switch node.Op {
 	case OpLit:
 		return node.Lit
@@ -361,8 +342,6 @@ func (s *runState) quick(node *Node, env []Value) Value {
 		var of Value
 
 		if kid := node.Kids[0]; kid.Op == OpArg {
-			s.charge()
-
 			of = s.argOf(kid, env)
 		} else {
 			of = s.quick(kid, env)
@@ -403,12 +382,8 @@ func (s *runState) primOn(node *Node, env []Value) Value {
 		// Most arguments are read here without a call.
 		switch kid.Op {
 		case OpLit:
-			s.charge()
-
 			vals[i] = kid.Lit
 		case OpArg:
-			s.charge()
-
 			vals[i] = s.argOf(kid, env)
 		default:
 			vals[i] = s.quick(kid, env)
@@ -442,8 +417,6 @@ descend:
 		v = s.quick(node, env)
 		goto ascend
 	}
-
-	s.charge()
 
 	switch node.Op {
 	case OpCall, OpLookup, OpMake, OpPrim:
