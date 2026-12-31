@@ -86,6 +86,14 @@ dotted name ts =
 		tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: tok.Tok { kind = tok.Kind.Upper own, spaced = False } :: more => (`{name}.{own}`, more)
 		_ => (name, ts)
 
+; That the . at at, which reads a field, has no space before it or after it, where more follows it.
+pub tight : Int -> Bool -> [tok.Tok] -> Result ~ Str
+tight at before more =
+	if before or spaced more then
+		errorAt at "a . reads a field, and is written with no spaces"
+	else
+		Ok ~
+
 pub lowerName : [tok.Tok] -> Parsed Str
 lowerName ts =
 	match ts

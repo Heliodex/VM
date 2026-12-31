@@ -2,6 +2,7 @@
 use ast
 use list
 use marks
+use parse/braces
 use parse/patterns
 use parse/stream
 use token as tok
@@ -24,34 +25,42 @@ body ts =
 block : [tok.Tok] -> stream.Parsed ast.Expr
 block ts =
 	match ts
-		tok.Tok { kind = tok.Kind.Sym "let", at } :: more =>
-			let (p, afterPattern) = patterns.pattern more ?
-			noMatch afterPattern ?
-			let afterEquals = stream.expect afterPattern "=" ?
-			let (value, rest) = body afterEquals ?
-			match rest
-				tok.Tok { kind = tok.Kind.NL } :: lines =>
-					let (following, left) = block lines ?
-					Ok (ast.Expr.Let p value following at, left)
-				tok.Tok { kind = tok.Kind.De } :: _ => stream.errorAt at "a block ends in an expression, not a let"
-				_ => stream.unexpected rest "a new line after the let"
-		_ =>
-			let at = stream.position ts
-			let (e, rest) = expr ts ?
-			match rest
-				tok.Tok { kind = tok.Kind.De } :: left =>
-					match marks.of e
-						Some found => lastLine found.names
-						None => Ok (e, left)
-				tok.Tok { kind = tok.Kind.NL } :: next if not (stream.isSymbol next "|") =>
-					if marks.of e is not None or e is ast.Expr.Try _ _ and asks ts (stream.position rest) then
-						let (following, left) = block next ?
-						Ok (ast.Expr.Line e following at, left)
-					else if e is not ast.Expr.If _ _ _ _ | ast.Expr.Match _ _ _ | ast.Expr.Lam _ _ _ and hasMark ts (stream.position rest) then
-						stream.errorAt at "a line without let is followed by others only when it is a call with @ on its own arguments"
-					else
-						stream.errorAt (stream.position next) "a block is any number of lets and then one expression"
-				_ => stream.unexpected rest "the end of the line"
+		tok.Tok { kind = tok.Kind.Sym "let", at } :: more => letting more at
+		_ => line ts
+
+; A let of a block, after the word, and the rest of the block.
+letting : [tok.Tok] -> Int -> stream.Parsed ast.Expr
+letting ts at =
+	let (p, afterPattern) = patterns.pattern ts ?
+	noMatch afterPattern ?
+	let afterEquals = stream.expect afterPattern "=" ?
+	let (value, rest) = body afterEquals ?
+	match rest
+		tok.Tok { kind = tok.Kind.NL } :: lines =>
+			let (following, left) = block lines ?
+			Ok (ast.Expr.Let p value following at, left)
+		tok.Tok { kind = tok.Kind.De } :: _ => stream.errorAt at "a block ends in an expression, not a let"
+		_ => stream.unexpected rest "a new line after the let"
+
+; A line of a block that is no let: the block's value, or a marked call or a check, which others follow.
+line : [tok.Tok] -> stream.Parsed ast.Expr
+line ts =
+	let at = stream.position ts
+	let (e, rest) = expr ts ?
+	match rest
+		tok.Tok { kind = tok.Kind.De } :: left =>
+			match marks.of e
+				Some found => lastLine found.names
+				None => Ok (e, left)
+		tok.Tok { kind = tok.Kind.NL } :: next if not (stream.isSymbol next "|") =>
+			if marks.of e is not None or e is ast.Expr.Try _ _ and asks ts (stream.position rest) then
+				let (following, left) = block next ?
+				Ok (ast.Expr.Line e following at, left)
+			else if e is not ast.Expr.If _ _ _ _ | ast.Expr.Match _ _ _ | ast.Expr.Lam _ _ _ and hasMark ts (stream.position rest) then
+				stream.errorAt at "a line without let is followed by others only when it is a call with @ on its own arguments"
+			else
+				stream.errorAt (stream.position next) "a block is any number of lets and then one expression"
+		_ => stream.unexpected rest "the end of the line"
 
 ; Whether the line that ends at the position end does so with ?, which makes a check of it.
 asks : [tok.Tok] -> Int -> Bool
@@ -153,21 +162,19 @@ lambda ts at =
 			Ok (ast.Expr.Lam params e at, left)
 
 orExpr : [tok.Tok] -> stream.Parsed ast.Expr
-orExpr ts =
-	let (a, rest) = andExpr ts ?
-	match rest
-		tok.Tok { kind = tok.Kind.Sym "or", at } :: more =>
-			let (b, left) = orExpr more ?
-			Ok (ast.Expr.Bin "or" a b at, left)
-		_ => Ok (a, rest)
+orExpr ts = rightward "or" andExpr orExpr ts
 
 andExpr : [tok.Tok] -> stream.Parsed ast.Expr
-andExpr ts =
-	let (a, rest) = comparison ts ?
+andExpr ts = rightward "and" comparison andExpr ts
+
+; An operand, and then the operator word and what is to its right, if it is there.
+rightward : Str -> ([tok.Tok] -> stream.Parsed ast.Expr) -> ([tok.Tok] -> stream.Parsed ast.Expr) -> [tok.Tok] -> stream.Parsed ast.Expr
+rightward word side further ts =
+	let (a, rest) = side ts ?
 	match rest
-		tok.Tok { kind = tok.Kind.Sym "and", at } :: more =>
-			let (b, left) = andExpr more ?
-			Ok (ast.Expr.Bin "and" a b at, left)
+		tok.Tok { kind = tok.Kind.Sym op, at } :: more if op == word =>
+			let (b, left) = further more ?
+			Ok (ast.Expr.Bin word a b at, left)
 		_ => Ok (a, rest)
 
 isComparison : Str -> Bool
@@ -259,27 +266,20 @@ join ts =
 sum : [tok.Tok] -> stream.Parsed ast.Expr
 sum ts =
 	let (a, rest) = product ts ?
-	summed a rest
-
-summed : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
-summed a ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Sym (("+" | "-") as op), at } :: more =>
-			let (b, rest) = product more ?
-			summed (ast.Expr.Bin op a b at) rest
-		_ => Ok (a, ts)
+	leftward ["+", "-"] product a rest
 
 product : [tok.Tok] -> stream.Parsed ast.Expr
 product ts =
 	let (a, rest) = application ts ?
-	multiplied a rest
+	leftward ["*", "/", "%"] application a rest
 
-multiplied : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
-multiplied a ts =
+; a, and each of these operators that follows with its operand, grouped from the left.
+leftward : [Str] -> ([tok.Tok] -> stream.Parsed ast.Expr) -> ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
+leftward ops side a ts =
 	match ts
-		tok.Tok { kind = tok.Kind.Sym (("*" | "/" | "%") as op), at } :: more =>
-			let (b, rest) = application more ?
-			multiplied (ast.Expr.Bin op a b at) rest
+		tok.Tok { kind = tok.Kind.Sym op, at } :: more if list.contains op ops =>
+			let (b, rest) = side more ?
+			leftward ops side (ast.Expr.Bin op a b at) rest
 		_ => Ok (a, ts)
 
 application : [tok.Tok] -> stream.Parsed ast.Expr
@@ -336,11 +336,9 @@ fields : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
 fields a ts =
 	match ts
 		tok.Tok { kind = tok.Kind.Sym ".", at, spaced = dotSpaced } :: more =>
-			if dotSpaced or stream.spaced more then
-				stream.errorAt at "a . reads a field, and is written with no spaces"
-			else
-				let (name, rest) = stream.lowerName more ?
-				fields (ast.Expr.Field a name at) rest
+			stream.tight at dotSpaced more ?
+			let (name, rest) = stream.lowerName more ?
+			fields (ast.Expr.Field a name at) rest
 		_ => Ok (a, ts)
 
 atom : [tok.Tok] -> stream.Parsed ast.Expr
@@ -394,100 +392,14 @@ constructor : Str -> Str -> [tok.Tok] -> Int -> stream.Parsed ast.Expr
 constructor m n ts at =
 	match ts
 		tok.Tok { kind = tok.Kind.Sym "{" } :: more =>
-			let (inits, left) = stream.commas fieldInit "}" more ?
+			let (inits, left) = stream.commas (braces.field expr) "}" more ?
 			Ok (ast.Expr.Record m n inits at, left)
 		_ => Ok (ast.Expr.Ctor m n at, ts)
-
-; A field's name alone stands for name = name.
-fieldInit : [tok.Tok] -> stream.Parsed (Str, ast.Expr, Int)
-fieldInit ts =
-	let at = stream.position ts
-	let (name, rest) = stream.lowerName ts ?
-	match rest
-		tok.Tok { kind = tok.Kind.Sym ("," | "}") } :: _ => Ok ((name, ast.Expr.Name name at, at), rest)
-		tok.Tok { kind = tok.Kind.Sym ".", at = dot } :: _ => stream.errorAt dot "a path such as a.b = goes only after with: give the whole field a value"
-		_ =>
-			let afterEquals = stream.expect rest "=" ?
-			let (value, left) = expr afterEquals ?
-			Ok ((name, value, at), left)
-
-; What is changed after with: a path of fields, each with where it is, and the value. A path of one field may stand for field = field.
-type Change = { path : [(Str, Int)], value : ast.Expr }
-
-change : [tok.Tok] -> stream.Parsed Change
-change ts =
-	let at = stream.position ts
-	let (name, rest) = stream.lowerName ts ?
-	let (path, afterPath) = steps rest [(name, at)] ?
-	match afterPath
-		tok.Tok { kind = tok.Kind.Sym ("," | "}") } :: _ =>
-			match path
-				[_] => Ok (Change { path, value = ast.Expr.Name name at }, afterPath)
-				_ => stream.errorAt at "a path needs = and a value"
-		_ =>
-			let afterEquals = stream.expect afterPath "=" ?
-			let (value, left) = expr afterEquals ?
-			Ok (Change { path, value }, left)
-
-; The fields after the first of a path, each after a . with no space. found is those so far, the last first.
-steps : [tok.Tok] -> [(Str, Int)] -> stream.Parsed [(Str, Int)]
-steps ts found =
-	match ts
-		tok.Tok { kind = tok.Kind.Sym ".", at, spaced = dotSpaced } :: more =>
-			if dotSpaced or stream.spaced more then
-				stream.errorAt at "a . reads a field, and is written with no spaces"
-			else
-				let pos = stream.position more
-				let (name, rest) = stream.lowerName more ?
-				steps rest ((name, pos) :: found)
-		_ => Ok (list.reverse found, ts)
-
-; The changes as one for each field: the paths that go through a field are what is changed inside it. A field given twice is left so, for the checker to say.
-merged : [Change] -> Result [(Str, ast.Expr, Int)] Str
-merged match
-	[] => Ok []
-	(Change { path, value } as first) :: more =>
-		match path
-			[] => merged more
-			(name, at) :: inside =>
-				let same = list.filter (\other -> startsWith name other) more
-				let others = list.filter (\other -> not (startsWith name other)) more
-				apart name (inside is []) same ?
-				let after = merged others ?
-				if inside is [] then
-					Ok ((name, value, at) :: list.map (whole value) same ++ after)
-				else
-					let deeper = merged (list.map shorter (first :: same)) ?
-					Ok ((name, ast.Expr.Deeper deeper at, at) :: after)
-
-startsWith : Str -> Change -> Bool
-startsWith name (Change { path }) =
-	match path
-		(first, _) :: _ => first == name
-		[] => False
-
-; A field that is given a value may not also be changed inside.
-apart : Str -> Bool -> [Change] -> Result ~ Str
-apart name given match
-	[] => Ok ~
-	Change { path } :: more =>
-		match path
-			(_, at) :: inside if (inside is []) != given => stream.errorAt at `{name} is given a value and also changed inside: the two overlap`
-			_ => apart name given more
-
-whole : ast.Expr -> Change -> (Str, ast.Expr, Int)
-whole other (Change { path, value }) =
-	match path
-		(name, at) :: _ => (name, value, at)
-		[] => ("", other, 0)
-
-shorter : Change -> Change
-shorter (Change { path, value }) = Change { path = list.drop 1 path, value }
 
 update : [tok.Tok] -> Int -> stream.Parsed ast.Expr
 update ts at =
 	let (base, rest) = orExpr ts ?
 	let afterWith = stream.expect rest "with" ?
-	let (changes, left) = stream.commas change "}" afterWith ?
-	let inits = merged changes ?
+	let (changes, left) = stream.commas (braces.change expr) "}" afterWith ?
+	let inits = braces.merged changes ?
 	Ok (ast.Expr.With base inits at, left)

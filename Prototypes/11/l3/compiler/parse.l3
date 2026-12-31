@@ -307,42 +307,36 @@ visibility ts =
 				_ => Ok (1, rest)
 		_ => Ok (0, ts)
 
-declarations : [[tok.Tok]] -> [ast.Decl] -> Result [ast.Decl] Str
-declarations rest found =
-	match rest
-		[] => Ok (list.reverse found)
-		piece :: more =>
-			let at = stream.position piece
-			let (vis, ts) = visibility piece ?
-			match ts
-				tok.Tok { kind = tok.Kind.Sym "type" } :: body =>
-					let d = typeDecl vis (flat body) at ?
-					declarations more (d :: found)
-				tok.Tok { kind = tok.Kind.Sym "alias" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
-				tok.Tok { kind = tok.Kind.Sym "alias" } :: body =>
-					let d = aliasDecl vis (flat body) at ?
-					declarations more (d :: found)
-				tok.Tok { kind = tok.Kind.Sym "const" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
-				tok.Tok { kind = tok.Kind.Sym "const" } :: body =>
-					let d = constDecl vis (flat body) at ?
-					declarations more (d :: found)
-				tok.Tok { kind = tok.Kind.Name _ } :: tok.Tok { kind = tok.Kind.Sym ":" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
-				tok.Tok { kind = tok.Kind.Name name } :: tok.Tok { kind = tok.Kind.Sym ":" } :: body =>
-					let typed = signature (flat body) ?
-					let d = definitionOf vis name at typed more ?
-					declarations (list.drop 1 more) (d :: found)
-				_ if vis != 0 => stream.errorAt at "pub goes on a signature, a type, an alias or a const"
-				tok.Tok { kind = tok.Kind.Sym "use" } :: body =>
-					let d = useDecl body at ?
-					declarations more (d :: found)
-				tok.Tok { kind = tok.Kind.Sym "test" } :: body =>
-					let d = testDecl body at ?
-					declarations more (d :: found)
-				tok.Tok { kind = tok.Kind.Name name } :: _ => stream.errorAt at (name .. " has no signature directly above it")
-				_ => stream.unexpected ts "a declaration"
+; The declaration that starts a piece; more is the pieces after it, of which a signature's definition is the first.
+declaration : [tok.Tok] -> [[tok.Tok]] -> Result ast.Decl Str
+declaration piece more =
+	let at = stream.position piece
+	let (vis, ts) = visibility piece ?
+	match ts
+		tok.Tok { kind = tok.Kind.Sym "type" } :: body => typeDecl vis (flat body) at
+		tok.Tok { kind = tok.Kind.Sym ("alias" | "const") } :: _
+		| tok.Tok { kind = tok.Kind.Name _ } :: tok.Tok { kind = tok.Kind.Sym ":" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
+		tok.Tok { kind = tok.Kind.Sym "alias" } :: body => aliasDecl vis (flat body) at
+		tok.Tok { kind = tok.Kind.Sym "const" } :: body => constDecl vis (flat body) at
+		tok.Tok { kind = tok.Kind.Name name } :: tok.Tok { kind = tok.Kind.Sym ":" } :: body =>
+			let typed = signature (flat body) ?
+			definitionOf vis name at typed more
+		_ if vis != 0 => stream.errorAt at "pub goes on a signature, a type, an alias or a const"
+		tok.Tok { kind = tok.Kind.Sym "use" } :: body => useDecl body at
+		tok.Tok { kind = tok.Kind.Sym "test" } :: body => testDecl body at
+		tok.Tok { kind = tok.Kind.Name name } :: _ => stream.errorAt at (name .. " has no signature directly above it")
+		_ => stream.unexpected ts "a declaration"
+
+declarations : [ast.Decl] -> [[tok.Tok]] -> Result [ast.Decl] Str
+declarations found match
+	[] => Ok (list.reverse found)
+	piece :: more =>
+		let d = declaration piece more ?
+		; A definition takes the piece after its signature's too.
+		declarations (d :: found) (if d is ast.Decl.Def _ then list.drop 1 more else more)
 
 pub parse : [tok.Tok] -> Result [ast.Decl] Str
-parse ts = declarations (pieces ts 0 [] []) []
+parse ts = declarations [] (pieces ts 0 [] [])
 
 test parse [tok.Tok { kind = tok.Kind.Eof, at = 100001, spaced = True }] == Ok []
 test parse [tok.Tok { kind = tok.Kind.Name "f", at = 100001, spaced = True }, tok.Tok { kind = tok.Kind.Eof, at = 100002, spaced = True }] == Err "line 1, column 1: f has no signature directly above it"

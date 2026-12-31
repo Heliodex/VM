@@ -130,6 +130,13 @@ field ts =
 			Ok ((name, p, at), left)
 		_ => Ok ((name, ast.Pat.Var name at, at), rest)
 
+; A record, or a constructor that is given no values, after its name.
+valueless : Str -> Str -> [tok.Tok] -> Int -> stream.Parsed ast.Pat
+valueless m n ts at =
+	match ts
+		tok.Tok { kind = tok.Kind.Sym "{" } :: more => record m n more at
+		_ => Ok (ast.Pat.Ctor m n [] at, ts)
+
 pub starts : [tok.Tok] -> Bool
 starts ts =
 	stream.kind ts is tok.Kind.Int _ | tok.Kind.Char _ | tok.Kind.Str _ | tok.Kind.Name _ | tok.Kind.Upper _ | tok.Kind.Sym ("(" | "[" | "~" | "`")
@@ -151,16 +158,12 @@ atom ts =
 		tok.Tok { kind = tok.Kind.Sym "`", at } :: _ => stream.errorAt at "a backtick string cannot be a pattern"
 		tok.Tok { kind = tok.Kind.Name w, at } :: tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: tok.Tok { kind = tok.Kind.Upper n, spaced = False } :: more =>
 			let (name, rest) = stream.dotted n more
-			match rest
-				tok.Tok { kind = tok.Kind.Sym "{" } :: fields => record w name fields at
-				_ => Ok (ast.Pat.Ctor w name [] at, rest)
+			valueless w name rest at
 		tok.Tok { kind = tok.Kind.Name "_", at } :: more => Ok (ast.Pat.Any at, more)
 		tok.Tok { kind = tok.Kind.Name w, at } :: more => Ok (ast.Pat.Var w at, more)
 		tok.Tok { kind = tok.Kind.Upper n, at } :: more =>
 			let (name, rest) = stream.dotted n more
-			match rest
-				tok.Tok { kind = tok.Kind.Sym "{" } :: fields => record "" name fields at
-				_ => Ok (ast.Pat.Ctor "" name [] at, rest)
+			valueless "" name rest at
 		tok.Tok { kind = tok.Kind.Sym "(", at } :: more =>
 			let (items, left) = stream.commas pattern ")" more ?
 			match items

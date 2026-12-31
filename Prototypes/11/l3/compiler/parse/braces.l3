@@ -1,0 +1,89 @@
+; What is between the braces of a record: the fields it is built with, or what is changed after with. The parser of expressions, which reads the values, is passed in.
+use ast
+use list
+use parse/stream
+use token as tok
+
+; A field's name alone stands for name = name.
+pub field : ([tok.Tok] -> stream.Parsed ast.Expr) -> [tok.Tok] -> stream.Parsed (Str, ast.Expr, Int)
+field expr ts =
+	let at = stream.position ts
+	let (name, rest) = stream.lowerName ts ?
+	match rest
+		tok.Tok { kind = tok.Kind.Sym ("," | "}") } :: _ => Ok ((name, ast.Expr.Name name at, at), rest)
+		tok.Tok { kind = tok.Kind.Sym ".", at = dot } :: _ => stream.errorAt dot "a path such as a.b = goes only after with: give the whole field a value"
+		_ =>
+			let afterEquals = stream.expect rest "=" ?
+			let (value, left) = expr afterEquals ?
+			Ok ((name, value, at), left)
+
+; What is changed after with: a path of fields, each with where it is, and the value. A path of one field may stand for field = field.
+pub type Change = { path : [(Str, Int)], value : ast.Expr }
+
+pub change : ([tok.Tok] -> stream.Parsed ast.Expr) -> [tok.Tok] -> stream.Parsed Change
+change expr ts =
+	let at = stream.position ts
+	let (name, rest) = stream.lowerName ts ?
+	let (path, afterPath) = steps rest [(name, at)] ?
+	match afterPath
+		tok.Tok { kind = tok.Kind.Sym ("," | "}") } :: _ =>
+			match path
+				[_] => Ok (Change { path, value = ast.Expr.Name name at }, afterPath)
+				_ => stream.errorAt at "a path needs = and a value"
+		_ =>
+			let afterEquals = stream.expect afterPath "=" ?
+			let (value, left) = expr afterEquals ?
+			Ok (Change { path, value }, left)
+
+; The fields after the first of a path, each after a . with no space. found is those so far, the last first.
+steps : [tok.Tok] -> [(Str, Int)] -> stream.Parsed [(Str, Int)]
+steps ts found =
+	match ts
+		tok.Tok { kind = tok.Kind.Sym ".", at, spaced = dotSpaced } :: more =>
+			stream.tight at dotSpaced more ?
+			let pos = stream.position more
+			let (name, rest) = stream.lowerName more ?
+			steps rest ((name, pos) :: found)
+		_ => Ok (list.reverse found, ts)
+
+; The changes as one for each field: the paths that go through a field are what is changed inside it. A field given twice is left so, for the checker to say.
+pub merged : [Change] -> Result [(Str, ast.Expr, Int)] Str
+merged match
+	[] => Ok []
+	(Change { path, value } as first) :: more =>
+		match path
+			[] => merged more
+			(name, at) :: inside =>
+				let same = list.filter (\other -> startsWith name other) more
+				let others = list.filter (\other -> not (startsWith name other)) more
+				apart name (inside is []) same ?
+				let after = merged others ?
+				if inside is [] then
+					Ok ((name, value, at) :: list.map (whole value) same ++ after)
+				else
+					let deeper = merged (list.map shorter (first :: same)) ?
+					Ok ((name, ast.Expr.Deeper deeper at, at) :: after)
+
+startsWith : Str -> Change -> Bool
+startsWith name (Change { path }) =
+	match path
+		(first, _) :: _ => first == name
+		[] => False
+
+; A field that is given a value may not also be changed inside.
+apart : Str -> Bool -> [Change] -> Result ~ Str
+apart name given match
+	[] => Ok ~
+	Change { path } :: more =>
+		match path
+			(_, at) :: inside if (inside is []) != given => stream.errorAt at `{name} is given a value and also changed inside: the two overlap`
+			_ => apart name given more
+
+whole : ast.Expr -> Change -> (Str, ast.Expr, Int)
+whole other (Change { path, value }) =
+	match path
+		(name, at) :: _ => (name, value, at)
+		[] => ("", other, 0)
+
+shorter : Change -> Change
+shorter (Change { path, value }) = Change { path = list.drop 1 path, value }
