@@ -79,15 +79,6 @@ peel ctx st t args (written, count, pos) found =
 				Ok after => peel ctx after r more (written, count, pos) (a :: found)
 				Err _ => env.errAt ctx pos `this is {state.render st written False}, which does not take {str.show_int count} arguments`
 
-apply : env.Ctx -> state.St -> ast.Expr -> [ast.Expr] -> Int -> core.T -> inferred.Inferred
-apply ctx st f args pos want =
-	let ft = state.fresh @st
-	let fc = infer ctx @st f ft ?
-	let (ts, ret) = peel ctx @st ft args (ft, list.length args, pos) [] ?
-	unify.expect ctx @st pos ret want ?
-	let cs = inferred.each infer ctx @st args ts ?
-	Ok (core.KApp fc cs, st)
-
 range : Int -> Int -> [Int]
 range i n = if i < n then i :: range (i + 1) n else []
 
@@ -102,7 +93,64 @@ ctorValue tag n =
 	else
 		core.KLam (range 0 n) (core.KCtor tag (localsOf (range 0 n))) 0
 
-ctorApp : env.Ctx -> state.St -> Str -> Str -> [ast.Expr] -> Int -> core.T -> inferred.Inferred
+; The arguments of a call, and of the calls it is made of, so that every lambda among them can be left to the end: what a parameter of one is may be known only from another argument.
+type Arg =
+	| Checked core.Core
+	; A lambda, and the type it must have.
+	| Later ast.Expr core.T
+
+type Call =
+	| Head core.Core
+	| Apply Call [Arg]
+	; A constructor with all its values.
+	| Made Int [Arg]
+
+isLambda : ast.Expr -> Bool
+isLambda e =
+	match e
+		ast.XBrackets inner _ => isLambda inner
+		ast.XLam _ _ _ => True
+		_ => False
+
+arguments : env.Ctx -> state.St -> [ast.Expr] -> [core.T] -> Result ([Arg], state.St) Str
+arguments ctx st args ts =
+	match (args, ts)
+		(a :: more, t :: rest) =>
+			if isLambda a then
+				let (cs, after) = arguments ctx st more rest ?
+				Ok (Later a t :: cs, after)
+			else
+				let c = infer ctx @st a t ?
+				let cs = arguments ctx @st more rest ?
+				Ok (Checked c :: cs, st)
+		_ => Ok ([], st)
+
+; An expression that may be a call, with all but its lambdas checked.
+called : env.Ctx -> state.St -> ast.Expr -> core.T -> Result (Call, state.St) Str
+called ctx st e want =
+	match e
+		ast.XBrackets inner _ => called ctx st inner want
+		ast.XCtor prefix name pos if not (binding.isBuiltin prefix name) => ctorApp ctx st prefix name [] pos want
+		ast.XApp (ast.XCtor prefix name at) args _ =>
+			if binding.isBuiltin prefix name then
+				env.errAt ctx at (name .. " takes no values")
+			else
+				ctorApp ctx st prefix name args at want
+		ast.XApp f args pos => apply ctx st f args pos want
+		_ =>
+			let c = infer ctx @st e want ?
+			Ok (Head c, st)
+
+apply : env.Ctx -> state.St -> ast.Expr -> [ast.Expr] -> Int -> core.T -> Result (Call, state.St) Str
+apply ctx st f args pos want =
+	let ft = state.fresh @st
+	let call = called ctx @st f ft ?
+	let (ts, ret) = peel ctx @st ft args (ft, list.length args, pos) [] ?
+	unify.expect ctx @st pos ret want ?
+	let cs = arguments ctx @st args ts ?
+	Ok (Apply call cs, st)
+
+ctorApp : env.Ctx -> state.St -> Str -> Str -> [ast.Expr] -> Int -> core.T -> Result (Call, state.St) Str
 ctorApp ctx st prefix name args pos want =
 	let c = env.ctorFind ctx prefix name pos ?
 	let (t, params) = binding.builtType ctx @st c.owner
@@ -111,15 +159,45 @@ ctorApp ctx st prefix name args pos want =
 	let taken = list.length c.fields
 	if given == taken then
 		unify.expect ctx @st pos t want ?
-		let cs = inferred.each infer ctx @st args ts ?
-		Ok (core.KCtor c.tag cs, st)
+		let cs = arguments ctx @st args ts ?
+		Ok (Made c.tag cs, st)
 	else if taken < given then
 		env.errAt ctx pos `{name} takes {str.show_int taken} values`
 	else
 		unify.expect ctx @st pos (ty.arrows (list.drop given ts) t) want ?
-		let cs = inferred.each infer ctx @st args (list.take given ts) ?
-		let value = ctorValue c.tag taken
-		Ok ((if args is [] then value else core.KApp value cs), st)
+		let cs = arguments ctx @st args (list.take given ts) ?
+		let value = Head (ctorValue c.tag taken)
+		Ok ((if args is [] then value else Apply value cs), st)
+
+; The lambdas of a call, those of the calls it is made of first, and the call itself.
+finish : env.Ctx -> state.St -> Call -> inferred.Inferred
+finish ctx st call =
+	match call
+		Head c => Ok (c, st)
+		Apply f args =>
+			let fc = finish ctx @st f ?
+			let cs = finishArgs ctx @st args ?
+			Ok (core.KApp fc cs, st)
+		Made tag args =>
+			let cs = finishArgs ctx @st args ?
+			Ok (core.KCtor tag cs, st)
+
+finishArgs : env.Ctx -> state.St -> [Arg] -> Result ([core.Core], state.St) Str
+finishArgs ctx st args =
+	match args
+		[] => Ok ([], st)
+		Checked c :: more =>
+			let (cs, after) = finishArgs ctx st more ?
+			Ok (c :: cs, after)
+		Later e t :: more =>
+			let c = infer ctx @st e t ?
+			let cs = finishArgs ctx @st more ?
+			Ok (c :: cs, st)
+
+whole : env.Ctx -> state.St -> ast.Expr -> core.T -> inferred.Inferred
+whole ctx st e want =
+	let (call, after) = called ctx st e want ?
+	finish ctx after call
 
 elements : env.Ctx -> state.St -> [ast.Expr] -> core.T -> inferred.Inferred
 elements ctx st items u =
@@ -168,7 +246,7 @@ infer ctx st e want =
 				unify.expect ctx @st pos (if unit then ty.tUnit else ty.tBool) want ?
 				Ok ((if unit then core.KNil else core.KInt (if name == "True" then 1 else 0)), st)
 			else
-				ctorApp ctx st prefix name [] pos want
+				whole ctx st e want
 		ast.XTuple items pos =>
 			let us = state.freshN @st (list.length items)
 			unify.expect ctx @st pos (ty.tupleOf us) want ?
@@ -182,12 +260,7 @@ infer ctx st e want =
 			let u = state.fresh @st
 			unify.expect ctx @st pos (ty.listOf u) want ?
 			elements ctx st items u
-		ast.XApp (ast.XCtor prefix name at) args _ =>
-			if binding.isBuiltin prefix name then
-				env.errAt ctx at (name .. " takes no values")
-			else
-				ctorApp ctx st prefix name args at want
-		ast.XApp f args pos => apply ctx st f args pos want
+		ast.XApp _ _ _ => whole ctx st e want
 		ast.XBin op a b pos => operators.binary infer ctx st op a b pos want
 		ast.XTry inner pos => operators.try_ infer ctx st inner pos want
 		ast.XField inner name pos =>

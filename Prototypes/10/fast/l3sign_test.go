@@ -123,6 +123,62 @@ func TestL3Signs(t *testing.T) {
 	}
 }
 
+// A lambda that is an argument is checked after the other arguments of the call, and of the calls it is made of.
+func TestL3LambdasLast(t *testing.T) {
+	t.Parallel()
+
+	const head = `use int
+use list
+pub type F a =
+	| F (a -> a) a
+type R = { x : Int }
+pub p : Positive
+p = 2
+ps : [Positive]
+ps = [p]
+two : (Int -> Int) -> Int -> Int
+two f n = f n
+`
+
+	compile := func(body string) error {
+		source := head + body + "\ntest ps == ps and two (\\n -> n) 1 == 1 and F (\\n -> n) 1 is F _ _ and (R { x = 1 }).x == 1 and int.value p == 2 and list.length [p] == 1\n"
+		_, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
+
+		return err
+	}
+
+	for _, body := range []string{
+		"pub g : [Positive]\ng =\n\tlet a = list.map (\\x -> x * 2) ps\n\ta",
+		"pub g : [Positive]\ng =\n\tlet a = ps |> list.map (\\x -> x * 2)\n\ta",
+		"pub g : [Positive]\ng =\n\tlet a = ps |> list.map (\\x -> x * 2) |> list.map (\\y -> y + 1)\n\ta",
+		"pub g : [Positive]\ng =\n\tlet a = (list.map (\\x -> x * 2)) ps\n\ta",
+		"pub g : [Positive]\ng =\n\tlet a = list.map ((\\x -> x * 2)) ps\n\ta",
+		"pub g : F Positive\ng =\n\tlet a = F (\\x -> x * 2) p\n\ta",
+		"pub g : F Positive\ng =\n\tlet a = p |> F (\\x -> x * 2)\n\ta",
+		"pub a : [Int]\na = [R { x = 1 }] |> list.map (\\r -> r.x)",
+		// What is expected of the whole call still comes first.
+		"pub a : Natural\na = list.fold (\\n x -> int.as_natural x + n) 0 ps",
+	} {
+		if err := compile(body); err != nil {
+			t.Errorf("%q: %v", body, err)
+		}
+	}
+
+	for _, c := range []struct{ body, want string }{
+		// Not an argument of a call that says more: the parameter is an Int.
+		{"pub g : [Positive]\ng =\n\tlet double = list.map (\\x -> x * 2)\n\tdouble ps", "expected"},
+		{"pub a : Positive\na = p |> (\\x -> x * 2)", "expected"},
+		// A number beside a lambda no longer learns its type from it.
+		{"pub g : Natural\ng =\n\tlet a = list.fold (\\n x -> int.as_natural x + n) 0 ps\n\ta", "there is no rule for Natural + Int"},
+		// The other arguments are reported first.
+		{"pub a : Int\na = two (\\n -> n .. \"\") True", "this is Bool"},
+	} {
+		if err := compile(c.body); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%q: %v, not %s", c.body, err, c.want)
+		}
+	}
+}
+
 // name + 1 matches a Natural above 0 and binds what is one less, wherever the pattern is.
 func TestL3Predecessor(t *testing.T) {
 	t.Parallel()

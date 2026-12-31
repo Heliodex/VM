@@ -133,13 +133,15 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 53. **Numbers.** *Chosen:* a character literal is an `Int` and never of a sign type. A number beside an operator takes a sign type only where one is expected or the other operand has one, and for `/` and `%` only the left operand counts, so that `i % 10` and `100 / p` stay usable as `Int`s. So `x > 0` is an error for `x : Positive`.
 
-54. **What is not known yet.** *Chosen:* an operand whose type is not found when it is reached is an `Int`, or a `NonZero` if it is a divisor. No second pass over lambda arguments.
+54. **What is not known yet.** *Chosen:* an operand whose type is not found when it is reached is an `Int`, or a `NonZero` if it is a divisor. See 60 for lambda arguments.
 
 55. **Names.** *Chosen:* `int.non_zero`, `int.natural`, `int.positive`, `int.value`, `int.as_natural`, `int.as_non_zero`. `int.value` takes any sign type by a class of the checker's own, which no signature can name; it does not take an `Int`.
 
 56. **Properties.** *Chosen:* the values of a sign type are those of `Int` with what is not of the type taken out: negatives are turned round and `0` becomes `1`.
 
 59. **One less.** *Resolved:* the user decided on the pattern `name + 1` or `_ + 1`, which matches a `Natural` above 0 and binds what is one less as a `Natural`, only with the number `1` and with spaces as for an operator (SPEC.md section 5). *Chosen:* only where the value is known to be a `Natural`, not a `Positive`, a `NonZero`, an `Int` or a type not yet found; it takes brackets where a constructor with values does, before `as` and as a constructor's value; `h + 1 :: t` is `(h + 1) :: t`; after `is` only `_ + 1`, as `is` binds nothing.
+
+60. **Lambdas last.** *Resolved:* the user decided that a call's lambda arguments are checked after its others, with the order of evaluation and the code made unchanged (SPEC.md section 5). *Chosen:* a call includes what a pipeline or brackets apply further to it; a constructor's values count; only an argument that is a lambda, brackets or not, is moved, not one holding a lambda, a record's field, or a lambda that is the function itself (`p |> (\\x -> x)`).
 
 ## Constants
 
