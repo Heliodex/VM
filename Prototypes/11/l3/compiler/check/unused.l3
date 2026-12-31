@@ -1,13 +1,13 @@
 ; What is not used, which is an error (../SPEC.md, "Unused things"). It runs when the whole program has passed every other check. Only what a file keeps to itself can be unused, so each file is looked at alone, from its syntax; only which record type a .field reads is taken from the checked program.
 use ast
-use binding
+use check/binding
 use core
-use env
+use check/env
 use list
 use map
 use marks
 use str
-use ty
+use check/ty
 
 ; What a piece of code refers to, each name with True, and the unused things found in it, each where it is. names holds locals and the file's top-level values; a local's entry is False once its scope has been left. ctors holds the constructors and records named, built those that an expression makes a value of, and reads each record.field that a pattern takes.
 type Refs = {

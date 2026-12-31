@@ -3,7 +3,7 @@ use core
 use list
 use map
 use str
-use ty
+use check/ty
 
 ; An unknown: open, with the classes it must have, or bound.
 pub(all) type Bind =

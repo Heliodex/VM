@@ -4,8 +4,8 @@ use code
 use core
 use list
 use map
-use pattern_code as pc
-use tree
+use lower/pattern_code as pc
+use lower/tree
 
 ; What follows an expression that has a ?: it takes the value and the next free temporary.
 alias K = tree.I -> Int -> tree.I

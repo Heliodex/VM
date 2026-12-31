@@ -1,8 +1,8 @@
 ; The values that are built into three files of the library.
 use core
-use env
+use check/env
 use map
-use ty
+use check/ty
 
 ; A new top-level value with this code and line.
 pub addCore : env.Env -> core.Core -> Int -> env.Env

@@ -1,5 +1,5 @@
 ; The one token at the start of a text: what it is, what follows it, and how many characters it takes.
-use chars
+use lex/chars
 use list
 use token as tok
 

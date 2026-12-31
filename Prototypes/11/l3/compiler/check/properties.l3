@@ -1,15 +1,15 @@
 ; The tests of a file, and for a property what its values are made from.
 use ast
 use core
-use env
-use infer
+use check/env
+use check/infer
 use list
 use map
-use resolve
+use check/resolve
 use str
-use state
-use ty
-use unify
+use check/state
+use check/ty
+use check/unify
 
 bareAll : [core.T] -> Result ~ Str
 bareAll match

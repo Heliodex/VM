@@ -2,8 +2,8 @@
 use ast
 use list
 use marks
-use patterns
-use stream
+use parse/patterns
+use parse/stream
 use token as tok
 
 pub expr : [tok.Tok] -> stream.Parsed ast.Expr

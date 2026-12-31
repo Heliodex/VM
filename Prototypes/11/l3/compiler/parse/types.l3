@@ -1,7 +1,7 @@
 ; The types of signatures, declarations and properties.
 use ast
 use list
-use stream
+use parse/stream
 use token as tok
 
 pub type_ : [tok.Tok] -> stream.Parsed ast.Syn

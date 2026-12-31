@@ -1,15 +1,15 @@
 ; The binary operators and ?.
 use ast
 use core
-use env
-use inferred
+use check/env
+use check/inferred
 use list
 use map
 use option
-use rewrite
-use state
-use ty
-use unify
+use check/rewrite
+use check/state
+use check/ty
+use check/unify
 
 pub prelude : env.Ctx -> Str -> core.Core
 prelude ctx name =

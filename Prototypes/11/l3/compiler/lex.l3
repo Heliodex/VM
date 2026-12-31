@@ -1,9 +1,9 @@
 ; The tokenizer and layout of L3, the first stage of the compiler: the source to Ok of the tokens, or Err of a message.
-use chars
-use layout
+use lex/chars
+use lex/layout
 use str
 use token as tok
-use token_reader as reader
+use lex/reader
 
 ; Where the reading is. fresh is whether no token of this line has been read, and indent is the tabs the line starts with.
 type Cursor = { at : tok.Place, state : layout.State, fresh : Bool, indent : Int, spaced : Bool }

@@ -1,11 +1,11 @@
 ; The types and aliases of a file: first every name, then what each stands for.
 use ast
 use core
-use env
+use check/env
 use list
 use map
-use resolve
-use ty
+use check/resolve
+use check/ty
 
 ; The environment with a type's name in it, without what it is.
 add : env.Ctx -> Int -> Str -> [Str] -> env.TDef -> Int -> Result env.Ctx Str

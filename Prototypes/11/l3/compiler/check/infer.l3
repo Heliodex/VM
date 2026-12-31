@@ -1,20 +1,20 @@
 ; Expressions: each is checked against the type it must have, and becomes a core expression.
 use ast
-use binding
+use check/binding
 use core
-use env
-use inferred
+use check/env
+use check/inferred
 use list
 use map
 use marks
-use matching
-use operators
-use records
-use state
-use stating
+use check/matching
+use check/operators
+use check/records
+use check/state
+use check/stating
 use str
-use ty
-use unify
+use check/ty
+use check/unify
 
 ; A use of a top-level value.
 global : env.Ctx -> state.St -> env.GVal -> Int -> core.T -> inferred.Inferred

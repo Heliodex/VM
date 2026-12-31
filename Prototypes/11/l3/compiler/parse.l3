@@ -1,12 +1,12 @@
 ; The parser of L3, the second stage of the compiler: the tokens to Ok of the declarations, in the order of the file, or Err of a message. The tokens are first cut into one piece for each declaration.
 use ast
-use exprs
+use parse/exprs
 use list
 use marks
-use patterns
-use stream
+use parse/patterns
+use parse/stream
 use token as tok
-use types
+use parse/types
 
 ; The value, when nothing is left of the declaration.
 done : [tok.Tok] -> a -> Result a Str

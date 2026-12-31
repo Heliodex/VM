@@ -1,16 +1,16 @@
 ; A let or a line whose value is a marked call: @st passes st, and binds it again to what the call gives back. It is checked as let (value, st) = f st x is, but that st may be bound again. Where a marked call may be is for the parser to check (marks.l3).
 use ast
-use binding
+use check/binding
 use core
-use cover
-use env
-use inferred
+use check/cover
+use check/env
+use check/inferred
 use list
 use map
 use marks
-use state
-use ty
-use unify
+use check/state
+use check/ty
+use check/unify
 
 ; How often the arguments name this local.
 uses : Str -> [ast.Expr] -> Int

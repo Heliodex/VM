@@ -1,16 +1,16 @@
 ; Patterns as the checker takes them: each is checked against the type it must have, gives its names numbers, and becomes a core pattern.
 use ast
 use core
-use cover
-use env
-use joined
+use check/cover
+use check/env
+use check/joined
 use list
 use map
-use rewrite
-use state
+use check/rewrite
+use check/state
 use str
-use ty
-use unify
+use check/ty
+use check/unify
 
 ; The names a pattern has bound: those so far and their number, and in an alternative after the first, what the first bound.
 pub(all) type Names = { cur : Map Str (Int, core.T), count : Int, later : Bool, first : Map Str (Int, core.T) }

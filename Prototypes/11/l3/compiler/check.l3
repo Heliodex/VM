@@ -1,16 +1,16 @@
 ; The checker of L3, the third stage of the compiler. The input is the files of a program, each after those it uses, the prelude first; the file that was compiled is last. The output is Ok of the checked program, with names resolved and types gone, or Err of the first mistake.
 use ast
-use builtins
+use check/builtins
 use core
-use cycles
-use definitions
-use env
+use check/cycles
+use check/definitions
+use check/env
 use list
 use map
-use properties
-use typedecls
-use ty
-use unused
+use check/properties
+use check/typedecls
+use check/ty
+use check/unused
 
 uses : env.Ctx -> [ast.Decl] -> Map Str Str -> Result (Map Str Str) Str
 uses ctx ds found =

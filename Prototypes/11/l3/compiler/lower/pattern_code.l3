@@ -3,7 +3,7 @@ use core
 use list
 use option
 use str
-use tree
+use lower/tree
 
 ; A pattern's test: none when everything matches.
 pub(all) type Test =

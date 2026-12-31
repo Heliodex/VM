@@ -1,14 +1,14 @@
 ; Fields: reading one, building a record and copying one with changes.
 use ast
 use core
-use env
-use inferred
+use check/env
+use check/inferred
 use list
 use map
 use option
-use state
-use ty
-use unify
+use check/state
+use check/ty
+use check/unify
 
 ; Whether a file's own type has this key.
 ownType : env.Ctx -> Str -> Bool

@@ -1,11 +1,11 @@
 ; Written types, as the checker's types.
 use ast
 use core
-use env
+use check/env
 use list
 use map
 use str
-use ty
+use check/ty
 
 ; vars is the variables allowed, or any when any holds. seen is the aliases being expanded.
 pub resolve : env.Ctx -> ast.Syn -> [Str] -> Bool -> [Str] -> Result core.T Str

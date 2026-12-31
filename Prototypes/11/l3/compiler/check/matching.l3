@@ -1,14 +1,14 @@
 ; let, match and is: what takes a pattern.
 use ast
-use binding
+use check/binding
 use core
-use cover
-use env
-use inferred
+use check/cover
+use check/env
+use check/inferred
 use list
-use state
-use ty
-use unify
+use check/state
+use check/ty
+use check/unify
 
 ; The value is checked first, so that the pattern's names have known types.
 pub letting : inferred.Infer -> env.Ctx -> state.St -> ast.Pat -> ast.Expr -> ast.Expr -> core.T -> inferred.Inferred

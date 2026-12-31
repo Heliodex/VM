@@ -1,16 +1,16 @@
 ; The top-level values of a file: every signature first, then each body on its own.
 use ast
-use binding
+use check/binding
 use core
-use env
-use infer
+use check/env
+use check/infer
 use list
 use map
 use option
-use resolve
-use state
-use ty
-use unused
+use check/resolve
+use check/state
+use check/ty
+use check/unused
 
 ; A signature's classes, as (variable, class).
 classes : env.Ctx -> [(Str, Str, Int)] -> [Str] -> Result [(Str, Str)] Str

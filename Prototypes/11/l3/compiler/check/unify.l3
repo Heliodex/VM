@@ -1,12 +1,12 @@
 ; Unification and the classes a type must have. An unknown remembers the classes asked of it, and they are asked of what it is bound to.
 use core
-use env
+use check/env
 use list
 use map
 use option
-use state
+use check/state
 use str
-use ty
+use check/ty
 
 why : Str -> Str -> Str
 why class what =
