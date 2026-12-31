@@ -283,12 +283,12 @@ func TestMapPrimitives(t *testing.T) {
 	}
 
 	for name, body := range map[string]*Node{
-		"not a map":           lookup(lit(NIL), lit(Small(1))),
+		"not a map":            lookup(lit(NIL), lit(Small(1))),
 		"a function looked up": lookup(empty, ref(d[0])),
-		"entries of no map":   op(primEntries, lit(NIL)),
-		"a map as a key":      op(primPut, empty, empty, lit(NIL)),
-		"a function as a key": op(primPut, empty, ref(d[0]), lit(NIL)),
-		"a function inside":   op(primEq, op(primPut, empty, lit(Small(1)), ref(d[0])), op(primPut, empty, lit(Small(1)), lit(NIL))),
+		"entries of no map":    op(primEntries, lit(NIL)),
+		"a map as a key":       op(primPut, empty, empty, lit(NIL)),
+		"a function as a key":  op(primPut, empty, ref(d[0]), lit(NIL)),
+		"a function inside":    op(primEq, op(primPut, empty, lit(Small(1)), ref(d[0])), op(primPut, empty, lit(Small(1)), lit(NIL))),
 	} {
 		// One at a time: they share the table, to which "a function inside" refers.
 		t.Run(name, func(t *testing.T) {
