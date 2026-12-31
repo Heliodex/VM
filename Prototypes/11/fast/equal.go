@@ -1,38 +1,46 @@
 package fast
 
+import "slices"
+
+// valuePair is two values that are still to be compared.
+type valuePair struct {
+	a, b Value
+}
+
 // deepEqual compares two values, and gives whether they are the same, or an error message when the comparison reaches a value it cannot compare. It visits the heads and the tails in order, and stops at the first difference, so a value after the difference is not reached.
 //
 // Two values are the same when they have the same kind and the same contents: integers by value, nil, cells by head and tail, constructors by tag and payload, maps by their keys and values. A function is an error when the walk reaches it: it has no a comparison that is well defined on the values it stands for.
 //
-// The walk is a loop over tails, so a long list uses no more Go stack than a short one.
+// What is still to be compared is kept in a slice, not on Go's stack, so values of any depth can be compared.
 func deepEqual(a, b Value) (bool, string) {
+	// Most comparisons need no more room than this.
+	var room [8]valuePair
+
+	todo := room[:0]
+
 	for {
-		if KindOf(a) == 3 {
-			return false, "equal of a function"
-		}
-
-		if KindOf(b) == 3 {
-			return false, "equal of a function"
-		}
-
 		ka, kb := KindOf(a), KindOf(b)
+
+		if ka == 3 || kb == 3 {
+			return false, "equal of a function"
+		}
+
 		if ka != kb {
 			return false, ""
 		}
 
 		switch ka {
 		case 0:
-			return compare(a, b) == 0, ""
+			if compare(a, b) != 0 {
+				return false, ""
+			}
 		case 1:
-			return true, ""
 		case 2:
 			ca, cb := a.(*Cell), b.(*Cell)
+			todo = append(todo, {ca.Tail, cb.Tail})
+			a, b = ca.Head, cb.Head
 
-			if same, msg := deepEqual(ca.Head, cb.Head); msg != "" || !same {
-				return false, msg
-			}
-
-			a, b = ca.Tail, cb.Tail
+			continue
 		case 5:
 			ca, cb := a.(*Con), b.(*Con)
 			if ca.Tag != cb.Tag {
@@ -40,30 +48,44 @@ func deepEqual(a, b Value) (bool, string) {
 			}
 
 			a, b = ca.Payload, cb.Payload
+
+			continue
 		case 7:
-			return equalMaps(a.(*Map), b.(*Map))
+			ma, mb := a.(*Map), b.(*Map)
+			if ma.Len() != mb.Len() {
+				return false, ""
+			}
+
+			// The values are put on the slice so that they come off it in increasing order of their keys, whatever the shapes of the trees. A key that b lacks is a pair of no values, which ends the walk when it is reached.
+			from := len(todo)
+
+			ma.Each(func(key, val Value) bool {
+				other, ok := mb.Get(key)
+				if !ok {
+					todo = append(todo, {})
+					return false
+				}
+
+				todo = append(todo, {val, other})
+
+				return true
+			})
+			slices.Reverse(todo[from:])
 		default:
 			panic("fast: a value of no kind")
 		}
-	}
-}
 
-// equalMaps compares two maps in increasing order of their keys, whatever the shapes of their trees.
-func equalMaps(a, b *Map) (same bool, msg string) {
-	if a.Len() != b.Len() {
-		return false, ""
-	}
-
-	same = a.Each(func(key, val Value) bool {
-		other, ok := b.Get(key)
-		if !ok {
-			return false
+		if len(todo) == 0 {
+			return true, ""
 		}
 
-		ok, msg = deepEqual(val, other)
+		next := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
 
-		return ok
-	})
+		if next.a == nil {
+			return false, ""
+		}
 
-	return same, msg
+		a, b = next.a, next.b
+	}
 }

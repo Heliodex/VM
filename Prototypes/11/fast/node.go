@@ -20,6 +20,8 @@ type (
 		Def *Def
 		Index, Tag int
 		Kids []*Node
+		// simple is set on a node that eval.go may evaluate by Go's recursion (mark).
+		simple bool
 	}
 )
 

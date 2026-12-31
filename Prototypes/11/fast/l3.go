@@ -124,7 +124,7 @@ func (c *L3Compiled) RunTest(i int) (o Outcome, values string, machine bool) {
 		o = runWithin(c.Program, input, late)
 	} else {
 		o, values, machine = p.run(late, func(args []Value) Outcome {
-			return runRecursive(c.Program, late, func(r *recRun) Value {
+			return runMachine(c.Program, late, func(r *runState) Value {
 				// The entry gives the property's function, which takes the values.
 				f := r.apply(c.Program.Defs[c.Program.Entry].fn, {input})
 

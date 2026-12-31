@@ -48,6 +48,7 @@ Run from this folder:
 | --- | --- |
 | `go test ./...` | everything that is not asked for by name, on every processor |
 | `go run ./cmd/p11 -timeout 30s file.l3` | the tests of a program, with 30 seconds each rather than 10 |
+| `go run ./cmd/p11 -stack-mb 4096 file.l3 input` | a run whose stack may hold 4 GB, rather than 1 |
 | `P11_SAME_FULL=1 go test -run SameAs` | the comparison with Prototype 10 on every recorded case and many more generated programs |
 | `P11_MEASURE=1 go test -count=1 -run Measure -v` | time and allocations on the self-compile, words and json; with `-tags p11count`, steps too |
 

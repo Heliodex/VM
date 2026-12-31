@@ -153,6 +153,9 @@ func (c l3Case) outcome(tb testing.TB, cache *Cache) string {
 		return l3Refusal(err)
 	}
 
+	// What is recorded must not depend on the clock, so a test that ends has much longer than usual, for a loaded machine.
+	compiled.Limit = time.Minute
+
 	if c.Limit > 0 {
 		compiled.Limit = time.Duration(c.Limit) * time.Millisecond
 	}
@@ -213,10 +216,8 @@ func (c l3Case) outcome(tb testing.TB, cache *Cache) string {
 		late, stop := startClock(compiled.Limit)
 		defer stop()
 
-		o := runRecursive(p, late, func(r *recRun) Value {
-			v, _ := r.eval(p.Defs[p.Entry].Body, {Small(0)}, false)
-
-			return v
+		o := runMachine(p, late, func(r *runState) Value {
+			return r.eval(p.Defs[p.Entry].Body, {Small(0)})
 		})
 
 		if o.Status != "value" {

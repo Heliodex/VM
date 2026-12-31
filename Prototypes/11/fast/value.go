@@ -120,6 +120,26 @@ func letDepth(n *Node) int {
 func (d *Def) setBody(body *Node) {
 	d.Body = body
 	d.Slots = d.Arity + letDepth(body)
+
+	mark(body)
+}
+
+// mark sets simple on the nodes that may be evaluated by Go's recursion: those that call nothing, compute no top-level value and are at most maxHeight tall. It gives the height of n, or more than maxHeight when n is not simple.
+func mark(n *Node) int {
+	height := 1
+
+	for _, k := range n.Kids {
+		height = max(height, mark(k)+1)
+	}
+
+	if n.Op == OpCall || n.Op == OpGlobal && n.Def.Arity == 0 {
+		height = maxHeight + 1
+	}
+
+	height = min(height, maxHeight+1)
+	n.simple = height <= maxHeight
+
+	return height
 }
 
 // strOf is the Str whose code points are the list.

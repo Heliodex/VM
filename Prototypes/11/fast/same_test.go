@@ -16,7 +16,7 @@ import (
 	p10 "proto10/fast"
 )
 
-// Prototype 10 is the second implementation: the same L3 programs are compiled and run on both, and must give the same refusals, the same results of their tests, the same output of main and the same error messages. Steps and memory are not compared. Where the two are meant to differ, what differs is named here, left out, and counted: a test or a run of main that fuel stopped on Prototype 10, or time on this one, as only one of them has each. P11_SAME_FULL=1 takes every recorded case and many more generated ones.
+// Prototype 10 is the second implementation: the same L3 programs are compiled and run on both, and must give the same refusals, the same results of their tests, the same output of main and the same error messages. Steps and memory are not compared. Where the two are meant to differ, what differs is named here, left out, and counted: a test or a run of main that fuel stopped on Prototype 10, or time on this one, as only one of them has each, or that either stopped for its depth, which they bound differently. P11_SAME_FULL=1 takes every recorded case and many more generated ones.
 //
 // It cannot check what only Prototype 11 has, and a mistake that both share passes.
 
@@ -39,7 +39,7 @@ type sameRun struct {
 
 // sameStopped is whether a run was stopped by what only one of the two has.
 func sameStopped(status string) bool {
-	return status == "out_of_fuel" || status == "timeout"
+	return status == "out_of_fuel" || status == "timeout" || status == "host_limit"
 }
 
 // sameName makes a message of Prototype 10 name this command.
@@ -346,7 +346,7 @@ func TestSameAsPrototype10(t *testing.T) {
 
 	s.workers.wait()
 
-	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel or time stopped", s.compared, s.accepted, s.apart)
+	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time or depth stopped", s.compared, s.accepted, s.apart)
 
 	if s.accepted < generated/3 {
 		t.Errorf("only %d accepted programs are compared", s.accepted)

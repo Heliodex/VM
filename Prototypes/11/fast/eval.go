@@ -3,29 +3,44 @@ package fast
 import (
 	"fmt"
 	"sync/atomic"
+	"unsafe"
 )
 
-// The evaluator. A node is evaluated by a call, and its value is returned, so the Go stack holds the forms that are waiting: an operand is evaluated before the operation, as the spec's order says (../../10/SPEC.md section 3). Steps are only counted when measuring (counters.go). A run may have a time limit, which is looked at when a function or a top-level value is entered: nothing else repeats. Errors and running out of time end the run by a panic, which Run and RunBody recover.
+// The evaluator. The machine keeps its own stack of what waits for a value (ks) beside a stack of the parts already evaluated (vs), so how deep a program recurses is bounded by StackLimit and not by Go's stack. The parts of a form are evaluated in the order written (../SPEC.md section 3.2). Errors, running out of time and running out of stack end the run by a panic, which Run and RunBody recover.
 //
-// A call in tail position is not a recursion: its body returns the call to a loop (runBody), which applies it, so a loop of any length uses the Go stack of one call.
+// A call whose value is the value of the body that makes it finds that body's mark on top of the stack, and takes its place, so a loop of any length uses the stack of one call.
 //
-// The depth of nested evaluations is limited (MaxNesting): a run that goes deeper ends with the status "host_limit", which the spec does not have, rather than with the Go stack overflowing.
+// A node that calls nothing and is not tall (Node.simple) is evaluated by Go's own recursion (quick), which is faster, and is bounded by the node's height.
+//
+// Steps are only counted when measuring (counters.go). A run may have a time limit, which is looked at when a function or a top-level value is entered: nothing else repeats.
 type (
-	// recRun is one run: its steps, the flag that its time is over, its depth of nested evaluations, the operands on vs, and the tail call a body returns (tailFv, tailArgs).
-	recRun struct {
+	// runState is one run: its steps, the flag that its time is over, its two stacks, and what it has computed.
+	runState struct {
 		steps int64
 		late *atomic.Bool
-		depth int
 		vs []Value
-		tailFv Value
-		tailArgs []Value
+		// ks is the top of the stack of what waits, and under the chunks below it, each of chunk entries, so that a deep stack is never copied. ks is empty only when the whole stack is. spare is a chunk that was emptied, kept for the next time.
+		ks, spare []cont
+		under [][]cont
+		// held is the bytes of the frames and extra arguments that the entries of ks hold, and limit is StackLimit.
+		held, limit int64
 		// frames is the pool of frames no body uses any more, by their length (see getFrame).
 		frames [maxPooledFrame][][]Value
 		// values are the top-level values computed so far, by their definition's number, and busy marks those being computed.
 		values []Value
 		busy []bool
-		// active is the definitions whose bodies are running, the innermost last. A tail call replaces the last.
-		active []*Def
+	}
+
+	// cont is something that waits for a value.
+	cont struct {
+		// env is the frame of node, the frame of a body (kBody), or the arguments still to apply (kExtra).
+		env []Value
+		node *Node
+		// def is the definition of a body or of a top-level value.
+		def *Def
+		// next is the number of the part being evaluated (kParts).
+		next int32
+		kind uint8
 	}
 
 	// stopRun is the panic that ends a run with an outcome other than a value.
@@ -35,14 +50,27 @@ type (
 )
 
 const (
+	// The kinds of cont: an if, let or con waiting for its first part; a call or primitive waiting for one of its parts; a body being evaluated; a call that was given more arguments than the function takes; a top-level value being computed.
+	kFirst uint8 = iota
+	kParts
+	kBody
+	kExtra
+	kStore
+	// chunk is how many entries of the stack are kept together.
+	chunk = 1 << 12
 	// maxAt is the most functions a run that stops reports.
 	maxAt = 4
-	// maxPooledFrame is the longest frame that is recycled; a longer one is left to the collector.
+	// maxPooledFrame is the longest frame that is recycled; a longer one is left to the collector. maxPooled is the most frames of one length that are kept.
 	maxPooledFrame = 32
+	maxPooled = 1024
+	// maxHeight is the tallest node that is evaluated by Go's recursion.
+	maxHeight = 16
+	contSize = int64(unsafe.Sizeof(cont{}))
+	valueSize = int64(unsafe.Sizeof(Value(nil)))
 )
 
-// MaxNesting is the deepest a run may nest its evaluations (a form inside a form, a call inside a call). It bounds the Go stack: a nested evaluation takes about a kilobyte of it, and the default Go stack is one gigabyte. A run that goes deeper ends with the status "host_limit".
-var MaxNesting = 400_000
+// StackLimit is the most bytes the stack of a run may hold: what waits for a value, the parts evaluated, and the frames and extra arguments of the calls that wait. A run that goes over it ends with the status "host_limit". The values themselves are not counted.
+var StackLimit int64 = 1 << 30
 
 // partial gives the function of def with the arguments it has, when they are fewer than its arity. It is not an entry, so it costs nothing.
 func partial(def *Def, have, args []Value) Value {
@@ -61,30 +89,36 @@ func partial(def *Def, have, args []Value) Value {
 }
 
 // at is the functions the run is in whose lines are known, the innermost first, each line once.
-func (r *recRun) at() (out []*Def) {
+func (r *runState) at() (out []*Def) {
 	seen := map[int]bool{}
+	ks := r.ks
 
-	for i := len(r.active) - 1; i >= 0 && len(out) < maxAt; i-- {
-		d := r.active[i]
-		if d.Line > 0 && !seen[d.Line] {
-			seen[d.Line] = true
+	for n := len(r.under); ; n-- {
+		for i := len(ks) - 1; i >= 0 && len(out) < maxAt; i-- {
+			if d := ks[i].def; ks[i].kind == kBody && d.Line > 0 && !seen[d.Line] {
+				seen[d.Line] = true
 
-			out = append(out, d)
+				out = append(out, d)
+			}
 		}
-	}
 
-	return out
+		if n == 0 {
+			return out
+		}
+
+		ks = r.under[n-1]
+	}
 }
 
 // charge counts the step of a form or an entry, when measuring.
-func (r *recRun) charge() {
+func (r *runState) charge() {
 	if counting {
 		r.steps++
 	}
 }
 
 // enter is the entry of a function or of a top-level value: the run ends if its time is over.
-func (r *recRun) enter() {
+func (r *runState) enter() {
 	if r.late.Load() {
 		panic(stopRun{
 			o: {
@@ -97,14 +131,14 @@ func (r *recRun) enter() {
 	r.charge()
 }
 
-func (r *recRun) fail(msg string) {
+func (r *runState) fail(msg string) {
 	panic(stopRun{
 		o: fail(msg, r.steps),
 	})
 }
 
 // argOf gives the value of an argument: its slot in the frame.
-func (r *recRun) argOf(node *Node, env []Value) Value {
+func (r *runState) argOf(node *Node, env []Value) Value {
 	if node.Index < 0 || node.Index >= len(env) {
 		r.fail(fmt.Sprintf("no slot %d in the frame", node.Index))
 	}
@@ -113,7 +147,7 @@ func (r *recRun) argOf(node *Node, env []Value) Value {
 }
 
 // getFrame gives a frame of n slots, from the pool when there is one. Its slots are not cleared: the caller writes all of them.
-func (r *recRun) getFrame(n int) []Value {
+func (r *runState) getFrame(n int) []Value {
 	if n < maxPooledFrame {
 		if p := r.frames[n]; len(p) > 0 {
 			f := p[len(p)-1]
@@ -126,7 +160,7 @@ func (r *recRun) getFrame(n int) []Value {
 	return make([]Value, n)
 }
 
-func (r *recRun) makeFrame(def *Def, have, args []Value) (slots, extra []Value) {
+func (r *runState) makeFrame(def *Def, have, args []Value) (slots, extra []Value) {
 	from := def.Arity - len(have)
 	slots = r.getFrame(max(def.Arity, def.Slots))[:def.Arity]
 
@@ -140,9 +174,9 @@ func (r *recRun) makeFrame(def *Def, have, args []Value) (slots, extra []Value) 
 	return slots, extra
 }
 
-// putFrame gives a frame back to the pool. Its slots are cleared, so the pool keeps no value alive. A frame is given back once, by the body that owns it (runBody), when nothing refers to it any more.
-func (r *recRun) putFrame(f []Value) {
-	if n := cap(f); n < maxPooledFrame {
+// putFrame gives a frame back to the pool. Its slots are cleared, so the pool keeps no value alive. A frame is given back once, when its body's mark leaves the stack and nothing refers to it any more.
+func (r *runState) putFrame(f []Value) {
+	if n := cap(f); n < maxPooledFrame && len(r.frames[n]) < maxPooled {
 		f = f[:n]
 
 		clear(f)
@@ -151,173 +185,99 @@ func (r *recRun) putFrame(f []Value) {
 	}
 }
 
-// resolve gives the definition of a function value and the arguments it already has. A value that is not a function fails. It is charged nothing.
-func (r *recRun) resolve(fv Value) (*Def, []Value) {
-	if f, ok := fv.(*Fn); ok {
-		return f.Def, f.Args
+// push puts c on the stack.
+func (r *runState) push(c cont) {
+	if len(r.ks) == chunk {
+		r.under = append(r.under, r.ks)
+
+		if r.ks, r.spare = r.spare, nil; r.ks == nil {
+			r.ks = make([]cont, 0, chunk)
+		}
 	}
 
-	r.fail("a call of a value that is not a function")
-
-	return nil, nil
+	r.ks = append(r.ks, c)
 }
 
-// global gives a definition's value: the function itself, or the top-level value, which is computed the first time it is used (an entry, so it costs a step) and kept for the rest of the run.
-func (r *recRun) global(def *Def) Value {
-	if def.Arity > 0 {
-		return def.fn
+// pop takes the top of the stack off, and keeps nothing it referred to.
+func (r *runState) pop() {
+	n := len(r.ks) - 1
+	r.ks[n] = cont{}
+	r.ks = r.ks[:n]
+
+	if n == 0 && len(r.under) > 0 {
+		last := len(r.under) - 1
+		r.spare, r.ks = r.ks, r.under[last]
+		r.under[last] = nil
+		r.under = r.under[:last]
 	}
-
-	if v := r.values[def.Index]; v != nil {
-		return v
-	}
-
-	if r.busy[def.Index] {
-		r.fail(fmt.Sprintf("the value of definition %d depends on itself", def.Index))
-	}
-
-	r.busy[def.Index] = true
-
-	r.enter()
-
-	v := r.runBody(def, nil)
-	r.values[def.Index] = v
-
-	return v
 }
 
-// eval gives the value of node in env. In tail position, a call is not applied: eval returns (nil, true) and sets tailFv and tailArgs, for runBody to apply. Each node is charged when it is entered, and a node nested too deep ends the run (MaxNesting).
-func (r *recRun) eval(node *Node, env []Value, tail bool) (Value, bool) {
-	r.depth++
-
-	if r.depth > MaxNesting {
+// room ends the run if the stack holds more than its limit. It is looked at when a body is entered: every recursion does that, and what one body adds is bounded by the program's size.
+func (r *runState) room() {
+	if int64(len(r.under)*chunk+len(r.ks))*contSize+int64(len(r.vs))*valueSize+r.held > r.limit {
 		panic(stopRun{
 			o: {
 				Status: "host_limit",
-				Message: fmt.Sprintf("the run nests its evaluations deeper than %d", MaxNesting),
+				Message: fmt.Sprintf("the run's stack is over its limit of %d MB; -stack-mb changes the limit", r.limit>>20),
 				Steps: r.steps,
 			},
 		})
 	}
+}
 
+// quick gives the value of a simple node, by Go's recursion.
+func (r *runState) quick(node *Node, env []Value) Value {
 	r.charge()
 
-	var (
-		v Value
-		t bool
-	)
-
 	switch node.Op {
 	case OpLit:
-		v = node.Lit
-	case OpArg:
-		v = r.argOf(node, env)
-	case OpGlobal:
-		v = r.global(node.Def)
-	case OpCall:
-		v, t = r.call(node, env, tail)
-	case OpCon:
-		v = r.conOf(node, env)
-	case OpIf:
-		v, t = r.ifOf(node, env, tail)
-	case OpLet:
-		v, t = r.letOf(node, env, tail)
-	case OpPrim:
-		v = r.prim(node, env)
-	default:
-		panic("the form is not one the machine knows")
-	}
-
-	r.depth--
-
-	return v, t
-}
-
-// conOf gives a constructor of the value of its child.
-func (r *recRun) conOf(node *Node, env []Value) Value {
-	v := r.operand(node.Kids[0], env)
-
-	return &Con{
-		Tag: node.Tag,
-		Payload: v,
-	}
-}
-
-// ifOf evaluates an if: its condition, then the branch it picks.
-func (r *recRun) ifOf(node *Node, env []Value, tail bool) (Value, bool) {
-	v := r.operand(node.Kids[0], env)
-	if !isInt(v) {
-		r.fail("if needs an integer condition")
-	}
-
-	if sign(v) != 0 {
-		return r.eval(node.Kids[1], env, tail)
-	}
-
-	return r.eval(node.Kids[2], env, tail)
-}
-
-// letOf evaluates a let: its value, then its body with the value in the frame.
-func (r *recRun) letOf(node *Node, env []Value, tail bool) (Value, bool) {
-	v := r.operand(node.Kids[0], env)
-
-	return r.eval(node.Kids[1], append(env, v), tail)
-}
-
-// operand gives the value of a node that is an operand (not in tail position). A leaf, a lit or an arg, is its own step and cannot nest, so it is read here, without the depth count of eval; any other node is evaluated by eval.
-func (r *recRun) operand(node *Node, env []Value) Value {
-	switch node.Op {
-	case OpLit:
-		r.charge()
 		return node.Lit
 	case OpArg:
-		r.charge()
 		return r.argOf(node, env)
+	case OpGlobal:
+		// Only a function is simple: there is nothing to compute.
+		return node.Def.fn
+	case OpPrim:
+		return r.primOn(node, env)
+	case OpCon:
+		return &Con{
+			Tag: node.Tag,
+			Payload: r.quick(node.Kids[0], env),
+		}
+	case OpIf:
+		if r.test(r.quick(node.Kids[0], env)) {
+			return r.quick(node.Kids[1], env)
+		}
+
+		return r.quick(node.Kids[2], env)
+	case OpLet:
+		v := r.quick(node.Kids[0], env)
+
+		return r.quick(node.Kids[1], append(env, v))
 	}
 
-	v, _ := r.eval(node, env, false)
-
-	return v
+	panic("the form is not one the machine knows")
 }
 
-// operands evaluates kids in order, onto the operand stack, and gives the window of their values. The window is valid until the stack is cut back below it.
-func (r *recRun) operands(kids []*Node, env []Value) []Value {
-	base := len(r.vs)
-
-	for _, a := range kids {
-		r.vs = append(r.vs, r.operand(a, env))
-	}
-
-	return r.vs[base:]
-}
-
-// call evaluates a call: its function, then its arguments. In tail position the call is returned to runBody, with its arguments (which it reads at once, before anything else is evaluated).
-func (r *recRun) call(node *Node, env []Value, tail bool) (Value, bool) {
-	base := len(r.vs)
-	fv := r.operand(node.Kids[0], env)
-	args := r.operands(node.Kids[1:], env)
-
-	if tail {
-		r.tailFv = fv
-		r.tailArgs = args
-		r.vs = r.vs[:base]
-
-		return nil, true
-	}
-
-	v := r.apply(fv, args)
-	r.vs = r.vs[:base]
-
-	return v, false
-}
-
-// prim evaluates a primitive on its operands.
-func (r *recRun) prim(node *Node, env []Value) Value {
-	// A primitive has at most three arguments, and does not keep the slice, so they are held on the Go stack rather than on the operand stack.
+// primOn evaluates a simple primitive.
+func (r *runState) primOn(node *Node, env []Value) Value {
+	// A primitive has at most three arguments, and does not keep the slice, so they are held on Go's stack.
 	var vals [3]Value
 
 	for i, kid := range node.Kids {
-		vals[i] = r.operand(kid, env)
+		// Most arguments are read here without a call.
+		switch kid.Op {
+		case OpLit:
+			r.charge()
+
+			vals[i] = kid.Lit
+		case OpArg:
+			r.charge()
+
+			vals[i] = r.argOf(kid, env)
+		default:
+			vals[i] = r.quick(kid, env)
+		}
 	}
 
 	res, msg := prim(node.Tag, vals[:len(node.Kids)])
@@ -328,78 +288,276 @@ func (r *recRun) prim(node *Node, env []Value) Value {
 	return res
 }
 
-// apply applies fv to args, not in tail position: the value of the call. The arguments are read before anything else is evaluated.
-func (r *recRun) apply(fv Value, args []Value) Value {
-	for {
-		def, have := r.resolve(fv)
-		if len(have)+len(args) < def.Arity {
-			return partial(def, have, args)
+// test is whether the condition of an if holds.
+func (r *runState) test(v Value) bool {
+	if x, ok := v.(Small); ok {
+		return x != 0
+	}
+
+	if !isInt(v) {
+		r.fail("if needs an integer condition")
+	}
+
+	return sign(v) != 0
+}
+
+// apply applies fv to args: the value of the call.
+func (r *runState) apply(fv Value, args []Value) Value {
+	return r.run(nil, nil, fv, args)
+}
+
+// eval gives the value of node in env.
+func (r *runState) eval(node *Node, env []Value) Value {
+	return r.run(node, env, nil, nil)
+}
+
+// run evaluates node in env or, when node is nil, applies fv to args, and everything that leads to, until the value is there. The stacks are empty when it starts.
+func (r *runState) run(node *Node, env []Value, fv Value, args []Value) (v Value) {
+	var (
+		i, base int
+		def, next *Def
+		have, slots, extra []Value
+		k *cont
+	)
+
+	if node == nil {
+		goto call
+	}
+
+descend:
+	// The value of node in env is wanted.
+	if node.simple {
+		v = r.quick(node, env)
+		goto ascend
+	}
+
+	r.charge()
+
+	switch node.Op {
+	case OpCall, OpPrim:
+		i = 0
+		goto parts
+	case OpIf, OpLet, OpCon:
+		if first := node.Kids[0]; first.simple {
+			v = r.quick(first, env)
+			goto first
 		}
 
-		slots, extra := r.makeFrame(def, have, args)
+		r.push({
+			kind: kFirst,
+			node: node,
+			env: env,
+		})
+		node = node.Kids[0]
+
+		goto descend
+	case OpGlobal:
+		def = node.Def
+
+		if def.Arity > 0 {
+			v = def.fn
+			goto ascend
+		}
+
+		if v = r.values[def.Index]; v != nil {
+			goto ascend
+		}
+
+		if r.busy[def.Index] {
+			r.fail(fmt.Sprintf("the value of definition %d depends on itself", def.Index))
+		}
+
+		r.busy[def.Index] = true
 
 		r.enter()
 
-		v := r.runBody(def, slots)
+		env = r.getFrame(max(def.Arity, def.Slots))[:0]
+		r.held += int64(cap(env)) * valueSize
+		r.push({
+			kind: kStore,
+			def: def,
+		})
+		r.push({
+			kind: kBody,
+			def: def,
+			env: env,
+		})
 
-		if len(extra) == 0 {
-			return v
+		r.room()
+
+		node = def.Body
+
+		goto descend
+	case OpLit:
+		v = node.Lit
+		goto ascend
+	case OpArg:
+		v = r.argOf(node, env)
+		goto ascend
+	}
+
+	panic("the form is not one the machine knows")
+
+first:
+	// v is the first part of the if, let or con node.
+	switch node.Op {
+	case OpIf:
+		if r.test(v) {
+			node = node.Kids[1]
+		} else {
+			node = node.Kids[2]
+		}
+	case OpLet:
+		env = append(env, v)
+		node = node.Kids[1]
+	default:
+		v = &Con{
+			Tag: node.Tag,
+			Payload: v,
 		}
 
-		// Over-applied: the function's result is applied to the rest.
-		fv, args = v, extra
+		goto ascend
+	}
+
+	goto descend
+
+parts:
+	// The parts of the call or primitive node before i are on vs.
+	for ; i < len(node.Kids); i++ {
+		kid := node.Kids[i]
+
+		if kid.simple {
+			r.vs = append(r.vs, r.quick(kid, env))
+			continue
+		}
+
+		r.push({
+			kind: kParts,
+			node: node,
+			env: env,
+			next: int32(i),
+		})
+		node = kid
+
+		goto descend
+	}
+
+	base = len(r.vs) - len(node.Kids)
+
+	if node.Op == OpPrim {
+		res, msg := prim(node.Tag, r.vs[base:])
+		if msg != "" {
+			r.fail(msg)
+		}
+
+		r.vs = r.vs[:base]
+		v = res
+
+		goto ascend
+	}
+
+	// The arguments are read before anything else is put on vs.
+	fv, args = r.vs[base], r.vs[base+1:]
+	r.vs = r.vs[:base]
+
+call:
+	// fv is applied to args.
+	if f, ok := fv.(*Fn); ok {
+		next, have = f.Def, f.Args
+	} else {
+		r.fail("a call of a value that is not a function")
+	}
+
+	if len(have)+len(args) < next.Arity {
+		v = partial(next, have, args)
+		goto ascend
+	}
+
+	slots, extra = r.makeFrame(next, have, args)
+
+	r.enter()
+
+	// A body whose mark is on top gives the value of this call as its own: this call takes its place.
+	if n := len(r.ks); n > 0 && r.ks[n-1].kind == kBody {
+		r.held -= int64(cap(r.ks[n-1].env)) * valueSize
+
+		r.putFrame(r.ks[n-1].env)
+		r.pop()
+	}
+
+	if extra != nil {
+		r.held += int64(len(extra)) * valueSize
+		r.push({
+			kind: kExtra,
+			env: extra,
+		})
+	}
+
+	r.held += int64(cap(slots)) * valueSize
+	r.push({
+		kind: kBody,
+		def: next,
+		env: slots,
+	})
+
+	r.room()
+
+	node, env = next.Body, slots
+
+	goto descend
+
+ascend:
+	// v is what the top of ks waits for.
+	if len(r.ks) == 0 {
+		return v
+	}
+
+	k = &r.ks[len(r.ks)-1]
+
+	switch k.kind {
+	case kFirst:
+		node, env = k.node, k.env
+
+		r.pop()
+
+		goto first
+	case kParts:
+		node, env, i = k.node, k.env, int(k.next)+1
+
+		r.pop()
+
+		r.vs = append(r.vs, v)
+
+		goto parts
+	case kBody:
+		r.held -= int64(cap(k.env)) * valueSize
+
+		r.putFrame(k.env)
+		r.pop()
+
+		goto ascend
+	case kExtra:
+		// The function's result is applied to the rest.
+		fv, args = v, k.env
+		r.held -= int64(len(args)) * valueSize
+
+		r.pop()
+
+		goto call
+	default:
+		r.values[k.def.Index] = v
+
+		r.pop()
+
+		goto ascend
 	}
 }
 
-// runBody gives the value of def's body in its frame. A tail call the body makes is applied here, in a loop; a call that is over-applied is applied to its rest after its function's body. runBody owns its frame: it gives the frame back to the pool when the frame is done with.
-func (r *recRun) runBody(def *Def, frame []Value) Value {
-	top := len(r.active)
-	r.active = append(r.active, def)
-
-	for {
-		if v, tail := r.eval(def.Body, frame, true); !tail {
-			r.putFrame(frame)
-
-			r.active = r.active[:top]
-
-			return v
-		}
-
-		// The arguments of the tail call are read from the operands, not from the frame, so the frame is done with once they are read.
-		fv, args := r.tailFv, r.tailArgs
-		r.tailFv, r.tailArgs = nil, nil
-		next, have := r.resolve(fv)
-
-		if len(have)+len(args) < next.Arity {
-			res := partial(next, have, args)
-
-			r.putFrame(frame)
-
-			r.active = r.active[:top]
-
-			return res
-		}
-
-		slots, extra := r.makeFrame(next, have, args)
-
-		r.enter()
-		r.putFrame(frame)
-
-		if len(extra) > 0 {
-			r.active = r.active[:top]
-
-			return r.apply(r.runBody(next, slots), extra)
-		}
-
-		def, frame = next, slots
-		r.active[top] = def
-	}
-}
-
-// runRecursive runs f with a fresh run, and gives its outcome: a value, an error, a timeout or a host limit. The run ends with a timeout once late is set.
-func runRecursive(p *Program, late *atomic.Bool, f func(r *recRun) Value) (out Outcome) {
-	r := &recRun{
+// runMachine runs f with a fresh run, and gives its outcome: a value, an error, a timeout or a host limit. The run ends with a timeout once late is set.
+func runMachine(p *Program, late *atomic.Bool, f func(r *runState) Value) (out Outcome) {
+	r := &runState{
 		late: late,
+		limit: StackLimit,
 		values: make([]Value, len(p.Defs)),
 		busy: make([]bool, len(p.Defs)),
 	}

@@ -8,7 +8,8 @@ import (
 
 // A run that does not give a value says the lines of the functions it was in, the innermost first.
 func TestAt(t *testing.T) {
-	t.Parallel()
+	// Not beside the others, as the limit is every run's.
+	smallStack(t, 1<<20)
 
 	for name, c := range map[string]struct {
 		source, status string
@@ -26,8 +27,6 @@ func TestAt(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
 			compiled, err := compileL3(t, files(map[string]string{"a.l3": c.source}), "a.l3")
 			if err != nil {
 				t.Fatal(err)
