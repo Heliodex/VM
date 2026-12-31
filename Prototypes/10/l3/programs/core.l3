@@ -285,7 +285,7 @@ test list.nth 1 [1, 2] == Some 2 and list.nth 2 [1, 2] == None
 test list.sort [3, 1, 2, 1] == [1, 1, 2, 3]
 test list.sort_by (\a b -> a < b) [2, 1] == [1, 2]
 test list.sort_by (\(a, _) (b, _) -> a < b) [(1, "b"), (0, "c"), (1, "a")] == [(0, "c"), (1, "b"), (1, "a")]
-test str.of (str.chars "héllo") == "héllo" and str.length "héllo" == 5
+test str.of (str.chars "héllo") == Some "héllo" and str.length "héllo" == 5
 test str.join ", " ["a", "b", "c"] == "a, b, c" and str.join "," [] == "" and str.join "-" ["x"] == "x"
 test str.split ',' "a,b,,c" == ["a", "b", "", "c"]
 test str.lines "a\nb\n" == ["a", "b"] and str.lines "" == [] and str.lines "\n" == [""]

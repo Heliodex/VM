@@ -67,7 +67,7 @@ add environment path =
 			global environment "prelude:not" [] (ty.arrow ty.tBool ty.tBool) 1 (lambda [0] (core.KIf (core.KLocal 0) (core.KInt 0) (core.KInt 1)))
 		"str" =>
 			global @environment "str:chars" [] chars 1 (unary 11)
-			global environment "str:of" [] of 1 (unary 20)
+			global environment "str:pack" [] of 0 (unary 20)
 		"map" => mapFile environment
 		"int" => intFile environment
 		_ => environment

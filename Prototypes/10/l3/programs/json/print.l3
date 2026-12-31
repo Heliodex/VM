@@ -1,6 +1,7 @@
 ; Writes a JSON tree indented by two spaces, with a newline at the end. The output is built from its end: each function takes the text that follows and gives it with its own in front, so each code point is made once. Lists are walked from their reverses, in tail calls, so a long array does not nest the run.
 use json/value as v
 use list
+use option
 use str
 
 backOnto : [Int] -> [Int] -> [Int]
@@ -42,7 +43,7 @@ escape c rest =
 	let s = short c
 	if s != 0 then
 		'\\' :: s :: rest
-	else if c < 32 or c >= 55296 and c < 57344 then
+	else if c < 32 then
 		'\\' :: 'u' :: hex c 4 rest
 	else
 		c :: rest
@@ -94,4 +95,4 @@ members back ind rest =
 				_ => members others ind (',' :: '\n' :: line)
 
 pub print : v.Json -> Str
-print value = str.of (write value 0 ['\n'])
+print value = option.or_else "" (str.of (write value 0 ['\n']))

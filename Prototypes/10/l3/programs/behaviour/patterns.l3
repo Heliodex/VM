@@ -1,5 +1,6 @@
 ; Every kind of pattern. main classifies each line of its input.
 use list
+use option
 use str
 
 type Token =
@@ -42,7 +43,7 @@ show t =
 	match t
 		Number n => str.show_int n
 		Word w => w
-		Mark c => str.of [c]
+		Mark c => option.or_else "" (str.of [c])
 		Blank => ""
 
 ; Lists by their fronts and by their length.

@@ -44,7 +44,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 29. **"A type here may not hold a function or a type variable."** *Chosen:* none may be written anywhere in the type, even as an argument no constructor holds. A map key inside it must be `Key`.
 30. **What counts as failing.** `False`, a run-time error, out of fuel, or `host_limit`. Shrinking keeps only values that fail in the same way, so a `False` is not traded for an error.
 31. **How values are written.** As L3 would, except that a map, which has no literal, is `{key: value}`, and another file's constructor or record is written without the file's prefix.
-32. **The values.** A `Str` holds only Unicode code points, so no surrogates, though `str.of` can make one. Every property starts from the same seed, so one does not change with the others around it.
+32. **The values.** *Resolved:* the user decided that a `Str` holds only Unicode code points: `str.of` returns `Option Str`, `None` for a list with a negative number, one above 0x10FFFF or a surrogate (SPEC.md section 5). *Chosen:* noncharacters such as 0xFFFF are code points and are kept; `str.split` with a separator that is no code point splits nowhere. Every property starts from the same seed, so one does not change with the others around it.
 
 ## Commas
 

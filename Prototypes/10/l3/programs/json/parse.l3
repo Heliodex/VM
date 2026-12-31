@@ -2,6 +2,7 @@
 use json/string as jstring
 use json/value as v
 use list
+use option
 use str
 
 pub alias Error = ([Int], Str)
@@ -65,7 +66,7 @@ number l =
 	let (intAcc, intRest) = integer text sign ?
 	let (fracAcc, fracRest) = fraction intRest intAcc ?
 	let (expAcc, rest) = exponent fracRest fracAcc ?
-	Ok (v.JNum (str.of (list.reverse expAcc)), rest)
+	Ok (v.JNum (option.or_else "" (str.of (list.reverse expAcc))), rest)
 
 word : [Int] -> Str -> v.Json -> Read
 word l text value =

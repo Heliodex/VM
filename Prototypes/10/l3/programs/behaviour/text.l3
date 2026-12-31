@@ -1,5 +1,6 @@
 ; Strings and characters. main reverses each line and shifts its letters.
 use list
+use option
 use str
 
 shift : Int -> Int -> Int
@@ -16,7 +17,7 @@ turn first by c =
 	first + (c - first + by) % 26
 
 caesar : Int -> Str -> Str
-caesar by s = str.of (list.map (shift by) (str.chars s))
+caesar by s = option.or_else "" (str.of (list.map (shift by) (str.chars s)))
 
 test caesar 3 "Hello, World!" == "Khoor, Zruog!"
 test caesar -3 (caesar 3 "abcxyz") == "abcxyz"
@@ -25,7 +26,9 @@ test str.length "" == 0 and str.length "a\tb\n" == 4 and str.length "\\\"" == 2
 test str.chars "\t\n\r\0\\\"'" == [9, 10, 13, 0, 92, 34, 39]
 test '\t' == 9 and '\n' == 10 and '\r' == 13 and '\0' == 0 and '\\' == 92 and '\'' == 39 and '"' == 34
 test 'é' == 233 and str.chars "aé€😀" == [97, 233, 8364, 128512] and str.length "😀" == 1
-test str.of [72, 105] == "Hi" and str.of [] == ""
+test str.of [72, 105] == Some "Hi" and str.of [] == Some ""
+test str.of [-1] == None and str.of [55296] == None and str.of [57343] == None and str.of [1114112] == None
+test str.of [55295, 57344, 1114111] is Some _
 ; Order is by code points, and a prefix comes first.
 test "" < "a" and "Z" < "a" and "ab" < "b" and "a" < "aa" and "é" > "z" and not ("a" < "a")
 test "a" <= "a" and "b" >= "a" and "a" == "a" and "a" != "A"
@@ -37,7 +40,7 @@ test str.parse_int "007" == Ok 7 and str.parse_int "-0" == Ok 0 and str.parse_in
 test str.parse_int "1 " == Err "not a number" and str.parse_int "+1" == Err "not a number" and str.parse_int "1-" == Err "not a number"
 
 backwards : Str -> Str
-backwards s = s |> str.chars |> list.reverse |> str.of
+backwards s = s |> str.chars |> list.reverse |> str.of |> option.or_else ""
 
 pub main : Str -> Str
 main text = text |> str.lines |> list.map backwards |> list.map (caesar 1) |> str.join "|"

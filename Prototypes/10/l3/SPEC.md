@@ -352,7 +352,7 @@ let p = Point { x = 1, y = 2 }
   - The record being copied is evaluated once. Reading a field of it on the way does not count as reading the field (section 3).
 - Different records may share field names. A `.` or `with` needs the record's type to be known at that point, or it is an error.
 - `~` is the type with one value, which is also written `~`. It stands for "nothing to give", as in `Result ~ Str`, `Ok ~` or the set `Map Str ~`. As a pattern it matches every value of its type, so `let ~ = check x ?` is a `let`. It can be compared with `==` and `!=` and be a map key; it cannot be ordered. It is not the empty list, which is `[]`.
-- `Str` is as in L2. `str.chars` and `str.of` convert.
+- `Str` is as in L2: a list of Unicode code points, which are 0 to 0x10FFFF but for the surrogates, 0xD800 to 0xDFFF. `str.chars` gives the list, and `str.of` makes a `Str` of a list, or `None` if it holds any other number. There is no other way to a `Str` with one: a source file and the input of `main` must be UTF-8, or they are refused, and no escape writes a code point by its number.
 - `Map k v` is used through `map.empty`, `map.get m k`, which gives `Option v`, `map.has m k`, `map.put m k v` and `map.entries`.
 - `Option a` (`Some a`, `None`) and `Result a e` (`Ok a`, `Err e`) are built in.
 
@@ -533,7 +533,7 @@ add word counts =
 	match word
 		[] => counts
 		_ =>
-			let w = word |> list.reverse |> str.of
+			let w = word |> list.reverse |> str.of |> option.or_else ""
 			map.put counts w (1 + option.or_else 0 (map.get counts w))
 
 scan : [Int] -> [Int] -> Map Str Int -> Map Str Int
@@ -576,7 +576,7 @@ sort_by  : (a -> a -> Bool) -> [a] -> [a]
 
 ; str
 chars     : Str -> [Int]
-of        : [Int] -> Str
+of        : [Int] -> Option Str
 length    : Str -> Int
 join      : Str -> [Str] -> Str
 split     : Int -> Str -> [Str]

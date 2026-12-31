@@ -37,7 +37,8 @@ test fuel 100000: main "{\"é\": tru}" == Err "line 1, column 7: a value is miss
 test fuel 100000: main "\"abc" == Err "line 1, column 5: the string is never closed"
 test fuel 100000: main "[1]]" == Err "line 1, column 4: more text after the value"
 test fuel 100000: main "[true, false, null, 1e9]" == Ok "[\n  true,\n  false,\n  null,\n  1e9\n]\n"
-test fuel 100000: main "\"\\b\\f\\r\\u0000\\u001f\\ud800\"" == Ok "\"\\b\\f\\r\\u0000\\u001f\\ud800\"\n"
+test fuel 100000: main "\"\\b\\f\\r\\u0000\\u001f\"" == Ok "\"\\b\\f\\r\\u0000\\u001f\"\n"
+test fuel 100000: main "\"\\ud800\"" == Err "line 1, column 8: the string that ends here has half a surrogate pair"
 
 ; The tree with every number written as a JSON number is, since any Str can be made up for one.
 numbered : v.Json -> v.Json

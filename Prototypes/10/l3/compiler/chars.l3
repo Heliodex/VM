@@ -1,4 +1,10 @@
 ; Classes of characters, and the runs of characters that are skipped. A character is its code point.
+use option
+use str
+
+; A Str of characters that were read from a Str, so that there is no None to meet.
+pub str_of : [Int] -> Str
+str_of codes = option.or_else "" (str.of codes)
 
 pub isDigit : Int -> Bool
 isDigit c = c >= '0' and c <= '9'

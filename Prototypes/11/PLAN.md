@@ -107,7 +107,7 @@ Each step ends with `go test ./...` passing, the seed a fixed point, the recorde
 8. Packed strings, under the old seed's forms.
 9. String literals as constants.
 10. String primitives and the library on them; `ty.short` and `ty.isRigid`.
-11. `str.of` returning `Option Str`, if agreed. A language change, so outcomes change.
+11. `str.of` returning `Option Str`: decided, and done in Prototype 10.
 12. Maps: the lookup form first, then unwrap the values.
 13. Measure again; write `SPEC.md`, `DESIGN.md` and the README.
 
@@ -122,7 +122,7 @@ Each step ends with `go test ./...` passing, the seed a fixed point, the recorde
 
 ## Open questions
 
-1. Should `str.of` give `Option Str`? Suggested: yes. Today it accepts any integers. Surrogates could be encoded and keep their order, but negatives and values past 0x10FFFF cannot, so the alternative is a run-time error.
+1. **Decided:** `str.of` gives `Option Str`, `None` for a list with a number that is no code point (negative, above 0x10FFFF, or a surrogate), so a `Str` holds only code points. Done in Prototype 10. For Prototype 11 the packed form never has to hold anything else.
 2. Are the byte primitives for the library only, so that a program walks a string with `str.chars`? Suggested: yes for now. A way to walk a `Str` without a list would be a language change.
 3. Take the two cheap changes of step 5? Suggested: yes.
 4. Maps: build the lookup form, or drop the unwrapping? Suggested: build it, last, and drop it if it gains nothing.

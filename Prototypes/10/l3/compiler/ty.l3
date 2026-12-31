@@ -1,4 +1,5 @@
 ; Types and the names in them. A signature's variables are constants while its body is checked, named with a quote ("'a"), and are replaced by new unknowns where the definition is used.
+use chars
 use core
 use list
 use map
@@ -62,7 +63,7 @@ key path name = `{path}:{name}`
 lastPart : [Int] -> [Int] -> Str
 lastPart cs found =
 	match cs
-		[] => str.of (list.reverse found)
+		[] => chars.str_of (list.reverse found)
 		':' :: more => lastPart more []
 		c :: more => lastPart more (c :: found)
 

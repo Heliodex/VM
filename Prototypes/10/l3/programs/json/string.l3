@@ -75,7 +75,11 @@ body : [Int] -> [Int] -> Result (Str, [Int]) ([Int], Str)
 body l acc =
 	match l
 		[] => Err (l, "the string is never closed")
-		'"' :: rest => Ok (str.of (list.reverse acc), rest)
+		'"' :: rest =>
+			; Only a \u escape can have put here what is no code point: a surrogate without its pair.
+			match str.of (list.reverse acc)
+				Some s => Ok (s, rest)
+				None => Err (l, "the string that ends here has half a surrogate pair")
 		c :: _ if c < 32 => Err (l, "a control character in a string must be escaped")
 		'\\' :: rest =>
 			match escaped rest

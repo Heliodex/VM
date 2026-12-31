@@ -56,7 +56,7 @@ test for xs : [Int], ys : [Int]
 test for n : Int
 	str.parse_int (str.show_int n) == Ok n
 test for s : Str
-	str.of (str.chars s) == s
+	str.of (str.chars s) == Some s
 test for s : Str
 	str.join "," (str.split ',' s) == s
 test for s : Str
