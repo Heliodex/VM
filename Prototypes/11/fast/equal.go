@@ -9,7 +9,7 @@ type valuePair struct {
 
 // deepEqual compares two values, and gives whether they are the same, or an error message when the comparison reaches a value it cannot compare. It visits the items of blocks in order, and stops at the first difference, so a value after the difference is not reached.
 //
-// Two values are the same when they have the same kind and the same contents: integers by value, blocks by their widths and then item by item, maps by their keys and values. A function is an error when the walk reaches it: it has no a comparison that is well defined on the values it stands for.
+// Two values are the same when they have the same kind and the same contents: integers by value, bytes byte by byte, blocks by their widths and then item by item, maps by their keys and values. A function is an error when the walk reaches it: it has no a comparison that is well defined on the values it stands for.
 //
 // What is still to be compared is kept in a slice, not on Go's stack, so values of any depth can be compared.
 func deepEqual(a, b Value) (bool, string) {
@@ -32,6 +32,10 @@ func deepEqual(a, b Value) (bool, string) {
 		switch ka {
 		case kindInt:
 			if compare(a, b) != 0 {
+				return false, ""
+			}
+		case kindBytes:
+			if a.(Bytes) != b.(Bytes) {
 				return false, ""
 			}
 		case kindBlock:

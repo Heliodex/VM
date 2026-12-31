@@ -1,5 +1,7 @@
 package fast
 
+import "strings"
+
 // Map keys (../../10/SPEC.md section 4): any data with no function and no map in it, ordered by kind, then by contents.
 
 // isKey is whether a value can be a key. It walks the whole value, keeping what is left of it in a slice, so a key of any depth can be checked.
@@ -33,7 +35,7 @@ func isKey(v Value) bool {
 	}
 }
 
-// order is -1, 0 or 1 as a comes before, is the same as or comes after b (SPEC.md section 5.1). Integers come first, then blocks, which go item by item, a shorter beginning first. So a list, such as a string, is ordered item by item. It is false when the comparison reaches a function or a map, which have no order; no key holds one.
+// order is -1, 0 or 1 as a comes before, is the same as or comes after b (SPEC.md section 5.1). Integers come first, then bytes, which go byte by byte, then blocks, which go item by item, a shorter beginning first. So a list, such as a string, is ordered item by item. It is false when the comparison reaches a function or a map, which have no order; no key holds one.
 func order(a, b Value) (int, bool) {
 	var room [8]valuePair
 
@@ -87,6 +89,10 @@ func order(a, b Value) (int, bool) {
 		case NilT:
 			if _, ok := b.(NilT); !ok {
 				return -1, true
+			}
+		case Bytes:
+			if c := strings.Compare(string(x), string(b.(Bytes))); c != 0 {
+				return c, true
 			}
 		default:
 			if c := compare(a, b); c != 0 {

@@ -19,6 +19,24 @@ lambda ids body = core.KLam ids body 0
 unary : Int -> core.Core
 unary code = lambda [0] (core.KPrim code [core.KLocal 0])
 
+binary : Int -> core.Core
+binary code = lambda [0, 1] (core.KPrim code [core.KLocal 0, core.KLocal 1])
+
+ternary : Int -> core.Core
+ternary code = lambda [0, 1, 2] (core.KPrim code [core.KLocal 0, core.KLocal 1, core.KLocal 2])
+
+joinType : core.T
+joinType = ty.arrow (ty.listOf ty.tStr) ty.tStr
+
+; The primitives on the bytes of a Str, which only these two files of the library see.
+strFile : env.Env -> env.Env
+strFile environment =
+	global @environment "str:byte_count" [] (ty.arrow ty.tStr ty.tInt) 0 (unary 7)
+	global @environment "str:byte_at" [] (ty.arrows [ty.tStr, ty.tInt] ty.tInt) 0 (binary 8)
+	global @environment "str:byte_slice" [] (ty.arrows [ty.tStr, ty.tInt, ty.tInt] ty.tStr) 0 (ternary 9)
+	global @environment "str:byte_join" [] joinType 0 (unary 10)
+	global environment "str:byte_pack" [] (ty.arrow (ty.listOf ty.tInt) ty.tStr) 0 (unary 12)
+
 chars : core.T
 chars = ty.arrow ty.tStr (ty.listOf ty.tInt)
 
@@ -64,10 +82,12 @@ add environment path =
 		"prelude" =>
 			global @environment "prelude:chars" [] chars 0 (unary 11)
 			global @environment "prelude:of" [] of 0 (unary 20)
+			global @environment "prelude:byte_join" [] joinType 0 (unary 10)
 			global environment "prelude:not" [] (ty.arrow ty.tBool ty.tBool) 1 (lambda [0] (core.KIf (core.KLocal 0) (core.KInt 0) (core.KInt 1)))
 		"str" =>
 			global @environment "str:chars" [] chars 1 (unary 11)
-			global environment "str:pack" [] of 0 (unary 20)
+			global @environment "str:pack" [] of 0 (unary 20)
+			strFile environment
 		"map" => mapFile environment
 		"int" => intFile environment
 		_ => environment

@@ -45,6 +45,8 @@ func FormatValue(v Value) string {
 		return "⟨" + all([]Value{x.Head, x.Tail}) + "⟩"
 	case *Block:
 		return "⟨" + all(x.Fields) + "⟩"
+	case Bytes:
+		return fmt.Sprintf("<% x>", string(x))
 	case *Fn:
 		return "<fn>"
 	case *Map:

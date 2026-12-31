@@ -36,7 +36,10 @@ type (
 	// Small is an integer that fits in an int64.
 	Small int64
 
-	// Value is one of: Small, *big.Int, NilT, *Cell, *Block, *Fn or *Map.
+	// Bytes is a row of bytes (../SPEC.md section 1). A slice of one shares it.
+	Bytes string
+
+	// Value is one of: Small, *big.Int, Bytes, NilT, *Cell, *Block, *Fn or *Map.
 	Value any
 
 	// Cell is the block of two, such as a list that is not empty: its head and its tail.
@@ -54,14 +57,17 @@ var NIL Value = NilT{}
 // The kinds of values, in the order of keys.
 const (
 	kindInt = iota
+	kindBytes
 	kindBlock
 	kindFn
 	kindMap
 )
 
-// KindOf is the kind number of a value: integers, blocks, functions and maps, in this order.
+// KindOf is the kind number of a value: integers, bytes, blocks, functions and maps, in this order.
 func KindOf(v Value) int {
 	switch v.(type) {
+	case Bytes:
+		return kindBytes
 	case *Cell, *Block, NilT:
 		return kindBlock
 	case *Fn:

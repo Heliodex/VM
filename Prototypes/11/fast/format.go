@@ -35,6 +35,7 @@ const (
 	vNeg          = 3
 	vMap          = 8
 	vBlock        = 5
+	vBytes        = 6
 	fLit          = 0x10
 	fArg          = 0x11
 	fCall         = 0x12
@@ -242,6 +243,12 @@ func (w *writer) value(v Value) error {
 				return err
 			}
 		}
+	case Bytes:
+		w.buf = append(w.buf, vBytes)
+
+		w.mag(uint64(len(x)))
+
+		w.buf = append(w.buf, x...)
 	case *Fn:
 		return errors.New("binary: a function has no binary form")
 	case *Map:
@@ -311,6 +318,19 @@ func (r *reader) value() (Value, error) {
 		}
 
 		return block(items), nil
+	case vBytes:
+		n, err := r.pos("a count")
+		if err != nil {
+			return nil, err
+		}
+
+		if n > len(r.s)-r.p {
+			return nil, errors.New("binary: the bytes end before a value is complete")
+		}
+
+		r.p += n
+
+		return Bytes(r.s[r.p-n : r.p]), nil
 	case vPos:
 		return r.integer(false)
 	case vNeg:
