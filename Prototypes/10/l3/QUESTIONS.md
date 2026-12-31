@@ -106,3 +106,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 ## Kept test results
 
 45. **What a file's results are kept under.** *Chosen:* the compiler (the hash of the `p10` binary, which holds the seed and the standard library), the file's path and text, and in the same way the files it uses. A file's results are kept or not as a whole: one run that ends `host_limit` keeps none of them. `out_of_fuel` is counted in steps, so it is kept. The program is still compiled whole, or read from the cache, before any result is used.
+
+## Backtick strings
+
+46. **String interpolation.** *Resolved:* the user decided on backtick strings, each `{expr}` a `Str`, with `"…"` unchanged and a backtick string with nothing in braces an error (SPEC.md section 4). *Chosen* where that leaves room: one line; the escapes of a string and `` \` ``, `\{`, `\}`; no backtick string or comment inside braces; not a pattern; a lone `}` and `{}` are errors; `\{` or `\}` in an ordinary string is still an unknown escape. The pieces are joined by one function of the prelude.

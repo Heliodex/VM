@@ -11,3 +11,13 @@ append xs ys =
 
 pub concat : Str -> Str -> Str
 concat a b = of (append (chars a) (chars b))
+
+; A backtick string: its pieces joined.
+pub interpolate : [Str] -> Str
+interpolate parts = of (spread parts)
+
+spread : [Str] -> [Int]
+spread parts =
+	match parts
+		[] => []
+		one :: more => append (chars one) (spread more)

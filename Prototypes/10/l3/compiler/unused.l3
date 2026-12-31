@@ -116,7 +116,7 @@ walkExpr refs e =
 		; One of the two: no local has the name of a prefix.
 		ast.XQual prefix _ _ => named (prefixed refs prefix) prefix
 		ast.XCtor prefix n _ => constructing refs prefix n True
-		ast.XTuple items _ | ast.XList items _ => list.fold walkExpr refs items
+		ast.XTuple items _ | ast.XList items _ | ast.XInterp items _ => list.fold walkExpr refs items
 		ast.XApp f args _ => list.fold walkExpr (walkExpr refs f) args
 		ast.XBin _ a b _ => walkExpr (walkExpr refs a) b
 		ast.XTry inner _ | ast.XField inner _ _ | ast.XBrackets inner _ => walkExpr refs inner

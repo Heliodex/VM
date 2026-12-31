@@ -71,7 +71,7 @@ func repoSources(t testing.TB) (sources map[string]string) {
 var lexPieces = []string{
 	" ", " ", " ", "\t", "\t", "\n", "\n", "\n", "\r", ";", "\"", "'", "\\", "(", ")", "[", "]", "{", "}",
 	"\\x ->", "->", "=>", "-", "--", "+", "++", "*", "/", "%", "::", ":", "..", ".", "==", "=", "!=", "!", "<", "<=", ">", ">=", "|>", "|", ",", "?", "#", "@", " @x", " @st", "_",
-	"a", "x", "B", "n", "t", "r", "0", "1", "99999999999999999999", "use", "as", "is", " is ", "~", "and", "or", "if", "match", "é", "😀", "\x00",
+	"`", "`{", "}`", "a", "x", "B", "n", "t", "r", "0", "1", "99999999999999999999", "use", "as", "is", " is ", "~", "and", "or", "if", "match", "é", "😀", "\x00",
 }
 
 func randomText(r *rand.Rand, n int) string {
@@ -251,7 +251,9 @@ func (g l3Generator) expr(depth, indent int) string {
 	next := func() string { return g.expr(depth+1, indent) }
 	tabs := strings.Repeat("\t", indent)
 
-	switch g.r.IntN(24) {
+	switch g.r.IntN(25) {
+	case 24:
+		return "`" + g.pick("", "a ", "\\{") + "{" + next() + "}" + g.pick("", " b", "{x}") + "`"
 	case 22, 23:
 		call := g.pick("f @x", "f @x y", "f y @x @y", "x |> f @y")
 
@@ -383,7 +385,7 @@ var l3Records = map[string]string{
 var l3Syntax = map[string][]string{
 	"Syn": {"s i", "s s [Syn] i", "Syn i", "[Syn] i", "Syn Syn i"},
 	"Pat": {"i", "s i", "i i", "s i", "[Pat] i", "[Pat] i", "Pat Pat i", "s s [Pat] i", "s s [(s Pat i)] i", "[Pat] i", "Pat s i"},
-	"Expr": {"i i", "s i", "s i", "s s i", "s s i", "[Expr] i", "[Expr] i", "Expr [Expr] i", "s Expr Expr i", "Expr i", "Expr s i", "s s [(s Expr i)] i", "Expr [(s Expr i)] i", "[Pat] Expr i", "Pat Expr Expr i", "Expr Expr Expr i", "Expr [Arm] i", "Expr Pat i", "s i", "Expr i", "Expr Expr i"},
+	"Expr": {"i i", "s i", "s i", "s s i", "s s i", "[Expr] i", "[Expr] i", "Expr [Expr] i", "s Expr Expr i", "Expr i", "Expr s i", "s s [(s Expr i)] i", "Expr [(s Expr i)] i", "[Pat] Expr i", "Pat Expr Expr i", "Expr Expr Expr i", "Expr [Arm] i", "Expr Pat i", "s i", "Expr i", "Expr Expr i", "[Expr] i"},
 	"TBody": {"[(s [Syn] i)]", "[(s Syn i)]"},
 	"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i i"},
 }
@@ -638,6 +640,8 @@ type l3Typed struct {
 	// returns is the result of the enclosing definition, for ?.
 	returns string
 	next int
+	// quoting is whether the expression being made is in the braces of a backtick string.
+	quoting bool
 	// used are the names that have been read, and unread the marks whose new value has not been, by name: nothing may be unused. A mark's line is written as a token, and lines says what each stands for, plain what it is without @.
 	used map[string]bool
 	unread map[string]string
@@ -799,8 +803,16 @@ func (g *l3Typed) expr(t string, depth int) string {
 			}
 		}
 	case "Str":
-		if g.r.IntN(2) == 0 {
+		switch g.r.IntN(3) {
+		case 0:
 			return "(" + next("Str") + " .. " + next("Str") + ")"
+		case 1:
+			if !g.quoting {
+				g.quoting = true
+				defer func() { g.quoting = false }()
+
+				return "`" + g.pick("", "a", "\\{ ", "é") + "{" + next("Str") + "}" + g.pick("", " b", "\\n", "{\"c\"}") + "`"
+			}
 		}
 	case "Bool":
 		of := g.pick("Int", "Str", "Int", "Shape", "[Int]", "(Int, Str)", "~")

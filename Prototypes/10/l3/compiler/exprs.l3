@@ -261,7 +261,7 @@ application ts =
 startsOperand : [tok.Tok] -> Bool
 startsOperand ts =
 	(stream.kind ts is tok.KdInt _ | tok.KdStr _ | tok.KdName _ | tok.KdUpper _
-		| tok.KdSym ("(" | "[" | "{" | "neg" | "~" | "@"))
+		| tok.KdSym ("(" | "[" | "{" | "neg" | "~" | "@" | "`"))
 
 arguments : [tok.Tok] -> [ast.Expr] -> stream.Parsed [ast.Expr]
 arguments ts found =
@@ -324,9 +324,25 @@ atom ts =
 			let (items, left) = stream.commas expr "]" more ?
 			Ok (ast.XList items at, left)
 		tok.Tok { kind = tok.KdSym "{", at } :: more => update more at
+		tok.Tok { kind = tok.KdSym "`", at } :: more => interpolated more at []
 		tok.Tok { kind = tok.KdSym "~", at } :: more => Ok (ast.XCtor "" "~" at, more)
 		tok.Tok { kind = tok.KdSym "-", at } :: _ => stream.errorAt at "expected a value, but found -; to negate, write it with no space after it: -x"
 		_ => stream.unexpected ts "a value"
+
+; What follows a ` that starts a backtick string, from a piece of text on: the lexer gives the tokens in this order.
+interpolated : [tok.Tok] -> Int -> [ast.Expr] -> stream.Parsed ast.Expr
+interpolated ts at found =
+	match ts
+		tok.Tok { kind = tok.KdStr s, at = textAt } :: more =>
+			let texts = if s == "" then found else ast.XStr s textAt :: found
+			match more
+				tok.Tok { kind = tok.KdSym "{" } :: code =>
+					let (e, rest) = expr code ?
+					let left = stream.expect rest "}" ?
+					interpolated left at (e :: texts)
+				tok.Tok { kind = tok.KdSym "`" } :: left => Ok (ast.XInterp (list.reverse texts) at, left)
+				_ => stream.unexpected more "{ or `"
+		_ => stream.unexpected ts "text"
 
 constructor : Str -> Str -> [tok.Tok] -> Int -> stream.Parsed ast.Expr
 constructor m n ts at =

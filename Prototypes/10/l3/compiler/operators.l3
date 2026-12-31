@@ -18,7 +18,7 @@ arithmetic op =
 		"%" => Some 22
 		_ => None
 
-prelude : env.Ctx -> Str -> core.Core
+pub prelude : env.Ctx -> Str -> core.Core
 prelude ctx name =
 	match env.valueAt ctx (ty.key "prelude" name)
 		Some value => core.KGlobal value.number

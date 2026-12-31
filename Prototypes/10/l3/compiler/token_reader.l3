@@ -69,6 +69,20 @@ quoted text quote back width at =
 		'\\' :: [] => unknownEscape width at
 		c :: rest => quoted rest quote (c :: back) (width + 1) at
 
+; The text of a backtick string up to the next { or `, or the end of the line: the text, what follows, and its width. at is where it starts.
+pub chunk : [Int] -> [Int] -> Int -> tok.Place -> Result (Str, [Int], Int) Str
+chunk text back width at =
+	match text
+		[] | '\n' :: _ | '{' :: _ | '`' :: _ => Ok (str.of (list.reverse back), text, width)
+		'}' :: _ => tok.error (tok.Place { line = at.line, col = at.col + width }) "write \\} for a } in a backtick string"
+		'\\' :: e :: rest =>
+			match escape e '`'
+				Some c => chunk rest (c :: back) (width + 2) at
+				None if e is '{' | '}' => chunk rest (e :: back) (width + 2) at
+				None => unknownEscape width at
+		'\\' :: [] => unknownEscape width at
+		c :: rest => chunk rest (c :: back) (width + 1) at
+
 unknownEscape : Int -> tok.Place -> Result a Str
 unknownEscape width at = tok.error (tok.Place { line = at.line, col = at.col + width }) "unknown escape"
 

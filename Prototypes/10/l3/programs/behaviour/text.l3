@@ -43,3 +43,27 @@ backwards s = s |> str.chars |> list.reverse |> str.of
 
 pub main : Str -> Str
 main text = text |> str.lines |> list.map backwards |> list.map (caesar 1) |> str.join "|"
+
+; Backtick strings: each {…} is a Str, and the rest is as written.
+greet : Str -> Str
+greet name = `hello, {name}!`
+
+test greet "Ada" == "hello, Ada!"
+test `{greet "a"}{greet "b"}` == "hello, a!hello, b!"
+test `{""}` == ""
+test `a \{b\} \` \" \\ {"}"} {"`"} {str.show_int (1 + 2)}\n` == "a {b} ` \" \\ } ` 3\n"
+test `é {"ü"} 😀` == "é ü 😀"
+
+; A name used only in braces is used, records keep their braces, and ? returns from around the string.
+type P = { name : Str }
+
+named : Str -> Option Str
+named s =
+	let n = s
+	Some `<{(P { name = n }).name}{str.join "," ["x", "y"]}>`
+
+shouted : Result Str Str -> Result Str Str
+shouted r = Ok `{r?}!`
+
+test named "k" == Some "<kx,y>"
+test shouted (Ok "a") == Ok "a!" and shouted (Err "no") == Err "no"

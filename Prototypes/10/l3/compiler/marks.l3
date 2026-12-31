@@ -127,7 +127,7 @@ allPlaced es =
 parts : ast.Expr -> [ast.Expr]
 parts e =
 	match e
-		ast.XTuple items _ | ast.XList items _ => items
+		ast.XTuple items _ | ast.XList items _ | ast.XInterp items _ => items
 		ast.XApp f args _ => f :: args
 		ast.XBin _ a b _ => [a, b]
 		ast.XTry inner _ | ast.XField inner _ _ | ast.XIs inner _ _ => [inner]

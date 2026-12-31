@@ -136,6 +136,13 @@ lambda ctx st pats body pos want =
 	let b = infer { inside with ret = ret, outer = ctx.locals } @st body ret ?
 	Ok (core.KLam ids (binding.unpack cs ids b) (env.lineCode ctx pos), st)
 
+; The list of what these give.
+cells : [core.Core] -> core.Core
+cells items =
+	match items
+		[] => core.KNil
+		head :: more => core.KCell head (cells more)
+
 pub infer : env.Ctx -> state.St -> ast.Expr -> core.T -> inferred.Inferred
 infer ctx st e want =
 	match e
@@ -159,6 +166,10 @@ infer ctx st e want =
 			unify.expect ctx @st pos (ty.tupleOf us) want ?
 			let cs = inferred.each infer ctx @st items us ?
 			Ok (core.KTup cs, st)
+		ast.XInterp items pos =>
+			unify.expect ctx @st pos ty.tStr want ?
+			let cs = inferred.each infer ctx @st items (list.map (\_ -> ty.tStr) items) ?
+			Ok (core.KApp (operators.prelude ctx "interpolate") [cells cs], st)
 		ast.XList items pos =>
 			let u = state.fresh @st
 			unify.expect ctx @st pos (ty.listOf u) want ?

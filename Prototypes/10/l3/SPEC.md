@@ -301,6 +301,24 @@ average xs =
 
 **Why:** `(+ h (sum t))` is hard to read at any length, and truth was 0 and 1.
 
+### Backtick strings
+
+```
+`{name} has no field {field}`
+```
+
+A string between backticks holds expressions in braces. It is the text with each `{…}` replaced by what its expression gives.
+
+- Each `{expr}` is a `Str`. Nothing is converted: write `{str.show_int n}`.
+- It has at least one `{…}`. Without one it is an error: write `"…"`. An ordinary string is as before, and braces in it are only braces.
+- It is on one line, and so are its braces.
+- The escapes are those of a string, and `` \` ``, `\{` and `\}`. A `}` in the text is written `\}`; alone it is an error.
+- `{}` is an error.
+- Braces may hold any expression that fits on one line, with records and ordinary strings, but no backtick string and no comment. `?` returns from the function around the string. An `@` there is inside another expression, so it is refused (section 3).
+- A backtick string is not a pattern.
+
+**Why:** messages made with `str.join "" [..]` hide their words among brackets and commas.
+
 ## 5. Data
 
 ```
