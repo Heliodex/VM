@@ -64,26 +64,25 @@ runs : [Int] -> [Str]
 runs codes =
 	match codes
 		[] => []
-		_ => byte_pack (encoded codes 255) :: runs (list.drop 255 codes)
+		_ => byte_pack (encoded 255 codes) :: runs (list.drop 255 codes)
 
 test of [65, 1114111, 55295, 57344] is Some _
 test of [-1] is None and of [1114112] is None and of [65, 55296] is None and of [57343] is None
 
 ; The UTF-8 bytes of the first n code points.
-encoded : [Int] -> Int -> [Int]
-encoded codes n =
-	match codes
-		c :: more if n != 0 =>
-			let rest = encoded more (n - 1)
-			if c < 128 then
-				c :: rest
-			else if c < 2048 then
-				192 + c / 64 :: low c :: rest
-			else if c < 65536 then
-				224 + c / 4096 :: low (c / 64) :: low c :: rest
-			else
-				240 + c / 262144 :: low (c / 4096) :: low (c / 64) :: low c :: rest
-		_ => []
+encoded : Int -> [Int] -> [Int]
+encoded n match
+	c :: more if n != 0 =>
+		let rest = encoded (n - 1) more
+		if c < 128 then
+			c :: rest
+		else if c < 2048 then
+			192 + c / 64 :: low c :: rest
+		else if c < 65536 then
+			224 + c / 4096 :: low (c / 64) :: low c :: rest
+		else
+			240 + c / 262144 :: low (c / 4096) :: low (c / 64) :: low c :: rest
+	_ => []
 
 ; The byte that continues a character with the last six bits of n.
 low : Int -> Int

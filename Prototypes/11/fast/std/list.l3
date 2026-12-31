@@ -1,41 +1,38 @@
 ; Lists. Every function here runs in tail calls, so a long list does not nest the run.
 
-lengthFrom : [a] -> Int -> Int
-lengthFrom xs n =
-	match xs
-		[] => n
-		_ :: rest => lengthFrom rest (n + 1)
+lengthFrom : Int -> [a] -> Int
+lengthFrom n match
+	[] => n
+	_ :: rest => lengthFrom (n + 1) rest
 
 pub length : [a] -> Int
-length xs = lengthFrom xs 0
+length xs = lengthFrom 0 xs
 
+; The items the other way round, ahead of done.
 reverseOnto : [a] -> [a] -> [a]
-reverseOnto xs done =
-	match xs
-		[] => done
-		x :: rest => reverseOnto rest (x :: done)
+reverseOnto done match
+	[] => done
+	x :: rest => reverseOnto (x :: done) rest
 
 pub reverse : [a] -> [a]
-reverse xs = reverseOnto xs []
+reverse xs = reverseOnto [] xs
 
-mapOnto : (a -> b) -> [a] -> [b] -> [b]
-mapOnto f xs done =
-	match xs
-		[] => reverse done
-		x :: rest => mapOnto f rest (f x :: done)
+mapOnto : (a -> b) -> [b] -> [a] -> [b]
+mapOnto f done match
+	[] => reverse done
+	x :: rest => mapOnto f (f x :: done) rest
 
 pub map : (a -> b) -> [a] -> [b]
-map f xs = mapOnto f xs []
+map f xs = mapOnto f [] xs
 
 filterOnto : (a -> Bool) -> [a] -> [a] -> [a]
-filterOnto keep xs done =
-	match xs
-		[] => reverse done
-		x :: rest if keep x => filterOnto keep rest (x :: done)
-		_ :: rest => filterOnto keep rest done
+filterOnto keep done match
+	[] => reverse done
+	x :: rest if keep x => filterOnto keep (x :: done) rest
+	_ :: rest => filterOnto keep done rest
 
 pub filter : (a -> Bool) -> [a] -> [a]
-filter keep xs = filterOnto keep xs []
+filter keep xs = filterOnto keep [] xs
 
 pub fold : (b -> a -> b) -> b -> [a] -> b
 fold f start match
@@ -91,8 +88,8 @@ sort xs = sort_by (\a b -> a < b) xs
 merge : (a -> a -> Bool) -> [a] -> [a] -> [a] -> [a]
 merge before left right back =
 	match (left, right)
-		([], _) => reverseOnto back right
-		(_, []) => reverseOnto back left
+		([], _) => reverseOnto right back
+		(_, []) => reverseOnto left back
 		(x :: _, y :: ys) if before y x => merge before left ys (y :: back)
 		(x :: xs, _) => merge before xs right (x :: back)
 
