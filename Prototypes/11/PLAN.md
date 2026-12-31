@@ -67,6 +67,13 @@ Where bytes do **not** help:
 - A tag costs one more slot in a block. Go need not allocate for an integer under 256.
 - The Go code that reads the compiler's output by cells (`l3.go`, `l3boot.go`, `property.go`), the binary format and `eq` change with it.
 
+### Constants
+
+- A program's `lit` holds only an integer or bytes. Everything else, lists among them, is built with `make`, so programs need no format for other values.
+- The machine may build a constant `make` once and reuse it, which a program cannot see.
+- A format for moving values in and out, if one is kept, is apart from this and can stay compact. Whether to keep it is decided later, after checking what uses it.
+- Large constant tables take more bytes as instructions, by a guess up to twice as many. Compare the size of the compiler's program before and after, and if it has grown noticeably, add a compact form for constant data that means the same.
+
 ### Bytes and `Str`
 
 The machine's bytes are an immutable run of bytes, held in Go as a `string`, so a slice shares them and copies nothing.
@@ -83,7 +90,7 @@ The machine's bytes are an immutable run of bytes, held in Go as a `string`, so 
 - `eq` and the order of keys take bytes as they are. They are a kind of value of their own, so need no wrapper or reserved tag.
 - A `Str` is bytes that L3 keeps valid UTF-8. Byte order is then code point order, so keys and `<` are right with the machine knowing nothing of it.
 - Decoding and encoding are L3's, in the standard library. The primitives are for the library only.
-- A literal is a constant of the module. The compiler encodes it.
+- A string literal is a bytes constant of the module. The compiler encodes it.
 - The tools, not the machine, check that input is UTF-8 and show a `Str` as text, going by its type.
 - **Cost of decoding.** A code point takes several steps in L3 where Go would take one call. ASCII is one read and one comparison. Measure `str.chars`, `str.of` and the lexer before and after.
 - **Memory.** A slice keeps the whole run alive, so a few bytes kept from a large input hold all of it. This is accepted until measuring shows a program that needs otherwise.
