@@ -59,6 +59,8 @@ A form is evaluated with a row of **slots**, its frame, numbered from 0. A defin
 
 `let e b` evaluates `e`, then evaluates `b` with one more slot, after those there are, holding the value of `e`. The slot exists only in `b`. So the number of slots at any place in a body is the arity plus the number of `let`s whose second part holds that place and of `lookup`s whose `found` holds it. No other form adds a slot.
 
+So how many slots there are is known from the program alone. A program with `local i` anywhere that has `i` slots or fewer is not a program: it is refused before it runs.
+
 A call makes a new frame. A function sees nothing of its caller's.
 
 ### 3.2 What each form gives
@@ -66,7 +68,7 @@ A call makes a new frame. A function sees nothing of its caller's.
 Parts are evaluated in the order written, each wholly before the next. A part that gives an error ends the run, and no later part is evaluated.
 
 - **`lit c`** gives `c`.
-- **`local i`** gives slot `i`. If there is no slot `i` here, it is an error.
+- **`local i`** gives slot `i`. There is always one: see 3.1.
 - **`global n`** gives the function of definition `n`, with no arguments yet, or the top-level value `n`.
 - **`call f e1 … en`** evaluates `f`, then `e1` to `en`, then applies the value of `f` to the values (section 4.1).
 - **`if c t e`** evaluates `c`, which must give an integer, or it is an error. If it is not 0, the result is that of `t`; if it is 0, that of `e`. The other is not evaluated.
@@ -288,9 +290,9 @@ A constant is a tag byte and:
 
 ### 8.3 What a reader refuses
 
-With a message that gives the reason: a first byte that is not `00`; a form, constant or primitive number not listed; a magnitude not in its shortest form; negative zero; bytes that end too early, or go on after the entry; a `global` or entry number not less than `count`; an entry whose arity is not 1; labels not in increasing order; `fall` not at a fall point.
+With a message that gives the reason: a first byte that is not `00`; a form, constant or primitive number not listed; a magnitude not in its shortest form; negative zero; bytes that end too early, or go on after the entry; a `global` or entry number not less than `count`; an entry whose arity is not 1; labels not in increasing order; `fall` not at a fall point; a `local` whose slot does not exist there (3.1).
 
-A reader does not check slot or item numbers. A bad one is an error of the run that reaches it.
+A reader does not check item numbers, which depend on the block that is reached. A bad one is an error of the run.
 
 ### 8.4 Examples
 
