@@ -58,6 +58,8 @@ Go keeps the results and runs a package again only when what it read has changed
 ## Not done
 
 - A plain test that fails is reported by its line, without the two values.
+- **Known limitation:** comparing deeply nested literals, such as `[[…1…]] == [[…1…]]`, compiles in time quadratic in their depth: about 1 s at 1,000 deep (`../REVIEW.md`, Compiling deeply nested source).
+- The limit of 1 GB (`-stack-mb`) is on the run's stack only: values are not counted towards it.
 
 ## What the L3 compiler is tested against
 

@@ -233,7 +233,7 @@ Under 5% everywhere, as the user had agreed. To bring them back: revert the comm
 
 `let xs = [[…1…]]` with `xs == xs` took 0.9 s to compile at depth 500, 4 s at 1,000 and 16 s at 2,000. The checker's `need`, which asks a class of every part of a type, built the error message, the whole type as text, at every part before it looked: roughly cubic. It now does so only when it refuses. The same programs take 0.08, 0.15 and 0.25 s (4,000: 0.43 s). `Some (Some …)` and tuples at 1,000 went from 16 s and 11 s in the checker to under 0.1 s.
 
-**What is left is quadratic:** a type written out against one that is already known (two deep literals compared with each other, or passed as two arguments of one type) is looked through at every binding, by `state.occurs`. 1,000 deep takes 0.8 s for lists and 1.5 s for tuples. It is left, as only source nested hundreds deep feels it. To remove it: not to make a fresh unknown in the checking of a literal whose type is known, or to have `occurs` skip an unknown that has just been made.
+**Known limitation: what is left is quadratic.** Comparing deeply nested literals compiles in time quadratic in their depth: a type written out against one that is already known (two deep literals compared with each other, or passed as two arguments of one type) is looked through at every binding, by `state.occurs`. 1,000 deep takes 0.8 s for lists and 1.5 s for tuples. It is left, as only source nested hundreds deep feels it: the user decided after review to leave it for now and note it. To remove it: not to make a fresh unknown in the checking of a literal whose type is known, or to have `occurs` skip an unknown that has just been made.
 
 ## `str.chars` and `str.of`, after the plan
 

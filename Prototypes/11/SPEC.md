@@ -243,7 +243,7 @@ It gives 5. With `<62>` as the key of the `lookup` it gives 0. With `(local 1)` 
 
 The number of steps a run takes is not limited, and not part of its meaning.
 
-A run uses a **stack** for work that waits: calls not in tail position, parts whose values wait for the others, extra arguments, top-level values being computed. How deep a program may recurse is bounded only by the memory the stack may use. The limit is 1 GB by default and can be set. What is counted towards it is for the implementation to say. Going over it ends the run with a resource limit, and a message that gives the limit and how to set it. No depth or nesting of values or forms may crash an implementation: comparing, checking keys and reading a program are under the same rule.
+A run uses a **stack** for work that waits: calls not in tail position, parts whose values wait for the others, extra arguments, top-level values being computed. How deep a program may recurse is bounded only by the memory the stack may use. The limit is 1 GB by default and can be set. **It is a limit on the stack alone, not on memory: the values a program builds (integers, bytes, blocks, functions, maps) are not counted towards it**, so a run may use far more than 1 GB in all. How the stack's size is measured is for the implementation to say. Going over it ends the run with a resource limit, and a message that gives the limit and how to set it. No depth or nesting of values or forms may crash an implementation: comparing, checking keys and reading a program are under the same rule.
 
 Whoever starts a run may also give it a time limit. A run over it ends with a resource limit. An implementation may end a run the same way if it runs out of any other resource, such as memory for values.
 
