@@ -56,7 +56,7 @@ need ctx st t class seen =
 					Ok st
 				else
 					match str.chars name
-						_ :: v => Err (str.join "" ["this needs ", class, " ", str.of v, " in the signature"])
+						_ :: v => Err `this needs {class} {str.of v} in the signature`
 						[] => Err bad
 			else if class == "Ord" or name == "->" then
 				Err bad
@@ -132,7 +132,7 @@ pub expect : env.Ctx -> state.St -> Int -> core.T -> core.T -> Result state.St S
 expect ctx st pos found want =
 	match unify ctx st found want
 		Ok after => Ok after
-		Err "" => env.errAt ctx pos (str.join "" ["expected ", state.render st want False, ", but this is ", state.render st found False, emptyList st found want])
+		Err "" => env.errAt ctx pos `expected {state.render st want False}, but this is {state.render st found False}{emptyList st found want}`
 		Err message => env.errAt ctx pos message
 
 pub require : env.Ctx -> state.St -> Int -> core.T -> Str -> Result state.St Str

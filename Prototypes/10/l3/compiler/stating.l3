@@ -9,7 +9,6 @@ use list
 use map
 use marks
 use state
-use str
 use ty
 use unify
 
@@ -30,12 +29,12 @@ allowed ctx names found left =
 			if map.get ctx.locals name is None then
 				env.errAt ctx pos ("only a local's name may be marked with @, and " .. name .. " is not one")
 			else if map.get ctx.outer name is not None then
-				env.errAt ctx pos (str.join "" ["a lambda may mark only the names it binds itself: ", name, " is bound outside it"])
+				env.errAt ctx pos `a lambda may mark only the names it binds itself: {name} is bound outside it`
 			else if uses name found.arguments > 1 then
-				env.errAt ctx pos (str.join "" [name, " is marked with @, so it may not be another argument of the same call"])
+				env.errAt ctx pos `{name} is marked with @, so it may not be another argument of the same call`
 			else
 				match list.find (\(bound, _) -> bound == name) left
-					Some (_, at) => env.errAt ctx at (str.join "" [name, " is marked with @, which binds it: the pattern on the left may not"])
+					Some (_, at) => env.errAt ctx at `{name} is marked with @, which binds it: the pattern on the left may not`
 					None => allowed ctx more found left
 
 ; That the call gave its values and its states, neither a Result nor a function to be called further.
@@ -51,7 +50,7 @@ shaped : env.Ctx -> state.St -> core.T -> core.T -> Int -> Result state.St Str
 shaped ctx st vt whole pos =
 	match unify.unify ctx st vt whole
 		Ok after => Ok after
-		Err _ => env.errAt ctx pos (str.join "" ["a call with @ gives its values and then the states, so ", state.render st whole False, " is expected, but this is ", state.render st vt False])
+		Err _ => env.errAt ctx pos `a call with @ gives its values and then the states, so {state.render st whole False} is expected, but this is {state.render st vt False}`
 
 ; The types of the marked names, in order.
 old : env.Ctx -> [(Str, Int)] -> [core.T]
@@ -70,7 +69,7 @@ same ctx st names given had =
 		((name, pos) :: more, t :: ts, u :: us) =>
 			match unify.unify ctx st t u
 				Ok after => same ctx after more ts us
-				Err _ => env.errAt ctx pos (str.join "" ["@", name, " gives back ", state.render st t False, " as the new ", name, ", which is ", state.render st u False, ": the states come last, in the order of their marks"])
+				Err _ => env.errAt ctx pos `@{name} gives back {state.render st t False} as the new {name}, which is {state.render st u False}: the states come last, in the order of their marks`
 		_ => Ok st
 
 ; New numbers for the marked names, which the body sees in place of the old.

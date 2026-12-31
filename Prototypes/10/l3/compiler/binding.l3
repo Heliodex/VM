@@ -113,7 +113,7 @@ constructed ctx st prefix name args pos want names =
 	else
 		let c = env.ctorFind ctx prefix name pos ?
 		if list.length c.fields != list.length args then
-			env.errAt ctx pos (str.join "" [name, " has ", str.show_int (list.length c.fields), " values, not ", str.show_int (list.length args)])
+			env.errAt ctx pos `{name} has {str.show_int (list.length c.fields)} values, not {str.show_int (list.length args)}`
 		else
 			let (t, vars) = builtType ctx @st c.owner
 			unify.expect ctx @st pos t want ?

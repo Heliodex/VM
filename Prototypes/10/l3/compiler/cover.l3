@@ -154,7 +154,7 @@ witness name args =
 			else if name == "()" then
 				"(" .. str.join ", " args .. ")"
 			else
-				str.join "" ["(", name, " ", str.join " " args, ")"]
+				`({name} {str.join " " args})`
 
 blanks : Int -> [Str]
 blanks n = if n < 1 then [] else "_" :: blanks (n - 1)

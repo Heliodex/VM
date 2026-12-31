@@ -1,7 +1,6 @@
 ; The calls that have @ marks, which the parser and the checker both ask about. Brackets that hold marks are kept in the syntax, so that a mark inside them is not taken for one of the call around them.
 use ast
 use list
-use str
 
 ; A marked call: call is it without its marks, names is what is marked, in order, arguments is every argument the call is given, and tried is whether it has a ?.
 pub(all) type Marked = { call : ast.Expr, names : [(Str, Int)], arguments : [ast.Expr], tried : Bool }
@@ -56,13 +55,13 @@ of e =
 		whole => called whole
 
 pub lastMessage : Str -> Str
-lastMessage name = str.join "" ["a line with @", name, " may not be the last of its block: nothing would see the new ", name]
+lastMessage name = `a line with @{name} may not be the last of its block: nothing would see the new {name}`
 
 pub misplaced : Str -> Str
-misplaced name = str.join "" ["@", name, " cannot be here: @ goes on an argument of the call that is the whole of a let's value or of a line, not inside brackets, a nested call, an operator or an earlier step of a pipeline"]
+misplaced name = `@{name} cannot be here: @ goes on an argument of the call that is the whole of a let's value or of a line, not inside brackets, a nested call, an operator or an earlier step of a pipeline`
 
 unseen : Str -> Str
-unseen name = str.join "" ["@", name, " cannot be used here: what comes after could still see the old ", name, ". @ goes only in a function's own lines, and in the if branches and match arms that end it"]
+unseen name = `@{name} cannot be used here: what comes after could still see the old {name}. @ goes only in a function's own lines, and in the if branches and match arms that end it`
 
 ; That every mark of an expression is where one may be, or else the position and message of the first that is not. ending is whether no other code of the function runs after it.
 pub placed : ast.Expr -> Bool -> Result ~ (Int, Str)

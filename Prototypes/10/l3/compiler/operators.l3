@@ -4,7 +4,6 @@ use core
 use env
 use inferred
 use state
-use str
 use ty
 use unify
 
@@ -110,7 +109,7 @@ try_ infer ctx st inner pos want =
 			let ok = state.fresh @st
 			match unify.unify ctx st ctx.ret (ty.resultOf ok er)
 				Ok after => Ok (core.KTry c, after)
-				Err _ => env.errAt ctx pos (str.join "" ["? returns an Err of ", state.render st er False, " from here, but this returns ", state.render st ctx.ret False])
+				Err _ => env.errAt ctx pos `? returns an Err of {state.render st er False} from here, but this returns {state.render st ctx.ret False}`
 		"prelude:Option" =>
 			unify.expect ctx @st pos u (ty.optionOf want) ?
 			let some = state.fresh @st

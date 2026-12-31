@@ -50,7 +50,7 @@ isRigid name = str.chars name is '\'' :: _
 
 ; A file's name of this kind.
 pub key : Str -> Str -> Str
-key path name = str.join "" [path, ":", name]
+key path name = `{path}:{name}`
 
 lastPart : [Int] -> [Int] -> Str
 lastPart cs found =

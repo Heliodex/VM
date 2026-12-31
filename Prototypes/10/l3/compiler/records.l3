@@ -7,7 +7,6 @@ use list
 use map
 use option
 use state
-use str
 use ty
 use unify
 
@@ -25,7 +24,7 @@ fieldOf ctx rec st rt name pos want =
 					match info.def
 						env.TDRec declared =>
 							match env.findField declared name 0
-								None => env.errAt ctx pos (str.join "" [ty.short k, " has no field ", name])
+								None => env.errAt ctx pos `{ty.short k} has no field {name}`
 								Some _ if not (ownType ctx k) and info.vis < 2 => env.errAt ctx pos (ty.short k .. " is not pub(all): its fields are its file's own")
 								Some (i, ft) =>
 									unify.expect ctx @st pos (ty.subst (ty.zip info.params args map.empty) ft) want ?
@@ -35,7 +34,7 @@ fieldOf ctx rec st rt name pos want =
 		core.TV _ => env.errAt ctx pos ("the record whose field this reads must have a known type here: " .. name)
 
 noField : env.Ctx -> state.St -> core.T -> Str -> Int -> Result a Str
-noField ctx st rt name pos = env.errAt ctx pos (str.join "" [state.render st rt False, " is not a record, and has no field ", name])
+noField ctx st rt name pos = env.errAt ctx pos `{state.render st rt False} is not a record, and has no field {name}`
 
 given : [(Str, ast.Expr, Int)] -> Str -> Option ast.Expr
 given inits name = option.map (\(_, value, _) -> value) (list.find (\(field, _, _) -> field == name) inits)
@@ -55,7 +54,7 @@ fields infer ctx st declared params name inits pos =
 		[] => Ok ([], st)
 		(field, t) :: more =>
 			match given inits field
-				None => env.errAt ctx pos (str.join "" [name, " needs the field ", field])
+				None => env.errAt ctx pos `{name} needs the field {field}`
 				Some value =>
 					let c = infer ctx @st value (ty.subst params t) ?
 					let cs = fields infer ctx @st more params name inits pos ?

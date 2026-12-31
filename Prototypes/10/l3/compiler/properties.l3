@@ -7,7 +7,6 @@ use list
 use map
 use resolve
 use state
-use str
 use ty
 use unify
 
@@ -78,7 +77,7 @@ reach ctx st t seen defs =
 				match env.typeAt ctx name
 					Some info =>
 						if ty.key ctx.mod (ty.short name) != name and info.vis < 2 then
-							Err (str.join "" ["a property cannot make up values of ", ty.short name, ", which is not pub(all): take other values, and build one with the pub functions of its file"])
+							Err `a property cannot make up values of {ty.short name}, which is not pub(all): take other values, and build one with the pub functions of its file`
 						else if list.contains name seen then
 							reachAll ctx st args seen defs
 						else

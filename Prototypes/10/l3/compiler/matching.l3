@@ -7,7 +7,6 @@ use env
 use inferred
 use list
 use state
-use str
 use ty
 use unify
 
@@ -87,7 +86,7 @@ matching infer ctx st value written pos want =
 pub testing : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> ast.Pat -> Int -> core.T -> inferred.Inferred
 testing infer ctx st value pat pos want =
 	match binding.binders pat
-		(name, at) :: _ => env.errAt ctx at (str.join "" ["the pattern after is binds no names: write _ in place of ", name, ", or compare with =="])
+		(name, at) :: _ => env.errAt ctx at `the pattern after is binds no names: write _ in place of {name}, or compare with ==`
 		[] =>
 			unify.expect ctx @st pos ty.tBool want ?
 			let vt = state.fresh @st

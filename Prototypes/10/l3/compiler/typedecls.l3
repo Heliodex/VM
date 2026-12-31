@@ -5,7 +5,6 @@ use env
 use list
 use map
 use resolve
-use str
 use ty
 
 ; The environment with a type's name in it, without what it is.
@@ -79,7 +78,7 @@ addCtors ctx ctors shared tag found =
 			let _ = resolve.noLeak ctx (if shared.vis == 2 then ts else []) name pos ?
 			let k = ty.key ctx.mod name
 			match env.ctorAt ctx k
-				Some _ => env.errAt ctx pos (str.join "" ["the constructor ", name, " is declared twice"])
+				Some _ => env.errAt ctx pos `the constructor {name} is declared twice`
 				None if (name is "True" | "False" | "Some" | "None" | "Ok" | "Err") and ctx.mod != "prelude" => env.errAt ctx pos (name .. " is a built-in constructor")
 				None =>
 					let environment = ctx.env

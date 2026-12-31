@@ -56,7 +56,7 @@ walkPat refs p =
 		ast.PConsP h t _ => walkPat (walkPat refs h) t
 		ast.PAs inner _ _ => walkPat refs inner
 		ast.PCtor prefix n args _ => list.fold walkPat (constructing refs prefix n False) args
-		ast.PRecord prefix n fields _ => list.fold (\found (field, one, _) -> walkField found (if prefix == "" then str.join "" [n, ".", field] else "") one) (constructing refs prefix n False) fields
+		ast.PRecord prefix n fields _ => list.fold (\found (field, one, _) -> walkField found (if prefix == "" then `{n}.{field}` else "") one) (constructing refs prefix n False) fields
 		_ => refs
 
 ; A record pattern reads a field unless what it has for it is _.
@@ -85,13 +85,13 @@ close refs binders message =
 	{ refs with names, found }
 
 unbound : Str -> Str
-unbound n = str.join "" [n, " is never used: write _ in its place, or leave it out"]
+unbound n = `{n} is never used: write _ in its place, or leave it out`
 
 unread : Str -> Str
-unread n = str.join "" ["the new ", n, " that @", n, " binds is never used: write the call without @, with _ for the new ", n]
+unread n = `the new {n} that @{n} binds is never used: write the call without @, with _ for the new {n}`
 
 idle : Str -> Str
-idle n = str.join "" ["the test's variable ", n, " is never used: leave it out"]
+idle n = `the test's variable {n} is never used: leave it out`
 
 ; The names that a let's or a line's marks bind again, for what follows it.
 rebinds : Refs -> ast.Expr -> Refs
@@ -205,7 +205,7 @@ idleUses ds all found =
 			if list.any (\(Item { refs }) -> map.get refs.prefixes prefix is Some _) all then
 				idleUses more all found
 			else
-				idleUses more all ((at, str.join "" ["nothing of ", path, " is used: take this use out"]) :: found)
+				idleUses more all ((at, `nothing of {path} is used: take this use out`) :: found)
 		_ :: more => idleUses more all found
 
 ; The unused locals, declarations and uses of a file.
@@ -291,7 +291,7 @@ idleAt name at vars i held found =
 	match vars
 		[] => found
 		v :: more =>
-			let after = if map.get held (placeOf name i) is Some _ then found else (at, str.join "" ["the parameter ", v, " of ", name, " is never used: no value of ", name, " holds one"]) :: found
+			let after = if map.get held (placeOf name i) is Some _ then found else (at, `the parameter {v} of {name} is never used: no value of {name} holds one`) :: found
 			idleAt name at more (i + 1) held after
 
 ; The parameters of types and aliases of which no value holds one.
@@ -307,9 +307,9 @@ unreadFields path record fields i reads found =
 	match fields
 		[] => found
 		(field, _, at) :: more =>
-			let taken = map.get reads (str.join "" [record, ".", field]) is Some _
-			let dotted = map.get reads (str.join "" [ty.key path record, ".", str.show_int i]) is Some _
-			let after = if taken or dotted then found else (at, str.join "" ["the field ", field, " of ", record, " is never read"]) :: found
+			let taken = map.get reads `{record}.{field}` is Some _
+			let dotted = map.get reads `{ty.key path record}.{str.show_int i}` is Some _
+			let after = if taken or dotted then found else (at, `the field {field} of {record} is never read`) :: found
 			unreadFields path record more (i + 1) reads after
 
 ; The constructors that nothing builds and the fields that nothing reads, of the types whose values or fields are the file's own.
@@ -321,10 +321,10 @@ unbuilt path ds built reads found =
 			match body
 				ast.BSum ctors =>
 					let after = list.fold (\before (ctor, _, pos) ->
-						if map.get built ctor is Some _ then before else (pos, str.join "" ["the constructor ", ctor, " is never built"]) :: before) found ctors
+						if map.get built ctor is Some _ then before else (pos, `the constructor {ctor} is never built`) :: before) found ctors
 					unbuilt path more built reads after
 				ast.BRec fields =>
-					let here = if map.get built name is Some _ then found else (at, str.join "" ["the record ", name, " is never built"]) :: found
+					let here = if map.get built name is Some _ then found else (at, `the record {name} is never built`) :: found
 					unbuilt path more built reads (unreadFields path name fields 0 reads here)
 		_ :: more => unbuilt path more built reads found
 
@@ -349,7 +349,7 @@ first path found =
 		[] => Ok ~
 		(at, message) :: _ =>
 			let line = env.lineOf at
-			Err (str.join "" [path, ".l3: line ", str.show_int line, ", column ", str.show_int (at - line * 100000), ": ", message])
+			Err `{path}.l3: line {str.show_int line}, column {str.show_int (at - line * 100000)}: {message}`
 
 readAll : Map Str Bool -> [core.Core] -> Map Str Bool
 readAll found es = list.fold readIn found es
@@ -358,7 +358,7 @@ readAll found es = list.fold readIn found es
 readIn : Map Str Bool -> core.Core -> Map Str Bool
 readIn found e =
 	match e
-		core.KField record i _ k => readIn (map.put found (str.join "" [k, ".", str.show_int i]) True) record
+		core.KField record i _ k => readIn (map.put found `{k}.{str.show_int i}` True) record
 		core.KCell a b => readIn (readIn found a) b
 		core.KCtor _ parts => readAll found parts
 		core.KTup parts => readAll found parts

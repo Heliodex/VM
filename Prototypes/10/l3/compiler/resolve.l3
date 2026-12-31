@@ -31,7 +31,7 @@ resolve ctx syn vars any seen =
 			let ts = resolveEach ctx args vars any seen ?
 			let want = env.arityOf ctx k
 			if want != list.length ts then
-				env.errAt ctx pos (str.join "" [name, " takes ", str.show_int want, " types"])
+				env.errAt ctx pos `{name} takes {str.show_int want} types`
 			else
 				named ctx k name ts pos seen
 
@@ -53,7 +53,7 @@ named ctx k name ts pos seen =
 				env.TDAlias t => Ok (ty.subst (ty.zip info.params ts map.empty) t)
 				env.TDSyn syn _ =>
 					if list.contains k seen then
-						env.errAt ctx pos (str.join "" ["the alias ", name, " refers to itself"])
+						env.errAt ctx pos `the alias {name} refers to itself`
 					else
 						let t = resolve ctx syn info.params False (k :: seen) ?
 						Ok (ty.subst (ty.zip info.params ts map.empty) t)
@@ -87,4 +87,4 @@ noLeak ctx ts name pos =
 		t :: more =>
 			match hidden ctx t
 				None => noLeak ctx more name pos
-				Some h => env.errAt ctx pos (str.join "" [name, " is pub, but mentions the type ", h, ", which is not"])
+				Some h => env.errAt ctx pos `{name} is pub, but mentions the type {h}, which is not`
