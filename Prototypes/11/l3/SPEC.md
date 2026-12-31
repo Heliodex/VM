@@ -250,6 +250,28 @@ These are reported after every other mistake in the program, the first of the fi
 
 **Why:** what is not used is often a mistake, and always something to read for nothing.
 
+### Constructors are named with their type
+
+**Not implemented yet.** A constructor is written after the name of the type that declares it, and a `.`, wherever it is built or matched:
+
+```
+type Expr = | Int Int | Name Str
+
+show : Expr -> Str
+show match
+	Expr.Int n => str.show_int n
+	Expr.Name x => x
+```
+
+- This holds also in the file that declares the type. From another file the file's prefix comes first: `ast.Expr.Int`.
+- **It is the only way to write one.** A constructor's name alone is an error that says what to write.
+- The built-in constructors `Some`, `None`, `Ok`, `Err`, `True` and `False` are written alone, and only so.
+- The name is the declaring type's, not an alias's.
+- Two types of one file may have constructors of the same name, and a constructor may have the name of a type. One type's constructors have different names.
+- Records are as they were: they are written with their type's name already.
+
+**Why:** a file's constructors needed different names, so types were told apart by letters put in front, as `XName` and `PName`.
+
 ## 4. Operators
 
 From tightest to loosest:
