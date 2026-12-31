@@ -31,11 +31,11 @@ joinType = ty.arrow (ty.listOf ty.tStr) ty.tStr
 ; The primitives on the bytes of a Str, which only these two files of the library see.
 strFile : env.Env -> env.Env
 strFile environment =
-	global @environment "str:byte_count" [] (ty.arrow ty.tStr ty.tInt) 0 (unary 7)
-	global @environment "str:byte_at" [] (ty.arrows [ty.tStr, ty.tInt] ty.tInt) 0 (binary 8)
-	global @environment "str:byte_slice" [] (ty.arrows [ty.tStr, ty.tInt, ty.tInt] ty.tStr) 0 (ternary 9)
-	global @environment "str:byte_join" [] joinType 0 (unary 10)
-	global environment "str:byte_pack" [] (ty.arrow (ty.listOf ty.tInt) ty.tStr) 0 (unary 12)
+	global @environment "str:byte_count" [] (ty.arrow ty.tStr ty.tInt) 0 (unary 10)
+	global @environment "str:byte_at" [] (ty.arrows [ty.tStr, ty.tInt] ty.tInt) 0 (binary 11)
+	global @environment "str:byte_slice" [] (ty.arrows [ty.tStr, ty.tInt, ty.tInt] ty.tStr) 0 (ternary 12)
+	global @environment "str:byte_join" [] joinType 0 (unary 13)
+	global environment "str:byte_pack" [] (ty.arrow (ty.listOf ty.tInt) ty.tStr) 0 (unary 14)
 
 mapFile : env.Env -> env.Env
 mapFile environment =
@@ -43,13 +43,13 @@ mapFile environment =
 	let v = ty.rigid "v"
 	let classes = [("'k", "Key")]
 	let m = ty.mapOf k v
-	global @environment "map:empty" [] m 1 (core.KPrim 13 [])
+	global @environment "map:empty" [] m 1 (core.KPrim 7 [])
 	; get and has bind what they find as local 2.
 	let get = found (core.KCtor 0 [core.KLocal 2]) (core.KCtor 1 [])
 	global @environment "map:get" classes (ty.arrows [m, k] (ty.optionOf v)) 1 (lambda [0, 1] get)
 	global @environment "map:has" classes (ty.arrows [m, k] ty.tBool) 1 (lambda [0, 1] (found (core.KInt 1) (core.KInt 0)))
-	global @environment "map:put" classes (ty.arrows [m, k, v] m) 1 (lambda [0, 1, 2] (core.KPrim 15 [core.KLocal 0, core.KLocal 1, core.KLocal 2]))
-	global environment "map:entries" [] (ty.arrow m (ty.listOf (ty.tupleOf [k, v]))) 1 (unary 16)
+	global @environment "map:put" classes (ty.arrows [m, k, v] m) 1 (lambda [0, 1, 2] (core.KPrim 8 [core.KLocal 0, core.KLocal 1, core.KLocal 2]))
+	global environment "map:entries" [] (ty.arrow m (ty.listOf (ty.tupleOf [k, v]))) 1 (unary 9)
 
 ; The map in local 0 looked up at the key in local 1.
 found : core.Core -> core.Core -> core.Core
@@ -79,7 +79,7 @@ pub add : env.Env -> Str -> env.Env
 add environment path =
 	match path
 		"prelude" =>
-			global @environment "prelude:byte_join" [] joinType 0 (unary 10)
+			global @environment "prelude:byte_join" [] joinType 0 (unary 13)
 			global environment "prelude:not" [] (ty.arrow ty.tBool ty.tBool) 1 (lambda [0] (core.KIf (core.KLocal 0) (core.KInt 0) (core.KInt 1)))
 		"str" =>
 			strFile environment

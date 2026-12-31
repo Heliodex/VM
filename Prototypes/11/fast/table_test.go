@@ -138,7 +138,14 @@ func call(f *Node, args ...*Node) *Node {
 	}
 }
 
+// lit is a constant, and for [] the make that gives it: a constant is an integer or bytes.
 func lit(v Value) *Node {
+	if v == NIL {
+		return &Node{
+			Op: OpMake,
+		}
+	}
+
 	return {
 		Op:  OpLit,
 		Lit: v,

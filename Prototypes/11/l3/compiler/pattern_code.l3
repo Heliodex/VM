@@ -160,10 +160,10 @@ binds p at =
 
 ; A Str is bytes of UTF-8, which the tests below read with the machine's length (7), at (8) and slice (9).
 size : tree.I -> tree.I
-size at = tree.IPrim 7 [at]
+size at = tree.IPrim 10 [at]
 
 byte : tree.I -> Int -> tree.I
-byte at i = tree.IPrim 8 [at, tree.II i]
+byte at i = tree.IPrim 11 [at, tree.II i]
 
 below : tree.I -> Int -> tree.I
 below a n = tree.IPrim 5 [a, tree.II n]
@@ -189,7 +189,7 @@ heldTest at build =
 
 ; The Str from byte n on.
 dropped : tree.I -> Int -> tree.I
-dropped at n = held at (\v -> tree.IPrim 9 [v, tree.II n, size v])
+dropped at n = held at (\v -> tree.IPrim 12 [v, tree.II n, size v])
 
 ; The bytes after the first of a character, added to what its first byte gives: n of them from byte i.
 following : tree.I -> Int -> Int -> tree.I -> tree.I
@@ -214,7 +214,7 @@ after at =
 	held at (\v ->
 		let lead0 = byte v 0
 		let width = tree.IIf (below lead0 192) (tree.II 1) (tree.IIf (below lead0 224) (tree.II 2) (tree.IIf (below lead0 240) (tree.II 3) (tree.II 4)))
-		tree.IPrim 9 [v, width, size v])
+		tree.IPrim 12 [v, width, size v])
 
 ; The code points that a pattern says a Str begins with, one after another, and the pattern of what follows them.
 lead : core.CPat -> ([Int], core.CPat)
@@ -255,7 +255,7 @@ prefixed codes end at =
 			let n = list.length bytes
 			heldTest at (\v ->
 				; A few bytes are read one by one, which builds nothing.
-				let equal = if n > 8 then tree.eq (tree.IPrim 9 [v, tree.II 0, tree.II n]) (tree.IBytes (textOf codes)) else bytesAt v bytes 0
+				let equal = if n > 8 then tree.eq (tree.IPrim 12 [v, tree.II 0, tree.II n]) (tree.IBytes (textOf codes)) else bytesAt v bytes 0
 				let test_ = When (tree.IIf (below (size v) n) (tree.II 0) equal)
 				both test_ (heldTest (dropped v n) (\r -> matches end r)))
 

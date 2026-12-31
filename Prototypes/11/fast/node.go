@@ -52,19 +52,19 @@ const (
 	// The primitives that are not an integer operation.
 	primLess    = 5
 	primEq      = 6
-	primPut     = 15
-	primEntries = 16
-	primEmpty   = 13
+	primEmpty   = 7
+	primPut     = 8
+	primEntries = 9
 	// Those on bytes.
-	primLength = 7
-	primAt     = 8
-	primSlice  = 9
-	primJoin   = 10
-	primPack   = 12
+	primLength = 10
+	primAt     = 11
+	primSlice  = 12
+	primJoin   = 13
+	primPack   = 14
 )
 
-// primArity is the number of arguments of each primitive, by its number, and -1 for a number that is none's (SPEC.md section 5 numbers them anew).
-var primArity = []int{2, 2, 2, 2, 2, 2, 2, 1, 2, 3, 1, -1, 1, 0, -1, 3, 1}
+// primArity is the number of arguments of each primitive, by its number (../SPEC.md section 5).
+var primArity = []int{2, 2, 2, 2, 2, 2, 2, 0, 3, 1, 1, 2, 3, 1, 1}
 
 // arity is the number of arguments of a primitive, or -1 when there is none of this number.
 func arity(op int) int {

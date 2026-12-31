@@ -25,30 +25,37 @@ type (
 	}
 )
 
-// The binary format of ../../10/SPEC.md section 6. Data has the same bytes as in Prototype 8.
+// The binary format of programs (../SPEC.md section 8), and that of values, which the tools keep things in and the specification leaves out.
 const (
+	// The first byte of a program, and of a value.
+	programHeader = 0
 	valueHeader   = 1
-	programHeader = 2
-	vNil          = 0
-	vCell         = 1
-	vPos          = 2
-	vNeg          = 3
-	vMap          = 8
-	vBlock        = 5
-	vBytes        = 6
-	fLit          = 0x10
-	fArg          = 0x11
-	fCall         = 0x12
-	fGlobal       = 0x13
-	fIf           = 0x16
-	fLet          = 0x17
-	fPrim         = 0x1a
-	fMake         = 0x18
-	fField        = 0x19
-	fSwitch       = 0x1c
-	fFall         = 0x1d
-	fLookup       = 0x1e
-	// maxPos is 2^53 - 1: the largest position a reader accepts (../../10/SPEC.md section 12.2).
+	// The tags of a value.
+	vNil   = 0
+	vCell  = 1
+	vPos   = 2
+	vNeg   = 3
+	vBlock = 5
+	vBytes = 6
+	vMap   = 8
+	// The tags of a form.
+	fLit    = 0x00
+	fArg    = 0x01
+	fGlobal = 0x02
+	fCall   = 0x03
+	fIf     = 0x04
+	fLet    = 0x05
+	fPrim   = 0x06
+	fMake   = 0x07
+	fField  = 0x08
+	fSwitch = 0x09
+	fFall   = 0x0a
+	fLookup = 0x0b
+	// The tags of a form's constant.
+	cPos   = 0x00
+	cNeg   = 0x01
+	cBytes = 0x02
+	// maxPos is 2^53 - 1: the largest position a reader accepts.
 	maxPos = 1<<53 - 1
 )
 
@@ -194,11 +201,12 @@ func (w *writer) magBig(x *big.Int) {
 	}
 }
 
-func (w *writer) integer(v Value) {
+// integer writes a tag for an integer's sign, and its magnitude.
+func (w *writer) integer(v Value, pos, neg byte) {
 	if sign(v) < 0 {
-		w.buf = append(w.buf, vNeg)
+		w.buf = append(w.buf, neg)
 	} else {
-		w.buf = append(w.buf, vPos)
+		w.buf = append(w.buf, pos)
 	}
 
 	switch x := v.(type) {
@@ -269,7 +277,7 @@ func (w *writer) value(v Value) error {
 
 		return err
 	case *big.Int, Small:
-		w.integer(v)
+		w.integer(v, vPos, vNeg)
 	case NilT:
 		w.buf = append(w.buf, vNil)
 	}
@@ -320,18 +328,7 @@ func (r *reader) value() (Value, error) {
 
 		return block(items), nil
 	case vBytes:
-		n, err := r.pos("a count")
-		if err != nil {
-			return nil, err
-		}
-
-		if n > len(r.s)-r.p {
-			return nil, errors.New("binary: the bytes end before a value is complete")
-		}
-
-		r.p += n
-
-		return Bytes(r.s[r.p-n : r.p]), nil
+		return r.bytes()
 	case vPos:
 		return r.integer(false)
 	case vNeg:
@@ -411,12 +408,64 @@ func EncodeValue(v Value) ([]byte, error) {
 	return w.buf, nil
 }
 
+// constant writes a form's constant, an integer or bytes.
+func (w *writer) constant(v Value) error {
+	switch x := v.(type) {
+	case *big.Int, Small:
+		w.integer(v, cPos, cNeg)
+	case Bytes:
+		w.buf = append(w.buf, cBytes)
+
+		w.mag(uint64(len(x)))
+
+		w.buf = append(w.buf, x...)
+	default:
+		return errors.New("binary: a constant is an integer or bytes")
+	}
+
+	return nil
+}
+
+func (r *reader) constant() (Value, error) {
+	t, err := r.byteOf("a constant")
+	if err != nil {
+		return nil, err
+	}
+
+	switch t {
+	case cPos:
+		return r.integer(false)
+	case cNeg:
+		return r.integer(true)
+	case cBytes:
+		return r.bytes()
+	}
+
+	return nil, fmt.Errorf("binary: tag %d is not a constant", t)
+}
+
+// bytes reads a count and then that many bytes.
+func (r *reader) bytes() (Value, error) {
+	n, err := r.pos("a count")
+	if err != nil {
+		return nil, err
+	}
+
+	if n > len(r.s)-r.p {
+		return nil, errors.New("binary: the bytes end before a value is complete")
+	}
+
+	r.p += n
+
+	return Bytes(r.s[r.p-n : r.p]), nil
+}
+
 func (w *writer) form(n *Node) error {
 	switch n.Op {
 	case OpLit:
 		w.buf = append(w.buf, fLit)
 
-		return w.value(n.Lit)
+		return w.constant(n.Lit)
 	case OpArg:
 		w.buf = append(w.buf, fArg)
 
@@ -548,7 +597,7 @@ func (r *reader) form() (*Node, error) {
 
 	switch t {
 	case fLit:
-		v, err := r.value()
+		v, err := r.constant()
 		if err != nil {
 			return nil, err
 		}

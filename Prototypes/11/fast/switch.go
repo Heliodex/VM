@@ -2,6 +2,7 @@ package fast
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 )
 
@@ -60,6 +61,10 @@ func prepare(n *Node) bool {
 // resolve checks the switches and falls under n and finds where each fall leads. slots is how many there are where n is, and fall the default that a fall at n would take, with its slots, when n is at a fall point, else nil.
 func resolve(n *Node, slots int, fall *Node, fallSlots int) error {
 	switch n.Op {
+	case OpArg:
+		if n.Index < 0 || n.Index >= slots {
+			return fmt.Errorf("no slot %d where there are %d", n.Index, slots)
+		}
 	case OpFall:
 		if fall == nil {
 			return errors.New("a fall that is not at a fall point")
