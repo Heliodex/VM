@@ -10,7 +10,7 @@ use option
 use check/resolve
 use check/state
 use check/ty
-use check/unused
+use check/references
 
 ; A signature's classes, as (variable, class).
 classes : env.Ctx -> [(Str, Str, Int)] -> [Str] -> Result [(Str, Str)] Str
@@ -98,7 +98,7 @@ endsInMatch : env.Ctx -> [ast.Pat] -> ast.Expr -> Result ~ Str
 endsInMatch ctx pats body =
 	match (list.reverse pats, body)
 		(ast.Pat.Var n _ :: _, ast.Expr.Match (ast.Expr.Name m _) arms at) if n == m and n != "match" =>
-			if list.contains n (unused.refersTo (ast.Expr.Match (ast.Expr.Ctor "" "~" at) arms at)) then
+			if list.contains n (references.refersTo (ast.Expr.Match (ast.Expr.Ctor "" "~" at) arms at)) then
 				Ok ~
 			else
 				env.errAt ctx at `a definition that only matches its last parameter ends in match: write match in place of {n} and of =, with the arms below`

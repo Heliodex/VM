@@ -1,0 +1,132 @@
+; What a piece of code refers to, and what is bound in it and never read.
+use ast
+use list
+use map
+use marks
+
+; What a piece of code refers to, each name with True, and the unused things found in it, each where it is. names holds locals and the file's top-level values; a local's entry is False once its scope has been left. ctors holds the constructors and records named, built those that an expression makes a value of, and reads each record.field that a pattern takes.
+pub(all) type Refs = {
+	names : Map Str Bool,
+	types : Map Str Bool,
+	ctors : Map Str Bool,
+	built : Map Str Bool,
+	prefixes : Map Str Bool,
+	reads : Map Str Bool,
+	found : [(Int, Str)] }
+
+pub none : Refs
+none = Refs { names = map.empty, types = map.empty, ctors = map.empty, built = map.empty, prefixes = map.empty, reads = map.empty, found = [] }
+
+named : Refs -> Str -> Refs
+named refs n = { refs with names = map.put refs.names n True }
+
+prefixed : Refs -> Str -> Refs
+prefixed refs prefix = { refs with prefixes = map.put refs.prefixes prefix True }
+
+; A constructor or record, of this file when prefix is "".
+constructing : Refs -> Str -> Str -> Bool -> Refs
+constructing refs prefix n made =
+	if prefix != "" then
+		prefixed refs prefix
+	else
+		let seen = { refs with ctors = map.put refs.ctors n True }
+		if made then { seen with built = map.put seen.built n True } else seen
+
+pub walkSyn : Refs -> ast.Syn -> Refs
+walkSyn refs match
+	ast.Syn.Var _ _ => refs
+	ast.Syn.Named prefix n args _ =>
+		let after = if prefix == "" then { refs with types = map.put refs.types n True } else prefixed refs prefix
+		list.fold walkSyn after args
+	ast.Syn.List a _ => walkSyn refs a
+	ast.Syn.Tuple items _ => list.fold walkSyn refs items
+	ast.Syn.Fun a b _ => walkSyn (walkSyn refs a) b
+
+; What a pattern refers to. The names it binds are not references.
+pub walkPat : Refs -> ast.Pat -> Refs
+walkPat refs match
+	ast.Pat.Ctor prefix n args _ => list.fold walkPat (constructing refs prefix n False) args
+	ast.Pat.Record prefix n fields _ => list.fold (\found (field, one, _) -> walkField found (if prefix == "" then `{n}.{field}` else "") one) (constructing refs prefix n False) fields
+	p => list.fold walkPat refs (ast.parts p)
+
+; A record pattern reads a field unless what it has for it is _.
+walkField : Refs -> Str -> ast.Pat -> Refs
+walkField refs field one =
+	if one is ast.Pat.Any _ then
+		refs
+	else
+		walkPat ({ refs with reads = map.put refs.reads field True }) one
+
+unusedOnes : Refs -> [(Str, Int)] -> (Str -> Str) -> [(Int, Str)] -> [(Int, Str)]
+unusedOnes refs binders message found =
+	match binders
+		[] => found
+		(n, at) :: more =>
+			if map.get refs.names n is Some True then
+				unusedOnes refs more message found
+			else
+				unusedOnes refs more message ((at, message n) :: found)
+
+; Leaves the scope of these names, which has been walked into refs: each must be in it.
+pub close : Refs -> [(Str, Int)] -> (Str -> Str) -> Refs
+close refs binders message =
+	let found = unusedOnes refs binders message refs.found
+	let names = list.fold (\left (n, _) -> map.put left n False) refs.names binders
+	{ refs with names, found }
+
+pub unbound : Str -> Str
+unbound n = `{n} is never used: write _ in its place, or leave it out`
+
+unread : Str -> Str
+unread n = `the new {n} that @{n} binds is never used: write the call without @, with _ for the new {n}`
+
+pub idle : Str -> Str
+idle n = `the test's variable {n} is never used: leave it out`
+
+; The names that a let's or a line's marks bind again, for what follows it.
+rebinds : Refs -> ast.Expr -> Refs
+rebinds refs value =
+	match marks.of value
+		Some found => close refs found.names unread
+		None => refs
+
+walkArm : Refs -> ast.Arm -> Refs
+walkArm refs (ast.Arm { pattern = pat, guard, body }) =
+	let inside = walkExpr (list.fold walkExpr refs guard) body
+	close (walkPat inside pat) (ast.binders pat) unbound
+
+walkInits : Refs -> [(Str, ast.Expr, Int)] -> Refs
+walkInits refs inits = list.fold (\found (_, value, _) -> walkExpr found value) refs inits
+
+; What comes after in a scope is walked before what binds the names.
+pub walkExpr : Refs -> ast.Expr -> Refs
+walkExpr refs match
+	ast.Expr.Name n _ | ast.Expr.At n _ => named refs n
+	; One of the two: no local has the name of a prefix.
+	ast.Expr.Qual prefix _ _ => named (prefixed refs prefix) prefix
+	ast.Expr.Ctor prefix n _ => constructing refs prefix n True
+	ast.Expr.Tuple items _ | ast.Expr.List items _ | ast.Expr.Interp items _ => list.fold walkExpr refs items
+	ast.Expr.App f args _ => list.fold walkExpr (walkExpr refs f) args
+	ast.Expr.Bin _ a b _ => walkExpr (walkExpr refs a) b
+	ast.Expr.Try inner _ | ast.Expr.Field inner _ _ | ast.Expr.Brackets inner _ => walkExpr refs inner
+	ast.Expr.Record prefix n inits _ => walkInits (constructing refs prefix n True) inits
+	ast.Expr.With base inits _ => walkInits (walkExpr refs base) inits
+	ast.Expr.Deeper inits _ => walkInits refs inits
+	ast.Expr.Lam pats body _ => close (list.fold walkPat (walkExpr refs body) pats) (ast.bindersOf pats) unbound
+	ast.Expr.Let pat value body _ =>
+		let after = rebinds (walkExpr refs body) value
+		walkExpr (close (walkPat after pat) (ast.binders pat) unbound) value
+	ast.Expr.Line value body _ => walkExpr (rebinds (walkExpr refs body) value) value
+	ast.Expr.If c yes no _ => walkExpr (walkExpr (walkExpr refs c) yes) no
+	ast.Expr.Match value written _ => walkExpr (list.fold walkArm refs written) value
+	ast.Expr.Chain a _ b _ c _ _ => walkExpr (walkExpr (walkExpr refs a) b) c
+	ast.Expr.Is value pat _ => walkPat (walkExpr refs value) pat
+	ast.Expr.Int _ _ | ast.Expr.Char _ _ | ast.Expr.Str _ _ => refs
+
+; The names that an expression refers to that are not bound in it, and some that are: locals, which no top-level definition shares a name with.
+pub refersTo : ast.Expr -> [Str]
+refersTo e = keysOf "" (walkExpr none e).names
+
+; The names in a map that are there with True, with a kind before each.
+pub keysOf : Str -> Map Str Bool -> [Str]
+keysOf kind found = list.map (\(n, _) -> kind .. n) (list.filter (\(_, there) -> there) (map.entries found))

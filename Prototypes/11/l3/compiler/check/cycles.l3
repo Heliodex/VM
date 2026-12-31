@@ -5,14 +5,14 @@ use list
 use map
 use option
 use str
-use check/unused
+use check/references
 
 ; The top-level names that each definition of a file refers to.
 graph : [ast.Decl] -> Map Str [Str] -> Map Str [Str]
 graph ds found =
 	match ds
 		[] => found
-		ast.Decl.Def (ast.Def { name, body }) :: more => graph more (map.put found name (unused.refersTo body))
+		ast.Decl.Def (ast.Def { name, body }) :: more => graph more (map.put found name (references.refersTo body))
 		_ :: more => graph more found
 
 ; The names on a shortest way from goal back to it, going on from the ways in level, each the last name first. next has those one longer.

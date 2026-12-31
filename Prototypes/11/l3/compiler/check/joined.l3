@@ -1,6 +1,7 @@
 ; Alternatives of an or-pattern that differ in only one part, which are one pattern with the alternatives in that part (../SPEC.md, "Alternatives that differ in one part").
 use ast
 use list
+use option
 
 ; Two patterns with the same head: the parts of each, in the same order, and what makes a pattern of the head with other parts.
 type Aligned = { left : [ast.Pat], right : [ast.Pat], made : [ast.Pat] -> ast.Pat }
@@ -85,10 +86,7 @@ oneApart x y before =
 combined : ast.Pat -> ast.Pat -> Option ast.Pat
 combined a b =
 	match aligned a b
-		Some (Aligned { left, right, made }) =>
-			match oneApart left right []
-				Some ps => Some (made ps)
-				None => None
+		Some (Aligned { left, right, made }) => option.map made (oneApart left right [])
 		None => None
 
 alternatives : [ast.Pat] -> ast.Pat
@@ -127,9 +125,8 @@ joinedOnce match
 		match absorbed one more []
 			Some (both, rest, second) => Some (both :: rest, second)
 			None =>
-				match joinedOnce more
-					Some (rest, second) => Some (one :: rest, second)
-					None => None
+				let (rest, second) = joinedOnce more ?
+				Some (one :: rest, second)
 
 ; The alternatives until no two can be made one.
 merged : [ast.Pat] -> [ast.Pat]

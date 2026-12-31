@@ -2,6 +2,7 @@
 use core
 use list
 use map
+use option
 use str
 
 type Head =
@@ -231,16 +232,12 @@ gap rows n =
 		if list.contains Head.Succ heads then
 			match gap (special rows (Head.Int 0) 0 []) (n - 1)
 				Some w => Some ("0" :: w)
-				None =>
-					match gap (special rows Head.Succ 0 []) (n - 1)
-						Some w => Some ("(_ + 1)" :: w)
-						None => None
+				None => option.map (\w -> "(_ + 1)" :: w) (gap (special rows Head.Succ 0 []) (n - 1))
 		else if allHeads all heads then
 			gapHead rows all n
 		else
-			match gap (defaults rows []) (n - 1)
-				None => None
-				Some w => Some ((if heads is [] then "_" else absent all heads) :: w)
+			let w = gap (defaults rows []) (n - 1) ?
+			Some ((if heads is [] then "_" else absent all heads) :: w)
 
 gapHead : [[core.CPat]] -> [(Int, Int, Str)] -> Int -> Option [Str]
 gapHead rows all n =
@@ -284,17 +281,18 @@ deadWithin : Seen -> (core.CPat -> core.CPat) -> core.CPat -> Option Int
 deadWithin seen around match
 	core.CPat.Or alts written => deadAlternative seen around alts written
 	core.CPat.As inner _ => deadWithin seen around inner
-	core.CPat.StrCons h t =>
-		match deadWithin seen (\inner -> around (core.CPat.StrCons inner t)) h
-			None => deadWithin seen (\inner -> around (core.CPat.StrCons h inner)) t
-			found => found
-	core.CPat.Cons h t =>
-		match deadWithin seen (\inner -> around (core.CPat.Cons inner t)) h
-			None => deadWithin seen (\inner -> around (core.CPat.Cons h inner)) t
-			found => found
+	core.CPat.StrCons h t => deadPair seen (\a b -> around (core.CPat.StrCons a b)) h t
+	core.CPat.Cons h t => deadPair seen (\a b -> around (core.CPat.Cons a b)) h t
 	core.CPat.Prod parts => deadPart seen (\found -> around (core.CPat.Prod found)) [] parts
 	core.CPat.Tag tag siblings args => deadPart seen (\found -> around (core.CPat.Tag tag siblings found)) [] args
 	_ => None
+
+; As deadWithin, for the two parts that around makes a pattern of.
+deadPair : Seen -> (core.CPat -> core.CPat -> core.CPat) -> core.CPat -> core.CPat -> Option Int
+deadPair seen around h t =
+	match deadWithin seen (\inner -> around inner t) h
+		None => deadWithin seen (\inner -> around h inner) t
+		found => found
 
 ; The parts from the first of after, those of before being done, the last first.
 deadPart : Seen -> ([core.CPat] -> core.CPat) -> [core.CPat] -> [core.CPat] -> Option Int
