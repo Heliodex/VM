@@ -195,6 +195,18 @@ both st =
 7. A line with no `let` is not the last of its block, and a marked call is not the last thing a function does: nothing would see the new value.
 8. A mark is only in the function's own lines, or in the `if` branches and `match` arms that **end** the function, and in those inside them. So it is not in a `let` value's block, a condition, a guard, a matched value or a branch followed by more code. In a lambda the same holds of the lambda's body, and only names that the lambda binds itself may be marked. A test's body is like a function's.
 
+**A field of a local.** **Not implemented yet.** A mark may name a field, or a field of a field, of a local record, as `{ world with player.hp = x }` does:
+
+```
+let k = rng.below n @world.rng      ; let (k, r) = rng.below n world.rng
+                                    ; let world = { world with rng = r }
+```
+
+- The call is given the field, and `world` is bound again to the record with what the call gives back there. Where this section says a marked name, the local is meant: it is what is shadowed.
+- Paths of one local may be marked in one call if none is inside another: `x @w.a @w.b` is allowed, and `x @w @w.a` and `x @w.a @w.a.b` are errors.
+- Another argument of the call may read the same local at a field that is not inside a marked one, nor holds one: `rng.below w.size @w.rng` is allowed, and `f w @w.rng` is an error.
+- The local is not bound on the left.
+
 `@` is written against its name, with space or an opening bracket before it.
 
 `@` stops the **name** from giving the old value later. It changes no value: what was made from the old one keeps what it had, so a lambda or a partial call made before a mark still has the old value, also when it is used afterwards.
