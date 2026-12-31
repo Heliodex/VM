@@ -298,13 +298,24 @@ Self-compile, words and json as they were then make few slices, and are unchange
 | Only `slice` and `length` use it. `join`, `pack` and arithmetic allocate as before. | Those two are what walking a `Str` makes. A table or arrays for every integer was not tried. | | `prim.go` |
 | No primitive was added. | A form that reads at an offset was not needed. | | |
 
+### The lexer on `Str` patterns, tried again
+
+**Dropped.** It was tried in two forms, both on the slices above:
+
+- **Names and literals built as before**, as lists reversed and packed: lexing the compiler's files made 2.25 → 1.91 M allocations, but took 77 → 87 MB and 1.07 → 1.18 s.
+- **Names taken as slices** of the source, by a new `str.upTo`: 2.25 → 1.59 M allocations, 77 → 78 MB. Without the arrays of `box.go` it made 3.61 M and gained no time.
+
+The second form's time, in 17 alternating pairs: lexing 4.5% faster by the median of the paired ratios (faster in 16), self-compile 1.9% (in 14), with 6.64 → 5.90 M allocations. json and words do not run the lexer and are unchanged. Two earlier and shorter sets gave 7% and 3% for lexing, on a machine with other work. It is under 5% of time and memory, so it is dropped.
+
+It is in the history: the commit "the lexer walks the source by patterns on a Str" and its revert. To bring it back, revert the revert and rebuild the seed. The other choice is to keep it for its allocations, which the rule does not count.
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:
 
 1. **`str.chars` and `str.of`** are still most of what json lost (above).
-2. **Slices without an allocation.** `Bytes` as a Go `string` is boxed at every slice made at run time. A representation that is not, or a form that reads a code point at an offset, would make patterns on a `Str` cheap enough for the lexer, and for programs that walk text.
-3. **The lexer** then walks the source without the list, and takes its names and numbers as slices rather than lists reversed and packed.
+2. **Integers without an allocation.** An integer past 255 is allocated wherever arithmetic makes it, such as a counter or a position. `box.go` does this for `length` only.
+3. **Patterns on a `Str`** slice wherever a `rest` is bound and take `length` for it. A primitive for the end of bytes from a position would spare the second.
 4. **`Some` built to be taken apart** elsewhere: `match` on `list.find`, `list.nth` and the programs' own functions. Putting small functions in place would cover `map.get` too.
 5. **Matched tuples** (`match (a, b)`) were dropped by the 5% rule; a program that matches them in loops would gain.
 6. **A decision tree** for arms inside a tag and for tuples of constructors.
