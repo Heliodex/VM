@@ -24,9 +24,9 @@ word text =
 	let w = chars.str_of (list.reverse back)
 	let kind =
 		match text
-			c :: _ if chars.isUpper c => tok.KdUpper w
-			_ if isKeyword w => tok.KdSym w
-			_ => tok.KdName w
+			c :: _ if chars.isUpper c => tok.Kind.Upper w
+			_ if isKeyword w => tok.Kind.Sym w
+			_ => tok.Kind.Name w
 	Read { kind, rest, width }
 
 isKeyword : Str -> Bool
@@ -41,7 +41,7 @@ number text sign signWidth at =
 	if chars.startsName rest then
 		tok.error at "a number runs into a name"
 	else
-		Ok (Read { kind = tok.KdInt (sign * value), rest, width = width + signWidth })
+		Ok (Read { kind = tok.Kind.Int (sign * value), rest, width = width + signWidth })
 
 escape : Int -> Int -> Option Int
 escape e quote =
@@ -116,11 +116,11 @@ read text mayNegate at =
 		'-' :: next :: _ if mayNegate and not (chars.isGap next) and next != '>' => negation text at
 		'"' :: rest =>
 			let (back, left, width) = quoted rest '"' [] 1 at ?
-			Ok (Read { kind = tok.KdStr (chars.str_of (list.reverse back)), rest = left, width })
+			Ok (Read { kind = tok.Kind.Str (chars.str_of (list.reverse back)), rest = left, width })
 		'\'' :: rest =>
 			let (back, left, width) = quoted rest '\'' [] 1 at ?
 			match back
-				[one] => Ok (Read { kind = tok.KdChar one, rest = left, width })
+				[one] => Ok (Read { kind = tok.Kind.Char one, rest = left, width })
 				_ => tok.error at "a character literal holds one character"
 		_ => punctuation text at
 
@@ -129,10 +129,10 @@ negation : [Int] -> tok.Place -> Result Read Str
 negation text at =
 	match text
 		_ :: c :: more if chars.isDigit c => number (c :: more) (-1) 1 at
-		_ => Ok (Read { kind = tok.KdSym "neg", rest = list.drop 1 text, width = 1 })
+		_ => Ok (Read { kind = tok.Kind.Sym "neg", rest = list.drop 1 text, width = 1 })
 
 punctuation : [Int] -> tok.Place -> Result Read Str
 punctuation text at =
 	match symbol text
-		Some (s, rest, width) => Ok (Read { kind = tok.KdSym s, rest, width })
+		Some (s, rest, width) => Ok (Read { kind = tok.Kind.Sym s, rest, width })
 		None => tok.error at ("unexpected character " .. chars.str_of (list.take 1 text))

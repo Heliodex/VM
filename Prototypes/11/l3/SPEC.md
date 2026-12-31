@@ -45,7 +45,7 @@ use list
 use json/parse as jp
 ```
 
-A name from another file is **always** written with its file's prefix, so where it comes from is visible where it is used. This goes for types and constructors too: `char.Kind`, `char.Letter`. The prefix is the last part of the path, or the name after `as`. It is then taken: no definition or local of the file may have the same name (section 3). Built-in names, such as `Some`, `Ok` and `Map`, have none.
+A name from another file is **always** written with its file's prefix, so where it comes from is visible where it is used. This goes for types and constructors too: `char.Kind`, `char.Kind.Letter`. The prefix is the last part of the path, or the name after `as`. It is then taken: no definition or local of the file may have the same name (section 3). Built-in names, such as `Some`, `Ok` and `Map`, have none.
 
 Paths are from the root folder. Cycles between files are an error. Each name stays as generic as it was where it was defined.
 
@@ -97,8 +97,8 @@ The parameters of a `type` or an `alias` have different names: `type T a a` and 
 ```
 area : Shape -> Int
 area match
-	Circle r => 3 * r * r
-	Rect w h => w * h
+	Shape.Circle r => 3 * r * r
+	Shape.Rect w h => w * h
 
 hypotSquared : Int -> Int -> Int
 hypotSquared a b =
@@ -251,7 +251,7 @@ These are reported after every other mistake in the program, the first of the fi
 
 ### Constructors are named with their type
 
-**Not implemented yet.** A constructor is written after the name of the type that declares it, and a `.`, wherever it is built or matched:
+A constructor is written after the name of the type that declares it, and a `.`, wherever it is built or matched:
 
 ```
 type Expr = | Int Int | Name Str
@@ -332,7 +332,7 @@ env.at ctx pos (bare t) ?
 `value is pattern` is `True` when the value matches the pattern, and else `False`.
 
 ```
-if token is Name _ | Number _ then ... else ...
+if token is Token.Name _ | Token.Number _ then ... else ...
 ```
 
 - It is one of the comparisons: looser than `|>` and the arithmetic, tighter than `and` and `or`, and it does not chain with another comparison or another `is`.
@@ -526,15 +526,15 @@ match (word, rest)
 	(_, _) => done
 ```
 
-- `match` patterns: `_`, `~`, a name, a number, a string, a tuple, a list `[]`, `[a, b]` or `h :: t`, a constructor, a record `Point { x, y = 0 }` (fields may be left out), `name + 1` or `_ + 1` on a `Natural` (Sign types), and `p | q | …`, which matches if any alternative does. Every name bound by one alternative must be bound by all of them, with the same type: `Square s | Circle s` is allowed, `Rect w h | Circle w` is not, since `h` is missing from the second.
+- `match` patterns: `_`, `~`, a name, a number, a string, a tuple, a list `[]`, `[a, b]` or `h :: t`, a constructor, a record `Point { x, y = 0 }` (fields may be left out), `name + 1` or `_ + 1` on a `Natural` (Sign types), and `p | q | …`, which matches if any alternative does. Every name bound by one alternative must be bound by all of them, with the same type: `Shape.Square s | Shape.Circle s` is allowed, `Shape.Rect w h | Shape.Circle w` is not, since `h` is missing from the second.
 - The alternatives of an arm's pattern may be split over lines, each new line starting with `|`:
 
 ```
 match c
 	894 | 903
 	| 1548 | 1563
-	| 2404 if strict => Separator
-	_ => Letter
+	| 2404 if strict => Kind.Separator
+	_ => Kind.Letter
 ```
 
   Such a line is indented exactly as the arm's first line is, and follows it with only blank lines and comments between. The guard and the `=>` come after the last alternative, on its line, and the body follows the `=>` as in any arm. A `|` that ends a line does not continue it, and a line starting with `|` anywhere else is an error (except in a `type` declaration). Inside brackets, such as `Some (1 | 2)`, line breaks already mean nothing.
@@ -637,9 +637,9 @@ scan : [Int] -> [Int] -> Map Str Int -> Map Str Int
 scan text word counts =
 	match (word, text)
 		(_, []) => add word counts
-		(_, c :: rest) if char.kind c == char.Letter => scan rest (char.lower c :: word) counts
-		(_ :: _, c :: rest) if char.kind c == char.Joiner => scan rest (c :: word) counts
-		(_ :: _, '\'' :: next :: rest) if char.kind next == char.Letter =>
+		(_, c :: rest) if char.kind c == char.Kind.Letter => scan rest (char.lower c :: word) counts
+		(_ :: _, c :: rest) if char.kind c == char.Kind.Joiner => scan rest (c :: word) counts
+		(_ :: _, '\'' :: next :: rest) if char.kind next == char.Kind.Letter =>
 			scan (next :: rest) ('\'' :: word) counts
 		(_, _ :: rest) => scan rest [] (add word counts)
 

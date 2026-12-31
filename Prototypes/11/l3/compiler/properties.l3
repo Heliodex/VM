@@ -6,6 +6,7 @@ use infer
 use list
 use map
 use resolve
+use str
 use state
 use ty
 use unify
@@ -20,8 +21,8 @@ bareAll match
 ; Refuses a written type that mentions a function or a type variable.
 bare : core.T -> Result ~ Str
 bare match
-	core.TV _ => Err "a property's types cannot hold a type variable"
-	core.TC name args =>
+	core.T.Var _ => Err "a property's types cannot hold a type variable"
+	core.T.Named name args =>
 		if ty.isRigid name then
 			Err "a property's types cannot hold a type variable"
 		else if name == "->" then
@@ -34,14 +35,29 @@ sumCtors match
 	[] => []
 	(name, ts) :: more => (name, ts, []) :: sumCtors more
 
-definitionOf : Str -> env.TInfo -> core.PDef
-definitionOf k info =
+; The prefix that a file writes before what the file of the key k declares. A file that does not use that one cannot write it, and is shown the prefix a use of it would give.
+prefixOf : env.Ctx -> Str -> Str
+prefixOf ctx k =
+	match str.split ':' k
+		path :: _ if path != ctx.mod =>
+			match list.find (\(_, used) -> used == path) (map.entries ctx.uses)
+				Some (prefix, _) => prefix
+				None => list.fold (\_ part -> part) path (str.split '/' path)
+		_ => ""
+
+; As sumCtors, with each constructor as the file writes it: a built-in one has no prefix.
+writtenCtors : Str -> [(Str, [core.T], [Str])] -> [(Str, [core.T], [Str])]
+writtenCtors prefix ctors =
+	list.map (\(name, ts, names) -> (if str.split '.' name is [_, _] then env.after prefix name else name, ts, names)) ctors
+
+definitionOf : env.Ctx -> Str -> env.TInfo -> core.PDef
+definitionOf ctx k info =
 	match info.def
-		env.TDRec fields =>
+		env.TDef.Rec fields =>
 			let ts = list.map (\(_, t) -> t) fields
 			let names = list.map (\(name, _) -> name) fields
 			core.PDef { key = k, params = info.params, record = True, ctors = [(ty.short k, ts, names)] }
-		env.TDSum ctors => core.PDef { key = k, params = info.params, record = False, ctors = sumCtors ctors }
+		env.TDef.Sum ctors => core.PDef { key = k, params = info.params, record = False, ctors = writtenCtors (prefixOf ctx k) (sumCtors ctors) }
 		_ => core.PDef { key = k, params = info.params, record = False, ctors = [] }
 
 reachAll : env.Ctx -> state.St -> [core.T] -> [Str] -> [core.PDef] -> Result [core.PDef] Str
@@ -56,8 +72,8 @@ reachAll ctx st ts seen defs =
 reach : env.Ctx -> state.St -> core.T -> [Str] -> [core.PDef] -> Result [core.PDef] Str
 reach ctx st t seen defs =
 	match t
-		core.TV _ => Err "a property's types cannot hold a type variable"
-		core.TC name args =>
+		core.T.Var _ => Err "a property's types cannot hold a type variable"
+		core.T.Named name args =>
 			if name is "Int" | "Str" | "Bool" | "~" | "NonZero" | "Natural" | "Positive" then
 				Ok defs
 			else if name == "->" then
@@ -78,7 +94,7 @@ reach ctx st t seen defs =
 						else if list.contains name seen then
 							reachAll ctx st args seen defs
 						else
-							let with_ = if list.any (\(core.PDef { key }) -> key == name) defs then defs else definitionOf name info :: defs
+							let with_ = if list.any (\(core.PDef { key }) -> key == name) defs then defs else definitionOf ctx name info :: defs
 							reachAll ctx st (unify.fieldTypes (Some info) args) (name :: seen) with_
 					None => Ok defs
 
@@ -124,10 +140,10 @@ pub tests : env.Ctx -> [ast.Decl] -> [(core.Core, core.Prop)] -> Result [(core.C
 tests ctx ds found =
 	match ds
 		[] => Ok found
-		ast.DTest (ast.TestDecl { vars = written, expr = e, at = pos }) :: more =>
+		ast.Decl.Test (ast.TestDecl { vars = written, expr = e, at = pos }) :: more =>
 			let vars = variables ctx written noVars ?
 			let inside = { ctx with ret = ty.tBool, locals = vars.locals }
 			let (c, _) = infer.infer inside vars.st e ty.tBool ?
-			let code = if written is [] then c else core.KLam (list.reverse vars.ids) c (env.lineCode ctx pos)
+			let code = if written is [] then c else core.Core.Lam (list.reverse vars.ids) c (env.lineCode ctx pos)
 			tests ctx more ((code, core.Prop { vars = list.reverse vars.types, defs = vars.defs }) :: found)
 		_ :: more => tests ctx more found

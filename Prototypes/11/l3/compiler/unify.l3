@@ -22,8 +22,8 @@ fieldTypes found args =
 		Some info =>
 			let names = ty.zip info.params args map.empty
 			match info.def
-				env.TDSum ctors => ctorFields names ctors
-				env.TDRec fields => recordTypes names fields
+				env.TDef.Sum ctors => ctorFields names ctors
+				env.TDef.Rec fields => recordTypes names fields
 				_ => []
 		None => []
 
@@ -45,10 +45,10 @@ refused st t class = Err (why class (state.render st t False))
 pub need : env.Ctx -> state.St -> core.T -> Str -> [Str] -> Result state.St Str
 need ctx st t class seen =
 	match state.prune st t
-		core.TV v =>
+		core.T.Var v =>
 			let have = state.classesOf st v
-			Ok (if list.contains class have then st else state.bind st v (state.BOpen (class :: have)))
-		core.TC name args =>
+			Ok (if list.contains class have then st else state.bind st v (state.Bind.Open (class :: have)))
+		core.T.Named name args =>
 			; Sign is int.value's alone: no signature can write it.
 			if class == "Sign" then
 				if ty.isSign name then Ok st else Err `int.value takes a NonZero, a Natural or a Positive, not {state.render st t False}`
@@ -85,7 +85,7 @@ pub needVar : env.Ctx -> state.St -> Int -> [Str] -> Result state.St Str
 needVar ctx st v match
 	[] => Ok st
 	class :: more =>
-		need ctx @st (core.TV v) class [] ?
+		need ctx @st (core.T.Var v) class [] ?
 		needVar ctx st v more
 
 needClasses : env.Ctx -> state.St -> core.T -> [Str] -> Result state.St Str
@@ -100,7 +100,7 @@ bindTo ctx st v t =
 	if state.occurs st v t then
 		Err "this would need a type that holds itself"
 	else
-		needClasses ctx (state.bind st v (state.BTo t)) t (state.classesOf st v)
+		needClasses ctx (state.bind st v (state.Bind.To t)) t (state.classesOf st v)
 
 ; Err "" is two types that differ; any other message says what else is wrong.
 pub unify : env.Ctx -> state.St -> core.T -> core.T -> Result state.St Str
@@ -108,10 +108,10 @@ unify ctx st first second =
 	let a = state.prune st first
 	let b = state.prune st second
 	match (a, b)
-		(core.TV x, core.TV y) => if x == y then Ok st else bindTo ctx st x b
-		(core.TV x, _) => bindTo ctx st x b
-		(_, core.TV y) => bindTo ctx st y a
-		(core.TC p args, core.TC q others) => if p == q then unifyAll ctx st args others else Err ""
+		(core.T.Var x, core.T.Var y) => if x == y then Ok st else bindTo ctx st x b
+		(core.T.Var x, _) => bindTo ctx st x b
+		(_, core.T.Var y) => bindTo ctx st y a
+		(core.T.Named p args, core.T.Named q others) => if p == q then unifyAll ctx st args others else Err ""
 
 unifyAll : env.Ctx -> state.St -> [core.T] -> [core.T] -> Result state.St Str
 unifyAll ctx st xs ys =
@@ -126,22 +126,22 @@ unifyAll ctx st xs ys =
 emptyList : state.St -> core.T -> core.T -> Str
 emptyList st a b =
 	match (state.prune st a, state.prune st b)
-		(core.TC "~" _, core.TC "list" _) | (core.TC "list" _, core.TC "~" _) => "; the empty list is []"
+		(core.T.Named "~" _, core.T.Named "list" _) | (core.T.Named "list" _, core.T.Named "~" _) => "; the empty list is []"
 		_ => ""
 
 ; The name of a type that is known to be a number, or "".
 pub numberName : state.St -> core.T -> Str
 numberName st t =
 	match state.prune st t
-		core.TC name _ => if ty.isNumber name then name else ""
-		core.TV _ => ""
+		core.T.Named name _ => if ty.isNumber name then name else ""
+		core.T.Var _ => ""
 
 ; Whether t is known to be Str.
 pub isStr : state.St -> core.T -> Bool
-isStr st t = state.prune st t is core.TC "Str" _
+isStr st t = state.prune st t is core.T.Named "Str" _
 
 pub isList : state.St -> core.T -> Bool
-isList st t = state.prune st t is core.TC "list" _
+isList st t = state.prune st t is core.T.Named "list" _
 
 ; How one number is made into another, which is never done by itself.
 conversion : state.St -> core.T -> core.T -> Str
@@ -208,9 +208,9 @@ freshVars ctx st constraints vars found =
 		[] => Ok (found, st)
 		v :: more =>
 			let n = state.newId @st
-			state.bind @st n (state.BOpen [])
+			state.bind @st n (state.Bind.Open [])
 			needVar ctx @st n (classesFor constraints v) ?
-			freshVars ctx st constraints more (map.put found v (core.TV n))
+			freshVars ctx st constraints more (map.put found v (core.T.Var n))
 
 ; The type of a use of a top-level value: each of its variables a new unknown.
 pub instantiate : env.Ctx -> state.St -> env.GVal -> Result (core.T, state.St) Str

@@ -45,6 +45,8 @@ type (
 //
 // A definition that ends in match, which only Prototype 11 has, is given to Prototype 10 written out on the same line (writtenOut), so that lines are numbered alike. A program that Prototype 11 refuses for this form, or for not using it, is left out (endsInMatch).
 //
+// A constructor is written with its type's name only in Prototype 11, so Prototype 10 is given each without it, and the names are taken off what Prototype 11 says (unqualified). A program that needs the names to tell two constructors apart, or that Prototype 11 refuses for lack of one, can't be compared, and neither can one that Prototype 11 words as only it does (namesApart).
+//
 // It cannot check what only Prototype 11 has, and a mistake that both share passes.
 
 // sameFuel and sameLimit stop a main of Prototype 10 and of this one that does not end.
@@ -62,16 +64,70 @@ const (
 	outShift = len(outName + " = ")
 )
 
-// writtenOut loads each file with its definitions that end in match written as Prototype 10 has them.
+// The type and . before a constructor's name, which only Prototype 11 writes.
+var qualifier = regexp.MustCompile(`\b[A-Z][A-Za-z0-9_]*\.(?:[A-Z])`)
+
+// unqualified takes the types off the constructors of one line, or of a message. It gives too how many characters were taken out before the column.
+func unqualified(line string, column int) (string, int) {
+	var (
+		out strings.Builder
+		last, removed int
+	)
+
+	for _, m := range qualifier.FindAllStringIndex(line, -1) {
+		// The match ends in the first letter of the constructor's name, which stays.
+		from, to := m[0], m[1]-1
+		if out.Len()+from-last < column-1 {
+			removed += to - from
+		}
+
+		out.WriteString(line[last:from])
+		last = to
+	}
+
+	out.WriteString(line[last:])
+
+	return out.String(), removed
+}
+
+// What Prototype 11 alone says of a constructor, and what Prototype 10 alone refuses: a name that two constructors, or a constructor and a record, have.
+var (
+	namedRefusal = regexp.MustCompile(`is written with its type's name|is not a constructor: write |is an alias, and a constructor|is built in: write it alone|(?:^|: )(?:[a-z]\w*\.)?[A-Z]\w* has no constructor`)
+	sharedName = regexp.MustCompile(`the constructor \S+ is declared twice|is both a record and a constructor`)
+)
+
+// The prefix before a constructor's name in a value or a missing case, which Prototype 10 leaves out.
+var valuePrefix = regexp.MustCompile(`\b[a-z]\w*\.([A-Z])`)
+
+// namesApart is whether the two differ for how constructors are named.
+func namesApart(was, refused string) bool {
+	return namedRefusal.MatchString(refused) || sharedName.MatchString(was) && !sharedName.MatchString(refused)
+}
+
+// asPrototype10 is a source line as Prototype 10 has it: a comment is left as it is.
+func asPrototype10(line string, column int) (string, int) {
+	if strings.HasPrefix(strings.TrimLeft(line, "\t "), ";") {
+		return line, 0
+	}
+
+	return unqualified(line, column)
+}
+
+// writtenOut loads each file with its definitions that end in match, and its constructors, written as Prototype 10 has them.
 func writtenOut(load Loader) Loader {
 	return func(path string) (string, bool) {
 		text, ok := load(path)
+		lines := strings.Split(matchHeader.ReplaceAllString(text, "$1 "+outName+" = match "+outName+"$2"), "\n")
 
-		return matchHeader.ReplaceAllString(text, "$1 "+outName+" = match "+outName+"$2"), ok
+		for i, line := range lines {
+			lines[i], _ = asPrototype10(line, 0)
+		}
+
+		return strings.Join(lines, "\n"), ok
 	}
 }
 
-// asWritten moves a refusal of Prototype 10 on a line that writtenOut changed back to where match is written.
+// asWritten moves a refusal of Prototype 10 on a line that writtenOut changed back to where Prototype 11 has it.
 func asWritten(load Loader, refused string) string {
 	m := refusalPlace.FindStringSubmatch(refused)
 	if m == nil {
@@ -83,11 +139,18 @@ func asWritten(load Loader, refused string) string {
 	line, _ := strconv.Atoi(m[2])
 	column, _ := strconv.Atoi(m[3])
 
-	if !ok || line < 1 || line > len(lines) || !matchHeader.MatchString(lines[line-1]) || column <= outShift {
+	if !ok || line < 1 || line > len(lines) {
 		return refused
 	}
 
-	return strings.Replace(refused, m[0], fmt.Sprintf("%s: line %d, column %d", m[1], line, column-outShift), 1)
+	_, removed := asPrototype10(matchHeader.ReplaceAllString(lines[line-1], "$1 "+outName+" = match "+outName+"$2"), column)
+	at := column + removed
+
+	if matchHeader.MatchString(lines[line-1]) && at > outShift {
+		at -= outShift
+	}
+
+	return strings.Replace(refused, m[0], fmt.Sprintf("%s: line %d, column %d", m[1], line, at), 1)
 }
 
 var refusalPlace = regexp.MustCompile(`([^ :]+\.l3): line (\d+), column (\d+)`)
@@ -235,6 +298,13 @@ func same11(load Loader, path string, inputs []string, cache *Cache) (r sameRun)
 	c.Limit = sameLimit
 	r.tests = c.RunTests()
 
+	for _, report := range r.tests {
+		for i := range report.Failures {
+			values, _ := unqualified(report.Failures[i].Values, 0)
+			report.Failures[i].Values = valuePrefix.ReplaceAllString(values, "$1")
+		}
+	}
+
 	r.add()
 
 	if !c.HasMain {
@@ -292,6 +362,12 @@ func (s *sameness) compare(name string, load Loader, path string, inputs []strin
 		maps.Copy(stopped, b.stopped)
 
 		was, is := a.text(stopped), b.text(stopped)
+		is, _ = unqualified(is, 0)
+
+		// A missing case names a constructor of another file with its prefix, which Prototype 10 leaves out.
+		if strings.Contains(is, "does not cover") {
+			is = valuePrefix.ReplaceAllString(is, "$1")
+		}
 
 		s.workers.mu.Lock()
 
@@ -299,7 +375,7 @@ func (s *sameness) compare(name string, load Loader, path string, inputs []strin
 
 		s.apart += len(stopped)
 
-		if was != is && (strSymbol(load, path, b.refused) || endsInMatch(b.refused)) {
+		if was != is && (strSymbol(load, path, b.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused)) {
 			s.apart++
 
 			return
@@ -422,7 +498,7 @@ func TestSameAsPrototype10(t *testing.T) {
 	}
 
 	s.workers.wait()
-	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth the cons of a Str or a definition that ends in match set apart", s.compared, s.accepted, s.apart)
+	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth the cons of a Str, a definition that ends in match or the names of constructors set apart", s.compared, s.accepted, s.apart)
 
 	if s.accepted < generated/3 {
 		t.Errorf("only %d accepted programs are compared", s.accepted)

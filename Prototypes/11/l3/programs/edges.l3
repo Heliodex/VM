@@ -6,9 +6,9 @@ use option
 pub(all) type Pair a = Pair a a
 
 pub swap : Pair a -> Pair a
-swap (Pair x y) = Pair y x
+swap (Pair.Pair x y) = Pair.Pair y x
 
-test swap (Pair 1 2) == Pair 2 1
+test swap (Pair.Pair 1 2) == Pair.Pair 2 1
 
 pub max : Ord a. a -> a -> a
 max a b = if a < b then b else a
@@ -28,9 +28,9 @@ type R = { a : Int, b : Int }
 type Box = Box Int Int
 
 inData : Int -> Option (R, Box, (Int, Int))
-inData n = Some (R { a = get n ?, b = 2 }, Box 1 (get n ?), (get n ?, 0))
+inData n = Some (R { a = get n ?, b = 2 }, Box.Box 1 (get n ?), (get n ?, 0))
 
-test inData 1 == Some (R { a = 1, b = 2 }, Box 1 1, (1, 0))
+test inData 1 == Some (R { a = 1, b = 2 }, Box.Box 1 1, (1, 0))
 test inData 0 == None
 
 inAnd : Bool -> Int -> Option Bool
@@ -98,20 +98,20 @@ type B = BA A A
 
 depth : A -> Int
 depth match
-	ALeaf => 0
-	AB (BA x y) => 1 + max (depth x) (depth y)
+	A.ALeaf => 0
+	A.AB (B.BA x y) => 1 + max (depth x) (depth y)
 
-test depth (AB (BA (AB (BA ALeaf ALeaf)) ALeaf)) == 2
-test AB (BA ALeaf ALeaf) != ALeaf
+test depth (A.AB (B.BA (A.AB (B.BA A.ALeaf A.ALeaf)) A.ALeaf)) == 2
+test A.AB (B.BA A.ALeaf A.ALeaf) != A.ALeaf
 
 type Nest a = Flat a | Deeper (Nest [a])
 
 deepness : Nest a -> Int
 deepness match
-	Flat _ => 0
-	Deeper m => 1 + deepness m
+	Nest.Flat _ => 0
+	Nest.Deeper m => 1 + deepness m
 
-test deepness (Deeper (Deeper (Flat [[1]]))) == 2
+test deepness (Nest.Deeper (Nest.Deeper (Nest.Flat [[1]]))) == 2
 
 index : Key k. [k] -> Map k Int
 index keys = list.fold (\m k -> map.put m k (option.or_else 0 (map.get m k) + 1)) map.empty keys
@@ -147,16 +147,16 @@ type Shape = Circle Int | Rect Int Int
 
 area : Shape -> Int
 area match
-	Circle r => 3 * r * r
-	Rect w h => w * h
+	Shape.Circle r => 3 * r * r
+	Shape.Rect w h => w * h
 
 hypotSquared : Int -> Int -> Int
 hypotSquared a b =
 	let square = \x -> x * x
 	square a + square b
 
-test area (Rect 2 3) + hypotSquared 1 2 == 11
-test area (Circle 1) == 3
+test area (Shape.Rect 2 3) + hypotSquared 1 2 == 11
+test area (Shape.Circle 1) == 3
 
 lines : Int
 lines =
@@ -176,7 +176,7 @@ halves n = if n > 0 then Some (n, n + 1) else None
 lets : Int -> Option Int
 lets n =
 	let (a, b) = halves n ?
-	let Wrap c d = Wrap b a
+	let Wrap.Wrap c d = Wrap.Wrap b a
 	let R { a = e, b = z } = R { a = c + d, b = 0 }
 	let _ = halves (e + z) ?
 	let (f, (g, _)) = (e, halves a ?)

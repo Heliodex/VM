@@ -495,7 +495,7 @@ func (g *l3Typed) leaf(t string) string {
 	case "[[Str]]":
 		return g.pick("[]", `[["a"], []]`)
 	case "Shape":
-		return g.pick("(Circle 1)", "(Rect 1 2)")
+		return g.pick("(Shape.Circle 1)", "(Shape.Rect 1 2)")
 	case "P Int":
 		return g.pick("P { x = 1, y = 2 }", "(P { y = 0, x = 3 })")
 	case "(Int, Str)":
@@ -813,7 +813,7 @@ func (g *l3Typed) expr(t string, depth int) string {
 			return "(" + next(of) + " is " + g.pick(map[string][]string{
 				"(Int, Str)": {`(_, "a")`},
 				"Option Int": {"None", "Some (1 | 2)"},
-				"Shape": {"Circle _", "Rect 1 _ | Named _ _"},
+				"Shape": {"Shape.Circle _", "Shape.Rect 1 _ | Shape.Named _ _"},
 				"[Int]": {"[]", "_ :: _", "[_, 1]"},
 			}[of]...) + ")"
 		case 4:
@@ -832,7 +832,7 @@ func (g *l3Typed) expr(t string, depth int) string {
 		}
 	case "Shape":
 		if g.r.IntN(2) == 0 {
-			return "(Named " + next("Str") + " " + next("Shape") + ")"
+			return "(Shape.Named " + next("Str") + " " + next("Shape") + ")"
 		}
 	case "P Int":
 		if g.r.IntN(2) == 0 {
@@ -989,19 +989,19 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 		case "Shape":
 			arms = {
 				{
-					pattern: "Circle " + n,
+					pattern: "Shape.Circle " + n,
 					binds: {n, "Int"},
 				},
 				{
-					pattern: "Rect 0 " + n + " | Rect " + n + " _",
+					pattern: "Shape.Rect 0 " + n + " | Shape.Rect " + n + " _",
 					binds: {n, "Int"},
 				},
 				{
-					pattern: "Named " + n + " (Circle _)",
+					pattern: "Shape.Named " + n + " (Shape.Circle _)",
 					binds: {n, "Str"},
 				},
 				{
-					pattern: "Named _ " + n,
+					pattern: "Shape.Named _ " + n,
 					binds: {n, "Shape"},
 				},
 			}

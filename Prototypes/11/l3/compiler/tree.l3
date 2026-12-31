@@ -5,45 +5,45 @@ use map
 use option
 
 pub(all) type I =
-	| II Int
-	| INil
+	| Int Int
+	| Nil
 	; The bytes of a string literal.
-	| IBytes Str
-	| IVar Int
-	| IGlobal Int
-	| ILam Int I
-	| IApp I I
-	| IIf I I I
-	| IPrim Int [I]
-	| IMake [I]
-	| IField Int I
-	| ISwitch I [(Int, I)] I
-	| IFall
-	| IMark Int I
+	| Bytes Str
+	| Var Int
+	| Global Int
+	| Lam Int I
+	| App I I
+	| If I I I
+	| Prim Int [I]
+	| Make [I]
+	| Field Int I
+	| Switch I [(Int, I)] I
+	| Fall
+	| Mark Int I
 	; lookup m k found missing, where found has the value in the variable of this number.
-	| ILookup I I Int I I
+	| Lookup I I Int I I
 
 ; A constructor is the block of its tag and then its values.
 pub ctor : Int -> [I] -> I
-ctor tag values = IMake (II tag :: values)
+ctor tag values = I.Make (I.Int tag :: values)
 
 ; A tuple or record: the block of its fields, or the value itself when there is one.
 pub product : [I] -> I
 product l =
 	match l
-		[] => INil
+		[] => I.Nil
 		[x] => x
-		_ => IMake l
+		_ => I.Make l
 
 pub eq : I -> I -> I
-eq a b = IPrim 6 [a, b]
+eq a b = I.Prim 6 [a, b]
 
 ; Part i of a product of count parts.
 pub part : I -> Int -> Int -> I
-part e i count = if count < 2 then e else IField i e
+part e i count = if count < 2 then e else I.Field i e
 
 pub letI : Int -> I -> I -> I
-letI id value body = IApp (ILam id body) value
+letI id value body = I.App (I.Lam id body) value
 
 pub lets : [(Int, I)] -> I -> I
 lets binds body =
@@ -54,27 +54,27 @@ lets binds body =
 pub applyAll : I -> [I] -> I
 applyAll f match
 	[] => f
-	a :: more => applyAll (IApp f a) more
+	a :: more => applyAll (I.App f a) more
 
 pub lams : [Int] -> I -> I
 lams ids body =
 	match ids
 		[] => body
-		i :: more => ILam i (lams more body)
+		i :: more => I.Lam i (lams more body)
 
 ; if c then yes else no. A c that only negates another, as a cons pattern's test or <= does, costs nothing: the branches change places.
 pub branch : I -> I -> I -> I
 branch c yes no =
 	match c
 		; A test that only says 1 or 0, as is gives, is the test itself.
-		IIf x a b =>
-			if a == II 0 and b == II 1 then
+		I.If x a b =>
+			if a == I.Int 0 and b == I.Int 1 then
 				branch x no yes
-			else if a == II 1 and b == II 0 then
+			else if a == I.Int 1 and b == I.Int 0 then
 				branch x yes no
 			else
-				IIf c yes no
-		_ => IIf c yes no
+				I.If c yes no
+		_ => I.If c yes no
 
 indexAll : [I] -> Map Int Int -> Int -> Int -> [code.Code]
 indexAll es scope depth total = list.map (\e -> index e scope depth total) es
@@ -83,22 +83,22 @@ indexAll es scope depth total = list.map (\e -> index e scope depth total) es
 pub index : I -> Map Int Int -> Int -> Int -> code.Code
 index e scope depth total =
 	match e
-		II n => code.QInt n
-		INil => code.QNil
-		IBytes s => code.QBytes s
-		IVar v => code.CVar (depth - 1 - option.or_else (depth - 1) (map.get scope v))
-		IGlobal g => code.CVar (depth + (total - 1 - g))
-		ILam id body => code.CLam (index body (map.put scope id depth) (depth + 1) total)
-		IApp f a => code.CApp (index f scope depth total) (index a scope depth total)
-		ISwitch at cases other =>
+		I.Int n => code.Code.Int n
+		I.Nil => code.Code.Nil
+		I.Bytes s => code.Code.Bytes s
+		I.Var v => code.Code.Var (depth - 1 - option.or_else (depth - 1) (map.get scope v))
+		I.Global g => code.Code.Var (depth + (total - 1 - g))
+		I.Lam id body => code.Code.Lam (index body (map.put scope id depth) (depth + 1) total)
+		I.App f a => code.Code.App (index f scope depth total) (index a scope depth total)
+		I.Switch at cases other =>
 			let found = list.map (\(label, c) -> (label, index c scope depth total)) cases
-			code.CSwitch (index at scope depth total) found (index other scope depth total)
-		IFall => code.CFall
-		IIf c a b => code.CIf (index c scope depth total) (index a scope depth total) (index b scope depth total)
-		IPrim op args => code.CPrimN op (indexAll args scope depth total)
-		IMake items => code.CMake (indexAll items scope depth total)
-		IField i a => code.CField i (index a scope depth total)
-		IMark line a => code.CMark line (index a scope depth total)
-		ILookup m k id found missing =>
+			code.Code.Switch (index at scope depth total) found (index other scope depth total)
+		I.Fall => code.Code.Fall
+		I.If c a b => code.Code.If (index c scope depth total) (index a scope depth total) (index b scope depth total)
+		I.Prim op args => code.Code.Prim op (indexAll args scope depth total)
+		I.Make items => code.Code.Make (indexAll items scope depth total)
+		I.Field i a => code.Code.Field i (index a scope depth total)
+		I.Mark line a => code.Code.Mark line (index a scope depth total)
+		I.Lookup m k id found missing =>
 			let inside = index found (map.put scope id depth) (depth + 1) total
-			code.CLookup (index m scope depth total) (index k scope depth total) inside (index missing scope depth total)
+			code.Code.Lookup (index m scope depth total) (index k scope depth total) inside (index missing scope depth total)

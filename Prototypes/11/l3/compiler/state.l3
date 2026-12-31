@@ -7,8 +7,8 @@ use ty
 
 ; An unknown: open, with the classes it must have, or bound.
 pub(all) type Bind =
-	| BOpen [Str]
-	| BTo core.T
+	| Open [Str]
+	| To core.T
 
 ; next numbers unknowns and locals alike.
 pub(all) type St = { next : Int, sub : Map Int Bind }
@@ -19,11 +19,11 @@ start = St { next = 1, sub = map.empty }
 pub prune : St -> core.T -> core.T
 prune st t =
 	match t
-		core.TV v =>
+		core.T.Var v =>
 			match map.get st.sub v
-				Some (BTo u) => prune st u
+				Some (Bind.To u) => prune st u
 				_ => t
-		core.TC _ _ => t
+		core.T.Named _ _ => t
 
 ; A number not used before, for a local or an unknown.
 pub newId : St -> (Int, St)
@@ -32,7 +32,7 @@ newId st = (st.next, { st with next = st.next + 1 })
 pub fresh : St -> (core.T, St)
 fresh st =
 	let n = newId @st
-	(core.TV n, st)
+	(core.T.Var n, st)
 
 freshFrom : St -> Int -> [core.T] -> ([core.T], St)
 freshFrom st n found =
@@ -51,14 +51,14 @@ bind st v b = { st with sub = map.put st.sub v b }
 pub classesOf : St -> Int -> [Str]
 classesOf st v =
 	match map.get st.sub v
-		Some (BOpen classes) => classes
+		Some (Bind.Open classes) => classes
 		_ => []
 
 pub occurs : St -> Int -> core.T -> Bool
 occurs st v t =
 	match prune st t
-		core.TV w => v == w
-		core.TC _ args => occursIn st v args
+		core.T.Var w => v == w
+		core.T.Named _ args => occursIn st v args
 
 occursIn : St -> Int -> [core.T] -> Bool
 occursIn st v match
@@ -75,14 +75,14 @@ bracketed text need = if need then "(" .. text .. ")" else text
 pub render : St -> core.T -> Bool -> Str
 render st t inner =
 	match prune st t
-		core.TV _ => "_"
-		core.TC "list" args => "[" .. renderAll st args "" False .. "]"
-		core.TC "tup" args => "(" .. renderAll st args ", " False .. ")"
-		core.TC "->" args =>
+		core.T.Var _ => "_"
+		core.T.Named "list" args => "[" .. renderAll st args "" False .. "]"
+		core.T.Named "tup" args => "(" .. renderAll st args ", " False .. ")"
+		core.T.Named "->" args =>
 			match args
 				[a, b] => bracketed (renderLeft st a .. " -> " .. render st b False) inner
 				_ => "->"
-		core.TC name args =>
+		core.T.Named name args =>
 			if ty.isRigid name then
 				match name
 					_ :. rest => rest
@@ -96,7 +96,7 @@ render st t inner =
 renderLeft : St -> core.T -> Str
 renderLeft st t =
 	match prune st t
-		core.TC "->" _ => "(" .. render st t False .. ")"
+		core.T.Named "->" _ => "(" .. render st t False .. ")"
 		_ => render st t False
 
 test render start (ty.arrow (ty.arrow ty.tInt ty.tInt) (ty.listOf (ty.optionOf (ty.optionOf ty.tStr)))) False == "(Int -> Int) -> [Option (Option Str)]"

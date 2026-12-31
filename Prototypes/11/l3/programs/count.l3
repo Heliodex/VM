@@ -17,9 +17,9 @@ scan : [Int] -> [Int] -> Map Str Int -> Map Str Int
 scan text word counts =
 	match (word, text)
 		(_, []) => add word counts
-		(_, c :: rest) if char.kind c == char.Letter => scan rest (char.lower c :: word) counts
-		(_ :: _, c :: rest) if char.kind c == char.Joiner => scan rest (c :: word) counts
-		(_ :: _, '\'' :: next :: rest) if char.kind next == char.Letter =>
+		(_, c :: rest) if char.kind c == char.Kind.Letter => scan rest (char.lower c :: word) counts
+		(_ :: _, c :: rest) if char.kind c == char.Kind.Joiner => scan rest (c :: word) counts
+		(_ :: _, '\'' :: next :: rest) if char.kind next == char.Kind.Letter =>
 			scan (next :: rest) ('\'' :: word) counts
 		(_, _ :: rest) => scan rest [] (add word counts)
 

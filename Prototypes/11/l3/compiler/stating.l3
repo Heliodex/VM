@@ -16,7 +16,7 @@ use unify
 uses : Str -> [ast.Expr] -> Int
 uses name match
 	[] => 0
-	(ast.XName found _ | ast.XAt found _) :: more if found == name => 1 + uses name more
+	(ast.Expr.Name found _ | ast.Expr.At found _) :: more if found == name => 1 + uses name more
 	_ :: more => uses name more
 
 ; That each mark is of a local that may be bound again, and of no other argument or name on the left.
@@ -40,8 +40,8 @@ allowed ctx names found left =
 complete : env.Ctx -> state.St -> core.T -> Bool -> Int -> Result ~ Str
 complete ctx st t tried pos =
 	match state.prune st t
-		core.TC "->" _ => env.errAt ctx pos "a call with @ must be complete: this one gives a function"
-		core.TC ("prelude:Result" | "prelude:Option") _ if not tried => env.errAt ctx pos ("put ? after a call with @ that gives a Result or an Option: a state cannot be taken out of " .. state.render st t False)
+		core.T.Named "->" _ => env.errAt ctx pos "a call with @ must be complete: this one gives a function"
+		core.T.Named ("prelude:Result" | "prelude:Option") _ if not tried => env.errAt ctx pos ("put ? after a call with @ that gives a Result or an Option: a state cannot be taken out of " .. state.render st t False)
 		_ => Ok ~
 
 ; That what the call gave is its values and then its states.
@@ -77,7 +77,7 @@ rebound st names types =
 		((name, _) :: more, t :: ts) =>
 			let id = state.newId @st
 			let (found, pats) = rebound @st more ts
-			((name, (id, t)) :: found, core.CBind id :: pats, st)
+			((name, (id, t)) :: found, core.CPat.Bind id :: pats, st)
 		_ => ([], [], st)
 
 single : [a] -> a -> a
@@ -90,7 +90,7 @@ single found other =
 items : Option ast.Pat -> [ast.Pat]
 items match
 	None => []
-	Some (ast.PTuple parts _) => parts
+	Some (ast.Pat.Tuple parts _) => parts
 	Some p => [p]
 
 pub stating : inferred.Infer -> env.Ctx -> state.St -> Option ast.Pat -> marks.Marked -> ast.Expr -> core.T -> inferred.Inferred
@@ -117,14 +117,14 @@ stating infer ctx st left found body want =
 	let cps = binding.checkEach ctx @st patterns values @names [] ?
 	let (states, binds) = rebound @st found.names had
 	let parts = cps ++ binds
-	let p = single parts (core.CProd parts)
+	let p = single parts (core.CPat.Prod parts)
 	let _ = binding.live ctx cover.nothing p ?
 	if cover.irrefutable p then
 		let id = binding.holder p @st
 		let inside = binding.withNames ctx names
 		let locals = list.fold (\scope (name, local) -> map.put scope name local) inside.locals states
 		let b = infer ({ inside with locals }) @st body want ?
-		Ok (core.KLet id v (binding.unpack [p] [id] b), st)
+		Ok (core.Core.Let id v (binding.unpack [p] [id] b), st)
 	else
 		match left
 			Some pat => env.errAt ctx (binding.position pat) "a let takes a pattern that every value matches: use match for one that may not"

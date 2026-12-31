@@ -43,9 +43,9 @@ test main "\"\\ud800\"" == Err "line 1, column 8: the string that ends here has 
 ; The tree with every number written as a JSON number is, since any Str can be made up for one.
 numbered : v.Json -> v.Json
 numbered match
-	v.JNum s => v.JNum (str.show_int (str.length s - 2))
-	v.JArr items => v.JArr (list.map numbered items)
-	v.JObj members => v.JObj (list.map (\(name, value) -> (name, numbered value)) members)
+	v.Json.JNum s => v.Json.JNum (str.show_int (str.length s - 2))
+	v.Json.JArr items => v.Json.JArr (list.map numbered items)
+	v.Json.JObj members => v.Json.JObj (list.map (\(name, value) -> (name, numbered value)) members)
 	other => other
 
 ; What is printed reads back as the same tree.

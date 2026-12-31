@@ -8,24 +8,24 @@ pub type_ : [tok.Tok] -> stream.Parsed ast.Syn
 type_ ts =
 	let (a, rest) = applied ts ?
 	match rest
-		tok.Tok { kind = tok.KdSym "->", at } :: more =>
+		tok.Tok { kind = tok.Kind.Sym "->", at } :: more =>
 			let (b, left) = type_ more ?
-			Ok (ast.YFun a b at, left)
+			Ok (ast.Syn.Fun a b at, left)
 		_ => Ok (a, rest)
 
 applied : [tok.Tok] -> stream.Parsed ast.Syn
 applied ts =
 	match ts
-		tok.Tok { kind = tok.KdUpper n, at } :: more =>
+		tok.Tok { kind = tok.Kind.Upper n, at } :: more =>
 			let (args, left) = arguments more [] ?
-			Ok (ast.YCon "" n args at, left)
-		tok.Tok { kind = tok.KdName p, at } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: tok.Tok { kind = tok.KdUpper n, spaced = False } :: more =>
+			Ok (ast.Syn.Named "" n args at, left)
+		tok.Tok { kind = tok.Kind.Name p, at } :: tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: tok.Tok { kind = tok.Kind.Upper n, spaced = False } :: more =>
 			let (args, left) = arguments more [] ?
-			Ok (ast.YCon p n args at, left)
+			Ok (ast.Syn.Named p n args at, left)
 		_ => atom ts
 
 pub startsAtom : [tok.Tok] -> Bool
-startsAtom ts = stream.kind ts is tok.KdName _ | tok.KdUpper _ | tok.KdSym ("(" | "[" | "~")
+startsAtom ts = stream.kind ts is tok.Kind.Name _ | tok.Kind.Upper _ | tok.Kind.Sym ("(" | "[" | "~")
 
 ; The types that a named type is given.
 pub arguments : [tok.Tok] -> [ast.Syn] -> stream.Parsed [ast.Syn]
@@ -40,18 +40,18 @@ arguments ts found =
 pub atom : [tok.Tok] -> stream.Parsed ast.Syn
 atom ts =
 	match ts
-		tok.Tok { kind = tok.KdName p, at } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: tok.Tok { kind = tok.KdUpper n, spaced = False } :: more => Ok (ast.YCon p n [] at, more)
-		tok.Tok { kind = tok.KdName p, at } :: more => Ok (ast.YVar p at, more)
-		tok.Tok { kind = tok.KdUpper n, at } :: more => Ok (ast.YCon "" n [] at, more)
-		tok.Tok { kind = tok.KdSym "~", at } :: more => Ok (ast.YCon "" "~" [] at, more)
-		tok.Tok { kind = tok.KdSym "[", at } :: more =>
+		tok.Tok { kind = tok.Kind.Name p, at } :: tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: tok.Tok { kind = tok.Kind.Upper n, spaced = False } :: more => Ok (ast.Syn.Named p n [] at, more)
+		tok.Tok { kind = tok.Kind.Name p, at } :: more => Ok (ast.Syn.Var p at, more)
+		tok.Tok { kind = tok.Kind.Upper n, at } :: more => Ok (ast.Syn.Named "" n [] at, more)
+		tok.Tok { kind = tok.Kind.Sym "~", at } :: more => Ok (ast.Syn.Named "" "~" [] at, more)
+		tok.Tok { kind = tok.Kind.Sym "[", at } :: more =>
 			let (a, rest) = type_ more ?
 			let left = stream.expect rest "]" ?
-			Ok (ast.YList a at, left)
-		tok.Tok { kind = tok.KdSym "(", at } :: more =>
+			Ok (ast.Syn.List a at, left)
+		tok.Tok { kind = tok.Kind.Sym "(", at } :: more =>
 			let (items, left) = stream.commas type_ ")" more ?
 			match items
 				[one] => Ok (one, left)
-				_ :: _ => Ok (ast.YTup items at, left)
+				_ :: _ => Ok (ast.Syn.Tuple items at, left)
 				[] => stream.unexpected ts "a type"
 		_ => stream.unexpected ts "a type"

@@ -8,7 +8,7 @@ pub alias Parsed a = Result (a, [tok.Tok]) Str
 pub kind : [tok.Tok] -> tok.Kind
 kind match
 	tok.Tok { kind = k } :: _ => k
-	[] => tok.KdEof
+	[] => tok.Kind.Eof
 
 pub position : [tok.Tok] -> Int
 position match
@@ -24,7 +24,7 @@ spaced match
 pub symbol : [tok.Tok] -> Str
 symbol ts =
 	match kind ts
-		tok.KdSym s => s
+		tok.Kind.Sym s => s
 		_ => ""
 
 pub isSymbol : [tok.Tok] -> Str -> Bool
@@ -40,23 +40,23 @@ errorAt at message =
 describe : [tok.Tok] -> Str
 describe ts =
 	match kind ts
-		tok.KdInt _ | tok.KdChar _ => "a number"
-		tok.KdStr _ => "a string"
-		tok.KdName w | tok.KdUpper w => w
-		tok.KdSym "neg" => "-"
-		tok.KdSym s => s
-		tok.KdNL => "a new line"
-		tok.KdIn => "an indented line"
-		tok.KdDe => "the end of the block"
-		tok.KdEof => "the end of the declaration"
+		tok.Kind.Int _ | tok.Kind.Char _ => "a number"
+		tok.Kind.Str _ => "a string"
+		tok.Kind.Name w | tok.Kind.Upper w => w
+		tok.Kind.Sym "neg" => "-"
+		tok.Kind.Sym s => s
+		tok.Kind.NL => "a new line"
+		tok.Kind.In => "an indented line"
+		tok.Kind.De => "the end of the block"
+		tok.Kind.Eof => "the end of the declaration"
 
 ; The tokens from the first that is not layout.
 pub pastLayout : [tok.Tok] -> [tok.Tok]
 pastLayout ts =
 	match ts
-		tok.Tok { kind = tok.KdNL } :: more => pastLayout more
-		tok.Tok { kind = tok.KdIn } :: more => pastLayout more
-		tok.Tok { kind = tok.KdDe } :: more => pastLayout more
+		tok.Tok { kind = tok.Kind.NL } :: more => pastLayout more
+		tok.Tok { kind = tok.Kind.In } :: more => pastLayout more
+		tok.Tok { kind = tok.Kind.De } :: more => pastLayout more
 		_ => ts
 
 ; A | that no pattern takes, here or at the start of the next line, has its own message.
@@ -77,19 +77,26 @@ unexpected ts want =
 pub expect : [tok.Tok] -> Str -> Result [tok.Tok] Str
 expect ts s =
 	match ts
-		tok.Tok { kind = tok.KdSym found } :: more if found == s => Ok more
+		tok.Tok { kind = tok.Kind.Sym found } :: more if found == s => Ok more
 		_ => unexpected ts s
+
+; A constructor's or a record's name as written, after any prefix, whose first word is name: a constructor's has its type's name, a . and its own, with no spaces.
+pub dotted : Str -> [tok.Tok] -> (Str, [tok.Tok])
+dotted name ts =
+	match ts
+		tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: tok.Tok { kind = tok.Kind.Upper own, spaced = False } :: more => (`{name}.{own}`, more)
+		_ => (name, ts)
 
 pub lowerName : [tok.Tok] -> Parsed Str
 lowerName ts =
 	match ts
-		tok.Tok { kind = tok.KdName w } :: more => Ok (w, more)
+		tok.Tok { kind = tok.Kind.Name w } :: more => Ok (w, more)
 		_ => unexpected ts "a name"
 
 pub upperName : [tok.Tok] -> Parsed Str
 upperName ts =
 	match ts
-		tok.Tok { kind = tok.KdUpper w } :: more => Ok (w, more)
+		tok.Tok { kind = tok.Kind.Upper w } :: more => Ok (w, more)
 		_ => unexpected ts "a capitalized name"
 
 ; A list of items separated by commas, up to a closing symbol.

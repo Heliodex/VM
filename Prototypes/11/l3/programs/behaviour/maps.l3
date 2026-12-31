@@ -20,7 +20,7 @@ test ordered ["b", "", "ab", "a", "B", "é", "z"] == ["", "B", "a", "ab", "b", "
 test ordered [True, False, True] == [False, True]
 test ordered [(2, "a"), (1, "b"), (1, "a")] == [(1, "a"), (1, "b"), (2, "a")]
 test ordered [[2], [1, 2], [], [1]] == [[], [1], [1, 2], [2]]
-test ordered [Blue, Red, Green, Red] == [Red, Green, Blue]
+test ordered [Colour.Blue, Colour.Red, Colour.Green, Colour.Red] == [Colour.Red, Colour.Green, Colour.Blue]
 test ordered [~, ~] == [~]
 test ordered [Id { group = 2, name = "a" }, Id { group = 1, name = "z" }] == [Id { group = 1, name = "z" }, Id { group = 2, name = "a" }]
 test list.map (\(Id { group, name }) -> (group, name)) (ordered [Id { group = 2, name = "a" }]) == [(2, "a")]

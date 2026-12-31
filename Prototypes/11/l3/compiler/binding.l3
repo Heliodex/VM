@@ -42,65 +42,65 @@ pub alias Bound = Result (core.CPat, state.St, Names) Str
 pub check : env.Ctx -> state.St -> ast.Pat -> core.T -> Names -> Bound
 check ctx st p want names =
 	match p
-		ast.PAny _ => Ok (core.CAny, st, names)
-		ast.PVar name pos =>
+		ast.Pat.Any _ => Ok (core.CPat.Any, st, names)
+		ast.Pat.Var name pos =>
 			let id = bindName ctx @st @names name pos want ?
-			Ok (core.CBind id, st, names)
-		ast.PNum n pos =>
+			Ok (core.CPat.Bind id, st, names)
+		ast.Pat.Num n pos =>
 			let name = unify.numberName st want
 			if ty.isSign name and not (unify.isOf name n) then
 				env.errAt ctx pos `{unify.bound name}, so {str.show_int n} never matches`
 			else
 				unify.literal ctx @st n pos want ?
-				Ok (core.CNum n, st, names)
-		ast.PSucc inner pos =>
+				Ok (core.CPat.Num n, st, names)
+		ast.Pat.Succ inner pos =>
 			if unify.numberName st want == "Natural" then
 				let c = check ctx @st inner want @names ?
-				Ok (core.CSucc c, st, names)
+				Ok (core.CPat.Succ c, st, names)
 			else
 				env.errAt ctx pos `name + 1 matches only what is known to be a Natural, and this is {state.render st want False}`
-		ast.PChar n pos =>
+		ast.Pat.Char n pos =>
 			unify.expect ctx @st pos ty.tInt want ?
-			Ok (core.CNum n, st, names)
-		ast.PText s pos =>
+			Ok (core.CPat.Num n, st, names)
+		ast.Pat.Text s pos =>
 			unify.expect ctx @st pos ty.tStr want ?
-			Ok (core.CText s, st, names)
-		ast.PTuple items pos =>
+			Ok (core.CPat.Text s, st, names)
+		ast.Pat.Tuple items pos =>
 			let us = state.freshN @st (list.length items)
 			unify.expect ctx @st pos (ty.tupleOf us) want ?
 			let parts = checkEach ctx @st items us @names [] ?
-			Ok (core.CProd parts, st, names)
-		ast.PList items pos =>
+			Ok (core.CPat.Prod parts, st, names)
+		ast.Pat.List items pos =>
 			let u = state.fresh @st
 			unify.expect ctx @st pos (ty.listOf u) want ?
 			checkList ctx st items u names
-		ast.PStrCons _ _ pos if unify.isList st want => env.errAt ctx pos ":. is for a Str: the head and tail of a list are h :: t"
-		ast.PStrCons h t pos =>
+		ast.Pat.StrCons _ _ pos if unify.isList st want => env.errAt ctx pos ":. is for a Str: the head and tail of a list are h :: t"
+		ast.Pat.StrCons h t pos =>
 			unify.expect ctx @st pos ty.tStr want ?
 			let a = check ctx @st h ty.tInt @names ?
 			let _ = someCode ctx (noCode a) (position h) ?
 			let b = check ctx @st t ty.tStr @names ?
-			Ok (core.CStrCons a b, st, names)
-		ast.PPrefix s after pos =>
+			Ok (core.CPat.StrCons a b, st, names)
+		ast.Pat.Prefix s after pos =>
 			unify.expect ctx @st pos ty.tStr want ?
 			let c = check ctx @st after ty.tStr @names ?
-			Ok (core.CPrefix s c, st, names)
-		ast.PConsP _ _ pos if unify.isStr st want => env.errAt ctx pos ":: is for lists: the first code point of a Str and what follows it are c :. rest"
-		ast.PConsP h t pos =>
+			Ok (core.CPat.Prefix s c, st, names)
+		ast.Pat.Cons _ _ pos if unify.isStr st want => env.errAt ctx pos ":: is for lists: the first code point of a Str and what follows it are c :. rest"
+		ast.Pat.Cons h t pos =>
 			let u = state.fresh @st
 			unify.expect ctx @st pos (ty.listOf u) want ?
 			let a = check ctx @st h u @names ?
 			let b = check ctx @st t (ty.listOf u) @names ?
-			Ok (core.CConsP a b, st, names)
-		ast.PCtor prefix name args pos => constructed ctx st prefix name args pos want names
-		ast.PRecord prefix name fields pos => record ctx st prefix name fields pos want names
-		ast.PAs inner name pos =>
+			Ok (core.CPat.Cons a b, st, names)
+		ast.Pat.Ctor prefix name args pos => constructed ctx st prefix name args pos want names
+		ast.Pat.Record prefix name fields pos => record ctx st prefix name fields pos want names
+		ast.Pat.As inner name pos =>
 			let c = check ctx @st inner want @names ?
 			let id = bindName ctx @st @names name pos want ?
-			Ok (core.CAs c id, st, names)
-		ast.PAlt alts pos =>
+			Ok (core.CPat.As c id, st, names)
+		ast.Pat.Alt alts pos =>
 			match alts
-				[] => Ok (core.CAny, st, names)
+				[] => Ok (core.CPat.Any, st, names)
 				one :: more =>
 					let (c, st2, first) = check ctx st one want names ?
 					others ctx st2 more want pos names first [c] (list.map position alts)
@@ -108,9 +108,9 @@ check ctx st p want names =
 ; A number that a pattern of the first code point of a Str asks for and that is no code point, if there is one.
 noCode : core.CPat -> Option Int
 noCode match
-	core.CNum n if n < 0 or n > 1114111 or n >= 55296 and n < 57344 => Some n
-	core.CAs inner _ => noCode inner
-	core.COr alts _ => noCodeIn alts
+	core.CPat.Num n if n < 0 or n > 1114111 or n >= 55296 and n < 57344 => Some n
+	core.CPat.As inner _ => noCode inner
+	core.CPat.Or alts _ => noCodeIn alts
 	_ => None
 
 noCodeIn : [core.CPat] -> Option Int
@@ -139,11 +139,11 @@ checkEach ctx st ps ts names found =
 checkList : env.Ctx -> state.St -> [ast.Pat] -> core.T -> Names -> Bound
 checkList ctx st items u names =
 	match items
-		[] => Ok (core.CNil, st, names)
+		[] => Ok (core.CPat.Nil, st, names)
 		one :: more =>
 			let c = check ctx @st one u @names ?
 			let cs = checkList ctx @st more u @names ?
-			Ok (core.CConsP c cs, st, names)
+			Ok (core.CPat.Cons c cs, st, names)
 
 constructed : env.Ctx -> state.St -> Str -> Str -> [ast.Pat] -> Int -> core.T -> Names -> Bound
 constructed ctx st prefix name args pos want names =
@@ -151,21 +151,25 @@ constructed ctx st prefix name args pos want names =
 		match args
 			[] =>
 				unify.expect ctx @st pos ty.tBool want ?
-				Ok (core.CBool (if name == "True" then 1 else 0), st, names)
+				Ok (core.CPat.Bool (if name == "True" then 1 else 0), st, names)
 			_ => env.errAt ctx pos (name .. " takes no values")
 	else if prefix == "" and name == "~" then
 		; The parser gives ~ no values.
 		unify.expect ctx @st pos ty.tUnit want ?
-		Ok (core.CAny, st, names)
+		Ok (core.CPat.Any, st, names)
 	else
 		let c = env.ctorFind ctx prefix name pos ?
 		if list.length c.fields != list.length args then
-			env.errAt ctx pos `{name} has {str.show_int (list.length c.fields)} values, not {str.show_int (list.length args)}`
+			env.errAt ctx pos `{env.after prefix name} has {str.show_int (list.length c.fields)} values, not {str.show_int (list.length args)}`
 		else
 			let (t, vars) = builtType ctx @st c.owner
 			unify.expect ctx @st pos t want ?
 			let cs = checkEach ctx @st args (ty.substAll vars c.fields) @names [] ?
-			Ok (core.CTag c.tag c.siblings cs, st, names)
+			Ok (core.CPat.Tag c.tag (writtenSiblings prefix c.siblings) cs, st, names)
+
+; The constructors of a type as they are written after this prefix, for what a message says is missing.
+writtenSiblings : Str -> [(Str, Int, Int)] -> [(Str, Int, Int)]
+writtenSiblings prefix siblings = if prefix == "" then siblings else list.map (\(name, tag, arity) -> (env.after prefix name, tag, arity)) siblings
 
 pub isBool : Str -> Str -> Bool
 isBool prefix name = prefix == "" and (name is "True" | "False")
@@ -182,23 +186,23 @@ builtType ctx st k =
 			Some info => info.params
 			None => []
 	let us = state.freshN @st (list.length vars)
-	(core.TC k us, ty.zip vars us map.empty, st)
+	(core.T.Named k us, ty.zip vars us map.empty, st)
 
 record : env.Ctx -> state.St -> Str -> Str -> [(Str, ast.Pat, Int)] -> Int -> core.T -> Names -> Bound
 record ctx st prefix name fields pos want names =
 	let (k, vars, declared) = env.recordFind ctx prefix name pos ?
 	let _ = env.checkNames ctx fields declared [] name ?
 	let us = state.freshN @st (list.length vars)
-	unify.expect ctx @st pos (core.TC k us) want ?
+	unify.expect ctx @st pos (core.T.Named k us) want ?
 	let cs = checkFields ctx @st declared (ty.zip vars us map.empty) fields pos @names ?
-	Ok (core.CProd cs, st, names)
+	Ok (core.CPat.Prod cs, st, names)
 
 ; The pattern written for a field, or one that matches anything.
 written : [(Str, ast.Pat, Int)] -> Str -> Int -> ast.Pat
 written fields name pos =
 	match list.find (\(field, _, _) -> field == name) fields
 		Some (_, p, _) => p
-		None => ast.PAny pos
+		None => ast.Pat.Any pos
 
 checkFields : env.Ctx -> state.St -> [(Str, core.T)] -> Map Str core.T -> [(Str, ast.Pat, Int)] -> Int -> Names -> Result ([core.CPat], state.St, Names) Str
 checkFields ctx st declared subst fields pos names =
@@ -213,7 +217,7 @@ checkFields ctx st declared subst fields pos names =
 others : env.Ctx -> state.St -> [ast.Pat] -> core.T -> Int -> Names -> Names -> [core.CPat] -> [Int] -> Bound
 others ctx st alts want pos before first found spots =
 	match alts
-		[] => Ok (core.COr (list.reverse found) spots, st, first)
+		[] => Ok (core.CPat.Or (list.reverse found) spots, st, first)
 		alt :: more =>
 			let (c, after, got) = check ctx st alt want (Names { cur = before.cur, count = before.count, later = True, first = first.cur }) ?
 			if got.count == first.count then
@@ -224,22 +228,22 @@ others ctx st alts want pos before first found spots =
 ; Where a pattern is.
 pub position : ast.Pat -> Int
 position match
-	ast.PAny at => at
-	ast.PVar _ at | ast.PNum _ at | ast.PChar _ at | ast.PText _ at | ast.PTuple _ at | ast.PList _ at | ast.PAlt _ at => at
-	ast.PConsP _ _ at | ast.PStrCons _ _ at | ast.PAs _ _ at => at
-	ast.PCtor _ _ _ at | ast.PRecord _ _ _ at => at
-	ast.PSucc _ at | ast.PPrefix _ _ at => at
+	ast.Pat.Any at => at
+	ast.Pat.Var _ at | ast.Pat.Num _ at | ast.Pat.Char _ at | ast.Pat.Text _ at | ast.Pat.Tuple _ at | ast.Pat.List _ at | ast.Pat.Alt _ at => at
+	ast.Pat.Cons _ _ at | ast.Pat.StrCons _ _ at | ast.Pat.As _ _ at => at
+	ast.Pat.Ctor _ _ _ at | ast.Pat.Record _ _ _ at => at
+	ast.Pat.Succ _ at | ast.Pat.Prefix _ _ at => at
 
 ; The names a pattern binds, and where, in the order they are bound.
 pub binders : ast.Pat -> [(Str, Int)]
 binders match
-	ast.PVar name pos => [(name, pos)]
-	ast.PAs inner name pos => binders inner ++ [(name, pos)]
-	ast.PSucc inner _ | ast.PPrefix _ inner _ => binders inner
-	ast.PTuple items _ | ast.PList items _ | ast.PAlt items _ => bindersOf items
-	ast.PConsP h t _ | ast.PStrCons h t _ => bindersOf [h, t]
-	ast.PCtor _ _ args _ => bindersOf args
-	ast.PRecord _ _ fields _ => bindersOf (list.map (\(_, one, _) -> one) fields)
+	ast.Pat.Var name pos => [(name, pos)]
+	ast.Pat.As inner name pos => binders inner ++ [(name, pos)]
+	ast.Pat.Succ inner _ | ast.Pat.Prefix _ inner _ => binders inner
+	ast.Pat.Tuple items _ | ast.Pat.List items _ | ast.Pat.Alt items _ => bindersOf items
+	ast.Pat.Cons h t _ | ast.Pat.StrCons h t _ => bindersOf [h, t]
+	ast.Pat.Ctor _ _ args _ => bindersOf args
+	ast.Pat.Record _ _ fields _ => bindersOf (list.map (\(_, one, _) -> one) fields)
 	_ => []
 
 pub bindersOf : [ast.Pat] -> [(Str, Int)]
@@ -251,7 +255,7 @@ bindersOf match
 pub holder : core.CPat -> state.St -> (Int, state.St)
 holder p st =
 	match p
-		core.CBind b => (b, st)
+		core.CPat.Bind b => (b, st)
 		_ => state.newId st
 
 ; Wraps a body in the matches its parameters' patterns need.
@@ -260,8 +264,8 @@ unpack pats ids body =
 	match (pats, ids)
 		(p :: ps, id :: more) =>
 			match p
-				core.CBind _ | core.CAny => unpack ps more body
-				_ => core.KMatch (core.KLocal id) [core.CArm { pattern = p, guard = [], body = unpack ps more body }]
+				core.CPat.Bind _ | core.CPat.Any => unpack ps more body
+				_ => core.Core.Match (core.Core.Local id) [core.CArm { pattern = p, guard = [], body = unpack ps more body }]
 		_ => body
 
 ; That every alternative of p's or-patterns can be reached, after what has been seen.

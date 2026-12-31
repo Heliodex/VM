@@ -1,4 +1,4 @@
-; Layout: indentation becomes KdIn, KdNL and KdDe. It is read in the file, and in the body of a lambda that is inside brackets.
+; Layout: indentation becomes In, NL and De. It is read in the file, and in the body of a lambda that is inside brackets.
 use list
 use token as tok
 
@@ -27,13 +27,13 @@ top match
 dedent : [Int] -> Int -> tok.Place -> [tok.Tok] -> ([Int], [tok.Tok])
 dedent levels indent at done =
 	match levels
-		level :: outer if indent < level => dedent outer indent at (tok.layout tok.KdDe at :: done)
+		level :: outer if indent < level => dedent outer indent at (tok.layout tok.Kind.De at :: done)
 		_ => (levels, done)
 
 ; Whether a line that starts with this continues the line above.
 continues : tok.Kind -> Bool
 continues match
-	tok.KdSym s => isBinary s
+	tok.Kind.Sym s => isBinary s
 	_ => False
 
 pub isBinary : Str -> Bool
@@ -51,13 +51,13 @@ lineStart kind levels indent at done =
 			else
 				Ok (levels, done)
 		_ if continues kind and indent > 0 => Ok (levels, done)
-		_ if top levels < indent => Ok (indent :: levels, tok.layout tok.KdIn at :: done)
+		_ if top levels < indent => Ok (indent :: levels, tok.layout tok.Kind.In at :: done)
 		_ =>
 			let (left, out) = dedent levels indent at done
 			if top left < indent then
 				tok.error at "this line's indentation matches no line above it"
 			else
-				Ok (left, tok.layout tok.KdNL at :: out)
+				Ok (left, tok.layout tok.Kind.NL at :: out)
 
 outermost : [Int] -> Int
 outermost match
@@ -82,7 +82,7 @@ newLine kind state indent at =
 ends : [Int] -> tok.Place -> [tok.Tok] -> [tok.Tok]
 ends levels at done =
 	match levels
-		_ :: (next :: outer) => ends (next :: outer) at (tok.layout tok.KdDe at :: done)
+		_ :: (next :: outer) => ends (next :: outer) at (tok.layout tok.Kind.De at :: done)
 		_ => done
 
 ; A closing bracket ends the blocks of the lambdas inside its bracket, and then the bracket.
@@ -119,5 +119,5 @@ finish state at =
 	match state.frames
 		frame :: _ =>
 			let (_, done) = dedent frame.levels 0 at state.done
-			list.reverse (tok.layout tok.KdEof at :: done)
+			list.reverse (tok.layout tok.Kind.Eof at :: done)
 		[] => list.reverse state.done

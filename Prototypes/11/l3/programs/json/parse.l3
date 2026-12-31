@@ -66,7 +66,7 @@ number l =
 	let (intAcc, intRest) = integer text sign ?
 	let (fracAcc, fracRest) = fraction intRest intAcc ?
 	let (expAcc, rest) = exponent fracRest fracAcc ?
-	Ok (v.JNum (option.or_else "" (str.of (list.reverse expAcc))), rest)
+	Ok (v.Json.JNum (option.or_else "" (str.of (list.reverse expAcc))), rest)
 
 word : [Int] -> Str -> v.Json -> Read
 word l text value =
@@ -87,12 +87,12 @@ item l depth =
 	match l
 		'"' :: rest =>
 			let (text, left) = jstring.string rest ?
-			Ok (v.JStr text, left)
+			Ok (v.Json.JStr text, left)
 		'[' :: rest =>
 			if depth < 5000 then
 				let inner = ws rest
 				match inner
-					']' :: left => Ok (v.JArr [], left)
+					']' :: left => Ok (v.Json.JArr [], left)
 					_ => elements inner (depth + 1) []
 			else
 				Err (l, "nested too deeply")
@@ -100,13 +100,13 @@ item l depth =
 			if depth < 5000 then
 				let inner = ws rest
 				match inner
-					'}' :: left => Ok (v.JObj [], left)
+					'}' :: left => Ok (v.Json.JObj [], left)
 					_ => members inner (depth + 1) []
 			else
 				Err (l, "nested too deeply")
-		'n' :: _ => word l "null" v.JNull
-		't' :: _ => word l "true" (v.JBool True)
-		'f' :: _ => word l "false" (v.JBool False)
+		'n' :: _ => word l "null" v.Json.JNull
+		't' :: _ => word l "true" (v.Json.JBool True)
+		'f' :: _ => word l "false" (v.Json.JBool False)
 		c :: _ if c == '-' or isDigit c => number l
 		_ => Err (l, "a value is missing")
 
@@ -117,7 +117,7 @@ elements l depth acc =
 	let all = value :: acc
 	match next
 		',' :: left => elements (ws left) depth all
-		']' :: left => Ok (v.JArr (list.reverse all), left)
+		']' :: left => Ok (v.Json.JArr (list.reverse all), left)
 		_ => Err (next, "expected , or ]")
 
 members : [Int] -> Int -> [(Str, v.Json)] -> Read
@@ -138,7 +138,7 @@ member l depth name acc =
 	let all = (name, value) :: acc
 	match next
 		',' :: left => members (ws left) depth all
-		'}' :: left => Ok (v.JObj (list.reverse all), left)
+		'}' :: left => Ok (v.Json.JObj (list.reverse all), left)
 		_ => Err (next, "expected , or }")
 
 pub parse : [Int] -> Result v.Json Error

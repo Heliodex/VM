@@ -18,20 +18,20 @@ ownType ctx k = ty.key ctx.mod (ty.short k) == k
 pub fieldOf : env.Ctx -> core.Core -> state.St -> core.T -> Str -> Int -> core.T -> inferred.Inferred
 fieldOf ctx rec st rt name pos want =
 	match state.prune st rt
-		core.TC k args =>
+		core.T.Named k args =>
 			match env.typeAt ctx k
 				Some info =>
 					match info.def
-						env.TDRec declared =>
+						env.TDef.Rec declared =>
 							match env.findField declared name 0
 								None => env.errAt ctx pos `{ty.short k} has no field {name}`
 								Some _ if not (ownType ctx k) and info.vis < 2 => env.errAt ctx pos (ty.short k .. " is not pub(all): its fields are its file's own")
 								Some (i, ft) =>
 									unify.expect ctx @st pos (ty.subst (ty.zip info.params args map.empty) ft) want ?
-									Ok (core.KField rec i (list.length declared) k, st)
+									Ok (core.Core.Field rec i (list.length declared) k, st)
 						_ => noField ctx st rt name pos
 				None => noField ctx st rt name pos
-		core.TV _ => env.errAt ctx pos ("the record whose field this reads must have a known type here: " .. name)
+		core.T.Var _ => env.errAt ctx pos ("the record whose field this reads must have a known type here: " .. name)
 
 noField : env.Ctx -> state.St -> core.T -> Str -> Int -> Result a Str
 noField ctx st rt name pos = env.errAt ctx pos `{state.render st rt False} is not a record, and has no field {name}`
@@ -44,9 +44,9 @@ record infer ctx st prefix name inits pos want =
 	let (k, params, declared) = env.recordFind ctx prefix name pos ?
 	let _ = env.checkNames ctx inits declared [] name ?
 	let us = state.freshN @st (list.length params)
-	unify.expect ctx @st pos (core.TC k us) want ?
+	unify.expect ctx @st pos (core.T.Named k us) want ?
 	let cs = fields infer ctx @st declared (ty.zip params us map.empty) name inits pos ?
-	Ok (core.KTup cs, st)
+	Ok (core.Core.Tuple cs, st)
 
 fields : inferred.Infer -> env.Ctx -> state.St -> [(Str, core.T)] -> Map Str core.T -> Str -> [(Str, ast.Expr, Int)] -> Int -> inferred.Several
 fields infer ctx st declared params name inits pos =
@@ -69,12 +69,12 @@ update infer ctx st base inits pos want =
 changed : inferred.Infer -> env.Ctx -> state.St -> core.Core -> [(Str, ast.Expr, Int)] -> Int -> core.T -> inferred.Inferred
 changed infer ctx st c inits pos want =
 	match state.prune st want
-		core.TV _ => env.errAt ctx pos "the record that with copies must have a known type here"
-		core.TC k args =>
+		core.T.Var _ => env.errAt ctx pos "the record that with copies must have a known type here"
+		core.T.Named k args =>
 			match env.typeAt ctx k
 				Some info =>
 					match info.def
-						env.TDRec declared =>
+						env.TDef.Rec declared =>
 							if not (ownType ctx k) and info.vis < 2 then
 								env.errAt ctx pos (ty.short k .. " is not pub(all): its fields are its file's own")
 							else
@@ -82,7 +82,7 @@ changed infer ctx st c inits pos want =
 								let params = ty.zip info.params args map.empty
 								let old = state.newId @st
 								let cs = copied infer ctx @st declared params inits (old, list.length declared) 0 ?
-								Ok (core.KLet old c (core.KTup cs), st)
+								Ok (core.Core.Let old c (core.Core.Tuple cs), st)
 						_ => notRecord ctx st want pos
 				None => notRecord ctx st want pos
 
@@ -98,7 +98,7 @@ copied infer ctx st declared params inits (old, count) i =
 			match given inits field
 				None =>
 					let cs = copied infer ctx @st more params inits (old, count) (i + 1) ?
-					Ok (core.KField (core.KLocal old) i count "" :: cs, st)
+					Ok (core.Core.Field (core.Core.Local old) i count "" :: cs, st)
 				Some value =>
 					let type_ = ty.subst params t
 					let v = newValue infer ctx @st value (old, count, i) type_ ?
@@ -110,7 +110,7 @@ newValue : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> (Int, Int, Int) 
 newValue infer ctx st value at type_ =
 	match value
 		; The field is read from the record that is being copied, which does not count as reading it.
-		ast.XDeeper deeper pos =>
+		ast.Expr.Deeper deeper pos =>
 			let (old, count, i) = at
-			changed infer ctx st (core.KField (core.KLocal old) i count "") deeper pos type_
+			changed infer ctx st (core.Core.Field (core.Core.Local old) i count "") deeper pos type_
 		_ => infer ctx st value type_

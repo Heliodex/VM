@@ -12,8 +12,8 @@ use unify
 pub prelude : env.Ctx -> Str -> core.Core
 prelude ctx name =
 	match env.valueAt ctx (ty.key "prelude" name)
-		Some value => core.KGlobal value.number
-		None => core.KGlobal -1
+		Some value => core.Core.Global value.number
+		None => core.Core.Global -1
 
 pub binary : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
 binary infer ctx st op a b pos want =
@@ -22,9 +22,9 @@ binary infer ctx st op a b pos want =
 		let ca = infer ctx @st a ty.tBool ?
 		let cb = infer ctx @st b ty.tBool ?
 		if op == "and" then
-			Ok (core.KIf ca cb (core.KInt 0), st)
+			Ok (core.Core.If ca cb (core.Core.Int 0), st)
 		else
-			Ok (core.KIf ca (core.KInt 1) cb, st)
+			Ok (core.Core.If ca (core.Core.Int 1) cb, st)
 	else
 		match op
 			"+" | "-" | "*" | "/" | "%" | "neg" => arithmetic infer ctx st op (a, b) pos want
@@ -37,17 +37,17 @@ type Side = { written : Option Int, name : Str, code : core.Core }
 side : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> Result (Side, state.St) Str
 side infer ctx st e otherwise =
 	match e
-		ast.XInt n _ => Ok (Side { written = Some n, name = "Int", code = core.KInt n }, st)
+		ast.Expr.Int n _ => Ok (Side { written = Some n, name = "Int", code = core.Core.Int n }, st)
 		_ =>
 			let (u, fresh) = state.fresh st
 			let (c, after) = infer ctx fresh e u ?
 			match state.prune after u
-				core.TV v =>
-					match unify.unify ctx after (core.TV v) otherwise
+				core.T.Var v =>
+					match unify.unify ctx after (core.T.Var v) otherwise
 						Ok bound => Ok (Side { written = None, name = unify.numberName bound otherwise, code = c }, bound)
 						; What the unknown must also be is what a number is not: checking it as an Int says so where it is.
 						Err _ => asInt infer ctx st e
-				core.TC name _ => if ty.isNumber name then Ok (Side { written = None, name, code = c }, after) else asInt infer ctx st e
+				core.T.Named name _ => if ty.isNumber name then Ok (Side { written = None, name, code = c }, after) else asInt infer ctx st e
 
 asInt : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> Result (Side, state.St) Str
 asInt infer ctx st e =
@@ -62,7 +62,7 @@ arithmetic infer ctx st op operands pos want =
 	let dividing = op is "/" | "%"
 	let wanted = unify.numberName st want
 	let left = side infer ctx @st a ty.tInt ?
-	let right = side infer ctx @st b (if dividing then core.TC "NonZero" [] else ty.tInt) ?
+	let right = side infer ctx @st b (if dividing then core.T.Named "NonZero" [] else ty.tInt) ?
 	; Whether a number written out may be of a sign type: a sign type is wanted, or is what the other side is. A divisor does not ask it of what it divides.
 	let called = ty.isSign wanted or (signed left and op != "neg") or (signed right and not dividing)
 	let _ = divisible ctx op b right pos ?
@@ -74,8 +74,8 @@ arithmetic infer ctx st op operands pos want =
 			env.errAt ctx pos (if op == "neg" then `there is no rule for -{right.name}` else `there is no rule for {left.name} {op} {right.name}: int.value makes either side an Int`)
 		first :: _ =>
 			let result = option.or_else first (list.find (\name -> name == wanted) found)
-			unify.expect ctx @st pos (core.TC result []) want ?
-			Ok (core.KPrim (codeOf op) [left.code, right.code], st)
+			unify.expect ctx @st pos (core.T.Named result []) want ?
+			Ok (core.Core.Prim (codeOf op) [left.code, right.code], st)
 
 signed : Side -> Bool
 signed (Side { written, name }) = written is None and ty.isSign name
@@ -111,7 +111,7 @@ divisible ctx op e (Side { written, name }) pos =
 	if op is "/" | "%" then
 		let at =
 			match e
-				ast.XInt _ p => p
+				ast.Expr.Int _ p => p
 				_ => pos
 		match written
 			Some 0 => env.errAt ctx at `{op} by 0 always fails`
@@ -181,18 +181,18 @@ other infer ctx st op a b pos want =
 			unify.expect ctx @st pos (ty.listOf u) want ?
 			let ca = infer ctx @st a u ?
 			let cb = tailOf infer ctx @st b (ty.listOf u) pos ?
-			Ok (core.KCell ca cb, st)
+			Ok (core.Core.Cell ca cb, st)
 		"++" =>
 			let u = state.fresh @st
 			unify.expect ctx @st pos (ty.listOf u) want ?
 			let ca = infer ctx @st a (ty.listOf u) ?
 			let cb = infer ctx @st b (ty.listOf u) ?
-			Ok (core.KApp (prelude ctx "append") [ca, cb], st)
+			Ok (core.Core.App (prelude ctx "append") [ca, cb], st)
 		".." =>
 			unify.expect ctx @st pos ty.tStr want ?
 			let ca = infer ctx @st a ty.tStr ?
 			let cb = infer ctx @st b ty.tStr ?
-			Ok (core.KApp (prelude ctx "concat") [ca, cb], st)
+			Ok (core.Core.App (prelude ctx "concat") [ca, cb], st)
 		_ => comparison infer ctx st op a b pos want
 
 strCons : Str
@@ -224,15 +224,15 @@ both infer ctx st op operands pos u =
 	let a = env.asWritten ctx leftSide
 	let b = env.asWritten ctx rightSide
 	match (a, b)
-		(ast.XInt _ _, ast.XInt _ _) =>
+		(ast.Expr.Int _ _, ast.Expr.Int _ _) =>
 			let ca = infer ctx @st a u ?
 			let cb = infer ctx @st b u ?
 			Ok (ca, cb, st)
-		(ast.XInt n _, _) =>
+		(ast.Expr.Int n _, _) =>
 			let cb = infer ctx @st b u ?
 			let ca = number infer ctx @st (mirrored op) (a, n) pos u ?
 			Ok (ca, cb, st)
-		(_, ast.XInt n _) =>
+		(_, ast.Expr.Int n _) =>
 			let ca = infer ctx @st a u ?
 			let cb = number infer ctx @st op (b, n) pos u ?
 			Ok (ca, cb, st)
@@ -249,7 +249,7 @@ number infer ctx st op written pos u =
 	if ty.isSign name then
 		match settled name op n
 			Some answer => env.errAt ctx pos `{unify.bound name}, so this is always {if answer then "True" else "False"}`
-			None => Ok (core.KInt n, st)
+			None => Ok (core.Core.Int n, st)
 	else
 		infer ctx st e u
 
@@ -285,22 +285,22 @@ settled name op n =
 compared : Str -> core.Core -> core.Core -> core.Core
 compared op a b =
 	match op
-		"==" => core.KPrim 6 [a, b]
-		"!=" => negated (core.KPrim 6 [a, b])
-		"<" => core.KPrim 5 [a, b]
-		">" => core.KPrim 5 [b, a]
-		">=" => negated (core.KPrim 5 [a, b])
-		_ => negated (core.KPrim 5 [b, a])
+		"==" => core.Core.Prim 6 [a, b]
+		"!=" => negated (core.Core.Prim 6 [a, b])
+		"<" => core.Core.Prim 5 [a, b]
+		">" => core.Core.Prim 5 [b, a]
+		">=" => negated (core.Core.Prim 5 [a, b])
+		_ => negated (core.Core.Prim 5 [b, a])
 
 negated : core.Core -> core.Core
-negated c = core.KIf c (core.KInt 0) (core.KInt 1)
+negated c = core.Core.If c (core.Core.Int 0) (core.Core.Int 1)
 
 ; The name of the type that ? is applied to, or returned from, or "".
 nameOf : state.St -> core.T -> Str
 nameOf st t =
 	match state.prune st t
-		core.TC name _ => name
-		core.TV _ => ""
+		core.T.Named name _ => name
+		core.T.Var _ => ""
 
 pub try_ : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> Int -> core.T -> inferred.Inferred
 try_ infer ctx st inner pos want =
@@ -308,21 +308,21 @@ try_ infer ctx st inner pos want =
 	let c = infer ctx @st inner u ?
 	let kind =
 		match state.prune st u
-			core.TC name _ => name
-			core.TV _ => nameOf st ctx.ret
+			core.T.Named name _ => name
+			core.T.Var _ => nameOf st ctx.ret
 	match kind
 		"prelude:Result" =>
 			let er = state.fresh @st
 			unify.expect ctx @st pos u (ty.resultOf want er) ?
 			let ok = state.fresh @st
 			match unify.unify ctx st ctx.ret (ty.resultOf ok er)
-				Ok after => Ok (core.KTry c, after)
+				Ok after => Ok (core.Core.Try c, after)
 				Err _ => env.errAt ctx pos `? returns an Err of {state.render st er False} from here, but this returns {state.render st ctx.ret False}`
 		"prelude:Option" =>
 			unify.expect ctx @st pos u (ty.optionOf want) ?
 			let some = state.fresh @st
 			match unify.unify ctx st ctx.ret (ty.optionOf some)
-				Ok after => Ok (core.KTry c, after)
+				Ok after => Ok (core.Core.Try c, after)
 				Err _ => env.errAt ctx pos ("? returns None from here, but this returns " .. state.render st ctx.ret False)
 		"" => env.errAt ctx pos "the type before ? is not known here"
 		_ => env.errAt ctx pos ("? takes a Result or an Option, not " .. state.render st u False)

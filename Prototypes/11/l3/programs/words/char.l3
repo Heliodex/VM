@@ -14,45 +14,45 @@ within lo hi c = c >= lo and c <= hi
 asciiKind : Int -> Kind
 asciiKind c =
 	if within 'a' 'z' c or within '0' '9' c or within 'A' 'Z' c then
-		Letter
+		Kind.Letter
 	else if c == '\'' then
-		Apostrophe
+		Kind.Apostrophe
 	else
-		Separator
+		Kind.Separator
 
 ; Punctuation, spaces and symbols outside ASCII.
 otherKind : Int -> Kind
 otherKind c =
 	match c
-		170 => Letter
+		170 => Kind.Letter
 		; soft hyphen
-		173 => Joiner
-		181 => Letter
-		186 => Letter
-		215 => Separator
-		247 => Separator
+		173 => Kind.Joiner
+		181 => Kind.Letter
+		186 => Kind.Letter
+		215 => Kind.Separator
+		247 => Kind.Separator
 		; Greek question mark and middle dot, Arabic punctuation, danda
 		894 | 903
 		| 1548 | 1563 | 1567 | 1748
-		| 2404 | 2405 => Separator
+		| 2404 | 2405 => Kind.Separator
 		; zero width non-joiner and joiner
-		8204 | 8205 => Joiner
+		8204 | 8205 => Kind.Joiner
 		; ’
-		8217 => Apostrophe
+		8217 => Kind.Apostrophe
 		; byte order mark
-		65279 => Separator
-		_ if c < 192 => Separator
+		65279 => Kind.Separator
+		_ if c < 192 => Kind.Separator
 		; general punctuation to the arrows and symbols
-		_ if within 8192 11263 c => Separator
+		_ if within 8192 11263 c => Kind.Separator
 		; CJK punctuation
-		_ if within 12288 12351 c => Separator
+		_ if within 12288 12351 c => Kind.Separator
 		; variation selectors
-		_ if within 65024 65039 c => Joiner
+		_ if within 65024 65039 c => Kind.Joiner
 		; full width punctuation
-		_ if within 65280 65295 c or within 65306 65312 c or within 65339 65344 c or within 65371 65381 c => Separator
+		_ if within 65280 65295 c or within 65306 65312 c or within 65339 65344 c or within 65371 65381 c => Kind.Separator
 		; emoji
-		_ if within 126976 129791 c => Separator
-		_ => Letter
+		_ if within 126976 129791 c => Kind.Separator
+		_ => Kind.Letter
 
 pub kind : Int -> Kind
 kind c = if c < 128 then asciiKind c else otherKind c

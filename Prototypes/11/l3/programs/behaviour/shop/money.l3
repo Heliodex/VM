@@ -4,22 +4,22 @@ use str
 pub type Money = Money Int
 
 pub zero : Money
-zero = Money 0
+zero = Money.Money 0
 
 pub cents : Int -> Money
-cents n = Money n
+cents n = Money.Money n
 
 pub add : Money -> Money -> Money
-add (Money a) (Money b) = Money (a + b)
+add (Money.Money a) (Money.Money b) = Money.Money (a + b)
 
 pub times : Int -> Money -> Money
-times n (Money a) = Money (n * a)
+times n (Money.Money a) = Money.Money (n * a)
 
 two : Int -> Str
 two n = if n < 10 then "0" .. str.show_int n else str.show_int n
 
 pub show : Money -> Str
-show (Money a) =
+show (Money.Money a) =
 	str.join "" [str.show_int (a / 100), ".", two (a % 100)]
 
 ; Run too when a file that uses this one is compiled.

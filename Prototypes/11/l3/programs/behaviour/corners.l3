@@ -74,17 +74,17 @@ test map.entries (tally [~, ~, ~]) == [(~, 3)]
 
 insert : Ord a. a -> Tree a -> Tree a
 insert v match
-	Leaf => Node Leaf v Leaf
-	Node l x r if v < x => Node (insert v l) x r
-	Node l x r => Node l x (insert v r)
+	Tree.Leaf => Tree.Node Tree.Leaf v Tree.Leaf
+	Tree.Node l x r if v < x => Tree.Node (insert v l) x r
+	Tree.Node l x r => Tree.Node l x (insert v r)
 
 items : Tree a -> [a] -> [a]
 items tree after =
 	match tree
-		Leaf => after
-		Node l x r => items l (x :: items r after)
+		Tree.Leaf => after
+		Tree.Node l x r => items l (x :: items r after)
 
-test items (list.fold (\t x -> insert x t) Leaf [5, 3, 8, 3, 1]) [] == [1, 3, 3, 5, 8]
+test items (list.fold (\t x -> insert x t) Tree.Leaf [5, 3, 8, 3, 1]) [] == [1, 3, 3, 5, 8]
 
 half : Int -> Option Int
 half n = if n % 2 == 0 then option_of (Ok (n / 2)) else None

@@ -14,16 +14,16 @@ global environment k classes t vis code =
 	addCore { environment with values = map.put environment.values k value } code 0
 
 lambda : [Int] -> core.Core -> core.Core
-lambda ids body = core.KLam ids body 0
+lambda ids body = core.Core.Lam ids body 0
 
 unary : Int -> core.Core
-unary code = lambda [0] (core.KPrim code [core.KLocal 0])
+unary code = lambda [0] (core.Core.Prim code [core.Core.Local 0])
 
 binary : Int -> core.Core
-binary code = lambda [0, 1] (core.KPrim code [core.KLocal 0, core.KLocal 1])
+binary code = lambda [0, 1] (core.Core.Prim code [core.Core.Local 0, core.Core.Local 1])
 
 ternary : Int -> core.Core
-ternary code = lambda [0, 1, 2] (core.KPrim code [core.KLocal 0, core.KLocal 1, core.KLocal 2])
+ternary code = lambda [0, 1, 2] (core.Core.Prim code [core.Core.Local 0, core.Core.Local 1, core.Core.Local 2])
 
 joinType : core.T
 joinType = ty.arrow (ty.listOf ty.tStr) ty.tStr
@@ -43,34 +43,34 @@ mapFile environment =
 	let v = ty.rigid "v"
 	let classes = [("'k", "Key")]
 	let m = ty.mapOf k v
-	global @environment "map:empty" [] m 1 (core.KPrim 7 [])
+	global @environment "map:empty" [] m 1 (core.Core.Prim 7 [])
 	; get and has bind what they find as local 2.
-	let get = found (core.KCtor 0 [core.KLocal 2]) (core.KCtor 1 [])
+	let get = found (core.Core.Ctor 0 [core.Core.Local 2]) (core.Core.Ctor 1 [])
 	global @environment "map:get" classes (ty.arrows [m, k] (ty.optionOf v)) 1 (lambda [0, 1] get)
-	global @environment "map:has" classes (ty.arrows [m, k] ty.tBool) 1 (lambda [0, 1] (found (core.KInt 1) (core.KInt 0)))
-	global @environment "map:put" classes (ty.arrows [m, k, v] m) 1 (lambda [0, 1, 2] (core.KPrim 8 [core.KLocal 0, core.KLocal 1, core.KLocal 2]))
+	global @environment "map:has" classes (ty.arrows [m, k] ty.tBool) 1 (lambda [0, 1] (found (core.Core.Int 1) (core.Core.Int 0)))
+	global @environment "map:put" classes (ty.arrows [m, k, v] m) 1 (lambda [0, 1, 2] (core.Core.Prim 8 [core.Core.Local 0, core.Core.Local 1, core.Core.Local 2]))
 	global environment "map:entries" [] (ty.arrow m (ty.listOf (ty.tupleOf [k, v]))) 1 (unary 9)
 
 ; The map in local 0 looked up at the key in local 1.
 found : core.Core -> core.Core -> core.Core
-found yes no = core.KLookup (core.KLocal 0) (core.KLocal 1) 2 yes no
+found yes no = core.Core.Lookup (core.Core.Local 0) (core.Core.Local 1) 2 yes no
 
 ; An Int as it is where the test of it holds: the checked ways into the sign types.
 checked : core.Core -> core.Core
-checked wrong = lambda [0] (core.KIf wrong (core.KCtor 1 []) (core.KCtor 0 [core.KLocal 0]))
+checked wrong = lambda [0] (core.Core.If wrong (core.Core.Ctor 1 []) (core.Core.Ctor 0 [core.Core.Local 0]))
 
 ; The sign types are Ints when run, so that all but the checked ways in do nothing.
 intFile : env.Env -> env.Env
 intFile environment =
-	let n = core.KLocal 0
-	let zero = core.KInt 0
+	let n = core.Core.Local 0
+	let zero = core.Core.Int 0
 	let same = lambda [0] n
-	let nonZero = core.TC "NonZero" []
-	let natural = core.TC "Natural" []
-	let positive = core.TC "Positive" []
-	global @environment "int:non_zero" [] (ty.arrow ty.tInt (ty.optionOf nonZero)) 1 (checked (core.KPrim 6 [n, zero]))
-	global @environment "int:natural" [] (ty.arrow ty.tInt (ty.optionOf natural)) 1 (checked (core.KPrim 5 [n, zero]))
-	global @environment "int:positive" [] (ty.arrow ty.tInt (ty.optionOf positive)) 1 (checked (core.KPrim 5 [n, core.KInt 1]))
+	let nonZero = core.T.Named "NonZero" []
+	let natural = core.T.Named "Natural" []
+	let positive = core.T.Named "Positive" []
+	global @environment "int:non_zero" [] (ty.arrow ty.tInt (ty.optionOf nonZero)) 1 (checked (core.Core.Prim 6 [n, zero]))
+	global @environment "int:natural" [] (ty.arrow ty.tInt (ty.optionOf natural)) 1 (checked (core.Core.Prim 5 [n, zero]))
+	global @environment "int:positive" [] (ty.arrow ty.tInt (ty.optionOf positive)) 1 (checked (core.Core.Prim 5 [n, core.Core.Int 1]))
 	global @environment "int:value" [("'n", "Sign")] (ty.arrow (ty.rigid "n") ty.tInt) 1 same
 	global @environment "int:as_natural" [] (ty.arrow positive natural) 1 same
 	global environment "int:as_non_zero" [] (ty.arrow positive nonZero) 1 same
@@ -79,7 +79,7 @@ pub add : env.Env -> Str -> env.Env
 add environment match
 	"prelude" =>
 		global @environment "prelude:byte_join" [] joinType 0 (unary 13)
-		global environment "prelude:not" [] (ty.arrow ty.tBool ty.tBool) 1 (lambda [0] (core.KIf (core.KLocal 0) (core.KInt 0) (core.KInt 1)))
+		global environment "prelude:not" [] (ty.arrow ty.tBool ty.tBool) 1 (lambda [0] (core.Core.If (core.Core.Local 0) (core.Core.Int 0) (core.Core.Int 1)))
 	"str" =>
 		strFile environment
 	"map" => mapFile environment

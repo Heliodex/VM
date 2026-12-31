@@ -11,7 +11,7 @@ type Error =
 	| Unknown Str
 
 number : Str -> Result Int Error
-number s = result.map_err (\_ -> Bad s) (str.parse_int s)
+number s = result.map_err (\_ -> Error.Bad s) (str.parse_int s)
 
 apply : Int -> Str -> Int -> Int -> Result Int Error
 apply line op a b =
@@ -19,9 +19,9 @@ apply line op a b =
 		"+" => Ok (a + b)
 		"-" => Ok (a - b)
 		"*" => Ok (a * b)
-		"/" => option.ok_or (Zero line) (option.map (\d -> a / d) (int.non_zero b))
-		"%" => option.ok_or (Zero line) (option.map (\d -> a % d) (int.non_zero b))
-		_ => Err (Unknown op)
+		"/" => option.ok_or (Error.Zero line) (option.map (\d -> a / d) (int.non_zero b))
+		"%" => option.ok_or (Error.Zero line) (option.map (\d -> a % d) (int.non_zero b))
+		_ => Err (Error.Unknown op)
 
 eval : Int -> Str -> Result Int Error
 eval line text =
@@ -31,7 +31,7 @@ eval line text =
 			let x = number a ?
 			let y = number b ?
 			apply line op x y
-		_ => Err (Bad text)
+		_ => Err (Error.Bad text)
 
 evalAll : Int -> [Str] -> Result [Int] Error
 evalAll line match
@@ -43,9 +43,9 @@ evalAll line match
 
 message : Error -> Str
 message match
-	Bad s => "bad " .. s
-	Zero line => "zero on line " .. str.show_int line
-	Unknown op => "unknown " .. op
+	Error.Bad s => "bad " .. s
+	Error.Zero line => "zero on line " .. str.show_int line
+	Error.Unknown op => "unknown " .. op
 
 ; ? on an Option, in a definition and in a lambda, which it leaves alone.
 second : [a] -> Option a
@@ -68,15 +68,15 @@ sumSeconds match
 	row :: more => Some (second row ? + sumSeconds more ?)
 
 test eval 1 "2 + 3" == Ok 5
-test eval 1 "x + y" == Err (Bad "x")
-test eval 1 "2 + y" == Err (Bad "y")
-test eval 4 "1 / 0" == Err (Zero 4)
-test eval 1 "1 ^ 0" == Err (Unknown "^")
-test eval 1 "1 +" == Err (Bad "1 +")
+test eval 1 "x + y" == Err (Error.Bad "x")
+test eval 1 "2 + y" == Err (Error.Bad "y")
+test eval 4 "1 / 0" == Err (Error.Zero 4)
+test eval 1 "1 ^ 0" == Err (Error.Unknown "^")
+test eval 1 "1 +" == Err (Error.Bad "1 +")
 test second [1, 2, 3] == Some 2 and second [1] == None
 test seconds [[1, 2], [], [3, 4]] == [Some 20, None, Some 40]
 test sumSeconds [[1, 2], [3, 4]] == Some 6 and sumSeconds [[1, 2], [3]] == None
-test option.ok_or (Bad "") (second [5, 6]) == Ok 6
+test option.ok_or (Error.Bad "") (second [5, 6]) == Ok 6
 
 pub main : Str -> Result Str Str
 main text =

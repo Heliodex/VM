@@ -12,11 +12,11 @@ use types
 done : [tok.Tok] -> a -> Result a Str
 done ts value =
 	match stream.kind ts
-		tok.KdEof => Ok value
+		tok.Kind.Eof => Ok value
 		_ => stream.unexpected ts "the end of the declaration"
 
 isLayout : tok.Tok -> Bool
-isLayout t = t is tok.Tok { kind = tok.KdIn | tok.KdDe | tok.KdNL }
+isLayout t = t is tok.Tok { kind = tok.Kind.In | tok.Kind.De | tok.Kind.NL }
 
 flat : [tok.Tok] -> [tok.Tok]
 flat ts = list.filter (\t -> not (isLayout t)) ts
@@ -28,19 +28,19 @@ pieces ts depth piece found =
 		[] => list.reverse found
 		t :: rest =>
 			match t
-				tok.Tok { kind = tok.KdEof } =>
+				tok.Tok { kind = tok.Kind.Eof } =>
 					match piece
 						[] => list.reverse found
 						_ => list.reverse (list.reverse (t :: piece) :: found)
-				tok.Tok { kind = tok.KdNL, at } if depth == 0 => pieces rest 0 [] (list.reverse (tok.Tok { kind = tok.KdEof, at, spaced = True } :: piece) :: found)
-				tok.Tok { kind = tok.KdIn } => pieces rest (depth + 1) (t :: piece) found
-				tok.Tok { kind = tok.KdDe } => pieces rest (depth - 1) (t :: piece) found
+				tok.Tok { kind = tok.Kind.NL, at } if depth == 0 => pieces rest 0 [] (list.reverse (tok.Tok { kind = tok.Kind.Eof, at, spaced = True } :: piece) :: found)
+				tok.Tok { kind = tok.Kind.In } => pieces rest (depth + 1) (t :: piece) found
+				tok.Tok { kind = tok.Kind.De } => pieces rest (depth - 1) (t :: piece) found
 				_ => pieces rest depth (t :: piece) found
 
 pathParts : [tok.Tok] -> Str -> Str -> Result (Str, Str, [tok.Tok]) Str
 pathParts ts path last =
 	match ts
-		tok.Tok { kind = tok.KdSym "/" } :: more =>
+		tok.Tok { kind = tok.Kind.Sym "/" } :: more =>
 			let (name, rest) = stream.lowerName more ?
 			pathParts rest (path .. "/" .. name) name
 		_ => Ok (path, last, ts)
@@ -50,16 +50,16 @@ useDecl ts at =
 	let (name, rest) = stream.lowerName ts ?
 	let (path, last, left) = pathParts rest name name ?
 	match left
-		tok.Tok { kind = tok.KdSym "as" } :: more =>
+		tok.Tok { kind = tok.Kind.Sym "as" } :: more =>
 			let (prefix, end) = stream.lowerName more ?
-			done end (ast.DUse path prefix at)
-		_ => done left (ast.DUse path last at)
+			done end (ast.Decl.Use path prefix at)
+		_ => done left (ast.Decl.Use path last at)
 
 ; The parameters of a type or an alias, each with a name of its own.
 params : [tok.Tok] -> [Str] -> stream.Parsed [Str]
 params ts found =
 	match ts
-		tok.Tok { kind = tok.KdName w, at } :: more =>
+		tok.Tok { kind = tok.Kind.Name w, at } :: more =>
 			if list.contains w found then
 				stream.errorAt at (w .. " is a parameter already: each parameter of a type needs a name of its own")
 			else
@@ -73,8 +73,8 @@ constructors ts found =
 	let (args, left) = types.arguments rest [] ?
 	let all = (name, args, at) :: found
 	match left
-		tok.Tok { kind = tok.KdSym "|" } :: more => constructors more all
-		_ => done left (ast.BSum (list.reverse all))
+		tok.Tok { kind = tok.Kind.Sym "|" } :: more => constructors more all
+		_ => done left (ast.TBody.Sum (list.reverse all))
 
 recordField : [tok.Tok] -> stream.Parsed (Str, ast.Syn, Int)
 recordField ts =
@@ -87,10 +87,10 @@ recordField ts =
 typeBody : [tok.Tok] -> Result ast.TBody Str
 typeBody ts =
 	match ts
-		tok.Tok { kind = tok.KdSym "{" } :: more =>
+		tok.Tok { kind = tok.Kind.Sym "{" } :: more =>
 			let (fields, left) = stream.commas recordField "}" more ?
-			done left (ast.BRec fields)
-		tok.Tok { kind = tok.KdSym "|" } :: more => constructors more []
+			done left (ast.TBody.Rec fields)
+		tok.Tok { kind = tok.Kind.Sym "|" } :: more => constructors more []
 		_ => constructors ts []
 
 typeDecl : Int -> [tok.Tok] -> Int -> Result ast.Decl Str
@@ -99,7 +99,7 @@ typeDecl vis ts at =
 	let (vars, afterVars) = params rest [] ?
 	let afterEquals = stream.expect afterVars "=" ?
 	let b = typeBody afterEquals ?
-	Ok (ast.DType (ast.TypeDecl { vis, name, vars, body = b, at }))
+	Ok (ast.Decl.Type (ast.TypeDecl { vis, name, vars, body = b, at }))
 
 ; A constant is one integer literal, nothing made of one.
 constDecl : Int -> [tok.Tok] -> Int -> Result ast.Decl Str
@@ -107,7 +107,7 @@ constDecl vis ts at =
 	let (name, rest) = stream.lowerName ts ?
 	let afterEquals = stream.expect rest "=" ?
 	match afterEquals
-		tok.Tok { kind = tok.KdInt value } :: left if stream.kind left is tok.KdEof => Ok (ast.DConst (ast.ConstDecl { vis, name, value, at }))
+		tok.Tok { kind = tok.Kind.Int value } :: left if stream.kind left is tok.Kind.Eof => Ok (ast.Decl.Const (ast.ConstDecl { vis, name, value, at }))
 		_ => stream.errorAt (stream.position afterEquals) "a const is one integer literal, such as 100 or -1"
 
 aliasDecl : Int -> [tok.Tok] -> Int -> Result ast.Decl Str
@@ -116,14 +116,14 @@ aliasDecl vis ts at =
 	let (vars, afterVars) = params rest [] ?
 	let afterEquals = stream.expect afterVars "=" ?
 	let (t, left) = types.type_ afterEquals ?
-	done left (ast.DAlias (ast.AliasDecl { vis, name, vars, type_ = t, at }))
+	done left (ast.Decl.Alias (ast.AliasDecl { vis, name, vars, type_ = t, at }))
 
 isClass : [tok.Tok] -> Bool
-isClass ts = stream.kind ts is tok.KdUpper ("Ord" | "Eq" | "Key")
+isClass ts = stream.kind ts is tok.Kind.Upper ("Ord" | "Eq" | "Key")
 
 startsConstraints : [tok.Tok] -> Bool
 startsConstraints ts =
-	isClass ts and ts is _ :: tok.Tok { kind = tok.KdName _ } :: tok.Tok { kind = tok.KdSym ("." | ",") } :: _
+	isClass ts and ts is _ :: tok.Tok { kind = tok.Kind.Name _ } :: tok.Tok { kind = tok.Kind.Sym ("." | ",") } :: _
 
 constraints : [tok.Tok] -> [(Str, Str, Int)] -> stream.Parsed [(Str, Str, Int)]
 constraints ts found =
@@ -133,7 +133,7 @@ constraints ts found =
 		let (var, rest) = stream.lowerName afterClass ?
 		let all = (class, var, at) :: found
 		match rest
-			tok.Tok { kind = tok.KdSym "," } :: more => constraints more all
+			tok.Tok { kind = tok.Kind.Sym "," } :: more => constraints more all
 			_ =>
 				let left = stream.expect rest "." ?
 				Ok (list.reverse all, left)
@@ -149,7 +149,7 @@ signature ts =
 defParams : [tok.Tok] -> [ast.Pat] -> stream.Parsed [ast.Pat]
 defParams ts found =
 	match ts
-		tok.Tok { kind = tok.KdSym ("=" | "match") } :: _ => Ok (list.reverse found, ts)
+		tok.Tok { kind = tok.Kind.Sym ("=" | "match") } :: _ => Ok (list.reverse found, ts)
 		_ if patterns.starts ts =>
 			let (p, rest) = patterns.atom ts ?
 			defParams rest (p :: found)
@@ -167,7 +167,7 @@ definition ts =
 definitionBody : [ast.Pat] -> [tok.Tok] -> Result ([ast.Pat], ast.Expr, [tok.Tok]) Str
 definitionBody found ts =
 	match ts
-		tok.Tok { kind = tok.KdSym "match", at } :: more => lastMatched found more at
+		tok.Tok { kind = tok.Kind.Sym "match", at } :: more => lastMatched found more at
 		_ =>
 			let (e, left) = exprs.body (stream.rest ts) ?
 			Ok (found, e, left)
@@ -176,20 +176,20 @@ definitionBody found ts =
 lastMatched : [ast.Pat] -> [tok.Tok] -> Int -> Result ([ast.Pat], ast.Expr, [tok.Tok]) Str
 lastMatched found ts at =
 	match ts
-		tok.Tok { kind = tok.KdIn } :: more =>
+		tok.Tok { kind = tok.Kind.In } :: more =>
 			let first = stream.position more
 			if first % 100000 != 2 then
 				stream.errorAt first "the arms of a definition that ends in match are indented by one tab"
 			else
 				let (written, left) = exprs.arms more [] ?
-				let all = found ++ [ast.PVar "match" at]
-				Ok (all, ast.XMatch (ast.XName "match" at) written at, left)
+				let all = found ++ [ast.Pat.Var "match" at]
+				Ok (all, ast.Expr.Match (ast.Expr.Name "match" at) written at, left)
 		_ => stream.unexpected ts "arms on the lines below, indented"
 
 ; That the marks of a body are where they may be. Only a declaration with an @ is walked.
 marked : [tok.Tok] -> ast.Expr -> Result ~ Str
 marked ts e =
-	if list.any (\t -> t is tok.Tok { kind = tok.KdSym "@" }) ts then
+	if list.any (\t -> t is tok.Tok { kind = tok.Kind.Sym "@" }) ts then
 		match marks.placed e True
 			Ok _ => Ok ~
 			Err (at, message) => stream.errorAt at message
@@ -201,8 +201,8 @@ testBody vars ts at =
 	let (e, left) = exprs.body ts ?
 	let _ = marked ts e ?
 	match left
-		tok.Tok { kind = tok.KdSym "match", at = written } :: _ => stream.errorAt written "only a top-level definition can end in match, not a test"
-		_ => done left (ast.DTest (ast.TestDecl { vars, expr = e, at }))
+		tok.Tok { kind = tok.Kind.Sym "match", at = written } :: _ => stream.errorAt written "only a top-level definition can end in match, not a test"
+		_ => done left (ast.Decl.Test (ast.TestDecl { vars, expr = e, at }))
 
 ; A property's body goes below its variables. So that a body written after a built-in type is reported where it starts, the name takes only as many types as it has parameters.
 builtinArity : Str -> Option Int
@@ -223,15 +223,15 @@ typesUpTo ts n found =
 varType : [tok.Tok] -> stream.Parsed ast.Syn
 varType ts =
 	match ts
-		tok.Tok { kind = tok.KdUpper name, at } :: more =>
+		tok.Tok { kind = tok.Kind.Upper name, at } :: more =>
 			match builtinArity name
 				Some n =>
 					let (args, rest) = typesUpTo more n [] ?
-					let named = ast.YCon "" name args at
+					let named = ast.Syn.Named "" name args at
 					match rest
-						tok.Tok { kind = tok.KdSym "->", at = arrow } :: result =>
+						tok.Tok { kind = tok.Kind.Sym "->", at = arrow } :: result =>
 							let (b, left) = types.type_ result ?
-							Ok (ast.YFun named b arrow, left)
+							Ok (ast.Syn.Fun named b arrow, left)
 						_ => Ok (named, rest)
 				None => types.type_ ts
 		_ => types.type_ ts
@@ -240,12 +240,12 @@ varType ts =
 argumentVar : ast.Syn -> Bool -> Option Int
 argumentVar t given =
 	match t
-		ast.YVar _ at if given => Some at
-		ast.YVar _ _ => None
-		ast.YCon _ _ args _ => firstVar args True
-		ast.YList a _ => argumentVar a False
-		ast.YTup items _ => firstVar items False
-		ast.YFun a b _ => firstVar [a, b] False
+		ast.Syn.Var _ at if given => Some at
+		ast.Syn.Var _ _ => None
+		ast.Syn.Named _ _ args _ => firstVar args True
+		ast.Syn.List a _ => argumentVar a False
+		ast.Syn.Tuple items _ => firstVar items False
+		ast.Syn.Fun a b _ => firstVar [a, b] False
 
 firstVar : [ast.Syn] -> Bool -> Option Int
 firstVar ts given =
@@ -268,42 +268,42 @@ forVars ts found =
 		Some var => stream.errorAt var "a property's types cannot hold a type variable; if the body starts here, put it on the line below, indented"
 		None =>
 			match left
-				tok.Tok { kind = tok.KdSym "," } :: more => forVars more all
+				tok.Tok { kind = tok.Kind.Sym "," } :: more => forVars more all
 				_ => Ok (list.reverse all, left)
 
 ; A test from what follows the word test.
 testDecl : [tok.Tok] -> Int -> Result ast.Decl Str
 testDecl ts at =
 	match ts
-		tok.Tok { kind = tok.KdName "for" } :: more =>
+		tok.Tok { kind = tok.Kind.Name "for" } :: more =>
 			let (vars, left) = forVars more [] ?
 			match left
-				tok.Tok { kind = tok.KdIn } :: _ => testBody vars left at
+				tok.Tok { kind = tok.Kind.In } :: _ => testBody vars left at
 				_ => stream.errorAt (stream.position left) "the body of a property goes on the line below its variables, indented"
 		_ => testBody [] ts at
 
 isSignature : [tok.Tok] -> Bool
-isSignature ts = ts is tok.Tok { kind = tok.KdName _ } :: tok.Tok { kind = tok.KdSym ":" } :: _
+isSignature ts = ts is tok.Tok { kind = tok.Kind.Name _ } :: tok.Tok { kind = tok.Kind.Sym ":" } :: _
 
 ; The signature's definition is the piece after it.
 definitionOf : Int -> Str -> Int -> ([(Str, Str, Int)], ast.Syn) -> [[tok.Tok]] -> Result ast.Decl Str
 definitionOf vis name at (found, t) match
 	ts :: _ if not (isSignature ts) and definesName name ts =>
 		let (ps, e) = definition ts ?
-		Ok (ast.DDef (ast.Def { vis, name, constraints = found, signature = t, params = ps, body = e, at }))
+		Ok (ast.Decl.Def (ast.Def { vis, name, constraints = found, signature = t, params = ps, body = e, at }))
 	_ => stream.errorAt at (name .. " has a signature but no definition directly below it")
 
 definesName : Str -> [tok.Tok] -> Bool
 definesName name match
-	tok.Tok { kind = tok.KdName w } :: _ => w == name
+	tok.Tok { kind = tok.Kind.Name w } :: _ => w == name
 	_ => False
 
 visibility : [tok.Tok] -> stream.Parsed Int
 visibility ts =
 	match ts
-		tok.Tok { kind = tok.KdSym "pub" } :: rest =>
+		tok.Tok { kind = tok.Kind.Sym "pub" } :: rest =>
 			match rest
-				tok.Tok { kind = tok.KdSym "(" } :: more =>
+				tok.Tok { kind = tok.Kind.Sym "(" } :: more =>
 					let (word, after) = stream.lowerName more ?
 					let left = stream.expect after ")" ?
 					if word == "all" then
@@ -321,34 +321,34 @@ declarations rest found =
 			let at = stream.position piece
 			let (vis, ts) = visibility piece ?
 			match ts
-				tok.Tok { kind = tok.KdSym "type" } :: body =>
+				tok.Tok { kind = tok.Kind.Sym "type" } :: body =>
 					let d = typeDecl vis (flat body) at ?
 					declarations more (d :: found)
-				tok.Tok { kind = tok.KdSym "alias" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
-				tok.Tok { kind = tok.KdSym "alias" } :: body =>
+				tok.Tok { kind = tok.Kind.Sym "alias" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
+				tok.Tok { kind = tok.Kind.Sym "alias" } :: body =>
 					let d = aliasDecl vis (flat body) at ?
 					declarations more (d :: found)
-				tok.Tok { kind = tok.KdSym "const" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
-				tok.Tok { kind = tok.KdSym "const" } :: body =>
+				tok.Tok { kind = tok.Kind.Sym "const" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
+				tok.Tok { kind = tok.Kind.Sym "const" } :: body =>
 					let d = constDecl vis (flat body) at ?
 					declarations more (d :: found)
-				tok.Tok { kind = tok.KdName _ } :: tok.Tok { kind = tok.KdSym ":" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
-				tok.Tok { kind = tok.KdName name } :: tok.Tok { kind = tok.KdSym ":" } :: body =>
+				tok.Tok { kind = tok.Kind.Name _ } :: tok.Tok { kind = tok.Kind.Sym ":" } :: _ if vis == 2 => stream.errorAt at "pub(all) is for types"
+				tok.Tok { kind = tok.Kind.Name name } :: tok.Tok { kind = tok.Kind.Sym ":" } :: body =>
 					let typed = signature (flat body) ?
 					let d = definitionOf vis name at typed more ?
 					declarations (list.drop 1 more) (d :: found)
 				_ if vis != 0 => stream.errorAt at "pub goes on a signature, a type, an alias or a const"
-				tok.Tok { kind = tok.KdSym "use" } :: body =>
+				tok.Tok { kind = tok.Kind.Sym "use" } :: body =>
 					let d = useDecl body at ?
 					declarations more (d :: found)
-				tok.Tok { kind = tok.KdSym "test" } :: body =>
+				tok.Tok { kind = tok.Kind.Sym "test" } :: body =>
 					let d = testDecl body at ?
 					declarations more (d :: found)
-				tok.Tok { kind = tok.KdName name } :: _ => stream.errorAt at (name .. " has no signature directly above it")
+				tok.Tok { kind = tok.Kind.Name name } :: _ => stream.errorAt at (name .. " has no signature directly above it")
 				_ => stream.unexpected ts "a declaration"
 
 pub parse : [tok.Tok] -> Result [ast.Decl] Str
 parse ts = declarations (pieces ts 0 [] []) []
 
-test parse [tok.Tok { kind = tok.KdEof, at = 100001, spaced = True }] == Ok []
-test parse [tok.Tok { kind = tok.KdName "f", at = 100001, spaced = True }, tok.Tok { kind = tok.KdEof, at = 100002, spaced = True }] == Err "line 1, column 1: f has no signature directly above it"
+test parse [tok.Tok { kind = tok.Kind.Eof, at = 100001, spaced = True }] == Ok []
+test parse [tok.Tok { kind = tok.Kind.Name "f", at = 100001, spaced = True }, tok.Tok { kind = tok.Kind.Eof, at = 100002, spaced = True }] == Err "line 1, column 1: f has no signature directly above it"

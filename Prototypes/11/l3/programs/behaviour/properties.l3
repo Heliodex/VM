@@ -8,9 +8,9 @@ type P = { x : Int, ok : Bool }
 
 area : Shape -> Int
 area match
-	Dot => 0
-	Square a => a * a
-	Rect w h => w * h
+	Shape.Dot => 0
+	Shape.Square a => a * a
+	Shape.Rect w h => w * h
 
 size : P -> Int
 size p = if p.ok then p.x else 0

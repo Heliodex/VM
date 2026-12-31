@@ -90,8 +90,8 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "constructors all taken",
-			source: "type T = A | B | C Int\nf : T -> Int\nf match\n\tA | B => 1\n\tC _ | B => 2\n",
-			want: "line 5, column 8: this alternative is never reached",
+			source: "type T = A | B | C Int\nf : T -> Int\nf match\n\tT.A | T.B => 1\n\tT.C _ | T.B => 2\n",
+			want: "line 5, column 10: this alternative is never reached",
 		},
 		{
 			name: "an alternative in a let",
@@ -460,8 +460,8 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "not covered",
-			source: "type T = A | B Int\nf : T -> Int\nf match\n\tA => 1\n",
-			want: "line 3, column 3: match does not cover (B _)",
+			source: "type T = A | B Int\nf : T -> Int\nf match\n\tT.A => 1\n",
+			want: "line 3, column 3: match does not cover (T.B _)",
 		},
 		{
 			name: "tuple not covered",
@@ -480,7 +480,7 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "or binds differently",
-			source: "type S = R Int Int | C Int\nf : S -> Int\nf match\n\tR w h | C w => w\n",
+			source: "type S = R Int Int | C Int\nf : S -> Int\nf match\n\tS.R w h | S.C w => w\n",
 			want: "every alternative must bind the same names",
 		},
 		{
@@ -698,16 +698,16 @@ pub type Counter = Counter Int
 type Hidden = Hidden
 
 pub start : Counter
-start = Counter 0
+start = Counter.Counter 0
 
 pub bump : Counter -> Counter
-bump (Counter n) = Counter (n + 1)
+bump (Counter.Counter n) = Counter.Counter (n + 1)
 
 pub read : Counter -> Int
-read (Counter n) = n
+read (Counter.Counter n) = n
 
 pub swap : Pair a -> Pair a
-swap (Pair a b) = Pair b a
+swap (Pair.Pair a b) = Pair.Pair b a
 
 pub max : Ord a. a -> a -> a
 max a b = if a < b then b else a
@@ -719,8 +719,8 @@ secret = 1
 
 pub peek : Int
 peek =
-	match Hidden
-		Hidden => secret
+	match Hidden.Hidden
+		Hidden.Hidden => secret
 `
 		good string = `use deep/shapes as sh
 use deep/private
@@ -730,13 +730,13 @@ p : sh.Point
 p = sh.Point { x = 1, y = 2 }
 
 both : sh.Both
-both = sh.Pair 1 2
+both = sh.Pair.Pair 1 2
 
 first : sh.Point -> Int
 first match
 	sh.Point { x } => x
 
-test sh.swap both == sh.Pair 2 1
+test sh.swap both == sh.Pair.Pair 2 1
 test first p + p.y == 3
 test sh.read (sh.bump sh.start) == 1
 test sh.bump sh.start != sh.start
@@ -795,13 +795,13 @@ main text = text
 	}{
 		{
 			name: "opaque constructor",
-			source: "use deep/shapes\nf : Int\nf = shapes.read (shapes.Counter 1)\n",
-			want: "shapes.Counter belongs to a type that is not pub(all)",
+			source: "use deep/shapes\nf : Int\nf = shapes.read (shapes.Counter.Counter 1)\n",
+			want: "shapes.Counter.Counter belongs to a type that is not pub(all)",
 		},
 		{
 			name: "opaque pattern",
-			source: "use deep/shapes\nf : shapes.Counter -> Int\nf (shapes.Counter n) = n\n",
-			want: "shapes.Counter belongs to a type that is not pub(all)",
+			source: "use deep/shapes\nf : shapes.Counter -> Int\nf (shapes.Counter.Counter n) = n\n",
+			want: "shapes.Counter.Counter belongs to a type that is not pub(all)",
 		},
 		{
 			name: "private type",

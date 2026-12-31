@@ -59,16 +59,16 @@ quoted s rest = '"' :: escapes (list.reverse (str.chars s)) ('"' :: rest)
 write : v.Json -> Int -> [Int] -> [Int]
 write value ind rest =
 	match value
-		v.JNull => text "null" rest
-		v.JBool b => text (if b then "true" else "false") rest
-		v.JNum s => text s rest
-		v.JStr s => quoted s rest
-		v.JArr [] => text "[]" rest
-		v.JArr items =>
+		v.Json.JNull => text "null" rest
+		v.Json.JBool b => text (if b then "true" else "false") rest
+		v.Json.JNum s => text s rest
+		v.Json.JStr s => quoted s rest
+		v.Json.JArr [] => text "[]" rest
+		v.Json.JArr items =>
 			let close = '\n' :: spaces ind (']' :: rest)
 			'[' :: '\n' :: elements (list.reverse items) (ind + 2) close
-		v.JObj [] => text "{}" rest
-		v.JObj items =>
+		v.Json.JObj [] => text "{}" rest
+		v.Json.JObj items =>
 			let close = '\n' :: spaces ind ('}' :: rest)
 			'{' :: '\n' :: members (list.reverse items) (ind + 2) close
 

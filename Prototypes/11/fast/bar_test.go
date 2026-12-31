@@ -15,24 +15,24 @@ func TestOrPatternLines(t *testing.T) {
 
 	got := failures(t, header+`f t strict =
 	match t
-		A
+		T.A
 		; a comment
 
-		| B
-		| C if strict => 1
+		| T.B
+		| T.C if strict => 1
 		_ =>
 			match (Some t)
-				Some (A
-					| B)
+				Some (T.A
+					| T.B)
 				| None => 2
 				_ => 3
 
-test f A True == 1 and f C True == 1 and f C False == 3 and f B False == 2 and f D True == 3
+test f T.A True == 1 and f T.C True == 1 and f T.C False == 3 and f T.B False == 2 and f T.D True == 3
 test (\t ->
 	match t
-		A
-		| B => True
-		_ => False) B
+		T.A
+		| T.B => True
+		_ => False) T.B
 `)
 
 	for i, g := range got {
@@ -42,12 +42,12 @@ test (\t ->
 	}
 
 	for _, body := range []string{
-		"\tmatch t\n\t\t| A => 1\n\t\t_ => 2\n",
-		"\tmatch t\n\t\tA => 1\n\t\t| B => 2\n\t\t_ => 3\n",
-		"\tmatch t\n\t\tA\n\t\t\t| B => 1\n\t\t_ => 2\n",
-		"\tmatch t\n\t\tA\n\t| B => 1\n\t\t_ => 2\n",
-		"\tmatch t\n\t\tA if strict\n\t\t| B => 1\n\t\t_ => 2\n",
-		"\tmatch t\n\t\tA => 1\n\t\t\t| B => 2\n\t\t_ => 3\n",
+		"\tmatch t\n\t\t| T.A => 1\n\t\t_ => 2\n",
+		"\tmatch t\n\t\tT.A => 1\n\t\t| T.B => 2\n\t\t_ => 3\n",
+		"\tmatch t\n\t\tT.A\n\t\t\t| T.B => 1\n\t\t_ => 2\n",
+		"\tmatch t\n\t\tT.A\n\t| T.B => 1\n\t\t_ => 2\n",
+		"\tmatch t\n\t\tT.A if strict\n\t\t| T.B => 1\n\t\t_ => 2\n",
+		"\tmatch t\n\t\tT.A => 1\n\t\t\t| T.B => 2\n\t\t_ => 3\n",
 		"\tlet x = 1\n\t| 2\n",
 		"\t1\n\t| 2\n",
 		"\t1\n| 2\n",

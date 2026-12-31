@@ -42,7 +42,7 @@ test st.count "apple" (stocked [apple, apple]) == 6 and st.count "fig" st.empty 
 test st.origin == st.Place { x = 0, y = 0 }
 test (st.shift 2 st.origin).x == 2 and { st.origin with y = 7 } == st.Place { x = 0, y = 7 }
 test px (st.Place { x = 4, y = 5 }) == 9
-test st.Full 3 != st.Out and label (st.Full 3) == "3" and label st.Out == "-"
+test st.Level.Full 3 != st.Level.Out and label (st.Level.Full 3) == "3" and label st.Level.Out == "-"
 
 let_punned : Str -> Int -> Line
 let_punned name count =
@@ -54,8 +54,8 @@ px (st.Place { x, y }) = x + y
 
 label : st.Level -> Str
 label match
-	st.Full n => str.show_int n
-	st.Out => "-"
+	st.Level.Full n => str.show_int n
+	st.Level.Out => "-"
 
 pub main : Str -> Str
 main text =

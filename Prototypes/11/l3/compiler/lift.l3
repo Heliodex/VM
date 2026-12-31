@@ -6,19 +6,19 @@ use map
 
 ; The forms of the machine (../../SPEC.md). The linker (../../fast/link.go) reads them by their places, which are those of the type Form below.
 pub(all) type Form =
-	| FLit Int
-	| FArg Int
-	| FGlobal Int
-	| FCall Form [Form]
-	| FIf Form Form Form
-	| FLet Form Form
-	| FPrim Int [Form]
-	| FMake [Form]
-	| FField Int Form
-	| FSwitch Form [(Int, Form)] Form
-	| FFall
-	| FBytes Str
-	| FLookup Form Form Form Form
+	| Lit Int
+	| Arg Int
+	| Global Int
+	| Call Form [Form]
+	| If Form Form Form
+	| Let Form Form
+	| Prim Int [Form]
+	| Make [Form]
+	| Field Int Form
+	| Switch Form [(Int, Form)] Form
+	| Fall
+	| Bytes Str
+	| Lookup Form Form Form Form
 
 ; A definition of the module: its number, its arity, the line of its source and its body.
 pub alias Def = (Int, Int, Int, Form)
@@ -28,10 +28,10 @@ alias St = (Int, [Def])
 
 ; What a variable of the code is in the definition being made: a slot of its arguments and lets, a definition, a function of a group with what the group captured, or a function of the group being made.
 type Bind =
-	| BSlot Int
-	| BGlobal Int
-	| BClosure Int [Form]
-	| BSelf Int Int
+	| Slot Int
+	| Global Int
+	| Closure Int [Form]
+	| Self Int Int
 
 ; The variables in scope, each by the number of those bound before it.
 type Env = { binds : Map Int Bind, depth : Int }
@@ -50,7 +50,7 @@ variable : Env -> Int -> Bind
 variable env i =
 	match map.get env.binds (env.depth - 1 - i)
 		Some b => b
-		None => BSlot 1099511627776
+		None => Bind.Slot 1099511627776
 
 ; The free variables of two expressions, each a list in increasing order.
 union : [Int] -> [Int] -> [Int]
@@ -76,41 +76,41 @@ freeAll codes depth =
 freeVars : code.Code -> Int -> [Int]
 freeVars c depth =
 	match c
-		code.QInt _ | code.QNil | code.QBytes _ | code.CFall => []
-		code.CVar i => if i < depth then [] else [i - depth]
-		code.CLam body => freeVars body (depth + 1)
-		code.CApp a b => union (freeVars a depth) (freeVars b depth)
-		code.CIf a b d => union (freeVars a depth) (union (freeVars b depth) (freeVars d depth))
-		code.CSwitch a cases d =>
+		code.Code.Int _ | code.Code.Nil | code.Code.Bytes _ | code.Code.Fall => []
+		code.Code.Var i => if i < depth then [] else [i - depth]
+		code.Code.Lam body => freeVars body (depth + 1)
+		code.Code.App a b => union (freeVars a depth) (freeVars b depth)
+		code.Code.If a b d => union (freeVars a depth) (union (freeVars b depth) (freeVars d depth))
+		code.Code.Switch a cases d =>
 			let bodies = list.map (\(_, b) -> b) cases
 			union (freeVars a depth) (union (freeAll bodies depth) (freeVars d depth))
-		code.CPrimN _ args | code.CMake args => freeAll args depth
-		code.CMutual members body =>
+		code.Code.Prim _ args | code.Code.Make args => freeAll args depth
+		code.Code.Mutual members body =>
 			let inner = depth + list.length members
 			union (freeAll members inner) (freeVars body inner)
-		code.CMark _ a | code.CField _ a => freeVars a depth
-		code.CLookup m k found missing => union (freeVars m depth) (union (freeVars k depth) (union (freeVars found (depth + 1)) (freeVars missing depth)))
+		code.Code.Mark _ a | code.Code.Field _ a => freeVars a depth
+		code.Code.Lookup m k found missing => union (freeVars m depth) (union (freeVars k depth) (union (freeVars found (depth + 1)) (freeVars missing depth)))
 
 ; Those of the free variables that are not definitions, and so have to be passed.
 captured : Env -> [Int] -> [Int]
 captured env free =
 	list.filter (\i ->
 		match variable env i
-			BGlobal _ => False
+			Bind.Global _ => False
 			_ => True) free
 
 argForms : Int -> Int -> [Form]
-argForms i n = if i < n then FArg i :: argForms (i + 1) n else []
+argForms i n = if i < n then Form.Arg i :: argForms (i + 1) n else []
 
 bindForm : Bind -> Form
 bindForm match
-	BSlot s => FArg s
-	BGlobal g => FGlobal g
-	BClosure g forms => closure g forms
-	BSelf g n => if n < 1 then FGlobal g else FCall (FGlobal g) (argForms 0 n)
+	Bind.Slot s => Form.Arg s
+	Bind.Global g => Form.Global g
+	Bind.Closure g forms => closure g forms
+	Bind.Self g n => if n < 1 then Form.Global g else Form.Call (Form.Global g) (argForms 0 n)
 
 closure : Int -> [Form] -> Form
-closure d forms = if forms is [] then FGlobal d else FCall (FGlobal d) forms
+closure d forms = if forms is [] then Form.Global d else Form.Call (Form.Global d) forms
 
 capturedForms : Env -> [Int] -> [Form]
 capturedForms env caps = list.map (\i -> bindForm (variable env i)) caps
@@ -121,12 +121,12 @@ passed env caps slot =
 	match caps
 		[] => env
 		i :: more =>
-			let binds = map.put env.binds (env.depth - 1 - i) (BSlot slot)
+			let binds = map.put env.binds (env.depth - 1 - i) (Bind.Slot slot)
 			passed ({ env with binds }) more (slot + 1)
 
 ; The parameters of a function, the last innermost, in the slots after what it captures.
 parameters : Env -> Int -> Int -> Env
-parameters env slot end = if slot < end then parameters (bind env (BSlot slot)) (slot + 1) end else env
+parameters env slot end = if slot < end then parameters (bind env (Bind.Slot slot)) (slot + 1) end else env
 
 ; The members of a mutual group are definitions numbered from d. Their names are bound in front of an environment, the last member innermost.
 bindGroup : Int -> Int -> Int -> (Int -> Bind) -> Env -> Env
@@ -134,20 +134,20 @@ bindGroup k m d of env = if k < m then bindGroup (k + 1) m d of (bind env (of (d
 
 lambdas : code.Code -> Int
 lambdas match
-	code.CLam body => 1 + lambdas body
+	code.Code.Lam body => 1 + lambdas body
 	_ => 0
 
 underLambdas : code.Code -> code.Code
 underLambdas c =
 	match c
-		code.CLam body => underLambdas body
+		code.Code.Lam body => underLambdas body
 		_ => c
 
 ; The line a function says it is on, or else that of what it is in, and the function without saying it.
 unmarked : code.Code -> Int -> (code.Code, Int)
 unmarked c line =
 	match c
-		code.CMark at marked => (marked, at)
+		code.Code.Mark at marked => (marked, at)
 		_ => (c, line)
 
 define : St -> Int -> Int -> Int -> Form -> St
@@ -162,59 +162,59 @@ reserve st =
 
 globalOf : Form -> Option Int
 globalOf match
-	FGlobal g => Some g
+	Form.Global g => Some g
 	_ => None
 
 applied : Form -> Form -> Form
 applied f x =
 	match f
-		FCall g args => FCall g (args ++ [x])
-		_ => FCall f [x]
+		Form.Call g args => Form.Call g (args ++ [x])
+		_ => Form.Call f [x]
 
 expression : code.Code -> Scope -> St -> (Form, St)
 expression c scope st =
 	match c
-		code.QInt n => (FLit n, st)
-		code.QNil => (FMake [], st)
-		code.QBytes s => (FBytes s, st)
-		code.CVar i => (bindForm (variable scope.env i), st)
-		code.CLam _ => function c scope st
-		code.CApp f x => application f x scope st
-		code.CIf a b d =>
+		code.Code.Int n => (Form.Lit n, st)
+		code.Code.Nil => (Form.Make [], st)
+		code.Code.Bytes s => (Form.Bytes s, st)
+		code.Code.Var i => (bindForm (variable scope.env i), st)
+		code.Code.Lam _ => function c scope st
+		code.Code.App f x => application f x scope st
+		code.Code.If a b d =>
 			let aForm = expression a scope @st
 			let bForm = expression b scope @st
 			let dForm = expression d scope @st
-			(FIf aForm bForm dForm, st)
-		code.CPrimN op args =>
+			(Form.If aForm bForm dForm, st)
+		code.Code.Prim op args =>
 			let forms = expressions args scope @st
-			(FPrim op forms, st)
-		code.CMark at marked => expression marked ({ scope with line = at }) st
-		code.CMutual members body =>
+			(Form.Prim op forms, st)
+		code.Code.Mark at marked => expression marked ({ scope with line = at }) st
+		code.Code.Mutual members body =>
 			let caps = groupCaptures members scope.env
 			let (d, _) = st
 			group members scope.env caps scope.line @st
 			let forms = capturedForms scope.env caps
-			let env = bindGroup 0 (list.length members) d (\i -> BClosure i forms) scope.env
+			let env = bindGroup 0 (list.length members) d (\i -> Bind.Closure i forms) scope.env
 			expression body ({ scope with env }) st
-		code.CMake items =>
+		code.Code.Make items =>
 			let forms = expressions items scope @st
-			(FMake forms, st)
-		code.CSwitch a arms d =>
+			(Form.Make forms, st)
+		code.Code.Switch a arms d =>
 			let aForm = expression a scope @st
 			let armForms = caseForms arms scope @st
 			let dForm = expression d scope @st
-			(FSwitch aForm armForms dForm, st)
-		code.CFall => (FFall, st)
-		code.CLookup m k found missing =>
+			(Form.Switch aForm armForms dForm, st)
+		code.Code.Fall => (Form.Fall, st)
+		code.Code.Lookup m k found missing =>
 			let mForm = expression m scope @st
 			let kForm = expression k scope @st
-			let inside = Scope { env = bind scope.env (BSlot scope.next), next = scope.next + 1, line = scope.line }
+			let inside = Scope { env = bind scope.env (Bind.Slot scope.next), next = scope.next + 1, line = scope.line }
 			let foundForm = expression found inside @st
 			let missingForm = expression missing scope @st
-			(FLookup mForm kForm foundForm missingForm, st)
-		code.CField i of =>
+			(Form.Lookup mForm kForm foundForm missingForm, st)
+		code.Code.Field i of =>
 			let ofForm = expression of scope @st
-			(FField i ofForm, st)
+			(Form.Field i ofForm, st)
 
 expressions : [code.Code] -> Scope -> St -> ([Form], St)
 expressions codes scope st =
@@ -235,7 +235,7 @@ caseForms arms scope st =
 			((label, form) :: forms, st)
 
 groupCaptures : [code.Code] -> Env -> [Int]
-groupCaptures members env = captured env (freeVars (code.CMutual members code.QNil) 0)
+groupCaptures members env = captured env (freeVars (code.Code.Mutual members code.Code.Nil) 0)
 
 ; The definitions of a group's members, which all take the same captured values first.
 group : [code.Code] -> Env -> [Int] -> Int -> St -> St
@@ -243,7 +243,7 @@ group codes env caps line st =
 	let m = list.length codes
 	let c = list.length caps
 	let (d, defs) = st
-	let below = bindGroup 0 m d (\i -> BSelf i c) (passed env caps 0)
+	let below = bindGroup 0 m d (\i -> Bind.Self i c) (passed env caps 0)
 	groupMembers codes below c d line (d + m, defs)
 
 groupMembers : [code.Code] -> Env -> Int -> Int -> Int -> St -> St
@@ -274,8 +274,8 @@ function lambda scope st =
 application : code.Code -> code.Code -> Scope -> St -> (Form, St)
 application f x scope st =
 	match f
-		code.CLam (code.CMark _ _) => applyIt f x scope st
-		code.CLam body => letIn body x scope st
+		code.Code.Lam (code.Code.Mark _ _) => applyIt f x scope st
+		code.Code.Lam body => letIn body x scope st
 		_ => applyIt f x scope st
 
 letIn : code.Code -> code.Code -> Scope -> St -> (Form, St)
@@ -283,12 +283,12 @@ letIn body x scope st =
 	let value = expression x scope @st
 	match globalOf value
 		Some g =>
-			let env = bind scope.env (BGlobal g)
+			let env = bind scope.env (Bind.Global g)
 			expression body ({ scope with env }) st
 		None =>
-			let inside = Scope { env = bind scope.env (BSlot scope.next), next = scope.next + 1, line = scope.line }
+			let inside = Scope { env = bind scope.env (Bind.Slot scope.next), next = scope.next + 1, line = scope.line }
 			let form = expression body inside @st
-			(FLet value form, st)
+			(Form.Let value form, st)
 
 applyIt : code.Code -> code.Code -> Scope -> St -> (Form, St)
 applyIt f x scope st =
@@ -310,16 +310,16 @@ asGlobal c env st =
 spine : code.Code -> Env -> St -> (Int, St)
 spine c env st =
 	match c
-		code.CMutual members body =>
+		code.Code.Mutual members body =>
 			if groupCaptures members env is [] then
 				let (d, _) = st
 				group members env [] 0 @st
-				spine body (bindGroup 0 (list.length members) d (\i -> BGlobal i) env) st
+				spine body (bindGroup 0 (list.length members) d (\i -> Bind.Global i) env) st
 			else
 				asGlobal c env st
-		code.CApp (code.CLam body) x =>
+		code.Code.App (code.Code.Lam body) x =>
 			let g = asGlobal x env @st
-			spine body (bind env (BGlobal g)) st
+			spine body (bind env (Bind.Global g)) st
 		_ => asGlobal c env st
 
 ; The module: the number of the definition that is the program, the number of definitions, and the definitions.

@@ -124,7 +124,7 @@ func (p *property) build(t *genType, i int, parts []machine.Value) machine.Value
 	return ctor(i, parts...)
 }
 
-// readGenType reads the checker's type T: TV (tag 0) of a number, or TC (tag 1) of a name and arguments. What is more than maxTypeSize names down is not read: no value can be made of a type that large, which this gives as its size.
+// readGenType reads the checker's type T: Var (tag 0) of a number, or Named (tag 1) of a name and arguments. What is more than maxTypeSize names down is not read: no value can be made of a type that large, which this gives as its size.
 func readGenType(v machine.Value) *genType {
 	var read func(v machine.Value, depth int) *genType
 

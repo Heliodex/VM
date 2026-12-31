@@ -48,16 +48,16 @@ pub(all) type Tree a =
 pub alias Both = Pair Int
 
 pub start : Counter
-start = Counter 0
+start = Counter.Counter 0
 
 pub bump : Counter -> Counter
-bump (Counter n) = Counter (n + 1)
+bump (Counter.Counter n) = Counter.Counter (n + 1)
 
 pub read : Counter -> Int
-read (Counter n) = n
+read (Counter.Counter n) = n
 
 pub swap : Pair a -> Pair a
-swap (Pair a b) = Pair b a
+swap (Pair.Pair a b) = Pair.Pair b a
 
 pub max : Ord a. a -> a -> a
 max a b = if a < b then b else a
@@ -70,8 +70,8 @@ secret = 1
 
 pub peek : Box Int -> Int
 peek b =
-	match Hidden
-		Hidden => b.item + secret
+	match Hidden.Hidden
+		Hidden.Hidden => b.item + secret
 `,
 	"loop.l3": "use loop2\n",
 	"loop2.l3": "use loop\n",
@@ -402,7 +402,10 @@ func TestL3ExpectedMessages(t *testing.T) {
 		"is declared twice",
 		"the constructor",
 		"is a built-in constructor",
-		"both a record and a constructor",
+		"is written with its type's name: write ",
+		"is not a constructor: write ",
+		"is built in: write it alone",
+		"is an alias, and a constructor is written with the name",
 		"is not in the signature",
 		"is defined twice",
 		"p11 runs only a main",

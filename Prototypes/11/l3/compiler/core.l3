@@ -2,51 +2,51 @@
 
 ; A type, as the checker has it: an unknown, or a name and what it is given.
 pub(all) type T =
-	| TV Int
-	| TC Str [T]
+	| Var Int
+	| Named Str [T]
 
 pub(all) type Core =
-	| KInt Int
-	| KText Str
-	| KNil
-	| KLocal Int
-	| KGlobal Int
-	| KCell Core Core
-	| KCtor Int [Core]
-	| KTup [Core]
-	| KApp Core [Core]
-	| KPrim Int [Core]
-	| KLam [Int] Core Int
-	| KLet Int Core Core
-	| KIf Core Core Core
-	| KTry Core
-	| KMatch Core [CArm]
-	| KField Core Int Int Str
+	| Int Int
+	| Text Str
+	| Nil
+	| Local Int
+	| Global Int
+	| Cell Core Core
+	| Ctor Int [Core]
+	| Tuple [Core]
+	| App Core [Core]
+	| Prim Int [Core]
+	| Lam [Int] Core Int
+	| Let Int Core Core
+	| If Core Core Core
+	| Try Core
+	| Match Core [CArm]
+	| Field Core Int Int Str
 	; lookup m k found missing: found has the value in the local of this number. Only the library's built-ins make one.
-	| KLookup Core Core Int Core Core
+	| Lookup Core Core Int Core Core
 
 ; An arm of a match; guard holds none or one.
 pub(all) type CArm = { pattern : CPat, guard : [Core], body : Core }
 
-; CTag: the tag, the constructors of the type as (name, tag, arity), the parts. COr: the alternatives, and where each is written.
+; Tag: the tag, the constructors of the type as (name, tag, arity), the parts. Or: the alternatives, and where each is written.
 pub(all) type CPat =
-	| CAny
-	| CBind Int
-	| CNum Int
-	| CText Str
-	| CBool Int
-	| CNil
-	| CConsP CPat CPat
-	| CProd [CPat]
-	| CTag Int [(Str, Int, Int)] [CPat]
-	| COr [CPat] [Int]
-	| CAs CPat Int
-	; A Natural above 0; the part is for one less, and is CAny or CBind.
-	| CSucc CPat
+	| Any
+	| Bind Int
+	| Num Int
+	| Text Str
+	| Bool Int
+	| Nil
+	| Cons CPat CPat
+	| Prod [CPat]
+	| Tag Int [(Str, Int, Int)] [CPat]
+	| Or [CPat] [Int]
+	| As CPat Int
+	; A Natural above 0; the part is for one less, and is Any or Bind.
+	| Succ CPat
 	; :. : the first code point, and the Str after it.
-	| CStrCons CPat CPat
+	| StrCons CPat CPat
 	; A Str that begins with these code points, of which there is one at least, and what matches the Str after them.
-	| CPrefix Str CPat
+	| Prefix Str CPat
 
 ; A type a property's values are made from. Each of its constructors has a name, the types of its values and, for a record, the names of its fields.
 pub(all) type PDef = { key : Str, params : [Str], record : Bool, ctors : [(Str, [T], [Str])] }

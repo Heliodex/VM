@@ -21,13 +21,13 @@ scan text word counts =
 		[] => add word counts
 		c :: rest =>
 			match char.kind c
-				char.Letter => scan rest (char.lower c :: word) counts
-				char.Joiner => scan rest (if word == [] then word else c :: word) counts
-				char.Apostrophe =>
+				char.Kind.Letter => scan rest (char.lower c :: word) counts
+				char.Kind.Joiner => scan rest (if word == [] then word else c :: word) counts
+				char.Kind.Apostrophe =>
 					match (word, rest)
-						(_ :: _, next :: _) if char.kind next == char.Letter => scan rest ('\'' :: word) counts
+						(_ :: _, next :: _) if char.kind next == char.Kind.Letter => scan rest ('\'' :: word) counts
 						_ => scan rest [] (add word counts)
-				char.Separator => scan rest [] (add word counts)
+				char.Kind.Separator => scan rest [] (add word counts)
 
 count : Str -> [(Str, Int)]
 count text = map.entries (scan (str.chars text) [] map.empty)

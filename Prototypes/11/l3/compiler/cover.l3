@@ -5,10 +5,10 @@ use map
 use str
 
 type Head =
-	| HInt Int
-	| HCon Int
+	| Int Int
+	| Con Int
 	; A Natural above 0, which every number above 0 is one of.
-	| HSucc
+	| Succ
 
 ; A head's parts, and every head of its type as (number, parts, name), or none when there are too many to list.
 type Cover =
@@ -33,36 +33,36 @@ ctorHeads match
 
 coverOf : core.CPat -> Cover
 coverOf match
-	core.CAny | core.CBind _ => Wild
-	core.COr alts _ => Alts alts
-	core.CAs inner _ => coverOf inner
-	core.CNum n => Headed (HInt n) [] []
-	core.CSucc _ => Headed HSucc [] []
-	core.CText s => textCover s
-	core.CStrCons a b => Headed (HCon 1) [a, b] strHeads
-	core.CPrefix codes after => prefixCover codes after
-	core.CBool b => Headed (HCon b) [] boolHeads
-	core.CNil => Headed (HCon 0) [] listHeads
-	core.CConsP a b => Headed (HCon 1) [a, b] listHeads
-	core.CProd parts => Headed (HCon 0) parts [(0, list.length parts, "()")]
-	core.CTag tag siblings args => Headed (HCon tag) args (ctorHeads siblings)
+	core.CPat.Any | core.CPat.Bind _ => Cover.Wild
+	core.CPat.Or alts _ => Cover.Alts alts
+	core.CPat.As inner _ => coverOf inner
+	core.CPat.Num n => Cover.Headed (Head.Int n) [] []
+	core.CPat.Succ _ => Cover.Headed Head.Succ [] []
+	core.CPat.Text s => textCover s
+	core.CPat.StrCons a b => Cover.Headed (Head.Con 1) [a, b] strHeads
+	core.CPat.Prefix codes after => prefixCover codes after
+	core.CPat.Bool b => Cover.Headed (Head.Con b) [] boolHeads
+	core.CPat.Nil => Cover.Headed (Head.Con 0) [] listHeads
+	core.CPat.Cons a b => Cover.Headed (Head.Con 1) [a, b] listHeads
+	core.CPat.Prod parts => Cover.Headed (Head.Con 0) parts [(0, list.length parts, "()")]
+	core.CPat.Tag tag siblings args => Cover.Headed (Head.Con tag) args (ctorHeads siblings)
 
 textCover : Str -> Cover
-textCover s = if s == "" then Headed (HCon 0) [] strHeads else prefixCover s (core.CText "")
+textCover s = if s == "" then Cover.Headed (Head.Con 0) [] strHeads else prefixCover s (core.CPat.Text "")
 
 prefixCover : Str -> core.CPat -> Cover
 prefixCover s after =
 	match s
 		"" => coverOf after
-		c :. more => Headed (HCon 1) [core.CNum c, if more == "" then after else core.CPrefix more after] strHeads
+		c :. more => Cover.Headed (Head.Con 1) [core.CPat.Num c, if more == "" then after else core.CPat.Prefix more after] strHeads
 
 wilds : Int -> [core.CPat] -> [core.CPat]
-wilds n rest = if n < 1 then rest else core.CAny :: wilds (n - 1) rest
+wilds n rest = if n < 1 then rest else core.CPat.Any :: wilds (n - 1) rest
 
 front : [core.CPat] -> core.CPat
 front match
 	p :: _ => p
-	[] => core.CAny
+	[] => core.CPat.Any
 
 ; The rows that can match a value with this head, its parts in front.
 special : [[core.CPat]] -> Head -> Int -> [[core.CPat]] -> [[core.CPat]]
@@ -74,15 +74,15 @@ special rows head n found =
 specialRow : core.CPat -> [core.CPat] -> Head -> Int -> [[core.CPat]] -> [[core.CPat]]
 specialRow p rest head n found =
 	match coverOf p
-		Wild => wilds n rest :: found
-		Alts alts => list.fold (\acc alt -> specialRow alt rest head n acc) found alts
-		Headed h args _ => if covers h head then (args ++ rest) :: found else found
+		Cover.Wild => wilds n rest :: found
+		Cover.Alts alts => list.fold (\acc alt -> specialRow alt rest head n acc) found alts
+		Cover.Headed h args _ => if covers h head then (args ++ rest) :: found else found
 
 ; Whether a row with this head matches what has the other.
 covers : Head -> Head -> Bool
 covers row head =
 	match (row, head)
-		(HSucc, HInt n) => n > 0
+		(Head.Succ, Head.Int n) => n > 0
 		_ => row == head
 
 ; The rows that match any value in front, without it.
@@ -95,9 +95,9 @@ defaults rows found =
 defaultRow : core.CPat -> [core.CPat] -> [[core.CPat]] -> [[core.CPat]]
 defaultRow p rest found =
 	match coverOf p
-		Wild => rest :: found
-		Alts alts => list.fold (\acc alt -> defaultRow alt rest acc) found alts
-		Headed _ _ _ => found
+		Cover.Wild => rest :: found
+		Cover.Alts alts => list.fold (\acc alt -> defaultRow alt rest acc) found alts
+		Cover.Headed _ _ _ => found
 
 ; The heads at the front of the rows, and every head of their type.
 column : [[core.CPat]] -> [Head] -> [(Int, Int, Str)] -> ([Head], [(Int, Int, Str)])
@@ -111,13 +111,13 @@ column rows heads all =
 columnRow : core.CPat -> [Head] -> [(Int, Int, Str)] -> ([Head], [(Int, Int, Str)])
 columnRow p heads all =
 	match coverOf p
-		Wild => (heads, all)
-		Alts alts => columnAlts alts heads all
+		Cover.Wild => (heads, all)
+		Cover.Alts alts => columnAlts alts heads all
 		; Which heads there are only matters where a type can have them all, and there can be any number of numbers and strings.
 		; A column with a successor in it is of Naturals: 0 or one.
-		Headed HSucc _ _ => (if list.contains HSucc heads then heads else HSucc :: heads, [])
-		Headed _ _ [] => (heads, [])
-		Headed h _ every => (if list.contains h heads then heads else h :: heads, every)
+		Cover.Headed Head.Succ _ _ => (if list.contains Head.Succ heads then heads else Head.Succ :: heads, [])
+		Cover.Headed _ _ [] => (heads, [])
+		Cover.Headed h _ every => (if list.contains h heads then heads else h :: heads, every)
 
 columnAlts : [core.CPat] -> [Head] -> [(Int, Int, Str)] -> ([Head], [(Int, Int, Str)])
 columnAlts alts heads all =
@@ -131,7 +131,7 @@ complete : [(Int, Int, Str)] -> [Head] -> Bool
 complete all heads =
 	match all
 		[] => True
-		(id, _, _) :: more => list.contains (HCon id) heads and complete more heads
+		(id, _, _) :: more => list.contains (Head.Con id) heads and complete more heads
 
 ; Whether there are heads to list, and the rows have all of them.
 allHeads : [(Int, Int, Str)] -> [Head] -> Bool
@@ -143,30 +143,30 @@ useful rows match
 	[] => rows is []
 	p :: rest =>
 		match coverOf p
-			Alts alts => list.any (\alt -> useful rows (alt :: rest)) alts
-			Headed head args _ => useful (special rows head (list.length args) []) (args ++ rest)
-			Wild =>
+			Cover.Alts alts => list.any (\alt -> useful rows (alt :: rest)) alts
+			Cover.Headed head args _ => useful (special rows head (list.length args) []) (args ++ rest)
+			Cover.Wild =>
 				let (heads, all) = column rows [] []
-				if list.contains HSucc heads then
-					useful (special rows (HInt 0) 0 []) rest or useful (special rows HSucc 0 []) rest
+				if list.contains Head.Succ heads then
+					useful (special rows (Head.Int 0) 0 []) rest or useful (special rows Head.Succ 0 []) rest
 				else if allHeads all heads then
 					list.any (\head -> usefulHead rows head rest) all
 				else
 					useful (defaults rows []) rest
 
 usefulHead : [[core.CPat]] -> (Int, Int, Str) -> [core.CPat] -> Bool
-usefulHead rows (id, arity, _) rest = useful (special rows (HCon id) arity []) (wilds arity rest)
+usefulHead rows (id, arity, _) rest = useful (special rows (Head.Con id) arity []) (wilds arity rest)
 
 pub type Literal =
-	| LInt Int
-	| LStr Str
+	| Int Int
+	| Str Str
 
 ; A pattern that is a number or a string, as that.
 pub literal : core.CPat -> Option Literal
 literal match
-	core.CNum n => Some (LInt n)
-	core.CText s => Some (LStr s)
-	core.CAs inner _ => literal inner
+	core.CPat.Num n => Some (Literal.Int n)
+	core.CPat.Text s => Some (Literal.Str s)
+	core.CPat.As inner _ => literal inner
 	_ => None
 
 ; A head with its parts, as written in a message.
@@ -190,7 +190,7 @@ absent : [(Int, Int, Str)] -> [Head] -> Str
 absent all heads =
 	match all
 		[] => "_"
-		(id, arity, name) :: more => if list.contains (HCon id) heads then absent more heads else witness name (blanks arity)
+		(id, arity, name) :: more => if list.contains (Head.Con id) heads then absent more heads else witness name (blanks arity)
 
 ; A value no row matches, written as n patterns, or None when there is none.
 pub missing : [[core.CPat]] -> Int -> Option [Str]
@@ -204,22 +204,22 @@ missing rows n =
 ; Whether a pattern has :. or .. on a Str in it.
 looksInto : core.CPat -> Bool
 looksInto match
-	core.CStrCons _ _ | core.CPrefix _ _ => True
-	core.CAs inner _ => looksInto inner
-	core.CConsP h t => looksInto h or looksInto t
-	core.CProd parts | core.CTag _ _ parts | core.COr parts _ => list.any looksInto parts
+	core.CPat.StrCons _ _ | core.CPat.Prefix _ _ => True
+	core.CPat.As inner _ => looksInto inner
+	core.CPat.Cons h t => looksInto h or looksInto t
+	core.CPat.Prod parts | core.CPat.Tag _ _ parts | core.CPat.Or parts _ => list.any looksInto parts
 	_ => False
 
 ; The pattern with each string as a number, which is as much of one value among any number of them.
 asNumbers : core.CPat -> core.CPat
 asNumbers p =
 	match p
-		core.CText _ => core.CNum 0
-		core.CAs inner id => core.CAs (asNumbers inner) id
-		core.CConsP h t => core.CConsP (asNumbers h) (asNumbers t)
-		core.CProd parts => core.CProd (list.map asNumbers parts)
-		core.CTag tag siblings parts => core.CTag tag siblings (list.map asNumbers parts)
-		core.COr alts written => core.COr (list.map asNumbers alts) written
+		core.CPat.Text _ => core.CPat.Num 0
+		core.CPat.As inner id => core.CPat.As (asNumbers inner) id
+		core.CPat.Cons h t => core.CPat.Cons (asNumbers h) (asNumbers t)
+		core.CPat.Prod parts => core.CPat.Prod (list.map asNumbers parts)
+		core.CPat.Tag tag siblings parts => core.CPat.Tag tag siblings (list.map asNumbers parts)
+		core.CPat.Or alts written => core.CPat.Or (list.map asNumbers alts) written
 		_ => p
 
 gap : [[core.CPat]] -> Int -> Option [Str]
@@ -228,11 +228,11 @@ gap rows n =
 		(if rows is [] then Some [] else None)
 	else
 		let (heads, all) = column rows [] []
-		if list.contains HSucc heads then
-			match gap (special rows (HInt 0) 0 []) (n - 1)
+		if list.contains Head.Succ heads then
+			match gap (special rows (Head.Int 0) 0 []) (n - 1)
 				Some w => Some ("0" :: w)
 				None =>
-					match gap (special rows HSucc 0 []) (n - 1)
+					match gap (special rows Head.Succ 0 []) (n - 1)
 						Some w => Some ("(_ + 1)" :: w)
 						None => None
 		else if allHeads all heads then
@@ -247,7 +247,7 @@ gapHead rows all n =
 	match all
 		[] => None
 		(id, arity, name) :: more =>
-			match gap (special rows (HCon id) arity []) (arity + (n - 1))
+			match gap (special rows (Head.Con id) arity []) (arity + (n - 1))
 				Some w => Some (witness name (list.take arity w) :: list.drop arity w)
 				None => gapHead rows more n
 
@@ -282,18 +282,18 @@ dead seen p = deadWithin seen (\inner -> inner) p
 ; As dead, for a part of a pattern: around gives the whole pattern with this in the part's place. Alternatives of the parts around it are narrowed to the one that holds the part.
 deadWithin : Seen -> (core.CPat -> core.CPat) -> core.CPat -> Option Int
 deadWithin seen around match
-	core.COr alts written => deadAlternative seen around alts written
-	core.CAs inner _ => deadWithin seen around inner
-	core.CStrCons h t =>
-		match deadWithin seen (\inner -> around (core.CStrCons inner t)) h
-			None => deadWithin seen (\inner -> around (core.CStrCons h inner)) t
+	core.CPat.Or alts written => deadAlternative seen around alts written
+	core.CPat.As inner _ => deadWithin seen around inner
+	core.CPat.StrCons h t =>
+		match deadWithin seen (\inner -> around (core.CPat.StrCons inner t)) h
+			None => deadWithin seen (\inner -> around (core.CPat.StrCons h inner)) t
 			found => found
-	core.CConsP h t =>
-		match deadWithin seen (\inner -> around (core.CConsP inner t)) h
-			None => deadWithin seen (\inner -> around (core.CConsP h inner)) t
+	core.CPat.Cons h t =>
+		match deadWithin seen (\inner -> around (core.CPat.Cons inner t)) h
+			None => deadWithin seen (\inner -> around (core.CPat.Cons h inner)) t
 			found => found
-	core.CProd parts => deadPart seen (\found -> around (core.CProd found)) [] parts
-	core.CTag tag siblings args => deadPart seen (\found -> around (core.CTag tag siblings found)) [] args
+	core.CPat.Prod parts => deadPart seen (\found -> around (core.CPat.Prod found)) [] parts
+	core.CPat.Tag tag siblings args => deadPart seen (\found -> around (core.CPat.Tag tag siblings found)) [] args
 	_ => None
 
 ; The parts from the first of after, those of before being done, the last first.
@@ -319,5 +319,5 @@ deadAlternative seen around alts written =
 				Some at
 		_ => None
 
-test irrefutable (core.CProd [core.CAny, core.CBind 1]) and not (irrefutable core.CNil)
-test missing [[core.CNil]] 1 == Some ["(_ :: _)"]
+test irrefutable (core.CPat.Prod [core.CPat.Any, core.CPat.Bind 1]) and not (irrefutable core.CPat.Nil)
+test missing [[core.CPat.Nil]] 1 == Some ["(_ :: _)"]

@@ -6,14 +6,14 @@ import (
 	"time"
 )
 
-const otherFile = "pub(all) type Color = Red | Green | Blue\npub type Box = Box Int\npub box : Int -> Box\nbox n = Box n\n"
+const otherFile = "pub(all) type Color = Red | Green | Blue\npub type Box = Box Int\npub box : Int -> Box\nbox n = Box.Box n\n"
 
 // A property gives the same result compiled afresh, kept and read back.
 func TestPropertyCached(t *testing.T) {
 	t.Parallel()
 
 	load := files({
-		"a.l3": "type Tree = Leaf | Node Tree Int Tree\ntest for t : (Tree), m : Map Int Str\n\tt == Leaf and m == m\ntest for n : Int\n\tn == n\n",
+		"a.l3": "type Tree = Leaf | Node Tree Int Tree\ntest for t : (Tree), m : Map Int Str\n\tt == Tree.Leaf and m == m\ntest for n : Int\n\tn == n\n",
 	})
 	cache := &Cache{
 		Dir: t.TempDir(),
@@ -42,7 +42,7 @@ func TestPropertyCached(t *testing.T) {
 		}
 	}
 
-	if first[0] != "value t = Node Leaf 0 Leaf, m = {}" {
+	if first[0] != "value t = Tree.Node Tree.Leaf 0 Tree.Leaf, m = {}" {
 		t.Error(first[0])
 	}
 }
@@ -120,7 +120,7 @@ func TestPropertyErrors(t *testing.T) {
 			want: "line 5, column 28: the body of a property goes on the line below",
 		},
 		{
-			test: "test for c : other.Color c != other.Red",
+			test: "test for c : other.Color c != other.Color.Red",
 			want: "line 5, column 26: a property's types cannot hold a type variable; if the body starts here",
 		},
 		{
@@ -204,8 +204,8 @@ type Rose = Rose [Rose]
 
 size : Tree -> Int
 size match
-	Leaf => 0
-	Node l _ r => size l + 1 + size r
+	Tree.Leaf => 0
+	Tree.Node l _ r => size l + 1 + size r
 
 `
 
@@ -252,7 +252,7 @@ size match
 		},
 		{
 			test: "test for t : (Tree)\n\tsize t < 2",
-			want: "t = Node (Node Leaf 0 Leaf) 0 Leaf",
+			want: "t = Tree.Node (Tree.Node Tree.Leaf 0 Tree.Leaf) 0 Tree.Leaf",
 		},
 		{
 			test: "test for p : (P)\n\tp.n < 5",
@@ -279,8 +279,8 @@ size match
 			want: "pass",
 		},
 		{
-			test: "test for c : (other.Color)\n\tc == other.Red",
-			want: "c = Green",
+			test: "test for c : (other.Color)\n\tc == other.Color.Red",
+			want: "c = other.Color.Green",
 		},
 		{
 			test: "test for n : Int\n\tother.box n == other.box n",

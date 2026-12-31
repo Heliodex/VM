@@ -21,23 +21,23 @@ letting infer ctx st pat value body want =
 	if cover.irrefutable p then
 		let id = binding.holder p @st
 		let b = infer (binding.withNames ctx names) @st body want ?
-		Ok (core.KLet id v (binding.unpack [p] [id] b), st)
+		Ok (core.Core.Let id v (binding.unpack [p] [id] b), st)
 	else
 		env.errAt ctx (binding.position pat) "a let takes a pattern that every value matches: use match for one that may not"
 
 ; Whether an expression holds a ?, outside any lambda.
 hasTry : core.Core -> Bool
 hasTry match
-	core.KTry _ => True
-	core.KCell a b => hasTry a or hasTry b
-	core.KCtor _ parts => list.any hasTry parts
-	core.KTup parts => list.any hasTry parts
-	core.KApp f args => hasTry f or list.any hasTry args
-	core.KPrim _ args => list.any hasTry args
-	core.KLet _ a b => hasTry a or hasTry b
-	core.KIf a b c => hasTry a or hasTry b or hasTry c
-	core.KMatch value branches => hasTry value or list.any armHasTry branches
-	core.KField record _ _ _ => hasTry record
+	core.Core.Try _ => True
+	core.Core.Cell a b => hasTry a or hasTry b
+	core.Core.Ctor _ parts => list.any hasTry parts
+	core.Core.Tuple parts => list.any hasTry parts
+	core.Core.App f args => hasTry f or list.any hasTry args
+	core.Core.Prim _ args => list.any hasTry args
+	core.Core.Let _ a b => hasTry a or hasTry b
+	core.Core.If a b c => hasTry a or hasTry b or hasTry c
+	core.Core.Match value branches => hasTry value or list.any armHasTry branches
+	core.Core.Field record _ _ _ => hasTry record
 	_ => False
 
 armHasTry : core.CArm -> Bool
@@ -77,7 +77,7 @@ matching infer ctx st value written pos want =
 	let cs = infer ctx @st value s ?
 	let (found, seen) = arms infer ctx @st written s want cover.nothing [] ?
 	match cover.missing seen 1
-		None => Ok (core.KMatch cs found, st)
+		None => Ok (core.Core.Match cs found, st)
 		Some (one :: _) => env.errAt ctx pos ("match does not cover " .. one)
 		Some [] => env.errAt ctx pos "match covers nothing"
 
@@ -92,4 +92,4 @@ testing infer ctx st value pat pos want =
 			let v = infer ctx @st value vt ?
 			let (p, after, _) = binding.check ctx st pat vt binding.noNames ?
 			let _ = binding.live ctx cover.nothing p ?
-			Ok (core.KMatch v [core.CArm { pattern = p, guard = [], body = core.KInt 1 }, core.CArm { pattern = core.CAny, guard = [], body = core.KInt 0 }], after)
+			Ok (core.Core.Match v [core.CArm { pattern = p, guard = [], body = core.Core.Int 1 }, core.CArm { pattern = core.CPat.Any, guard = [], body = core.Core.Int 0 }], after)

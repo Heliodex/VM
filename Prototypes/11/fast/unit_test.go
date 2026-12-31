@@ -55,13 +55,13 @@ test map.entries (words ["b", "a", "b"]) == [("a", ~), ("b", ~)]
 test map.get (map.put map.empty ~ 1) ~ == Some 1
 test map.entries (map.put (map.put map.empty (1, ~) 2) (1, ~) 3) == [((1, ~), 3)]
 test option.or_else ~ None == ~
-test Box ~ 2 == Box nothing 2
+test Box.Box ~ 2 == Box.Box nothing 2
 test (R { a = ~, b = 1, c = ~ }).c == ~
 test (R { a = ~, b = 1, c = ~ }).a == ~
 test { R { a = ~, b = 1, c = ~ } with a = nothing }.b == 1
-test Both ~ ~ is Both ~ _
+test Both.Both ~ ~ is Both.Both ~ _
 test for u : ~, xs : [~], p : (Int, ~), b : Box ~, m : Map ~ Int, both : Both, r : Result ~ Str
-	u == ~ and list.length xs >= 0 and both == Both ~ ~ and p == p and b == b and m == m and r == r
+	u == ~ and list.length xs >= 0 and both == Both.Both ~ ~ and p == p and b == b and m == m and r == r
 
 pub main : Str -> Str
 main text =
@@ -124,7 +124,7 @@ func TestL3UnitProperty(t *testing.T) {
 	for source, want := range map[string]string{
 		"test for u : ~\n\tu != ~\n": "u = ~",
 		"test for xs : [~], n : Int\n\tn > 0 and xs == []\n": "xs = [], n = 0",
-		"type T = A ~ Int\ntest for t : T, r : Result ~ ~\n\tr == Ok ~ and t == A ~ 1\n": "t = A ~ 0, r = Ok ~",
+		"type T = A ~ Int\ntest for t : T, r : Result ~ ~\n\tr == Ok ~ and t == T.A ~ 1\n": "t = T.A ~ 0, r = Ok ~",
 		"use list\ntest for xs : [(~, ~)]\n\tlist.length xs < 2\n": "xs = [(~, ~), (~, ~)]",
 		"use map\ntest for m : Map Str ~\n\tmap.entries m == []\n": `m = {"": ~}`,
 	} {

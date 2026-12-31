@@ -1,70 +1,70 @@
 ; The syntax the parser gives. The Go code reads some of these by the places of the constructors, of their values and of the fields of records (../../fast/compile.go, boot.go). A position is line * 100000 + column.
 
 pub(all) type Syn =
-	| YVar Str Int
-	| YCon Str Str [Syn] Int
-	| YList Syn Int
-	| YTup [Syn] Int
-	| YFun Syn Syn Int
+	| Var Str Int
+	| Named Str Str [Syn] Int
+	| List Syn Int
+	| Tuple [Syn] Int
+	| Fun Syn Syn Int
 
 pub(all) type Pat =
-	| PAny Int
-	| PVar Str Int
-	| PNum Int Int
-	| PChar Int Int
-	| PText Str Int
-	| PTuple [Pat] Int
-	| PList [Pat] Int
-	| PConsP Pat Pat Int
-	| PCtor Str Str [Pat] Int
-	| PRecord Str Str [(Str, Pat, Int)] Int
-	| PAlt [Pat] Int
-	| PAs Pat Str Int
+	| Any Int
+	| Var Str Int
+	| Num Int Int
+	| Char Int Int
+	| Text Str Int
+	| Tuple [Pat] Int
+	| List [Pat] Int
+	| Cons Pat Pat Int
+	| Ctor Str Str [Pat] Int
+	| Record Str Str [(Str, Pat, Int)] Int
+	| Alt [Pat] Int
+	| As Pat Str Int
 	; name + 1 or _ + 1: a Natural above 0, and what is one less.
-	| PSucc Pat Int
-	; "ab" .. rest: a Str that begins so, and what follows, which is PVar or PAny.
-	| PPrefix Str Pat Int
+	| Succ Pat Int
+	; "ab" .. rest: a Str that begins so, and what follows, which is Var or Any.
+	| Prefix Str Pat Int
 	; c :. rest: the first code point of a Str, and the Str after it.
-	| PStrCons Pat Pat Int
+	| StrCons Pat Pat Int
 
 pub(all) type Expr =
-	| XInt Int Int
+	| Int Int Int
 	; A character literal: an Int whatever is expected.
-	| XChar Int Int
-	| XStr Str Int
-	| XName Str Int
-	| XQual Str Str Int
-	| XCtor Str Str Int
-	| XTuple [Expr] Int
-	| XList [Expr] Int
-	| XApp Expr [Expr] Int
-	| XBin Str Expr Expr Int
-	| XTry Expr Int
-	| XField Expr Str Int
-	| XRecord Str Str [(Str, Expr, Int)] Int
-	| XWith Expr [(Str, Expr, Int)] Int
-	| XLam [Pat] Expr Int
-	| XLet Pat Expr Expr Int
-	| XIf Expr Expr Expr Int
-	| XMatch Expr [Arm] Int
-	| XIs Expr Pat Int
+	| Char Int Int
+	| Str Str Int
+	| Name Str Int
+	| Qual Str Str Int
+	| Ctor Str Str Int
+	| Tuple [Expr] Int
+	| List [Expr] Int
+	| App Expr [Expr] Int
+	| Bin Str Expr Expr Int
+	| Try Expr Int
+	| Field Expr Str Int
+	| Record Str Str [(Str, Expr, Int)] Int
+	| With Expr [(Str, Expr, Int)] Int
+	| Lam [Pat] Expr Int
+	| Let Pat Expr Expr Int
+	| If Expr Expr Expr Int
+	| Match Expr [Arm] Int
+	| Is Expr Pat Int
 	; @name, which passes the local and binds it again to what the call gives back.
-	| XAt Str Int
+	| At Str Int
 	; Brackets, kept only round what has marks (marks.l3).
-	| XBrackets Expr Int
+	| Brackets Expr Int
 	; A line of a block that is a marked call, with no let, and what follows it.
-	| XLine Expr Expr Int
+	| Line Expr Expr Int
 	; A backtick string: its pieces of text and what is in its braces, in order, each a Str.
-	| XInterp [Expr] Int
+	| Interp [Expr] Int
 	; Only as the value of a field after with: the field's old value, with these changes. It is what a path such as env.types = x is.
-	| XDeeper [(Str, Expr, Int)] Int
+	| Deeper [(Str, Expr, Int)] Int
 
 ; An arm of a match; guard holds none or one.
 pub(all) type Arm = { pattern : Pat, guard : [Expr], body : Expr, at : Int }
 
 pub(all) type TBody =
-	| BSum [(Str, [Syn], Int)]
-	| BRec [(Str, Syn, Int)]
+	| Sum [(Str, [Syn], Int)]
+	| Rec [(Str, Syn, Int)]
 
 ; A definition and its signature. vis is 0 for private, 1 for pub, 2 for pub(all); a constraint is (class, variable, position).
 pub(all) type Def = {
@@ -86,12 +86,12 @@ pub(all) type TestDecl = { vars : [(Str, Syn, Int)], expr : Expr, at : Int }
 pub(all) type ConstDecl = { vis : Int, name : Str, value : Int, at : Int }
 
 pub(all) type Decl =
-	| DUse Str Str Int
-	| DType TypeDecl
-	| DAlias AliasDecl
-	| DDef Def
-	| DTest TestDecl
-	| DConst ConstDecl
+	| Use Str Str Int
+	| Type TypeDecl
+	| Alias AliasDecl
+	| Def Def
+	| Test TestDecl
+	| Const ConstDecl
 
 ; A file to check; std is whether it is part of the standard library.
 pub(all) type Unit = { path : Str, std : Bool, decls : [Decl] }

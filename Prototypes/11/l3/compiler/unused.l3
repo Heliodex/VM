@@ -39,28 +39,28 @@ constructing refs prefix n made =
 
 walkSyn : Refs -> ast.Syn -> Refs
 walkSyn refs match
-	ast.YVar _ _ => refs
-	ast.YCon prefix n args _ =>
+	ast.Syn.Var _ _ => refs
+	ast.Syn.Named prefix n args _ =>
 		let after = if prefix == "" then { refs with types = map.put refs.types n True } else prefixed refs prefix
 		list.fold walkSyn after args
-	ast.YList a _ => walkSyn refs a
-	ast.YTup items _ => list.fold walkSyn refs items
-	ast.YFun a b _ => walkSyn (walkSyn refs a) b
+	ast.Syn.List a _ => walkSyn refs a
+	ast.Syn.Tuple items _ => list.fold walkSyn refs items
+	ast.Syn.Fun a b _ => walkSyn (walkSyn refs a) b
 
 ; What a pattern refers to. The names it binds are not references.
 walkPat : Refs -> ast.Pat -> Refs
 walkPat refs match
-	ast.PTuple items _ | ast.PList items _ | ast.PAlt items _ => list.fold walkPat refs items
-	ast.PConsP h t _ | ast.PStrCons h t _ => walkPat (walkPat refs h) t
-	ast.PAs inner _ _ | ast.PSucc inner _ | ast.PPrefix _ inner _ => walkPat refs inner
-	ast.PCtor prefix n args _ => list.fold walkPat (constructing refs prefix n False) args
-	ast.PRecord prefix n fields _ => list.fold (\found (field, one, _) -> walkField found (if prefix == "" then `{n}.{field}` else "") one) (constructing refs prefix n False) fields
+	ast.Pat.Tuple items _ | ast.Pat.List items _ | ast.Pat.Alt items _ => list.fold walkPat refs items
+	ast.Pat.Cons h t _ | ast.Pat.StrCons h t _ => walkPat (walkPat refs h) t
+	ast.Pat.As inner _ _ | ast.Pat.Succ inner _ | ast.Pat.Prefix _ inner _ => walkPat refs inner
+	ast.Pat.Ctor prefix n args _ => list.fold walkPat (constructing refs prefix n False) args
+	ast.Pat.Record prefix n fields _ => list.fold (\found (field, one, _) -> walkField found (if prefix == "" then `{n}.{field}` else "") one) (constructing refs prefix n False) fields
 	_ => refs
 
 ; A record pattern reads a field unless what it has for it is _.
 walkField : Refs -> Str -> ast.Pat -> Refs
 walkField refs field one =
-	if one is ast.PAny _ then
+	if one is ast.Pat.Any _ then
 		refs
 	else
 		walkPat ({ refs with reads = map.put refs.reads field True }) one
@@ -109,26 +109,26 @@ walkInits refs inits = list.fold (\found (_, value, _) -> walkExpr found value) 
 ; What comes after in a scope is walked before what binds the names.
 walkExpr : Refs -> ast.Expr -> Refs
 walkExpr refs match
-	ast.XName n _ | ast.XAt n _ => named refs n
+	ast.Expr.Name n _ | ast.Expr.At n _ => named refs n
 	; One of the two: no local has the name of a prefix.
-	ast.XQual prefix _ _ => named (prefixed refs prefix) prefix
-	ast.XCtor prefix n _ => constructing refs prefix n True
-	ast.XTuple items _ | ast.XList items _ | ast.XInterp items _ => list.fold walkExpr refs items
-	ast.XApp f args _ => list.fold walkExpr (walkExpr refs f) args
-	ast.XBin _ a b _ => walkExpr (walkExpr refs a) b
-	ast.XTry inner _ | ast.XField inner _ _ | ast.XBrackets inner _ => walkExpr refs inner
-	ast.XRecord prefix n inits _ => walkInits (constructing refs prefix n True) inits
-	ast.XWith base inits _ => walkInits (walkExpr refs base) inits
-	ast.XDeeper inits _ => walkInits refs inits
-	ast.XLam pats body _ => close (list.fold walkPat (walkExpr refs body) pats) (binding.bindersOf pats) unbound
-	ast.XLet pat value body _ =>
+	ast.Expr.Qual prefix _ _ => named (prefixed refs prefix) prefix
+	ast.Expr.Ctor prefix n _ => constructing refs prefix n True
+	ast.Expr.Tuple items _ | ast.Expr.List items _ | ast.Expr.Interp items _ => list.fold walkExpr refs items
+	ast.Expr.App f args _ => list.fold walkExpr (walkExpr refs f) args
+	ast.Expr.Bin _ a b _ => walkExpr (walkExpr refs a) b
+	ast.Expr.Try inner _ | ast.Expr.Field inner _ _ | ast.Expr.Brackets inner _ => walkExpr refs inner
+	ast.Expr.Record prefix n inits _ => walkInits (constructing refs prefix n True) inits
+	ast.Expr.With base inits _ => walkInits (walkExpr refs base) inits
+	ast.Expr.Deeper inits _ => walkInits refs inits
+	ast.Expr.Lam pats body _ => close (list.fold walkPat (walkExpr refs body) pats) (binding.bindersOf pats) unbound
+	ast.Expr.Let pat value body _ =>
 		let after = rebinds (walkExpr refs body) value
 		walkExpr (close (walkPat after pat) (binding.binders pat) unbound) value
-	ast.XLine value body _ => walkExpr (rebinds (walkExpr refs body) value) value
-	ast.XIf c yes no _ => walkExpr (walkExpr (walkExpr refs c) yes) no
-	ast.XMatch value written _ => walkExpr (list.fold walkArm refs written) value
-	ast.XIs value pat _ => walkPat (walkExpr refs value) pat
-	ast.XInt _ _ | ast.XChar _ _ | ast.XStr _ _ => refs
+	ast.Expr.Line value body _ => walkExpr (rebinds (walkExpr refs body) value) value
+	ast.Expr.If c yes no _ => walkExpr (walkExpr (walkExpr refs c) yes) no
+	ast.Expr.Match value written _ => walkExpr (list.fold walkArm refs written) value
+	ast.Expr.Is value pat _ => walkPat (walkExpr refs value) pat
+	ast.Expr.Int _ _ | ast.Expr.Char _ _ | ast.Expr.Str _ _ => refs
 
 ; The names that an expression refers to that are not bound in it, and some that are: locals, which no top-level definition shares a name with.
 pub refersTo : ast.Expr -> [Str]
@@ -142,28 +142,28 @@ unreached what = what .. " is never used: nothing that is pub, main or a test re
 
 walkBody : ast.TBody -> Refs
 walkBody match
-	ast.BSum ctors => list.fold (\found (_, args, _) -> list.fold walkSyn found args) none ctors
-	ast.BRec fields => list.fold (\found (_, t, _) -> walkSyn found t) none fields
+	ast.TBody.Sum ctors => list.fold (\found (_, args, _) -> list.fold walkSyn found args) none ctors
+	ast.TBody.Rec fields => list.fold (\found (_, t, _) -> walkSyn found t) none fields
 
 itemsOf : [ast.Decl] -> [Item] -> [Item]
 itemsOf ds found =
 	match ds
 		[] => found
-		ast.DDef (ast.Def { vis, name, signature, params = pats, body, at }) :: more =>
+		ast.Decl.Def (ast.Def { vis, name, signature, params = pats, body, at }) :: more =>
 			let inside = list.fold walkPat (walkExpr none body) pats
 			let refs = walkSyn (close inside (binding.bindersOf pats) unbound) signature
 			itemsOf more (Item { key = "v:" .. name, root = vis > 0, at, message = unreached name, refs } :: found)
-		ast.DType (ast.TypeDecl { vis, name, body, at }) :: more =>
+		ast.Decl.Type (ast.TypeDecl { vis, name, body, at }) :: more =>
 			itemsOf more (Item { key = "t:" .. name, root = vis > 0, at, message = unreached ("type " .. name), refs = walkBody body } :: found)
-		ast.DAlias (ast.AliasDecl { vis, name, type_, at }) :: more =>
+		ast.Decl.Alias (ast.AliasDecl { vis, name, type_, at }) :: more =>
 			itemsOf more (Item { key = "t:" .. name, root = vis > 0, at, message = unreached ("alias " .. name), refs = walkSyn none type_ } :: found)
-		ast.DTest (ast.TestDecl { vars, expr, at }) :: more =>
+		ast.Decl.Test (ast.TestDecl { vars, expr, at }) :: more =>
 			let binders = list.map (\(n, _, pos) -> (n, pos)) vars
 			let inside = close (walkExpr none expr) binders idle
 			let refs = list.fold (\found2 (_, t, _) -> walkSyn found2 t) inside vars
 			itemsOf more (Item { key = "", root = True, at, message = "", refs } :: found)
-		ast.DUse _ _ _ :: more => itemsOf more found
-		ast.DConst (ast.ConstDecl { vis, name, at }) :: more =>
+		ast.Decl.Use _ _ _ :: more => itemsOf more found
+		ast.Decl.Const (ast.ConstDecl { vis, name, at }) :: more =>
 			itemsOf more (Item { key = "v:" .. name, root = vis > 0, at, message = unreached name, refs = none } :: found)
 
 ; Which type each of the file's constructors and records is of.
@@ -171,10 +171,10 @@ owners : [ast.Decl] -> Map Str Str -> Map Str Str
 owners ds found =
 	match ds
 		[] => found
-		ast.DType (ast.TypeDecl { name, body }) :: more =>
+		ast.Decl.Type (ast.TypeDecl { name, body }) :: more =>
 			match body
-				ast.BSum ctors => owners more (list.fold (\after (ctor, _, _) -> map.put after ctor name) found ctors)
-				ast.BRec _ => owners more (map.put found name name)
+				ast.TBody.Sum ctors => owners more (list.fold (\after (ctor, _, _) -> map.put after `{name}.{ctor}` name) found ctors)
+				ast.TBody.Rec _ => owners more (map.put found name name)
 		_ :: more => owners more found
 
 ; The names in a map that are there with True, with a kind before each.
@@ -204,7 +204,7 @@ idleUses : [ast.Decl] -> [Item] -> [(Int, Str)] -> [(Int, Str)]
 idleUses ds all found =
 	match ds
 		[] => found
-		ast.DUse path prefix at :: more =>
+		ast.Decl.Use path prefix at :: more =>
 			if list.any (\(Item { refs }) -> map.has refs.prefixes prefix) all then
 				idleUses more all found
 			else
@@ -235,13 +235,13 @@ type Shape = { name : Str, at : Int, vars : [Str], parts : [ast.Syn] }
 shapes : [ast.Decl] -> [Shape]
 shapes match
 	[] => []
-	ast.DType (ast.TypeDecl { name, vars, body, at }) :: more =>
+	ast.Decl.Type (ast.TypeDecl { name, vars, body, at }) :: more =>
 		let parts =
 			match body
-				ast.BSum ctors => list.fold (\found (_, args, _) -> args ++ found) [] ctors
-				ast.BRec fields => list.map (\(_, t, _) -> t) fields
+				ast.TBody.Sum ctors => list.fold (\found (_, args, _) -> args ++ found) [] ctors
+				ast.TBody.Rec fields => list.map (\(_, t, _) -> t) fields
 		Shape { name, at, vars, parts } :: shapes more
-	ast.DAlias (ast.AliasDecl { name, vars, type_, at }) :: more => Shape { name, at, vars, parts = [type_] } :: shapes more
+	ast.Decl.Alias (ast.AliasDecl { name, vars, type_, at }) :: more => Shape { name, at, vars, parts = [type_] } :: shapes more
 	_ :: more => shapes more
 
 ; A parameter of a type of the file, by its place.
@@ -251,15 +251,15 @@ placeOf name i = str.join " " [name, str.show_int i]
 ; Adds the variables of t of which a value of it may hold one. own has the file's types and aliases, and held those of their parameters that are known to be held. Every parameter of another type is.
 holding : Map Str Bool -> Map Str Bool -> Map Str Bool -> ast.Syn -> Map Str Bool
 holding own held found match
-	ast.YVar v _ => map.put found v True
-	ast.YCon prefix n args _ =>
+	ast.Syn.Var v _ => map.put found v True
+	ast.Syn.Named prefix n args _ =>
 		if prefix == "" and map.has own n then
 			holdingAt own held found n args 0
 		else
 			list.fold (\before one -> holding own held before one) found args
-	ast.YList a _ => holding own held found a
-	ast.YTup parts _ => list.fold (\before one -> holding own held before one) found parts
-	ast.YFun a b _ => holding own held (holding own held found a) b
+	ast.Syn.List a _ => holding own held found a
+	ast.Syn.Tuple parts _ => list.fold (\before one -> holding own held before one) found parts
+	ast.Syn.Fun a b _ => holding own held (holding own held found a) b
 
 ; As holding, for what is given to a type of the file, from its i'th parameter.
 holdingAt : Map Str Bool -> Map Str Bool -> Map Str Bool -> Str -> [ast.Syn] -> Int -> Map Str Bool
@@ -318,13 +318,13 @@ unbuilt : Str -> [ast.Decl] -> Map Str Bool -> Map Str Bool -> [(Int, Str)] -> [
 unbuilt path ds built reads found =
 	match ds
 		[] => found
-		ast.DType (ast.TypeDecl { vis, name, body, at }) :: more if vis < 2 =>
+		ast.Decl.Type (ast.TypeDecl { vis, name, body, at }) :: more if vis < 2 =>
 			match body
-				ast.BSum ctors =>
+				ast.TBody.Sum ctors =>
 					let after = list.fold (\before (ctor, _, pos) ->
-						if map.has built ctor then before else (pos, `the constructor {ctor} is never built`) :: before) found ctors
+						if map.has built `{name}.{ctor}` then before else (pos, `the constructor {name}.{ctor} is never built`) :: before) found ctors
 					unbuilt path more built reads after
-				ast.BRec fields =>
+				ast.TBody.Rec fields =>
 					let here = if map.has built name then found else (at, `the record {name} is never built`) :: found
 					unbuilt path more built reads (unreadFields path name fields 0 reads here)
 		_ :: more => unbuilt path more built reads found
@@ -337,10 +337,10 @@ generated : Str -> [ast.Decl] -> Map Str Bool -> Map Str Bool -> Map Str Bool
 generated path ds made built =
 	match ds
 		[] => built
-		ast.DType (ast.TypeDecl { name, body }) :: more if map.has made (ty.key path name) =>
+		ast.Decl.Type (ast.TypeDecl { name, body }) :: more if map.has made (ty.key path name) =>
 			match body
-				ast.BSum ctors => generated path more made (list.fold (\after (ctor, _, _) -> map.put after ctor True) built ctors)
-				ast.BRec _ => generated path more made (map.put built name True)
+				ast.TBody.Sum ctors => generated path more made (list.fold (\after (ctor, _, _) -> map.put after `{name}.{ctor}` True) built ctors)
+				ast.TBody.Rec _ => generated path more made (map.put built name True)
 		_ :: more => generated path more made built
 
 ; The first of what was found in the file, if any.
@@ -358,19 +358,19 @@ readAll found es = list.fold readIn found es
 ; Adds each .field that the code reads, as the record type's key and the field's place.
 readIn : Map Str Bool -> core.Core -> Map Str Bool
 readIn found match
-	core.KField record i _ k => readIn (map.put found `{k}.{str.show_int i}` True) record
-	core.KCell a b => readIn (readIn found a) b
-	core.KCtor _ parts => readAll found parts
-	core.KTup parts => readAll found parts
-	core.KApp f args => readAll (readIn found f) args
-	core.KPrim _ args => readAll found args
-	core.KLam _ body _ => readIn found body
-	core.KLet _ a b => readIn (readIn found a) b
-	core.KIf a b c => readIn (readIn (readIn found a) b) c
-	core.KLookup a b _ c d => readIn (readIn (readIn (readIn found a) b) c) d
-	core.KTry a => readIn found a
-	core.KMatch value branches => list.fold (\before (core.CArm { guard, body }) -> readIn (readAll before guard) body) (readIn found value) branches
-	core.KInt _ | core.KText _ | core.KNil | core.KLocal _ | core.KGlobal _ => found
+	core.Core.Field record i _ k => readIn (map.put found `{k}.{str.show_int i}` True) record
+	core.Core.Cell a b => readIn (readIn found a) b
+	core.Core.Ctor _ parts => readAll found parts
+	core.Core.Tuple parts => readAll found parts
+	core.Core.App f args => readAll (readIn found f) args
+	core.Core.Prim _ args => readAll found args
+	core.Core.Lam _ body _ => readIn found body
+	core.Core.Let _ a b => readIn (readIn found a) b
+	core.Core.If a b c => readIn (readIn (readIn found a) b) c
+	core.Core.Lookup a b _ c d => readIn (readIn (readIn (readIn found a) b) c) d
+	core.Core.Try a => readIn found a
+	core.Core.Match value branches => list.fold (\before (core.CArm { guard, body }) -> readIn (readAll before guard) body) (readIn found value) branches
+	core.Core.Int _ | core.Core.Text _ | core.Core.Nil | core.Core.Local _ | core.Core.Global _ => found
 
 unit : ast.Unit -> Map Str Bool -> Map Str Bool -> Result ~ Str
 unit (ast.Unit { path, std, decls = ds }) dotted made =

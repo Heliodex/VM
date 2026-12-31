@@ -16,7 +16,7 @@ uses : env.Ctx -> [ast.Decl] -> Map Str Str -> Result (Map Str Str) Str
 uses ctx ds found =
 	match ds
 		[] => Ok found
-		ast.DUse path prefix pos :: more =>
+		ast.Decl.Use path prefix pos :: more =>
 			if not (map.has found prefix) then
 				uses ctx more (map.put found prefix path)
 			else

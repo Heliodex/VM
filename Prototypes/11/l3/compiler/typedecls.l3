@@ -21,18 +21,18 @@ add ctx vis name vars def pos =
 
 emptyDef : ast.TBody -> env.TDef
 emptyDef match
-	ast.BSum _ => env.TDSum []
-	ast.BRec _ => env.TDRec []
+	ast.TBody.Sum _ => env.TDef.Sum []
+	ast.TBody.Rec _ => env.TDef.Rec []
 
 ; Puts each type and alias in the environment.
 pub declare : env.Ctx -> [ast.Decl] -> Result env.Ctx Str
 declare ctx match
 	[] => Ok ctx
-	ast.DType (ast.TypeDecl { vis, name, vars, body, at = pos }) :: more =>
+	ast.Decl.Type (ast.TypeDecl { vis, name, vars, body, at = pos }) :: more =>
 		let after = add ctx vis name vars (emptyDef body) pos ?
 		declare after more
-	ast.DAlias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
-		let after = add ctx vis name vars (env.TDSyn syn pos) pos ?
+	ast.Decl.Alias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
+		let after = add ctx vis name vars (env.TDef.Syn syn pos) pos ?
 		declare after more
 	_ :: more => declare ctx more
 
@@ -40,11 +40,11 @@ declare ctx match
 pub aliases : env.Ctx -> [ast.Decl] -> Result env.Ctx Str
 aliases ctx match
 	[] => Ok ctx
-	ast.DAlias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
+	ast.Decl.Alias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
 		let k = ty.key ctx.mod name
 		let t = resolve.resolve ctx syn vars False [k] ?
 		let _ = resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
-		aliases (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDAlias t })) more
+		aliases (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDef.Alias t })) more
 	_ :: more => aliases ctx more
 
 resolveAll : env.Ctx -> [ast.Syn] -> [Str] -> Result [core.T] Str
@@ -56,12 +56,16 @@ resolveAll ctx syns vars =
 			let ts = resolveAll ctx more vars ?
 			Ok (t :: ts)
 
+; A constructor of the type of this name as it is written in its own file, with its type's name: but a built-in one, which the prelude declares, alone.
+qualified : env.Ctx -> Str -> Str -> Str
+qualified ctx type_ name = if ctx.mod == "prelude" then name else `{type_}.{name}`
+
 ; The constructors of a type as (name, tag, arity), from tag.
-siblings : [(Str, [ast.Syn], Int)] -> Int -> [(Str, Int, Int)]
-siblings ctors tag =
+siblings : env.Ctx -> Str -> [(Str, [ast.Syn], Int)] -> Int -> [(Str, Int, Int)]
+siblings ctx type_ ctors tag =
 	match ctors
 		[] => []
-		(name, args, _) :: more => (name, tag, list.length args) :: siblings more (tag + 1)
+		(name, args, _) :: more => (qualified ctx type_ name, tag, list.length args) :: siblings ctx type_ more (tag + 1)
 
 ; What a type's constructors are shared: the key and variables of the type, its visibility and the constructors' tags and arities.
 type Shared = { owner : Str, vars : [Str], vis : Int, siblings : [(Str, Int, Int)] }
@@ -72,15 +76,16 @@ addCtors ctx ctors shared tag found =
 		[] => Ok (ctx, list.reverse found)
 		(name, args, pos) :: more =>
 			let ts = resolveAll ctx args shared.vars ?
-			let _ = resolve.noLeak ctx (if shared.vis == 2 then ts else []) name pos ?
-			let k = ty.key ctx.mod name
+			let written = qualified ctx (ty.short shared.owner) name
+			let _ = resolve.noLeak ctx (if shared.vis == 2 then ts else []) written pos ?
+			let k = ty.key ctx.mod written
 			match env.ctorAt ctx k
-				Some _ => env.errAt ctx pos `the constructor {name} is declared twice`
+				Some _ => env.errAt ctx pos `the constructor {written} is declared twice`
 				None if (name is "True" | "False" | "Some" | "None" | "Ok" | "Err") and ctx.mod != "prelude" => env.errAt ctx pos (name .. " is a built-in constructor")
 				None =>
 					let info = env.CInfo { owner = shared.owner, tag, vis = shared.vis, fields = ts, siblings = shared.siblings }
 					let after = { ctx with env.ctors = map.put ctx.env.ctors k info }
-					addCtors after more shared (tag + 1) ((name, ts) :: found)
+					addCtors after more shared (tag + 1) ((written, ts) :: found)
 
 recordFields : env.Ctx -> [(Str, ast.Syn, Int)] -> [Str] -> Int -> [Str] -> Result [(Str, core.T)] Str
 recordFields ctx fields vars vis seen =
@@ -99,17 +104,14 @@ recordFields ctx fields vars vis seen =
 pub types : env.Ctx -> [ast.Decl] -> Result env.Ctx Str
 types ctx match
 	[] => Ok ctx
-	ast.DType (ast.TypeDecl { vis, name, vars, body, at = pos }) :: more =>
+	ast.Decl.Type (ast.TypeDecl { vis, name, vars, body }) :: more =>
 		let k = ty.key ctx.mod name
 		match body
-			ast.BSum ctors =>
-				let shared = Shared { owner = k, vars, vis, siblings = siblings ctors 0 }
+			ast.TBody.Sum ctors =>
+				let shared = Shared { owner = k, vars, vis, siblings = siblings ctx name ctors 0 }
 				let (after, found) = addCtors ctx ctors shared 0 [] ?
-				types (env.setType after k (env.TInfo { vis, params = vars, def = env.TDSum found })) more
-			ast.BRec written =>
-				match env.ctorAt ctx k
-					Some _ => env.errAt ctx pos (name .. " is both a record and a constructor")
-					None =>
-						let fields = recordFields ctx written vars vis [] ?
-						types (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDRec fields })) more
+				types (env.setType after k (env.TInfo { vis, params = vars, def = env.TDef.Sum found })) more
+			ast.TBody.Rec written =>
+				let fields = recordFields ctx written vars vis [] ?
+				types (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDef.Rec fields })) more
 	_ :: more => types ctx more

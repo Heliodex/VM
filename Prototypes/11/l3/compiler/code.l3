@@ -1,20 +1,20 @@
 ; The desugarer's code, which the lowering gives and lift takes: variables are de Bruijn indices, and a mutual group's members are bound in its body and in each other.
 
 pub(all) type Code =
-	| QInt Int
-	| QNil
-	| QBytes Str
-	| CVar Int
-	| CLam Code
-	| CApp Code Code
-	| CIf Code Code Code
-	| CPrimN Int [Code]
-	| CMark Int Code
-	| CMutual [Code] Code
-	| CMake [Code]
-	| CField Int Code
+	| Int Int
+	| Nil
+	| Bytes Str
+	| Var Int
+	| Lam Code
+	| App Code Code
+	| If Code Code Code
+	| Prim Int [Code]
+	| Mark Int Code
+	| Mutual [Code] Code
+	| Make [Code]
+	| Field Int Code
 	; A switch on an integer, its cases by their labels and its default, and what gives up on a case and takes the default.
-	| CSwitch Code [(Int, Code)] Code
-	| CFall
+	| Switch Code [(Int, Code)] Code
+	| Fall
 	; A map and a key, what follows when the key is there, with its value bound as by a lambda, and what follows when it is not.
-	| CLookup Code Code Code Code
+	| Lookup Code Code Code Code

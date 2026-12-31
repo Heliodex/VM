@@ -96,23 +96,23 @@ pub(all) type Shape =
 
 area : Shape -> Int
 area match
-	Circle r => 3 * r * r
-	Rect w h => w * h
-	Square s => s * s
-	Dot => 0
+	Shape.Circle r => 3 * r * r
+	Shape.Rect w h => w * h
+	Shape.Square s => s * s
+	Shape.Dot => 0
 
-test list.map area [Circle 1, Rect 2 3, Square 4, Dot] == [3, 6, 16, 0]
-test list.map Circle [1, 2] == [Circle 1, Circle 2]
-test list.map (Rect 2) [3] == [Rect 2 3]
+test list.map area [Shape.Circle 1, Shape.Rect 2 3, Shape.Square 4, Shape.Dot] == [3, 6, 16, 0]
+test list.map Shape.Circle [1, 2] == [Shape.Circle 1, Shape.Circle 2]
+test list.map (Shape.Rect 2) [3] == [Shape.Rect 2 3]
 
 side : Shape -> Int
 side match
-	Square s | Circle s => s
-	Rect s _ if s > 10 => s
-	Rect _ s => s
-	Dot => 0
+	Shape.Square s | Shape.Circle s => s
+	Shape.Rect s _ if s > 10 => s
+	Shape.Rect _ s => s
+	Shape.Dot => 0
 
-test list.map side [Square 1, Circle 2, Rect 11 3, Rect 4 5, Dot] == [1, 2, 11, 5, 0]
+test list.map side [Shape.Square 1, Shape.Circle 2, Shape.Rect 11 3, Shape.Rect 4 5, Shape.Dot] == [1, 2, 11, 5, 0]
 
 pub type Point = { x : Int, y : Int }
 
@@ -156,13 +156,13 @@ test joiner ([5], 3) == 5
 
 nested : [(Int, Shape)] -> Int
 nested match
-	(1, Circle n) :: _ | _ :: (1, Square n) :: _ => n
+	(1, Shape.Circle n) :: _ | _ :: (1, Shape.Square n) :: _ => n
 	[] => 0
 	_ :: rest => nested rest
 
-test nested [(1, Circle 4)] == 4
-test nested [(2, Dot), (1, Square 8)] == 8
-test nested [(2, Dot)] == 0
+test nested [(1, Shape.Circle 4)] == 4
+test nested [(2, Shape.Dot), (1, Shape.Square 8)] == 8
+test nested [(2, Shape.Dot)] == 0
 
 type Tree a =
 	| Leaf
@@ -171,22 +171,22 @@ type Tree a =
 insert : Ord a. a -> Tree a -> Tree a
 insert v tree =
 	match tree
-		Leaf => Node Leaf v Leaf
-		Node l x r =>
+		Tree.Leaf => Tree.Node Tree.Leaf v Tree.Leaf
+		Tree.Node l x r =>
 			if v < x then
-				Node (insert v l) x r
+				Tree.Node (insert v l) x r
 			else if x < v then
-				Node l x (insert v r)
+				Tree.Node l x (insert v r)
 			else
 				tree
 
 toList : Tree a -> [a]
 toList match
-	Leaf => []
-	Node l x r => toList l ++ (x :: toList r)
+	Tree.Leaf => []
+	Tree.Node l x r => toList l ++ (x :: toList r)
 
 fromList : Ord a. [a] -> Tree a
-fromList xs = list.fold (\t x -> insert x t) Leaf xs
+fromList xs = list.fold (\t x -> insert x t) Tree.Leaf xs
 
 test toList (fromList [3, 1, 2, 3]) == [1, 2, 3]
 test toList (fromList ["b", "a"]) == ["a", "b"]
@@ -296,11 +296,11 @@ test split [1, 2] == ([1, 2], [1]) and split [] == ([], [])
 
 kept : Shape -> Int
 kept match
-	(Square s | Circle s) as solid if solid != Circle 0 => s + area solid
-	(Rect _ (4 as h)) as r => h + area r
+	(Shape.Square s | Shape.Circle s) as solid if solid != Shape.Circle 0 => s + area solid
+	(Shape.Rect _ (4 as h)) as r => h + area r
 	_ => 0
 
-test list.map kept [Square 1, Circle 2, Circle 0, Rect 2 4, Rect 4 5] == [2, 14, 0, 12, 0]
+test list.map kept [Shape.Square 1, Shape.Circle 2, Shape.Circle 0, Shape.Rect 2 4, Shape.Rect 4 5] == [2, 14, 0, 12, 0]
 
 nestedAs : Int -> (Int, (Int, Int), (Int, Int), (Int, (Int, Int)))
 nestedAs n =
@@ -318,9 +318,9 @@ test first_of (1, 2) == (1, (1, 2))
 
 ; value is pattern says whether the value matches. It is a comparison, and its pattern binds nothing.
 round : Shape -> Bool
-round shape = shape is Circle _ | Dot
+round shape = shape is Shape.Circle _ | Shape.Dot
 
-test round Dot and round (Circle 1) and not (round (Square 1))
+test round Shape.Dot and round (Shape.Circle 1) and not (round (Shape.Square 1))
 
 longer : [Int] -> Bool
 longer xs = xs is _ :: _ :: _ and xs is not [_, _]

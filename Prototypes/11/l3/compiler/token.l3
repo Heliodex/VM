@@ -2,17 +2,17 @@
 use str
 
 pub(all) type Kind =
-	| KdInt Int
+	| Int Int
 	; A character literal, which is an Int but is not a number as written.
-	| KdChar Int
-	| KdStr Str
-	| KdName Str
-	| KdUpper Str
-	| KdSym Str
-	| KdNL
-	| KdIn
-	| KdDe
-	| KdEof
+	| Char Int
+	| Str Str
+	| Name Str
+	| Upper Str
+	| Sym Str
+	| NL
+	| In
+	| De
+	| Eof
 
 ; A token: what it is, its position (line * 100000 + column) and whether space came before it.
 pub(all) type Tok = { kind : Kind, at : Int, spaced : Bool }

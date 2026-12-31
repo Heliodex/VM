@@ -320,6 +320,21 @@ Medians of 7 alternating runs, before → after the split, 4 cores with a load o
 | `name p1 … match` is on one line. A `match` on the next line is "expected a parameter or =". | As the parameters are. | | `defParams` |
 | The comparison with Prototype 10 gives it `name … matched_ = match matched_`, and leaves out a program that is refused for the form. | Only Prototype 11 has it. Lines stay numbered alike. | Leave out every program that uses it, the compiler's own examples among them. | `writtenOut`, `endsInMatch` in `same_test.go` |
 
+## Constructors named with their type
+
+`../l3/SPEC.md`, "Constructors are named with their type". The parser makes the name of a constructor `Type.Name`, one string, and a built-in one stays `Name`, so the syntax tree and everything after it are as they were: only how a constructor is looked up, shown and said to be wrong changed (`ctorFind` in `env.l3`). The compiler's own constructors lost the letters that kept them apart. The seed took two generations: the compiler first learnt the names, then its sources took them.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| A user's constructor still may not be called `Some`, `None`, `Ok`, `Err`, `True` or `False`, though `T.Some` would not be mistaken for one. | The spec says nothing, and refusing is easy to lift. | Allow it. | `addCtors` in `typedecls.l3` |
+| A property's value has the prefix that the test's file uses for the constructor's file. A file that it does not use is given the last part of its path, which the test's file could not write without a `use`. | It is what would be written. | The whole path, or no prefix. | `prefixOf` in `properties.l3` |
+| A record in a failed value, a message or a record pattern is named as before, without a prefix. | The spec says records are as they were. | Prefix them too. | `definitionOf` in `properties.l3` |
+| A missing case names a constructor with the prefix that the matching file wrote, taken from the pattern at hand. | It is what would be written. | | `writtenSiblings` in `binding.l3` |
+| The advice to "write (Some x) as y, (h :: t) as xs or (A \| B) as c" is unchanged. | `A` and `B` stand for any pattern. | Use numbers in the example. | `asMessage` in `stream.l3` |
+| A constructor's name alone is answered with every way to write one of that name: the file's own and those of `pub(all)` types of the files it uses. | There may be several. | The first. | `writings` in `env.l3` |
+| `T.Name { … }` is read as a record, and refused as `T.Name is not a type`, as `Name { … }` was. | Constructors have no named fields. | A message of its own. | `constructor` in `exprs.l3` |
+| The comparison with Prototype 10 gives it constructors without their types, and takes the types off what Prototype 11 says. It leaves out what Prototype 11 refuses in words of its own, and what Prototype 10 refuses for two constructors, or a constructor and a record, of one name. | Only Prototype 11 has the names. | | `namesApart` in `same_test.go` |
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:

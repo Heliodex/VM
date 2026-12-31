@@ -8,12 +8,12 @@ pub(all) type Marked = { call : ast.Expr, names : [(Str, Int)], arguments : [ast
 unbracketed : ast.Expr -> ast.Expr
 unbracketed e =
 	match e
-		ast.XBrackets inner _ => unbracketed inner
+		ast.Expr.Brackets inner _ => unbracketed inner
 		_ => e
 
 markOf : ast.Expr -> [(Str, Int)]
 markOf match
-	ast.XAt name at => [(name, at)]
+	ast.Expr.At name at => [(name, at)]
 	_ => []
 
 marked : [ast.Expr] -> [(Str, Int)]
@@ -24,30 +24,30 @@ marked match
 plain : ast.Expr -> ast.Expr
 plain e =
 	match e
-		ast.XAt name at => ast.XName name at
+		ast.Expr.At name at => ast.Expr.Name name at
 		_ => e
 
 ; A call, if it has marks on its own arguments. A call whose function is itself a call with marks is the last step of a pipeline, since brackets would be in the way: xs |> f @st.
 called : ast.Expr -> Option Marked
 called match
-	ast.XApp f args at =>
+	ast.Expr.App f args at =>
 		match f
-			ast.XApp g step stepAt if marked step is not [] =>
-				let inner = ast.XApp g (list.map plain step) stepAt
-				Some (Marked { call = ast.XApp inner args at, names = marked step, arguments = step ++ args, tried = False })
+			ast.Expr.App g step stepAt if marked step is not [] =>
+				let inner = ast.Expr.App g (list.map plain step) stepAt
+				Some (Marked { call = ast.Expr.App inner args at, names = marked step, arguments = step ++ args, tried = False })
 			_ =>
 				match marked args
 					[] => None
-					names => Some (Marked { call = ast.XApp f (list.map plain args) at, names, arguments = args, tried = False })
+					names => Some (Marked { call = ast.Expr.App f (list.map plain args) at, names, arguments = args, tried = False })
 	_ => None
 
 ; The marked call that an expression is, with at most one ?, and in any brackets.
 pub of : ast.Expr -> Option Marked
 of e =
 	match unbracketed e
-		ast.XTry inner at =>
+		ast.Expr.Try inner at =>
 			match called (unbracketed inner)
-				Some found => Some ({ found with call = ast.XTry found.call at, tried = True })
+				Some found => Some ({ found with call = ast.Expr.Try found.call at, tried = True })
 				None => None
 		whole => called whole
 
@@ -64,22 +64,22 @@ unseen name = `@{name} cannot be used here: what comes after could still see the
 pub placed : ast.Expr -> Bool -> Result ~ (Int, Str)
 placed e ending =
 	match e
-		ast.XAt name at => Err (at, misplaced name)
-		ast.XLet _ value body _ =>
+		ast.Expr.At name at => Err (at, misplaced name)
+		ast.Expr.Let _ value body _ =>
 			let _ = valuePlaced value ending ?
 			placed body ending
-		ast.XLine value body _ =>
+		ast.Expr.Line value body _ =>
 			let _ = valuePlaced value ending ?
 			placed body ending
-		ast.XIf c yes no _ =>
+		ast.Expr.If c yes no _ =>
 			let _ = placed c False ?
 			let _ = placed yes ending ?
 			placed no ending
-		ast.XMatch value arms _ =>
+		ast.Expr.Match value arms _ =>
 			let _ = placed value False ?
 			armsPlaced arms ending
-		ast.XLam _ body _ => placed body True
-		ast.XBrackets inner _ => placed inner ending
+		ast.Expr.Lam _ body _ => placed body True
+		ast.Expr.Brackets inner _ => placed inner ending
 		_ =>
 			match of e
 				Some found if ending => lastLine found.names
@@ -120,13 +120,13 @@ allPlaced match
 ; The expressions an expression is made of, where placed does not say.
 parts : ast.Expr -> [ast.Expr]
 parts match
-	ast.XTuple items _ | ast.XList items _ | ast.XInterp items _ => items
-	ast.XApp f args _ => f :: args
-	ast.XBin _ a b _ => [a, b]
-	ast.XTry inner _ | ast.XField inner _ _ | ast.XIs inner _ _ => [inner]
-	ast.XRecord _ _ inits _ => values inits
-	ast.XWith base inits _ => base :: values inits
-	ast.XDeeper inits _ => values inits
+	ast.Expr.Tuple items _ | ast.Expr.List items _ | ast.Expr.Interp items _ => items
+	ast.Expr.App f args _ => f :: args
+	ast.Expr.Bin _ a b _ => [a, b]
+	ast.Expr.Try inner _ | ast.Expr.Field inner _ _ | ast.Expr.Is inner _ _ => [inner]
+	ast.Expr.Record _ _ inits _ => values inits
+	ast.Expr.With base inits _ => base :: values inits
+	ast.Expr.Deeper inits _ => values inits
 	_ => []
 
 values : [(Str, ast.Expr, Int)] -> [ast.Expr]
@@ -136,5 +136,5 @@ values inits = list.map (\(_, value, _) -> value) inits
 pub kept : ast.Expr -> Bool
 kept e =
 	match e
-		ast.XAt _ _ => True
+		ast.Expr.At _ _ => True
 		_ => of e is not None

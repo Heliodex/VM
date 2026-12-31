@@ -13,65 +13,65 @@ pub(all) type Test =
 pub both : Test -> Test -> Test
 both a b =
 	match (a, b)
-		(Always, _) => b
-		(_, Always) => a
-		(When x, When y) => When (tree.IIf x y (tree.II 0))
+		(Test.Always, _) => b
+		(_, Test.Always) => a
+		(Test.When x, Test.When y) => Test.When (tree.I.If x y (tree.I.Int 0))
 
 code : Test -> tree.I
 code match
-	Always => tree.II 1
-	When x => x
+	Test.Always => tree.I.Int 1
+	Test.When x => x
 
 ; The tests of the parts of a product of count, from part i.
 fields : [core.CPat] -> tree.I -> Int -> Int -> Test
 fields ps base i count =
 	match ps
-		[] => Always
+		[] => Test.Always
 		q :: more => both (matches q (tree.part base i count)) (fields more base (i + 1) count)
 
 alternatives : [core.CPat] -> tree.I -> Test
 alternatives alts at =
 	match alts
-		[] => When (tree.II 0)
+		[] => Test.When (tree.I.Int 0)
 		a :: more =>
 			match matches a at
-				Always => Always
-				When x =>
+				Test.Always => Test.Always
+				Test.When x =>
 					match more
-						[] => When x
+						[] => Test.When x
 						_ =>
 							match alternatives more at
-								Always => Always
-								When y => When (tree.IIf x (tree.II 1) y)
+								Test.Always => Test.Always
+								Test.When y => Test.When (tree.I.If x (tree.I.Int 1) y)
 
 pub matches : core.CPat -> tree.I -> Test
 matches p at =
 	match p
-		core.CAny | core.CBind _ => Always
-		core.CNum n => When (tree.eq at (tree.II n))
+		core.CPat.Any | core.CPat.Bind _ => Test.Always
+		core.CPat.Num n => Test.When (tree.eq at (tree.I.Int n))
 		; A Natural that is not 0.
-		core.CSucc q => both (When (tree.IIf (tree.eq at (tree.II 0)) (tree.II 0) (tree.II 1))) (matches q at)
-		core.CText s => When (tree.eq at (tree.IBytes s))
-		core.CStrCons h t =>
+		core.CPat.Succ q => both (Test.When (tree.I.If (tree.eq at (tree.I.Int 0)) (tree.I.Int 0) (tree.I.Int 1))) (matches q at)
+		core.CPat.Text s => Test.When (tree.eq at (tree.I.Bytes s))
+		core.CPat.StrCons h t =>
 			let (codes, end) = lead p
 			if codes is [] then
-				heldTest at (\v -> both (When (tree.IIf (tree.eq (size v) (tree.II 0)) (tree.II 0) (tree.II 1))) (both (heldTest (first v) (\c -> matches h c)) (heldTest (after v) (\r -> matches t r))))
+				heldTest at (\v -> both (Test.When (tree.I.If (tree.eq (size v) (tree.I.Int 0)) (tree.I.Int 0) (tree.I.Int 1))) (both (heldTest (first v) (\c -> matches h c)) (heldTest (after v) (\r -> matches t r))))
 			else
 				prefixed codes end at
-		core.CPrefix _ _ =>
+		core.CPat.Prefix _ _ =>
 			let (codes, end) = lead p
 			prefixed codes end at
-		core.CBool b => When (if b != 0 then at else tree.IIf at (tree.II 0) (tree.II 1))
-		core.CNil => When (tree.eq at tree.INil)
-		core.CConsP h t =>
-			let pair = When (tree.IIf (tree.eq at tree.INil) (tree.II 0) (tree.II 1))
-			both pair (both (matches h (tree.IField 0 at)) (matches t (tree.IField 1 at)))
-		core.CProd ps => fields ps at 0 (list.length ps)
-		core.CTag tag siblings ps =>
+		core.CPat.Bool b => Test.When (if b != 0 then at else tree.I.If at (tree.I.Int 0) (tree.I.Int 1))
+		core.CPat.Nil => Test.When (tree.eq at tree.I.Nil)
+		core.CPat.Cons h t =>
+			let pair = Test.When (tree.I.If (tree.eq at tree.I.Nil) (tree.I.Int 0) (tree.I.Int 1))
+			both pair (both (matches h (tree.I.Field 0 at)) (matches t (tree.I.Field 1 at)))
+		core.CPat.Prod ps => fields ps at 0 (list.length ps)
+		core.CPat.Tag tag siblings ps =>
 			let inner = values ps at
-			if list.length siblings < 2 then inner else both (When (tree.eq (tree.IField 0 at) (tree.II tag))) inner
-		core.CAs inner _ => matches inner at
-		core.COr alts _ => alternatives alts at
+			if list.length siblings < 2 then inner else both (Test.When (tree.eq (tree.I.Field 0 at) (tree.I.Int tag))) inner
+		core.CPat.As inner _ => matches inner at
+		core.CPat.Or alts _ => alternatives alts at
 
 ; The test of a constructor's values, which are after its tag.
 values : [core.CPat] -> tree.I -> Test
@@ -80,23 +80,23 @@ values ps at = fields ps at 1 (list.length ps + 1)
 ; The tag of a pattern that is one constructor of a type with others, which a switch on the tag can choose.
 pub tagged : core.CPat -> Option Int
 tagged match
-	core.CTag tag (_ :: _ :: _) _ => Some tag
-	core.CAs inner _ => tagged inner
+	core.CPat.Tag tag (_ :: _ :: _) _ => Some tag
+	core.CPat.As inner _ => tagged inner
 	_ => None
 
 ; The test of such a pattern once the tag is known.
 pub past : core.CPat -> tree.I -> Test
 past p at =
 	match p
-		core.CTag _ _ ps => values ps at
-		core.CAs inner _ => past inner at
+		core.CPat.Tag _ _ ps => values ps at
+		core.CPat.As inner _ => past inner at
 		_ => matches p at
 
 lookup : [(Int, tree.I)] -> Int -> tree.I
 lookup found id =
 	match list.find (\(name, _) -> name == id) found
 		Some (_, way) => way
-		None => tree.INil
+		None => tree.I.Nil
 
 fieldBinds : [core.CPat] -> tree.I -> Int -> Int -> [(Int, tree.I)]
 fieldBinds ps base i count =
@@ -110,9 +110,9 @@ alias Alternative = (Test, [(Int, tree.I)])
 choose : [Alternative] -> Int -> tree.I
 choose all id =
 	match all
-		[] => tree.INil
+		[] => tree.I.Nil
 		[(_, found)] => lookup found id
-		(t, found) :: more => tree.IIf (code t) (lookup found id) (choose more id)
+		(t, found) :: more => tree.I.If (code t) (lookup found id) (choose more id)
 
 alike : [Alternative] -> Int -> tree.I -> Bool
 alike all id way =
@@ -124,7 +124,7 @@ alike all id way =
 same : [Alternative] -> Int -> tree.I
 same all id =
 	match all
-		[] => tree.INil
+		[] => tree.I.Nil
 		(_, found) :: _ =>
 			let way = lookup found id
 			if alike all id way then way else choose all id
@@ -133,22 +133,22 @@ same all id =
 pub binds : core.CPat -> tree.I -> [(Int, tree.I)]
 binds p at =
 	match p
-		core.CBind id => [(id, at)]
-		core.CAs inner id => (id, at) :: binds inner at
-		core.CSucc q => binds q (tree.IPrim 1 [at, tree.II 1])
-		core.CStrCons h t =>
+		core.CPat.Bind id => [(id, at)]
+		core.CPat.As inner id => (id, at) :: binds inner at
+		core.CPat.Succ q => binds q (tree.I.Prim 1 [at, tree.I.Int 1])
+		core.CPat.StrCons h t =>
 			let (codes, end) = lead p
 			if codes is [] then
 				binds h (first at) ++ binds t (after at)
 			else
 				binds end (dropped at (list.length (utf8 codes)))
-		core.CPrefix _ _ =>
+		core.CPat.Prefix _ _ =>
 			let (codes, end) = lead p
 			binds end (dropped at (list.length (utf8 codes)))
-		core.CConsP h t => binds h (tree.IField 0 at) ++ binds t (tree.IField 1 at)
-		core.CProd ps => fieldBinds ps at 0 (list.length ps)
-		core.CTag _ _ ps => fieldBinds ps at 1 (list.length ps + 1)
-		core.COr alts _ =>
+		core.CPat.Cons h t => binds h (tree.I.Field 0 at) ++ binds t (tree.I.Field 1 at)
+		core.CPat.Prod ps => fieldBinds ps at 0 (list.length ps)
+		core.CPat.Tag _ _ ps => fieldBinds ps at 1 (list.length ps + 1)
+		core.CPat.Or alts _ =>
 			match alts
 				[] => []
 				one :: _ =>
@@ -158,36 +158,36 @@ binds p at =
 
 ; A Str is bytes of UTF-8, which the tests below read with the machine's length (7), at (8) and slice (9).
 size : tree.I -> tree.I
-size at = tree.IPrim 10 [at]
+size at = tree.I.Prim 10 [at]
 
 byte : tree.I -> Int -> tree.I
-byte at i = tree.IPrim 11 [at, tree.II i]
+byte at i = tree.I.Prim 11 [at, tree.I.Int i]
 
 below : tree.I -> Int -> tree.I
-below a n = tree.IPrim 5 [a, tree.II n]
+below a n = tree.I.Prim 5 [a, tree.I.Int n]
 
 plus : tree.I -> tree.I -> tree.I
-plus a b = tree.IPrim 0 [a, b]
+plus a b = tree.I.Prim 0 [a, b]
 
 ; What build makes of the value at at, which is first held in a variable when it is not in one, so that it is worked out once. The variable is used again within: nothing inside reads the outer one.
 held : tree.I -> (tree.I -> tree.I) -> tree.I
 held at build =
 	match at
-		tree.IVar _ => build at
-		_ => tree.letI 999998 at (build (tree.IVar 999998))
+		tree.I.Var _ => build at
+		_ => tree.letI 999998 at (build (tree.I.Var 999998))
 
 heldTest : tree.I -> (tree.I -> Test) -> Test
 heldTest at build =
 	match at
-		tree.IVar _ => build at
+		tree.I.Var _ => build at
 		_ =>
-			match build (tree.IVar 999998)
-				Always => Always
-				When x => When (tree.letI 999998 at x)
+			match build (tree.I.Var 999998)
+				Test.Always => Test.Always
+				Test.When x => Test.When (tree.letI 999998 at x)
 
 ; The Str from byte n on.
 dropped : tree.I -> Int -> tree.I
-dropped at n = held at (\v -> tree.IPrim 12 [v, tree.II n, size v])
+dropped at n = held at (\v -> tree.I.Prim 12 [v, tree.I.Int n, size v])
 
 ; The bytes after the first of a character, added to what its first byte gives: n of them from byte i.
 following : tree.I -> Int -> Int -> tree.I -> tree.I
@@ -195,33 +195,33 @@ following v i n value =
 	if n == 0 then
 		value
 	else
-		let scaled = tree.IPrim 2 [value, tree.II 64]
-		following v (i + 1) (n - 1) (plus scaled (tree.IPrim 1 [byte v i, tree.II 128]))
+		let scaled = tree.I.Prim 2 [value, tree.I.Int 64]
+		following v (i + 1) (n - 1) (plus scaled (tree.I.Prim 1 [byte v i, tree.I.Int 128]))
 
 ; The first code point of a Str that is not "". One of one byte is that byte.
 first : tree.I -> tree.I
 first at =
 	held at (\v ->
 		let lead0 = byte v 0
-		let wide = \from n -> following v 1 n (tree.IPrim 1 [lead0, tree.II from])
-		tree.IIf (below lead0 128) lead0 (tree.IIf (below lead0 224) (wide 192 1) (tree.IIf (below lead0 240) (wide 224 2) (wide 240 3))))
+		let wide = \from n -> following v 1 n (tree.I.Prim 1 [lead0, tree.I.Int from])
+		tree.I.If (below lead0 128) lead0 (tree.I.If (below lead0 224) (wide 192 1) (tree.I.If (below lead0 240) (wide 224 2) (wide 240 3))))
 
 ; The Str after its first code point.
 after : tree.I -> tree.I
 after at =
 	held at (\v ->
 		let lead0 = byte v 0
-		let width = tree.IIf (below lead0 192) (tree.II 1) (tree.IIf (below lead0 224) (tree.II 2) (tree.IIf (below lead0 240) (tree.II 3) (tree.II 4)))
-		tree.IPrim 12 [v, width, size v])
+		let width = tree.I.If (below lead0 192) (tree.I.Int 1) (tree.I.If (below lead0 224) (tree.I.Int 2) (tree.I.If (below lead0 240) (tree.I.Int 3) (tree.I.Int 4)))
+		tree.I.Prim 12 [v, width, size v])
 
 ; The code points that a pattern says a Str begins with, one after another, and the pattern of what follows them.
 lead : core.CPat -> ([Int], core.CPat)
 lead p =
 	match p
-		core.CStrCons (core.CNum c) t =>
+		core.CPat.StrCons (core.CPat.Num c) t =>
 			let (more, end) = lead t
 			(c :: more, end)
-		core.CPrefix codes t =>
+		core.CPat.Prefix codes t =>
 			let (more, end) = lead t
 			(str.chars codes ++ more, end)
 		_ => ([], p)
@@ -246,19 +246,19 @@ textOf codes = option.or_else "" (str.of codes)
 prefixed : [Int] -> core.CPat -> tree.I -> Test
 prefixed codes end at =
 	match end
-		core.CText s => When (tree.eq at (tree.IBytes (textOf (codes ++ str.chars s))))
+		core.CPat.Text s => Test.When (tree.eq at (tree.I.Bytes (textOf (codes ++ str.chars s))))
 		_ =>
 			let bytes = utf8 codes
 			let n = list.length bytes
 			heldTest at (\v ->
 				; A few bytes are read one by one, which builds nothing.
-				let equal = if n > 8 then tree.eq (tree.IPrim 12 [v, tree.II 0, tree.II n]) (tree.IBytes (textOf codes)) else bytesAt v bytes 0
-				let test_ = When (tree.IIf (below (size v) n) (tree.II 0) equal)
+				let equal = if n > 8 then tree.eq (tree.I.Prim 12 [v, tree.I.Int 0, tree.I.Int n]) (tree.I.Bytes (textOf codes)) else bytesAt v bytes 0
+				let test_ = Test.When (tree.I.If (below (size v) n) (tree.I.Int 0) equal)
 				both test_ (heldTest (dropped v n) (\r -> matches end r)))
 
 bytesAt : tree.I -> [Int] -> Int -> tree.I
 bytesAt v bytes i =
 	match bytes
-		[] => tree.II 1
-		[b] => tree.eq (byte v i) (tree.II b)
-		b :: more => tree.IIf (tree.eq (byte v i) (tree.II b)) (bytesAt v more (i + 1)) (tree.II 0)
+		[] => tree.I.Int 1
+		[b] => tree.eq (byte v i) (tree.I.Int b)
+		b :: more => tree.I.If (tree.eq (byte v i) (tree.I.Int b)) (bytesAt v more (i + 1)) (tree.I.Int 0)

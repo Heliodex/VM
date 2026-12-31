@@ -109,18 +109,18 @@ func TestL3Unused(t *testing.T) {
 		},
 		{
 			name: "a constructor",
-			source: "type T = A | B\ntest A is A\n",
-			want: "line 1, column 14: the constructor B is never built",
+			source: "type T = A | B\ntest T.A is T.A\n",
+			want: "line 1, column 14: the constructor T.B is never built",
 		},
 		{
 			name: "a constructor only matched",
-			source: "type T = A | B\npub f : Int\nf =\n\tmatch A\n\t\tA => 1\n\t\tB => 2\n",
-			want: "line 1, column 14: the constructor B is never built",
+			source: "type T = A | B\npub f : Int\nf =\n\tmatch T.A\n\t\tT.A => 1\n\t\tT.B => 2\n",
+			want: "line 1, column 14: the constructor T.B is never built",
 		},
 		{
 			name: "a constructor of a pub type",
-			source: "pub type T = A | B\ntest A is A\n",
-			want: "line 1, column 18: the constructor B is never built",
+			source: "pub type T = A | B\ntest T.A is T.A\n",
+			want: "line 1, column 18: the constructor T.B is never built",
 		},
 		{
 			name: "a record",
@@ -218,7 +218,7 @@ func TestL3Unused(t *testing.T) {
 		},
 		{
 			name: "what pub leads to",
-			source: "type T = A\nalias I = Int\nf : I -> Int\nf n =\n\tlet _ = A\n\tn\npub g : Int\ng = f 1\n",
+			source: "type T = A\nalias I = Int\nf : I -> Int\nf n =\n\tlet _ = T.A\n\tn\npub g : Int\ng = f 1\n",
 		},
 		{
 			name: "a pub definition nobody calls",

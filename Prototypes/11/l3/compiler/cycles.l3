@@ -12,7 +12,7 @@ graph : [ast.Decl] -> Map Str [Str] -> Map Str [Str]
 graph ds found =
 	match ds
 		[] => found
-		ast.DDef (ast.Def { name, body }) :: more => graph more (map.put found name (unused.refersTo body))
+		ast.Decl.Def (ast.Def { name, body }) :: more => graph more (map.put found name (unused.refersTo body))
 		_ :: more => graph more found
 
 ; The names on a shortest way from goal back to it, going on from the ways in level, each the last name first. next has those one longer.
@@ -37,7 +37,7 @@ way edges goal level next seen =
 first : Str -> Map Str [Str] -> [ast.Decl] -> Result ~ Str
 first path edges match
 	[] => Ok ~
-	ast.DDef (ast.Def { name, params, at }) :: more if params is [] =>
+	ast.Decl.Def (ast.Def { name, params, at }) :: more if params is [] =>
 		match way edges name [[name]] [] map.empty
 			None => first path edges more
 			Some names =>
