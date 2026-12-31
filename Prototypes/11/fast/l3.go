@@ -503,12 +503,12 @@ func (b *l3Build) compile(path string) (*L3Compiled, error) {
 		}
 	}
 
-	m, err := ModuleOf(rest.Tail, nil)
+	m, err := ModuleOf(rest.Tail)
 	if err != nil {
 		return nil, err
 	}
 
-	if c.Program, err = Link(m, nil); err != nil {
+	if c.Program, err = Link(m); err != nil {
 		return nil, err
 	}
 

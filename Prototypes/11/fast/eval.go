@@ -58,22 +58,12 @@ func partial(def *Def, have, args []Value) Value {
 
 // at is the functions the run is in whose lines are known, the innermost first, each line once.
 func (r *recRun) at() (out []*Def) {
-	type place struct {
-		file string
-		line int
-	}
-
-	seen := map[place]bool{}
+	seen := map[int]bool{}
 
 	for i := len(r.active) - 1; i >= 0 && len(out) < maxAt; i-- {
 		d := r.active[i]
-		p := place{
-			file: d.File,
-			line: d.Line,
-		}
-
-		if d.Line > 0 && !seen[p] {
-			seen[p] = true
+		if d.Line > 0 && !seen[d.Line] {
+			seen[d.Line] = true
 
 			out = append(out, d)
 		}

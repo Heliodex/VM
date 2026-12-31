@@ -23,9 +23,9 @@ type (
 	}
 )
 
-// The module cache (../../10/DESIGN.md). A compiled file is stored under a key made from the compiler, the file's text, and the interfaces of its imports, not their code: an edit to a body compiles one file again, and an edit to a type also compiles the files that import it. An entry is a value in the machine's binary format.
+// The cache (../../10/DESIGN.md). What is compiled is stored under a key made from the compiler and the texts it is made from (l3.go, l3tests.go). An entry is a value in the machine's binary format.
 
-// cacheVersion changes when the pipeline or what an entry holds does; a change to the stages changes the key by itself.
+// cacheVersion changes when what an entry holds does; a change to the compiler changes the key by itself.
 const cacheVersion = 4
 
 // CompilerID is the hash of the running program, which holds the whole L3 compiler: its Go code, the seeds and the standard library. /proc/self/exe is the file that is running even when another has since been built at its path.
@@ -58,14 +58,6 @@ func (h keyHash) String() string {
 func (h keyHash) add(part []byte) {
 	h.Write(binary.AppendUvarint(nil, uint64(len(part))))
 	h.Write(part)
-}
-
-func (h keyHash) value(v Value) error {
-	b, err := EncodeValue(v)
-
-	h.add(b)
-
-	return err
 }
 
 func newKeyHash() keyHash {

@@ -2,7 +2,7 @@
 
 A proposal for discussion. Nothing here is implemented, and the examples have not been run.
 
-L3 keeps what L2 is underneath: pure, strict, statically typed, laid out by indentation, run on the machine of Prototype 9. It changes the surface. Each change answers something that was awkward in the JSON printer, the word counter or the compiler.
+L3 keeps what L2 (Prototypes 9 and 10) is underneath: pure, strict, statically typed, laid out by indentation, on a small machine. It changes the surface. Each change answers something that was awkward in the JSON printer, the word counter or the compiler.
 
 ## 1. A file is a list of declarations
 

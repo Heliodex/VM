@@ -125,12 +125,12 @@ func l3Entry(stages Stages, load Loader, path, name string) (*Program, error) {
 		return nil, err
 	}
 
-	m, err := ModuleOf(lifted, nil)
+	m, err := ModuleOf(lifted)
 	if err != nil {
 		return nil, err
 	}
 
-	return Link(m, nil)
+	return Link(m)
 }
 
 // l3SelfSeed compiles the compiler written in L3, under root, with these stages, and gives it as a seed.

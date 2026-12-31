@@ -2,13 +2,11 @@ package fast
 
 import "fmt"
 
-// Modules and the linker (../../10/DESIGN.md). A module is one file's definitions, as the lift stage gives them (../l2/programs/boot/lift.l2), and Link joins modules into the table the machine runs.
+// Modules and the linker (../../10/DESIGN.md). A module is one file's definitions, as the lift stage gives them (../l3/compiler/lift.l3), and Link makes the table the machine runs.
 type (
-	// Module is a compiled file: what it imports, its definitions, and the number of the one that is its value.
+	// Module is a compiled program: its definitions, and the number of the one that is its value.
 	Module struct {
-		Imports []*Module
 		Export int
-		File string // the path of the file it was compiled from
 		defs []moduleDef
 	}
 
@@ -19,7 +17,6 @@ type (
 
 	linker struct {
 		defs []*Def
-		bases map[*Module]int
 	}
 
 	badModule struct {
@@ -27,13 +24,13 @@ type (
 	}
 )
 
-// The constructors of lift.l2's type Form, by tag.
+// The constructors of lift.l3's type Form, by tag. Nothing makes FImport.
 const (
 	fmLit = iota
 	fmNil
 	fmArg
 	fmGlobal
-	fmImport
+	_ // FImport
 	fmCall
 	fmCon
 	fmIf
@@ -83,8 +80,8 @@ func pairOf(v Value) *Cell {
 	return c
 }
 
-// ModuleOf reads the lift stage's output, (export . (count . definitions)), of a file with these imports.
-func ModuleOf(v Value, imports []*Module) (m *Module, err error) {
+// ModuleOf reads the lift stage's output, (export . (count . definitions)).
+func ModuleOf(v Value) (m *Module, err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			bad, ok := p.(badModule)
@@ -99,7 +96,6 @@ func ModuleOf(v Value, imports []*Module) (m *Module, err error) {
 	top := pairOf(v)
 	table := pairOf(top.Tail)
 	m = {
-		Imports: imports,
 		Export: numberOf(top.Head),
 		defs: make([]moduleDef, numberOf(table.Head)),
 	}
@@ -123,15 +119,15 @@ func ModuleOf(v Value, imports []*Module) (m *Module, err error) {
 	return m, nil
 }
 
-func (l *linker) forms(list Value, base int, imports []int) (out []*Node) {
+func (l *linker) forms(list Value) (out []*Node) {
 	for ; list != NIL; list = pairOf(list).Tail {
-		out = append(out, l.form(pairOf(list).Head, base, imports))
+		out = append(out, l.form(pairOf(list).Head))
 	}
 
 	return out
 }
 
-func (l *linker) form(v Value, base int, imports []int) *Node {
+func (l *linker) form(v Value) *Node {
 	c, ok := v.(*Con)
 	if !ok {
 		badf("a form is %T", v)
@@ -154,43 +150,36 @@ func (l *linker) form(v Value, base int, imports []int) *Node {
 			Index: numberOf(c.Payload),
 		}
 	case fmGlobal:
-		return l.global(base + numberOf(c.Payload))
-	case fmImport:
-		k := numberOf(c.Payload)
-		if k >= len(imports) {
-			badf("import %d does not exist", k)
-		}
-
-		return l.global(imports[k])
+		return l.global(numberOf(c.Payload))
 	}
 
 	switch p := pairOf(c.Payload); c.Tag {
 	case fmCall:
 		return {
 			Op: OpCall,
-			Kids: append([]*Node{l.form(p.Head, base, imports)}, l.forms(p.Tail, base, imports)...),
+			Kids: append([]*Node{l.form(p.Head)}, l.forms(p.Tail)...),
 		}
 	case fmCon:
 		return {
 			Op: OpCon,
 			Tag: numberOf(p.Head),
-			Kids: {l.form(p.Tail, base, imports)},
+			Kids: {l.form(p.Tail)},
 		}
 	case fmIf:
 		rest := pairOf(p.Tail)
 
 		return {
 			Op: OpIf,
-			Kids: {l.form(p.Head, base, imports), l.form(rest.Head, base, imports), l.form(rest.Tail, base, imports)},
+			Kids: {l.form(p.Head), l.form(rest.Head), l.form(rest.Tail)},
 		}
 	case fmLet:
 		return {
 			Op: OpLet,
-			Kids: {l.form(p.Head, base, imports), l.form(p.Tail, base, imports)},
+			Kids: {l.form(p.Head), l.form(p.Tail)},
 		}
 	case fmPrim:
 		tag := numberOf(p.Head)
-		kids := l.forms(p.Tail, base, imports)
+		kids := l.forms(p.Tail)
 
 		if tag >= len(primArity) || len(kids) != primArity[tag] {
 			badf("primitive %d with %d arguments", tag, len(kids))
@@ -208,44 +197,8 @@ func (l *linker) form(v Value, base int, imports []int) *Node {
 	return nil
 }
 
-// add puts a module's definitions in the table, after those of its imports, once, and gives the number its first one has.
-func (l *linker) add(m *Module) int {
-	if base, ok := l.bases[m]; ok {
-		return base
-	}
-
-	imports := make([]int, len(m.Imports))
-
-	for i, imp := range m.Imports {
-		imports[i] = l.add(imp) + imp.Export
-	}
-
-	base := len(l.defs)
-	l.bases[m] = base
-
-	for i, d := range m.defs {
-		def := NewDef(base+i, d.arity, nil)
-		def.Line, def.File = d.line, m.File
-		l.defs = append(l.defs, def)
-	}
-
-	for i, d := range m.defs {
-		l.defs[base+i].setBody(l.form(d.body, base, imports))
-	}
-
-	return base
-}
-
-func primOf(tag int, args ...*Node) *Node {
-	return {
-		Op: OpPrim,
-		Tag: tag,
-		Kids: args,
-	}
-}
-
-// Link gives the program whose entry applies root's value to the input. check, when not nil, is a module whose value takes the input to Ok of it or to Err of a message: the input check, which only the program that is run has.
-func Link(root, check *Module) (p *Program, err error) {
+// Link gives the program whose entry applies the module's value to the input.
+func Link(m *Module) (p *Program, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			bad, ok := r.(badModule)
@@ -257,41 +210,24 @@ func Link(root, check *Module) (p *Program, err error) {
 		}
 	}()
 
-	l := &linker{
-		bases: {},
-	}
-	export := l.global(l.add(root) + root.Export)
-	input := &Node{
-		Op: OpArg,
-	}
-	body := callOf(export, input)
+	l := &linker{}
 
-	if check != nil {
-		// let r = check x in if tagof r = 0 then export (payload r) else r
-		test := l.global(l.add(check) + check.Export)
-		result := &Node{
-			Op: OpArg,
-			Index: 1,
-		}
-		passed := primOf(primEq, primOf(primTagof, result), {
-			Op: OpLit,
-			Lit: Small(0),
-		})
-		body = {
-			Op: OpLet,
-			Kids: {
-				callOf(test, input),
-				{
-					Op: OpIf,
-					Kids: {passed, callOf(export, primOf(primPayload, result)), result},
-				},
-			},
-		}
+	for i, d := range m.defs {
+		def := NewDef(i, d.arity, nil)
+		def.Line = d.line
+		l.defs = append(l.defs, def)
 	}
 
+	for i, d := range m.defs {
+		l.defs[i].setBody(l.form(d.body))
+	}
+
+	export := l.global(m.Export)
 	entry := NewDef(len(l.defs), 1, nil)
 
-	entry.setBody(body)
+	entry.setBody(callOf(export, &Node{
+		Op: OpArg,
+	}))
 
 	l.defs = append(l.defs, entry)
 

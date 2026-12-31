@@ -1458,7 +1458,7 @@ func randomText(r *rand.Rand, n int) string {
 	return b.String()
 }
 
-// Sources made up at random, for the tests that must hold of any source (l3crash_test.go) and of any that is accepted (l3lift_test.go).
+// Sources made up at random, for the tests that must hold of any source (l3crash_test.go) and for the comparison with Prototype 10 (same_test.go).
 
 // repoSources are the sources of every L3 file of the prototype, and every string of the Go tests here, which hold the sources of the error cases.
 func repoSources(tb testing.TB) (sources map[string]string) {

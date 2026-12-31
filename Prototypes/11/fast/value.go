@@ -9,9 +9,8 @@ type (
 	// Def is a definition of a program's table. One with arity 1 or more is a function; one with arity 0 is a top-level value.
 	Def struct {
 		Index, Arity int
-		// Line and File are where the function was written, for reporting where a run stopped. Line is 0 when it is not known.
+		// Line is where the function was written, for reporting where a run stopped, with its file's number (l3.go, Place). It is 0 when that is not known.
 		Line int
-		File string
 		// Slots is how long a frame of the body grows: its arguments and the lets inside one another. It only sizes frames, so that a let does not copy its frame.
 		Slots int
 		Body *Node
@@ -52,7 +51,7 @@ type (
 	}
 )
 
-// strTag is the tag of a Str of L2: a constructor whose payload is the list of its code points. The tag is one no sum reaches. The desugarer has the same number (../l2/programs/boot/desugar.l2), and nothing else in L2 knows it.
+// strTag is the tag of a Str: a constructor whose payload is the list of its code points. The tag is one no sum reaches. The lowering has the same number (../l3/compiler/).
 const strTag = 1 << 30
 
 // NIL is the nil value.
