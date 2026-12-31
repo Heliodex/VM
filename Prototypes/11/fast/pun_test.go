@@ -46,7 +46,7 @@ func TestFieldShorthand(t *testing.T) {
 	} {
 		if compiled, err := compileL3(t, files(map[string]string{"a.l3": c.header + c.test + "\n", "other.l3": other}), "a.l3"); err != nil {
 			t.Errorf("%s: %v", c.test, err)
-		} else if o := compiled.Test(0); !Passed(o) {
+		} else if o, _, _ := compiled.RunTest(0); !Passed(o) {
 			t.Errorf("%s: %s %v", c.test, o.Status, o.Value)
 		}
 	}

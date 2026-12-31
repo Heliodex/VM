@@ -781,7 +781,7 @@ main text = text
 	}
 
 	for i, test := range c.Tests {
-		if o := c.Test(i); Passed(o) != (test.File == "a.l3") {
+		if o, _, _ := c.RunTest(i); Passed(o) != (test.File == "a.l3") {
 			t.Errorf("%s line %d: %s %s", test.File, test.Line, o.Status, o.Message)
 		}
 	}

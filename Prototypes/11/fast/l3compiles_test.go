@@ -70,7 +70,7 @@ func TestL3Compiles(t *testing.T) {
 		}
 	}
 
-	for _, stage := range l3StageNames {
+	for _, stage := range stageNames {
 		compile(l3Compiler, stage+".l3")
 	}
 

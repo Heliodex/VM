@@ -103,7 +103,7 @@ func TestL3Unit(t *testing.T) {
 	}
 
 	o, err := c.Main([]byte("hi"))
-	if err != nil || o.Status != "value" || pipeText(o.Value) != "hi" {
+	if err != nil || o.Status != "value" || textOf(o.Value) != "hi" {
 		t.Errorf("main: %v %s %s", err, o.Status, o.Message)
 	}
 }

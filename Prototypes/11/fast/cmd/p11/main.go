@@ -20,6 +20,7 @@ import (
 	"strings"
 
 	"proto11/fast"
+	"proto11/fast/machine"
 )
 
 // build may be set with -ldflags; the tests use it to make another binary.
@@ -47,7 +48,7 @@ func main() {
 	noCache := flag.Bool("nocache", false, "compile every file and run every test, and keep nothing")
 	stdin := flag.Bool("stdin", false, "run main on the standard input")
 	limit := flag.Duration("timeout", fast.TestLimit, "the time a test may take, such as 30s or 2m")
-	stack := flag.Int64("stack-mb", fast.StackLimit>>20, "the most megabytes the stack of a run may hold")
+	stack := flag.Int64("stack-mb", machine.StackLimit>>20, "the most megabytes the stack of a run may hold")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: p11 [-root dir] [-nocache] [-timeout d] [-stack-mb n] file.l3 [input]\n       p11 [-root dir] [-nocache] [-stack-mb n] -stdin file.l3")
 	}
@@ -59,7 +60,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	fast.StackLimit = *stack << 20
+	machine.StackLimit = *stack << 20
 	path := flag.Arg(0)
 
 	if *root == "" {

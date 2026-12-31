@@ -1,6 +1,7 @@
 package fast
 
 import (
+	"proto11/fast/machine"
 	"bytes"
 	"os"
 	"strings"
@@ -13,7 +14,7 @@ const l3Compiler = "../l3/compiler/"
 func TestL3Entry(t *testing.T) {
 	t.Parallel()
 
-	stages, err := L3Stages()
+	stages, err := SeedStages()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,12 +24,12 @@ func TestL3Entry(t *testing.T) {
 		"b.l3": "pub add : Int -> Int -> Int\nadd a b = a + b\n",
 	})
 
-	p, err := l3Entry(stages, load, "a.l3", "twice")
+	p, err := entryProgram(stages, load, "a.l3", "twice")
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if o := RunBody(p, Small(21)); o.Status != "value" || o.Value != Small(42) {
+	if o := machine.Run(p, nil, machine.Small(21)); o.Status != "value" || o.Value != machine.Small(42) {
 		t.Errorf("twice 21: %s %v %s", o.Status, o.Value, o.Message)
 	}
 
@@ -37,7 +38,7 @@ func TestL3Entry(t *testing.T) {
 		"both": "both is not written with one parameter",
 		"hidden": "hidden is not pub",
 	} {
-		if _, err := l3Entry(stages, load, "a.l3", name); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := entryProgram(stages, load, "a.l3", name); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, not %q", name, err, want)
 		}
 	}
@@ -51,16 +52,16 @@ func TestL3Seed(t *testing.T) {
 		t.Parallel()
 	}
 
-	seed := l3seed
+	seed := seed
 
 	// What the old seed compiles the new sources to may compile them to something else, and that to itself.
 	for generation := 1; ; generation++ {
-		stages, err := decodeL3Stages(seed)
+		stages, err := decodeStages(seed)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		next, err := l3SelfSeed(stages, l3Compiler)
+		next, err := selfSeed(stages, l3Compiler)
 		if err != nil {
 			t.Fatal(err)
 		}

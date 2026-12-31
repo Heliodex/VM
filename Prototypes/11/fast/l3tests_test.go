@@ -23,7 +23,7 @@ func TestL3RunTests(t *testing.T) {
 	}
 	// run gives the reports on the program of root, as text, with the files whose tests were run marked.
 	run := func(kept *Cache, root string) string {
-		c, err := CompileL3Cached(kept, []byte("test"), files(sources), root)
+		c, err := CompileCached(kept, []byte("test"), files(sources), root)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -87,7 +87,7 @@ func TestL3RunTests(t *testing.T) {
 	check("a file apart changed", run(cache, "a.l3"), c+"; "+b+"; "+o+"; "+a)
 
 	// Another compiler reads none of it.
-	other, err := CompileL3Cached(cache, []byte("other"), files(sources), "a.l3")
+	other, err := CompileCached(cache, []byte("other"), files(sources), "a.l3")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestL3RunTestsHostLimit(t *testing.T) {
 	}
 
 	for range 2 {
-		c, err := CompileL3Cached(cache, []byte("test"), load, "a.l3")
+		c, err := CompileCached(cache, []byte("test"), load, "a.l3")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -135,7 +135,7 @@ func TestL3RunTestsShrinkingCut(t *testing.T) {
 	}
 
 	for range 2 {
-		c, err := CompileL3Cached(cache, []byte("test"), load, "a.l3")
+		c, err := CompileCached(cache, []byte("test"), load, "a.l3")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -162,7 +162,7 @@ func TestL3RunTestsTimeout(t *testing.T) {
 	for range 2 {
 		const want string = "it was not over after 100ms; -timeout raises the limit"
 
-		c, err := CompileL3Cached(cache, []byte("test"), load, "a.l3")
+		c, err := CompileCached(cache, []byte("test"), load, "a.l3")
 		if err != nil {
 			t.Fatal(err)
 		}

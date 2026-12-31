@@ -27,7 +27,7 @@ func TestL3TailCallsBesideTry(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			if o := c.Test(0); !Passed(o) {
+			if o, _, _ := c.RunTest(0); !Passed(o) {
 				t.Fatalf("%s %s %v", o.Status, o.Message, o.Value)
 			}
 		})

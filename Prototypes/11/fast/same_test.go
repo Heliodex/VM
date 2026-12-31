@@ -21,7 +21,7 @@ type (
 		// refused is the refusal, or "" for a program that is accepted.
 		refused string
 		// tests are the report on each file, as JSON, and mains what main gave on each input.
-		tests []L3Report
+		tests []Report
 		mains []string
 		// stopped are the tests that fuel or time stopped, by file and line, and the inputs whose main was, by number.
 		stopped map[string]bool
@@ -73,7 +73,7 @@ func (r *sameRun) text(stopped map[string]bool) string {
 
 	for _, report := range r.tests {
 		report.Cached = false
-		report.Failures = slices.DeleteFunc(slices.Clone(report.Failures), func(f L3Failure) bool {
+		report.Failures = slices.DeleteFunc(slices.Clone(report.Failures), func(f Failure) bool {
 			return stopped[fmt.Sprintf("%s line %d", report.File, f.Line)]
 		})
 
@@ -177,7 +177,7 @@ func same10(load Loader, path string, inputs []string, cache *p10.Cache) (r same
 func same11(load Loader, path string, inputs []string, cache *Cache) (r sameRun) {
 	r.stopped = {}
 
-	c, err := CompileL3Cached(cache, nil, load, path)
+	c, err := CompileCached(cache, nil, load, path)
 	if err != nil {
 		r.refused = l3Refusal(err)
 
@@ -211,12 +211,11 @@ func same11(load Loader, path string, inputs []string, cache *Cache) (r sameRun)
 		)
 
 		if o.Status == "value" {
-			output, failed = L3Output(o.Value)
+			output, failed = Output(o.Value)
 		}
 
-		for _, def := range o.At {
-			file, line := c.Place(def)
-			at = append(at, fmt.Sprintf("%s:%d", file, line))
+		for _, p := range c.Places(o) {
+			at = append(at, fmt.Sprintf("%s:%d", p.File, p.Line))
 		}
 
 		if sameStopped(o.Status) {

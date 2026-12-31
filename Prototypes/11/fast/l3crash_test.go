@@ -1,6 +1,7 @@
 package fast
 
 import (
+	"proto11/fast/machine"
 	"io/fs"
 	"math/rand/v2"
 	"os"
@@ -34,8 +35,8 @@ func l3CrashSize(few, many int) int {
 }
 
 // compile gives the program of a text, or nil when it is refused.
-func (c *l3Crashing) compile(text string) *L3Compiled {
-	compiled, err := CompileL3Cached(c.cache, nil, l3Loader(text), "a.l3")
+func (c *l3Crashing) compile(text string) *Compiled {
+	compiled, err := CompileCached(c.cache, nil, l3Loader(text), "a.l3")
 	if err == nil {
 		return compiled
 	}
@@ -64,7 +65,7 @@ func FuzzL3Compile(f *testing.F) {
 		f.Add(g.program())
 	}
 
-	stages, err := L3Stages()
+	stages, err := SeedStages()
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -85,8 +86,8 @@ func FuzzL3Compile(f *testing.F) {
 }
 
 // stage runs a stage, which must end with a value, unless its input nests too deeply.
-func (c *l3Crashing) stage(name, of string, input Value) (Value, bool) {
-	o := RunBody(c.stages[name], input)
+func (c *l3Crashing) stage(name, of string, input machine.Value) (machine.Value, bool) {
+	o := machine.Run(c.stages[name], nil, input)
 	if o.Status != "value" && o.Status != "host_limit" {
 		c.t.Errorf("%s: the %s stage is %s: %s", of, name, o.Status, o.Message)
 	}
@@ -95,7 +96,7 @@ func (c *l3Crashing) stage(name, of string, input Value) (Value, bool) {
 }
 
 // result is stage for one that gives Ok of its result or Err of a message.
-func (c *l3Crashing) result(name, of string, input Value) (Value, bool) {
+func (c *l3Crashing) result(name, of string, input machine.Value) (machine.Value, bool) {
 	v, ok := c.stage(name, of, input)
 	if !ok {
 		return nil, false
@@ -109,7 +110,7 @@ func (c *l3Crashing) result(name, of string, input Value) (Value, bool) {
 func newL3Crashing(tb testing.TB) *l3Crashing {
 	tb.Helper()
 
-	stages, err := L3Stages()
+	stages, err := SeedStages()
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -171,8 +172,8 @@ func TestL3AnyTokens(t *testing.T) {
 
 	defer w.wait()
 
-	lex := func(text string) []Value {
-		source, err := pipeSource(text)
+	lex := func(text string) []machine.Value {
+		source, err := strOf(text)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -182,7 +183,7 @@ func TestL3AnyTokens(t *testing.T) {
 			return nil
 		}
 
-		return listItems(v)
+		return listOf(v)
 	}
 	pool := lex("f : Int\nuse as type alias pub test if then else match let and or with x y X 1 \"s\" fuel for Ord Int ( ) [ ] { }, . : ? \\ | -> => = + - * / % :: :. ++ .. == != < <= > >= |> -x\n\ty\n\t\tz\n")
 
@@ -226,7 +227,7 @@ func TestL3AnyTokens(t *testing.T) {
 		}
 
 		w.do(func() {
-			c.stage("parse", strconv.Quote(text)+" with tokens changed", pipeList(tokens))
+			c.stage("parse", strconv.Quote(text)+" with tokens changed", machine.ListOf(tokens...))
 		})
 	}
 }
@@ -237,19 +238,19 @@ func TestL3ChangedDeclarations(t *testing.T) {
 
 	c := newL3Crashing(t)
 
-	var programs [][]Value
+	var programs [][]machine.Value
 
 	read := func(load Loader, path string) {
-		b := &l3Build{
-			stages: L3Stages,
+		b := &build{
+			stages: SeedStages,
 			cache: c.cache,
 			load: load,
 			done: {},
 		}
 
 		// A program of many files takes long.
-		if units, err := b.fileUnits(path); err == nil && (len(units) <= 8 || os.Getenv("P11_L3CRASH_FULL") != "") {
-			programs = append(programs, units)
+		if v, err := b.loadAll(path); err == nil && (len(listOf(v)) <= 8 || os.Getenv("P11_L3CRASH_FULL") != "") {
+			programs = append(programs, listOf(v))
 		}
 	}
 
@@ -298,10 +299,10 @@ func TestL3ChangedDeclarations(t *testing.T) {
 			parts := fieldsOf(units[last], 3)
 			input := slices.Clone(units)
 			input[last] = record(parts[0], parts[1], changed.value())
-			of := "changed " + pipeText(parts[0])
+			of := "changed " + textOf(parts[0])
 
 			w.do(func() {
-				checked, ok := c.result("check", of, pipeList(input))
+				checked, ok := c.result("check", of, machine.ListOf(input...))
 				if !ok {
 					return
 				}

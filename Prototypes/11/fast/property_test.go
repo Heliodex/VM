@@ -22,7 +22,7 @@ func TestPropertyCached(t *testing.T) {
 	var first []string
 
 	for i, kept := range []*Cache{nil, cache, cache} {
-		c, err := CompileL3Cached(kept, []byte("test"), load, "a.l3")
+		c, err := CompileCached(kept, []byte("test"), load, "a.l3")
 		if err != nil {
 			t.Fatal(err)
 		}

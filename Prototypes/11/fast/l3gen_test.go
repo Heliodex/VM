@@ -1,6 +1,7 @@
 package fast
 
 import (
+	"proto11/fast/machine"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -23,7 +24,7 @@ type (
 		kind string
 		tag int
 		kids []*l3Node
-		atom Value
+		atom machine.Value
 	}
 
 	// l3Pool is the parts of programs to put into others, by kind.
@@ -287,12 +288,12 @@ type l3Generator struct {
 	r *rand.Rand
 }
 
-func (n *l3Node) value() Value {
+func (n *l3Node) value() machine.Value {
 	if n.atom != nil {
 		return n.atom
 	}
 
-	kids := make([]Value, len(n.kids))
+	kids := make([]machine.Value, len(n.kids))
 
 	for i, k := range n.kids {
 		kids[i] = k.value()
@@ -300,7 +301,7 @@ func (n *l3Node) value() Value {
 
 	switch {
 	case n.kind[0] == '[':
-		return pipeList(kids)
+		return machine.ListOf(kids...)
 	case n.kind[0] == '(' || l3Records[n.kind] != "":
 		return record(kids...)
 	}
@@ -324,7 +325,7 @@ func (p l3Pool) add(n *l3Node) {
 	})
 }
 
-func l3Read(kind string, v Value) *l3Node {
+func l3Read(kind string, v machine.Value) *l3Node {
 	n := &l3Node{
 		kind: kind,
 	}
@@ -333,8 +334,8 @@ func l3Read(kind string, v Value) *l3Node {
 	case kind == "i" || kind == "s" || kind == "o":
 		n.atom = v
 	case kind[0] == '[':
-		for ; v != NIL; v = v.(*Cell).Tail {
-			n.kids = append(n.kids, l3Read(kind[1:len(kind)-1], v.(*Cell).Head))
+		for _, item := range listOf(v) {
+			n.kids = append(n.kids, l3Read(kind[1:len(kind)-1], item))
 		}
 	case kind[0] == '(':
 		types := l3Fields(kind[1 : len(kind)-1])

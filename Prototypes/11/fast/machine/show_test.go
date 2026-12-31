@@ -1,23 +1,19 @@
-package fast
+package machine
 
-import (
-	"encoding/hex"
-	"fmt"
-)
+import "fmt"
 
 // show writes a value for comparison, a function by its definition's number.
 func show(v Value) string {
 	switch x := v.(type) {
-	case *Block:
+	case *Block, *Pair, NilT:
+		items, _ := Items(x)
 		out := "block"
 
-		for _, f := range x.Fields {
+		for _, f := range items {
 			out += " " + show(f)
 		}
 
 		return "(" + out + ")"
-	case *Cell:
-		return "[" + show(x.Head) + " . " + show(x.Tail) + "]"
 	case *Fn:
 		s := fmt.Sprintf("fn %d", x.Def.Index)
 
@@ -28,10 +24,17 @@ func show(v Value) string {
 		return "(" + s + ")"
 	}
 
-	b, err := EncodeValue(v)
-	if err != nil {
-		return err.Error()
+	if m, ok := v.(*Map); ok {
+		out := "map"
+
+		m.Each(func(key, val Value) bool {
+			out += " " + show(key) + ": " + show(val)
+
+			return true
+		})
+
+		return "(" + out + ")"
 	}
 
-	return hex.EncodeToString(b)
+	return fmt.Sprintf("%T %v", v, v)
 }

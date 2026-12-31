@@ -1,6 +1,7 @@
-package fast
+package machine
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -27,16 +28,16 @@ func TestSwitch(t *testing.T) {
 			op(0, field(1), field(2)),
 			{
 				Op: OpIf,
-				Kids: {op(primLess, field(1), lit(Small(10))), field(1), fall()},
+				Kids: {op(primLt, field(1), lit(Small(10))), field(1), fall()},
 			},
 		}, lit(Small(-1)))
 	}
 	list := func(items ...Value) Value {
-		return block(items)
+		return BlockOf(items...)
 	}
 	run := func(body *Node, in Value) Outcome {
 		d := table(1)
-		d[0].Body = body
+		d[0].body = body
 
 		return runTable(t, d, in)
 	}
@@ -61,7 +62,7 @@ func TestSwitch(t *testing.T) {
 			want: Small(-1),
 		},
 		{
-			in: list(NIL, Small(1)),
+			in: list(Nil, Small(1)),
 			want: nil,
 		},
 		{
@@ -104,11 +105,38 @@ func TestSwitch(t *testing.T) {
 
 	for want, body := range map[string]*Node{
 		"not at a fall point": fall(),
-		"all different": switchOn(arg(0), {1, 1}, {arg(0), arg(0)}, arg(0)),
+		"increasing order": switchOn(arg(0), {1, 1}, {arg(0), arg(0)}, arg(0)),
 		"at a fall point": switchOn(fall(), nil, nil, arg(0)),
 	} {
-		if err := NewDef(0, 1, nil).setBody(body); err == nil || !strings.Contains(err.Error(), want) {
+		if err := NewDef(0, 1).SetBody(body); err == nil || !strings.Contains(err.Error(), want) {
 			t.Error(want, err)
 		}
 	}
+}
+
+// switchOn is a switch of a subject on cases, given in any order, with a default.
+func switchOn(subject *Node, labels []int, bodies []*Node, other *Node) *Node {
+	order := make([]int, len(labels))
+
+	for i := range order {
+		order[i] = i
+	}
+
+	slices.SortFunc(order, func(a, b int) int {
+		return labels[a] - labels[b]
+	})
+
+	n := &Node{
+		Op: OpSwitch,
+		Kids: {subject},
+	}
+
+	for _, i := range order {
+		n.Labels = append(n.Labels, labels[i])
+		n.Kids = append(n.Kids, bodies[i])
+	}
+
+	n.Kids = append(n.Kids, other)
+
+	return n
 }

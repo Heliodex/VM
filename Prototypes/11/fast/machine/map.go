@@ -1,6 +1,6 @@
-package fast
+package machine
 
-// Map is an immutable map from keys (key.go) to values: an AVL tree ordered by key. A nil *Map is the empty map. put shares every subtree it does not change.
+// Map is an immutable map from keys (order.go) to values: an AVL tree ordered by key. A nil *Map is the empty map. Put shares every subtree it does not change.
 type Map struct {
 	key, val Value
 	left, right *Map
@@ -45,19 +45,13 @@ func (m *Map) depth() int {
 	return m.height
 }
 
-// entries is the list of the map's pairs (key . value) in increasing order, followed by rest. It recurses only as deep as the tree.
+// entries is the list of the blocks [key, value] in increasing order of the keys, followed by rest. It recurses only as deep as the tree.
 func (m *Map) entries(rest Value) Value {
 	if m == nil {
 		return rest
 	}
 
-	return m.left.entries(&Cell{
-		Head: &Cell{
-			Head: m.key,
-			Tail: m.val,
-		},
-		Tail: m.right.entries(rest),
-	})
+	return m.left.entries(&Pair{&Pair{m.key, m.val}, m.right.entries(rest)})
 }
 
 func node(key, val Value, left, right *Map) *Map {
@@ -95,7 +89,7 @@ func balance(key, val Value, left, right *Map) *Map {
 	return node(key, val, left, right)
 }
 
-// Put gives the map with the key set to val. m itself is unchanged.
+// Put gives the map with the key set to val. m itself is unchanged. The key must be one (order.go).
 func (m *Map) Put(key, val Value) *Map {
 	if m == nil {
 		return node(key, val, nil, nil)

@@ -4,9 +4,11 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+
+	"proto11/fast/machine"
 )
 
-// Building the L3 compiler. p11 compiles L3 with the compiler written in L3 (../l3/compiler/), from a seed: its five stages, each a program of its own, which that same seed compiles their sources into.
+// Building the compiler. p11 compiles L3 with the compiler written in L3 (../l3/compiler/), from a seed: its five stages, each a program of its own, which that same seed compiles their sources into.
 //
 // A stage is not a program a user could write: its entry is not main but a pub function of its file, of any type. Only the functions here can name one.
 const (
@@ -21,35 +23,36 @@ const (
 )
 
 // definitionLine is the line that the checker gives the pub function of this name among a file's declarations. file is the file's number among those checked together.
-func definitionLine(decls Value, file int, name string) (int, error) {
-	for _, d := range listItems(decls) {
+func definitionLine(decls machine.Value, file int, name string) (int, error) {
+	for _, d := range listOf(decls) {
 		if tag, _ := tagOf(d); tag != declDef {
 			continue
 		}
 
 		// Def is a record.
 		fields := fieldsOf(valuesOf(d, 1)[0], defFields)
-		if pipeText(fields[defName]) != name {
+		if textOf(fields[defName]) != name {
 			continue
 		}
 
 		switch {
-		case fields[defPub] == Small(0):
+		case fields[defPub] == machine.Small(0):
 			return 0, fmt.Errorf("%s is not pub", name)
-		case len(listItems(fields[defParams])) != 1:
+		case len(listOf(fields[defParams])) != 1:
 			return 0, fmt.Errorf("%s is not written with one parameter", name)
 		}
 
-		// A position is the line, then the column in five digits.
-		return file*lineFiles + int(fields[defAt].(Small))/100_000, nil
+		return file*lineFiles + numberOf(fields[defAt])/positionLines, nil
 	}
 
 	return 0, errors.New("there is no definition of " + name)
 }
 
-// l3Entry compiles the file at path, and those it uses, into a program that is its pub function of this name, which takes one argument. It is run as a stage is.
-func l3Entry(stages Stages, load Loader, path, name string) (*Program, error) {
-	b := &l3Build{
+// entryProgram compiles the file at path, and those it uses, into a program that is its pub function of this name, which takes one argument. It is run as a stage is.
+func entryProgram(stages Stages, load Loader, path, name string) (p *machine.Program, err error) {
+	defer recoverShape(&err)
+
+	b := &build{
 		stages: func() (Stages, error) {
 			return stages, nil
 		},
@@ -57,7 +60,7 @@ func l3Entry(stages Stages, load Loader, path, name string) (*Program, error) {
 		done: {},
 	}
 
-	units, err := b.fileUnits(path)
+	units, err := b.loadAll(path)
 	if err != nil {
 		return nil, err
 	}
@@ -68,7 +71,7 @@ func l3Entry(stages Stages, load Loader, path, name string) (*Program, error) {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 
-	checked, err := stageResult(stages, "check", pipeList(units))
+	checked, err := stageResult(stages, "check", units)
 	if err != nil {
 		return nil, err
 	}
@@ -81,8 +84,8 @@ func l3Entry(stages Stages, load Loader, path, name string) (*Program, error) {
 	// The definitions are numbered in the checker's order, each with the line it is on.
 	number, found := 0, -1
 
-	for _, d := range listItems(fieldsOf(checked, checkedFields)[0]) {
-		if fieldsOf(d, 2)[1] == Small(line) {
+	for _, d := range listOf(fieldsOf(checked, checkedFields)[0]) {
+		if fieldsOf(d, 2)[1] == machine.Small(line) {
 			if found >= 0 {
 				return nil, fmt.Errorf("%s: more than one definition is on the line of %s", path, name)
 			}
@@ -101,38 +104,30 @@ func l3Entry(stages Stages, load Loader, path, name string) (*Program, error) {
 	group, _ := tagOf(code)
 	parts := valuesOf(code, 2)
 	body, _ := tagOf(parts[1])
-	named := ctor(group, parts[0], ctor(body, Small(len(listItems(parts[0]))-1-found)))
+	named := ctor(group, parts[0], ctor(body, machine.Small(len(listOf(parts[0]))-1-found)))
 
 	lifted, err := stageRun(stages, "lift", named)
 	if err != nil {
 		return nil, err
 	}
 
-	m, err := ModuleOf(lifted)
-	if err != nil {
-		return nil, err
-	}
+	p, _, err = link(lifted)
 
-	return Link(m)
+	return p, err
 }
 
-// l3SelfSeed compiles the compiler written in L3, under root, with these stages, and gives it as a seed.
-func l3SelfSeed(stages Stages, root string) ([]byte, error) {
+// selfSeed compiles the compiler written in L3, under root, with these stages, and gives it as a seed.
+func selfSeed(stages Stages, root string) ([]byte, error) {
 	var out []byte
 
-	for _, name := range l3StageNames {
-		p, err := l3Entry(stages, FileLoader(root), name+".l3", name)
+	for _, name := range stageNames {
+		p, err := entryProgram(stages, FileLoader(root), name+".l3", name)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 
-		b, err := EncodeProgram(p)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
-		}
-
-		out = binary.AppendUvarint(out, uint64(len(b)))
-		out = append(out, b...)
+		b := machine.EncodeProgram(p)
+		out = append(binary.AppendUvarint(out, uint64(len(b))), b...)
 	}
 
 	return out, nil

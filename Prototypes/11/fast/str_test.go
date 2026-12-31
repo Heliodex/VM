@@ -3,6 +3,7 @@ package fast
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -25,7 +26,7 @@ func TestStrCharsAndOf(t *testing.T) {
 	}
 
 	for i, test := range c.Tests {
-		if o := c.Test(i); !Passed(o) {
+		if o, _, _ := c.RunTest(i); !Passed(o) {
 			t.Errorf("line %d: %s %s", test.Line, o.Status, o.Message)
 		}
 	}
@@ -63,8 +64,114 @@ func TestStrOrderAgreesWithKeys(t *testing.T) {
 	}
 
 	for i, test := range c.Tests {
-		if o := c.Test(i); !Passed(o) {
+		if o, _, _ := c.RunTest(i); !Passed(o) {
 			t.Errorf("line %d: %s %s", test.Line, o.Status, o.Message)
+		}
+	}
+}
+
+// The library decodes and encodes UTF-8 as Go does, at every width of a character.
+func TestStrCoding(t *testing.T) {
+	t.Parallel()
+
+	stages, err := SeedStages()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	edges := []rune{
+		0,
+		1,
+		'a',
+		0x7f,
+		0x80,
+		0x7ff,
+		0x800,
+		0xd7ff,
+		0xe000,
+		0xfffd,
+		0xffff,
+		0x1_0000,
+		0x3_ffff,
+		0x4_0000,
+		0x10_ffff,
+	}
+	text := string(edges) + "é€😀 ab"
+
+	for _, r := range edges {
+		text += string(r) + string(r)
+	}
+
+	c, err := Compile(stages, files({
+		"a.l3": "use list\nuse option\nuse str\npub main : Str -> Str\nmain s = `{str.show_int (str.length s)} {str.join \",\" (list.map str.show_int (str.chars s))} {option.or_else \"\" (str.of (str.chars s))}{s .. s}`\n",
+	}), "a.l3")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var codes []string
+
+	for _, r := range text {
+		codes = append(codes, strconv.Itoa(int(r)))
+	}
+
+	o, err := c.Main([]byte(text))
+	if err != nil || o.Status != "value" {
+		t.Fatal(err, o.Status, o.Message)
+	}
+
+	want := fmt.Sprintf("%d %s %s%s%s", len(codes), strings.Join(codes, ","), text, text, text)
+	if got := textOf(o.Value); got != want {
+		t.Errorf("%q, not %q", got, want)
+	}
+}
+
+// str.split, which searches the bytes, splits as Go does at separators of every width.
+func TestStrSplit(t *testing.T) {
+	const text string = "a€é😀b€€è😁₭a\néé" + "😀"
+
+	t.Parallel()
+
+	stages, err := SeedStages()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A separator of each width, each with another that shares its first byte or its last.
+	separators := []rune{'a', 'é', 'è', '€', '₭', '😀', '😁'}
+
+	var calls []string
+
+	for _, r := range separators {
+		calls = append(calls, fmt.Sprintf(`str.join "|" (str.split %d s)`, r))
+	}
+
+	// A number that is no code point splits nowhere.
+	calls = append(calls, `str.join "|" (str.split (-1) s)`, `str.join "|" (str.split 55296 s)`)
+
+	c, err := Compile(stages, files({
+		"a.l3": "use str\npub main : Str -> Str\nmain s = str.join \"/\" [" + strings.Join(calls, ", ") + "]\n",
+	}), "a.l3")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, s := range []string{"", text, string(separators), "no separator", "é"} {
+		o, err := c.Main([]byte(s))
+		if err != nil || o.Status != "value" {
+			t.Fatal(err, o.Status, o.Message)
+		}
+
+		var want []string
+
+		for _, r := range separators {
+			want = append(want, strings.Join(strings.Split(s, string(r)), "|"))
+		}
+
+		want = append(want, s, s)
+
+		if got := textOf(o.Value); got != strings.Join(want, "/") {
+			t.Errorf("%q: %q, not %q", s, got, strings.Join(want, "/"))
 		}
 	}
 }

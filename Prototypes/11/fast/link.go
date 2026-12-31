@@ -1,35 +1,12 @@
 package fast
 
-import "fmt"
+import (
+	"slices"
 
-type (
-	// linkWork is a form of a module that is still to be read, and where its node goes.
-	linkWork struct {
-		v Value
-		dst **Node
-	}
-
-	// Modules and the linker (../../10/DESIGN.md). A module is one file's definitions, as the lift stage gives them (../l3/compiler/lift.l3), and Link makes the table the machine runs.
-
-	// Module is a compiled program: its definitions, and the number of the one that is its value.
-	Module struct {
-		Export int
-		defs []moduleDef
-	}
-
-	moduleDef struct {
-		arity, line int
-		body Value
-	}
-
-	linker struct {
-		defs []*Def
-	}
-
-	badModule struct {
-		msg string
-	}
+	"proto11/fast/machine"
 )
+
+// The linker: the lift stage gives a program as (export . (count . definitions)) (../l3/compiler/lift.l3), and link makes the table the machine runs of it, whose entry applies the definition numbered export to the input.
 
 // The constructors of lift.l3's type Form, by tag.
 const (
@@ -48,203 +25,130 @@ const (
 	fmLookup
 )
 
-func badf(format string, args ...any) {
-	panic(badModule{
-		msg: fmt.Sprintf(format, args...),
-	})
-}
-
-func callOf(f *Node, args ...*Node) *Node {
-	return {
-		Op: OpCall,
-		Kids: append([]*Node{f}, args...),
+type (
+	// linkWork is a form that is still to be read, and where its node goes.
+	linkWork struct {
+		v machine.Value
+		dst **machine.Node
 	}
-}
 
-func (l *linker) global(i int) *Node {
+	linker struct {
+		defs []*machine.Def
+	}
+)
+
+func (l *linker) def(i int) *machine.Def {
 	if i >= len(l.defs) {
-		badf("definition %d does not exist", i)
+		shapef("definition %d does not exist", i)
 	}
 
-	return {
-		Op: OpGlobal,
-		Def: l.defs[i],
-	}
+	return l.defs[i]
 }
 
-// listOfFields is the items of a list of a module's, which must be one.
-func listOfFields(list Value) (out []Value) {
-	for ; list != NIL; list = fieldsOf(list, 2)[1] {
-		out = append(out, fieldsOf(list, 2)[0])
+// switchNode is a switch of (subject, cases, default), and its parts. The cases are kept in the order of their labels.
+func switchNode(p []machine.Value) (*machine.Node, []machine.Value) {
+	var cases [][]machine.Value
+
+	for _, c := range listOf(p[1]) {
+		cases = append(cases, fieldsOf(c, 2))
 	}
 
-	return out
-}
+	slices.SortStableFunc(cases, func(a, b []machine.Value) int {
+		return numberOf(a[0]) - numberOf(b[0])
+	})
 
-func numberOf(v Value) int {
-	s, ok := v.(Small)
-	if !ok || s < 0 {
-		// Not the value itself: it may be of any depth.
-		badf("a module has a %T where a number belongs", v)
+	n := &machine.Node{
+		Op: machine.OpSwitch,
+	}
+	parts := []machine.Value{p[0]}
+
+	for _, c := range cases {
+		n.Labels = append(n.Labels, numberOf(c[0]))
+		parts = append(parts, c[1])
 	}
 
-	return int(s)
-}
-
-// ModuleOf reads the lift stage's output, (export . (count . definitions)).
-func ModuleOf(v Value) (m *Module, err error) {
-	defer func() {
-		if p := recover(); p != nil {
-			bad, ok := p.(badModule)
-			if !ok {
-				panic(p)
-			}
-
-			err = fmt.Errorf("%s", bad.msg)
-		}
-	}()
-
-	top := fieldsOf(v, 3)
-	m = {
-		Export: numberOf(top[0]),
-		defs: make([]moduleDef, numberOf(top[1])),
-	}
-
-	for list := top[2]; list != NIL; list = fieldsOf(list, 2)[1] {
-		d := fieldsOf(fieldsOf(list, 2)[0], 4)
-		i := numberOf(d[0])
-
-		if i >= len(m.defs) {
-			badf("definition %d is past the table", i)
-		}
-
-		m.defs[i] = {
-			arity: numberOf(d[1]),
-			line: numberOf(d[2]),
-			body: d[3],
-		}
-	}
-
-	return m, nil
+	return n, append(parts, p[2])
 }
 
 // node is the node of a form, and the forms of its parts, which are still to be read into its Kids.
-func (l *linker) node(v Value) (*Node, []Value) {
+func (l *linker) node(v machine.Value) (*machine.Node, []machine.Value) {
 	tag, ok := tagOf(v)
 	if !ok {
-		badf("a form is %T", v)
+		shapef("a form is %T", v)
 	}
 
 	switch tag {
 	case fmLit:
 		return {
-			Op: OpLit,
+			Op: machine.OpLit,
 			Lit: valuesOf(v, 1)[0],
 		}, nil
 	case fmBytes:
-		s, ok := valuesOf(v, 1)[0].(Bytes)
-		if !ok {
-			badf("a constant of bytes is %T", valuesOf(v, 1)[0])
-		}
-
 		return {
-			Op: OpLit,
-			Lit: s,
+			Op: machine.OpLit,
+			Lit: machine.Bytes(textOf(valuesOf(v, 1)[0])),
 		}, nil
 	case fmArg:
 		return {
-			Op: OpArg,
+			Op: machine.OpLocal,
 			Index: numberOf(valuesOf(v, 1)[0]),
 		}, nil
 	case fmGlobal:
-		return l.global(numberOf(valuesOf(v, 1)[0])), nil
-	case fmSwitch:
-		p := valuesOf(v, 3)
-
-		var (
-			labels []int
-			bodies []Value
-		)
-
-		for _, item := range listOfFields(p[1]) {
-			c := fieldsOf(item, 2)
-			labels, bodies = append(labels, numberOf(c[0])), append(bodies, c[1])
-		}
-
-		// switchOn puts the cases in the order of their labels: each body is stood for by a node of its number.
-		places := make([]*Node, len(bodies))
-
-		for i := range places {
-			places[i] = {
-				Index: i,
-			}
-		}
-
-		n := switchOn(nil, labels, places, nil)
-		parts := []Value{p[0]}
-
-		for _, place := range n.Kids[1 : len(n.Kids)-1] {
-			parts = append(parts, bodies[place.Index])
-		}
-
-		return n, append(parts, p[2])
-	case fmLookup:
-		p := valuesOf(v, 4)
-
 		return {
-			Op: OpLookup,
-		}, p
+			Op: machine.OpGlobal,
+			Def: l.def(numberOf(valuesOf(v, 1)[0])),
+		}, nil
 	case fmFall:
 		return {
-			Op: OpFall,
+			Op: machine.OpFall,
 		}, nil
+	case fmSwitch:
+		return switchNode(valuesOf(v, 3))
+	case fmLookup:
+		return {
+			Op: machine.OpLookup,
+		}, valuesOf(v, 4)
 	case fmCall:
 		p := valuesOf(v, 2)
 
 		return {
-			Op: OpCall,
-		}, append([]Value{p[0]}, listOfFields(p[1])...)
+			Op: machine.OpCall,
+		}, append([]machine.Value{p[0]}, listOf(p[1])...)
 	case fmMake:
 		return {
-			Op: OpMake,
-		}, listOfFields(valuesOf(v, 1)[0])
+			Op: machine.OpMake,
+		}, listOf(valuesOf(v, 1)[0])
 	case fmField:
 		p := valuesOf(v, 2)
 
 		return {
-			Op: OpField,
+			Op: machine.OpField,
 			Index: numberOf(p[0]),
 		}, p[1:]
 	case fmIf:
 		return {
-			Op: OpIf,
+			Op: machine.OpIf,
 		}, valuesOf(v, 3)
 	case fmLet:
 		return {
-			Op: OpLet,
+			Op: machine.OpLet,
 		}, valuesOf(v, 2)
 	case fmPrim:
 		p := valuesOf(v, 2)
-		op := numberOf(p[0])
-		kids := listOfFields(p[1])
-
-		if arity(op) != len(kids) {
-			badf("primitive %d with %d arguments", op, len(kids))
-		}
 
 		return {
-			Op: OpPrim,
-			Tag: op,
-		}, kids
+			Op: machine.OpPrim,
+			Prim: numberOf(p[0]),
+		}, listOf(p[1])
 	}
 
-	badf("a form has tag %d", tag)
+	shapef("a form has tag %d", tag)
 
 	return nil, nil
 }
 
-// form reads a form of a module. What is left to read is kept in a slice, not on Go's stack, so a form of any depth can be read.
-func (l *linker) form(root Value) (out *Node) {
+// form reads a form. What is left to read is kept in a slice, not on Go's stack, so a form of any depth can be read.
+func (l *linker) form(root machine.Value) (out *machine.Node) {
 	todo := []linkWork{
 		{
 			v: root,
@@ -262,9 +166,7 @@ func (l *linker) form(root Value) (out *Node) {
 			continue
 		}
 
-		if n.Kids == nil {
-			n.Kids = make([]*Node, len(parts))
-		}
+		n.Kids = make([]*machine.Node, len(parts))
 
 		// Pushed from the last, so that the first mistake is the one reported.
 		for i := len(parts) - 1; i >= 0; i-- {
@@ -275,49 +177,64 @@ func (l *linker) form(root Value) (out *Node) {
 		}
 	}
 
-	return
+	return out
 }
 
-// Link gives the program whose entry applies the module's value to the input.
-func Link(m *Module) (p *Program, err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			bad, ok := r.(badModule)
-			if !ok {
-				panic(r)
-			}
+// link gives the program of the lift stage's output, and the line of each of its definitions, as the output has them: a file's number times lineFiles, and the line.
+func link(v machine.Value) (p *machine.Program, lines []int, err error) {
+	defer recoverShape(&err)
 
-			err = fmt.Errorf("%s", bad.msg)
+	top := fieldsOf(v, 3)
+	defs := listOf(top[2])
+
+	if count := numberOf(top[1]); count != len(defs) {
+		shapef("%d definitions are %d", count, len(defs))
+	}
+
+	l := &linker{
+		defs: make([]*machine.Def, len(defs)),
+	}
+	bodies := make([]machine.Value, len(defs))
+	lines = make([]int, len(defs)+1)
+
+	for _, d := range defs {
+		// (number, arity, line, body)
+		f := fieldsOf(d, 4)
+		i := numberOf(f[0])
+
+		if i >= len(defs) || l.defs[i] != nil {
+			shapef("definition %d is past the table, or twice in it", i)
 		}
-	}()
 
-	l := &linker{}
-
-	for i, d := range m.defs {
-		def := NewDef(i, d.arity, nil)
-		def.Line = d.line
-		l.defs = append(l.defs, def)
+		l.defs[i] = machine.NewDef(i, numberOf(f[1]))
+		lines[i], bodies[i] = numberOf(f[2]), f[3]
 	}
 
-	for i, d := range m.defs {
-		if err := l.defs[i].setBody(l.form(d.body)); err != nil {
-			return nil, err
+	for i, d := range l.defs {
+		if err := d.SetBody(l.form(bodies[i])); err != nil {
+			return nil, nil, err
 		}
 	}
 
-	export := l.global(m.Export)
-	entry := NewDef(len(l.defs), 1, nil)
+	entry := machine.NewDef(len(l.defs), 1)
 
-	if err := entry.setBody(callOf(export, {
-		Op: OpArg,
-	})); err != nil {
-		return nil, err
+	if err := entry.SetBody({
+		Op: machine.OpCall,
+		Kids: {
+			{
+				Op: machine.OpGlobal,
+				Def: l.def(numberOf(top[0])),
+			},
+			{
+				Op: machine.OpLocal,
+			},
+		},
+	}); err != nil {
+		return nil, nil, err
 	}
-
-	l.defs = append(l.defs, entry)
 
 	return {
-		Defs: l.defs,
+		Defs: append(l.defs, entry),
 		Entry: entry.Index,
-	}, nil
+	}, lines, nil
 }

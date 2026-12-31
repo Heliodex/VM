@@ -158,7 +158,7 @@ test h == 2
 	}
 
 	for i, test := range c.Tests {
-		if o := c.Test(i); !Passed(o) {
+		if o, _, _ := c.RunTest(i); !Passed(o) {
 			t.Errorf("line %d: %s %s", test.Line, o.Status, o.Message)
 		}
 	}

@@ -46,7 +46,7 @@ func TestStrPatternRefusals(t *testing.T) {
 
 	t.Parallel()
 
-	stages, err := L3Stages()
+	stages, err := SeedStages()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestStrPatternRefusals(t *testing.T) {
 		`"ab" => 1` + "\n\t\t" + `'a' :. 'b' :. "" => 2`: "never reached",
 		`"a" .. _ | "ab" => 1`: "this alternative is never reached",
 	} {
-		if _, err := CompileL3(stages, files({
+		if _, err := Compile(stages, files({
 			"a.l3": head + "\t\t" + arm + rest,
 		}), "a.l3"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, not %q", arm, err, want)
@@ -119,7 +119,7 @@ func TestStrPatternRefusals(t *testing.T) {
 		// The head of a character of each width.
 		"f : Str -> Int\nf s =\n\tmatch s\n\t\tc :. \"\" => c\n\t\t_ => -1\ntest f \"\\0\" == 0 and f \"é\" == 233 and f \"€\" == 8364 and f \"😀\" == 128512 and f \"ab\" == -1\n": "",
 	} {
-		c, err := CompileL3(stages, files({
+		c, err := Compile(stages, files({
 			"a.l3": src,
 		}), "a.l3")
 
@@ -137,7 +137,7 @@ func TestStrPatternRefusals(t *testing.T) {
 		}
 
 		for i, test := range c.Tests {
-			if o := c.Test(i); !Passed(o) {
+			if o, _, _ := c.RunTest(i); !Passed(o) {
 				t.Errorf("%q: line %d: %s %s", src, test.Line, o.Status, o.Message)
 			}
 		}
@@ -337,7 +337,7 @@ func TestStrPatternsRandom(t *testing.T) {
 		trials = 20_000
 	}
 
-	stages, err := L3Stages()
+	stages, err := SeedStages()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -479,7 +479,7 @@ func TestStrPatternsRandom(t *testing.T) {
 
 			return arm < 0
 		})
-		c, err := CompileL3(stages, files({
+		c, err := Compile(stages, files({
 			"a.l3": text,
 		}), "a.l3")
 
@@ -523,8 +523,8 @@ func TestStrPatternsRandom(t *testing.T) {
 			arm, got := takes(s)
 			want := strings.Join(append([]string{fmt.Sprint(arm)}, got...), "|")
 
-			if o, err := c.Main([]byte(string(s))); err != nil || o.Status != "value" || pipeText(o.Value) != want {
-				t.Fatalf("trial %d on %q: %v %s %s %q, not %q\n%s", trial, string(s), err, o.Status, o.Message, pipeText(o.Value), want, src.String())
+			if o, err := c.Main([]byte(string(s))); err != nil || o.Status != "value" || textOf(o.Value) != want {
+				t.Fatalf("trial %d on %q: %v %s %s %q, not %q\n%s", trial, string(s), err, o.Status, o.Message, textOf(o.Value), want, src.String())
 			}
 		}
 	}

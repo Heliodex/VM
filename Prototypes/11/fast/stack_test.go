@@ -1,7 +1,7 @@
 package fast
 
 import (
-	"fmt"
+	"proto11/fast/machine"
 	"strings"
 	"testing"
 )
@@ -21,84 +21,8 @@ pub main : Str -> Str
 main _ = str.show_int (sum (upTo 1000000 []))
 `
 
-// Values and forms a million deep: comparing them, taking them as keys, writing and reading them crash nothing.
-func TestMillionDeep(t *testing.T) {
-	const depth = 1_000_000
-
-	t.Parallel()
-
-	// Deep in the heads of its lists and in the values of its constructors.
-	deep := func(last Value) Value {
-		v := last
-
-		for i := range depth {
-			if i%2 == 0 {
-				v = &Cell{
-					Head: v,
-					Tail: NIL,
-				}
-			} else {
-				v = ctor(1, v)
-			}
-		}
-
-		return v
-	}
-	a, b, c := deep(Small(1)), deep(Small(1)), deep(Small(2))
-
-	if same, msg := deepEqual(a, b); !same || msg != "" {
-		t.Error("not equal", msg)
-	}
-
-	if same, _ := deepEqual(a, c); same {
-		t.Error("equal")
-	}
-
-	if !isKey(a) || before(a, b) || before(b, a) || !before(a, c) {
-		t.Error("keys")
-	}
-
-	var nested Value = Small(1)
-
-	for range depth {
-		nested = (*Map)(nil).Put(Small(0), nested)
-	}
-
-	if same, msg := deepEqual(nested, nested); !same {
-		t.Error("maps", msg)
-	}
-
-	bytes, err := EncodeValue(a)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	back, err := DecodeValue(bytes)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if same, _ := deepEqual(a, back); !same {
-		t.Error("read back another value")
-	}
-
-	// A body of forms as deep: the sum of a million ones.
-	body := lit(Small(0))
-
-	for range depth {
-		body = op(0, body, lit(Small(1)))
-	}
-
-	d := table(1)
-	d[0].Body = body
-
-	if out := runTable(t, d, NIL); out.Status != "value" || fmt.Sprint(out.Value) != fmt.Sprint(depth) {
-		t.Error(out.Status, out.Message, out.Value)
-	}
-}
-
 // compiledMain compiles a program and runs its main on a text.
-func compiledMain(t *testing.T, source, input string) Outcome {
+func compiledMain(t *testing.T, source, input string) machine.Outcome {
 	t.Helper()
 
 	c, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
@@ -120,7 +44,7 @@ func TestDeepRecursion(t *testing.T) {
 
 	if o := compiledMain(t, deepSum, ""); o.Status != "value" {
 		t.Fatal(o.Status, o.Message)
-	} else if text, _ := L3Output(o.Value); text != "500000500000" {
+	} else if text, _ := Output(o.Value); text != "500000500000" {
 		t.Error(text)
 	}
 
@@ -128,7 +52,7 @@ func TestDeepRecursion(t *testing.T) {
 
 	if o := compiledMain(t, "pub main : Str -> Str\nmain s = s .. s\n", long); o.Status != "value" {
 		t.Fatal(o.Status, o.Message)
-	} else if text, _ := L3Output(o.Value); text != long+long {
+	} else if text, _ := Output(o.Value); text != long+long {
 		t.Error(len(text))
 	}
 }
@@ -137,11 +61,11 @@ func TestDeepRecursion(t *testing.T) {
 func smallStack(t *testing.T, bytes int64) {
 	t.Helper()
 
-	was := StackLimit
-	StackLimit = bytes
+	was := machine.StackLimit
+	machine.StackLimit = bytes
 
 	t.Cleanup(func() {
-		StackLimit = was
+		machine.StackLimit = was
 	})
 }
 

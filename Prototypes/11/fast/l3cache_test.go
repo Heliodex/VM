@@ -29,7 +29,7 @@ func TestL3Cache(t *testing.T) {
 	run := func(step string, cache *Cache, cached bool, parsed int, pass bool) {
 		t.Helper()
 
-		c, err := CompileL3Cached(cache, compiler, load, "main.l3")
+		c, err := CompileCached(cache, compiler, load, "main.l3")
 		if err != nil {
 			t.Fatalf("%s: %v", step, err)
 		}
@@ -38,7 +38,7 @@ func TestL3Cache(t *testing.T) {
 			t.Errorf("%s: cached %v and %d files parsed, want %v and %d", step, c.Cached, c.Parsed, cached, parsed)
 		}
 
-		if o := c.Test(0); Passed(o) != pass {
+		if o, _, _ := c.RunTest(0); Passed(o) != pass {
 			t.Errorf("%s: %s %v, want a pass: %v", step, o.Status, o.Value, pass)
 		}
 	}
@@ -63,26 +63,26 @@ func TestL3Cache(t *testing.T) {
 
 	// The type of a used file changes: the file that uses it is checked again, and refused, as it is every time.
 	files["leaf.l3"] = "pub base : Str\nbase = \"a\"\n"
-	_, plain := CompileL3Cached(nil, compiler, load, "main.l3")
+	_, plain := CompileCached(nil, compiler, load, "main.l3")
 
 	for range 2 {
-		if _, err := CompileL3Cached(cache, compiler, load, "main.l3"); err == nil || plain == nil || err.Error() != plain.Error() {
+		if _, err := CompileCached(cache, compiler, load, "main.l3"); err == nil || plain == nil || err.Error() != plain.Error() {
 			t.Errorf("a type: %v, want %v", err, plain)
 		}
 	}
 
 	delete(files, "leaf.l3")
 
-	if _, err := CompileL3Cached(cache, compiler, load, "main.l3"); err == nil {
+	if _, err := CompileCached(cache, compiler, load, "main.l3"); err == nil {
 		t.Error("a file that is gone: no error")
 	}
 
 	files["leaf.l3"] = "pub base : Int\nbase = 1\n"
 	// A file may not have a library file's name, however much is kept.
 	files["prelude.l3"] = "pub x : Int\nx = 1\n"
-	_, plain = CompileL3Cached(nil, compiler, load, "main.l3")
+	_, plain = CompileCached(nil, compiler, load, "main.l3")
 
-	if _, err := CompileL3Cached(cache, compiler, load, "main.l3"); err == nil != (plain == nil) {
+	if _, err := CompileCached(cache, compiler, load, "main.l3"); err == nil != (plain == nil) {
 		t.Errorf("a library name: %v, want %v", err, plain)
 	}
 
@@ -151,9 +151,9 @@ func TestL3Cache(t *testing.T) {
 	for range 8 {
 		wait.Go(func() {
 			for range 3 {
-				if c, err := CompileL3Cached(shared, compiler, load, "main.l3"); err != nil {
+				if c, err := CompileCached(shared, compiler, load, "main.l3"); err != nil {
 					t.Error(err)
-				} else if o := c.Test(0); o.Status != "value" || Passed(o) {
+				} else if o, _, _ := c.RunTest(0); o.Status != "value" || Passed(o) {
 					t.Errorf("at once: %s %v", o.Status, o.Value)
 				}
 			}

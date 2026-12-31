@@ -131,13 +131,13 @@ func TestMeasure(t *testing.T) {
 		t.Skip("set P11_MEASURE=1")
 	}
 
-	stages, err := L3Stages()
+	stages, err := SeedStages()
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	measure(t, "self-compile", func() error {
-		_, err := l3SelfSeed(stages, l3Compiler)
+		_, err := selfSeed(stages, l3Compiler)
 
 		return err
 	})
@@ -155,7 +155,7 @@ func TestMeasure(t *testing.T) {
 			input: jsonInput(),
 		},
 	} {
-		c, err := CompileL3(stages, FileLoader(l3Programs), p.name+".l3")
+		c, err := Compile(stages, FileLoader(l3Programs), p.name+".l3")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -167,7 +167,7 @@ func TestMeasure(t *testing.T) {
 			}
 
 			if err == nil {
-				if text, failed := L3Output(o.Value); failed {
+				if text, failed := Output(o.Value); failed {
 					err = fmt.Errorf("the program failed: %s", text)
 				}
 			}

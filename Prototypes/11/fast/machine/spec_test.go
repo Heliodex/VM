@@ -1,4 +1,4 @@
-package fast
+package machine
 
 import (
 	"bytes"
@@ -18,19 +18,19 @@ func TestSpecExamples(t *testing.T) {
 		{
 			name: "sum",
 			hex: "00 01 01 04 06 06 01 00 07 00 00 00 00 06 00 08 00 01 00 03 01 02 00 08 01 01 00 00",
-			in: listOf({Small(1), Small(2), Small(3)}),
+			in: ListOf(Small(1), Small(2), Small(3)),
 			want: Small(6),
 		},
 		{
 			name: "switch",
 			hex: "00 01 01 09 08 00 01 00 01 00 06 02 08 01 01 00 00 00 02 00 00 00 00",
-			in: block({Small(0), Small(21)}),
+			in: BlockOf(Small(0), Small(21)),
 			want: Small(42),
 		},
 		{
 			name: "lookup",
 			hex: "00 01 01 05 06 08 06 07 00 02 01 61 00 00 04 0b 01 01 00 02 01 61 06 00 01 02 00 00 01 00 00 00 00",
-			in: NIL,
+			in: Nil,
 			want: Small(5),
 		},
 	} {
@@ -44,12 +44,12 @@ func TestSpecExamples(t *testing.T) {
 			t.Fatal(c.name, err)
 		}
 
-		if o := Run(p, c.in); o.Status != "value" || o.Value != c.want {
+		if o := Run(p, nil, c.in); o.Status != "value" || o.Value != c.want {
 			t.Errorf("%s: %s %v %s", c.name, o.Status, o.Value, o.Message)
 		}
 
-		if again, err := EncodeProgram(p); err != nil || !bytes.Equal(again, b) {
-			t.Errorf("%s: written as % x, %v", c.name, again, err)
+		if again := EncodeProgram(p); !bytes.Equal(again, b) {
+			t.Errorf("%s: written as % x", c.name, again)
 		}
 	}
 }

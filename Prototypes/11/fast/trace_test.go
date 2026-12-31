@@ -38,13 +38,12 @@ func TestAt(t *testing.T) {
 				compiled.Limit = TestLimit
 			}
 
-			out := compiled.Test(0)
+			out, _, _ := compiled.RunTest(0)
 
 			var lines []int
 
-			for _, d := range out.At {
-				_, line := compiled.Place(d)
-				lines = append(lines, line)
+			for _, p := range compiled.Places(out) {
+				lines = append(lines, p.Line)
 			}
 
 			for _, line := range c.lines {

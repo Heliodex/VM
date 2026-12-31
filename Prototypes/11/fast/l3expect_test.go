@@ -1,6 +1,7 @@
 package fast
 
 import (
+	"proto11/fast/machine"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -92,32 +93,32 @@ func l3Loader(text string) Loader {
 func TestL3BuiltInOfThisFile(t *testing.T) {
 	t.Parallel()
 
-	stages, err := L3Stages()
+	stages, err := SeedStages()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	b := &l3Build{
-		stages: L3Stages,
+	b := &build{
+		stages: SeedStages,
 		load: l3Loader("byte_at : Int\nbyte_at = 1\n"),
 		done: {},
 	}
 
-	if _, err := b.fileUnits("a.l3"); err != nil {
+	if _, err := b.loadAll("a.l3"); err != nil {
 		t.Fatal(err)
 	}
 
-	b.units[len(b.units)-1].path = "str"
-	b.units[len(b.units)-1].std = true
-	units := make([]Value, len(b.units))
+	units := make([]machine.Value, len(b.units))
 
 	for i, u := range b.units {
-		if units[i], err = u.value(); err != nil {
-			t.Fatal(err)
+		if i == len(b.units)-1 {
+			u.path, u.std = "str", true
 		}
+
+		units[i] = record(machine.Bytes(u.path), machine.Bool(u.std), u.decls)
 	}
 
-	if _, err := stageResult(stages, "check", pipeList(units)); err == nil || !strings.Contains(err.Error(), "is a built-in of this file") {
+	if _, err := stageResult(stages, "check", machine.ListOf(units...)); err == nil || !strings.Contains(err.Error(), "is a built-in of this file") {
 		t.Errorf("%v", err)
 	}
 }
@@ -131,7 +132,7 @@ func l3Refusal(err error) string {
 	return "refused: " + err.Error()
 }
 
-func l3Stop(o Outcome) string {
+func l3Stop(o machine.Outcome) string {
 	switch o.Status {
 	case "host_limit", "timeout":
 		return o.Status
@@ -148,7 +149,7 @@ func (c l3Case) outcome(tb testing.TB, cache *Cache) string {
 		load, path = FileLoader(filepath.Dir(c.File)), filepath.Base(c.File)
 	}
 
-	compiled, err := CompileL3Cached(cache, nil, load, path)
+	compiled, err := CompileCached(cache, nil, load, path)
 	if err != nil {
 		return l3Refusal(err)
 	}
@@ -197,19 +198,19 @@ func (c l3Case) outcome(tb testing.TB, cache *Cache) string {
 		case o.Status != "value":
 			out = append(out, "main stops: "+l3Stop(o))
 		default:
-			text, failed := L3Output(o.Value)
+			text, failed := Output(o.Value)
 			out = append(out, fmt.Sprintf("main: %q, failed %v", text, failed))
 		}
 	}
 
 	if strings.Contains(c.Src, "\npub obs : Int -> ") {
-		stages, err := L3Stages()
+		stages, err := SeedStages()
 		if err != nil {
 			tb.Error(err)
 			return ""
 		}
 
-		p, err := l3Entry(stages, load, path, "obs")
+		p, err := entryProgram(stages, load, path, "obs")
 		if err != nil {
 			return l3Refusal(err)
 		}
@@ -218,12 +219,10 @@ func (c l3Case) outcome(tb testing.TB, cache *Cache) string {
 
 		defer stop()
 
-		if o := runMachine(p, late, func(r *runState) Value {
-			return r.eval(p.Defs[p.Entry].Body, {Small(0)})
-		}); o.Status != "value" {
+		if o := machine.Run(p, late, machine.Small(0)); o.Status != "value" {
 			out = append(out, "obs stops: "+l3Stop(o))
 		} else {
-			out = append(out, "obs: "+FormatValue(o.Value))
+			out = append(out, "obs: "+formatValue(o.Value))
 		}
 	}
 

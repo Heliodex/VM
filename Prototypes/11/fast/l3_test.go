@@ -8,15 +8,15 @@ import (
 
 const l3Programs = "../l3/programs/"
 
-func compileL3(t *testing.T, load Loader, path string) (*L3Compiled, error) {
+func compileL3(t *testing.T, load Loader, path string) (*Compiled, error) {
 	t.Helper()
 
-	stages, err := L3Stages()
+	stages, err := SeedStages()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return CompileL3(stages, load, path)
+	return Compile(stages, load, path)
 }
 
 // Every test of every L3 program passes. The programs are the files at the top of the folder, which is their root.
@@ -50,7 +50,7 @@ func TestL3Programs(t *testing.T) {
 			}
 
 			for i, test := range c.Tests {
-				if o := c.Test(i); !Passed(o) {
+				if o, _, _ := c.RunTest(i); !Passed(o) {
 					t.Errorf("line %d: the test does not pass: %s %s", test.Line, o.Status, o.Message)
 				}
 			}

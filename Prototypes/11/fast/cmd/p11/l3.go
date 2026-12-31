@@ -24,13 +24,13 @@ func runL3(root, name string, args []string, stdin bool, limit time.Duration, ca
 
 	load := fast.FileLoader(root)
 
-	c, err := fast.CompileL3Cached(cache, id, load, name)
+	c, err := fast.CompileCached(cache, id, load, name)
 	if err != nil {
 		fail(err)
 	}
 
 	c.Limit = limit
-	places := func(at []fast.L3Place) {
+	places := func(at []fast.Place) {
 		for _, p := range at {
 			text, ok := load(p.File)
 			if lines := strings.Split(text, "\n"); ok && p.Line > 0 && p.Line <= len(lines) {
@@ -60,21 +60,11 @@ func runL3(root, name string, args []string, stdin bool, limit time.Duration, ca
 		if o.Status != "value" {
 			fmt.Fprintln(os.Stderr, "p11:", o.Status, o.Message)
 
-			var at []fast.L3Place
-
-			for _, def := range o.At {
-				file, line := c.Place(def)
-				at = append(at, {
-					File: file,
-					Line: line,
-				})
-			}
-
-			places(at)
+			places(c.Places(o))
 			os.Exit(1)
 		}
 
-		text, failed := fast.L3Output(o.Value)
+		text, failed := fast.Output(o.Value)
 		if failed {
 			fmt.Fprintln(os.Stderr, "p11: the program failed:", text)
 			os.Exit(1)
