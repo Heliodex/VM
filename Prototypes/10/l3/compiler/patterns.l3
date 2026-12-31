@@ -73,10 +73,18 @@ applied : [tok.Tok] -> Result (ast.Pat, Bool, [tok.Tok]) Str
 applied ts =
 	match ts
 		tok.Tok { kind = tok.KdUpper n, at } :: more => constructed "" n more at
+		tok.Tok { kind = tok.KdName w, at } :: tok.Tok { kind = tok.KdSym "+", at = plus } :: more => successor w at plus more
 		tok.Tok { kind = tok.KdName m, at } :: tok.Tok { kind = tok.KdSym ".", spaced = False } :: tok.Tok { kind = tok.KdUpper n, spaced = False } :: more => constructed m n more at
 		_ =>
 			let (p, rest) = atom ts ?
 			Ok (p, True, rest)
+
+; name + 1, after its +. It takes brackets where a constructor with values does.
+successor : Str -> Int -> Int -> [tok.Tok] -> Result (ast.Pat, Bool, [tok.Tok]) Str
+successor name at plus ts =
+	match ts
+		tok.Tok { kind = tok.KdInt 1 } :: rest => Ok (ast.PSucc (if name == "_" then ast.PAny at else ast.PVar name at) at, False, rest)
+		_ => stream.errorAt plus "the only patterns with a + are name + 1 and _ + 1"
 
 constructed : Str -> Str -> [tok.Tok] -> Int -> Result (ast.Pat, Bool, [tok.Tok]) Str
 constructed m n ts at =

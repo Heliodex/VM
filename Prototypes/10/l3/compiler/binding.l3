@@ -49,6 +49,12 @@ check ctx st p want names =
 		ast.PNum n pos =>
 			unify.literal ctx @st n pos want ?
 			Ok (core.CNum n, st, names)
+		ast.PSucc inner pos =>
+			if unify.numberName st want == "Natural" then
+				let c = check ctx @st inner want @names ?
+				Ok (core.CSucc c, st, names)
+			else
+				env.errAt ctx pos `name + 1 matches only what is known to be a Natural, and this is {state.render st want False}`
 		ast.PChar n pos =>
 			unify.expect ctx @st pos ty.tInt want ?
 			Ok (core.CNum n, st, names)
@@ -185,6 +191,7 @@ position p =
 		ast.PVar _ at | ast.PNum _ at | ast.PChar _ at | ast.PText _ at | ast.PTuple _ at | ast.PList _ at | ast.PAlt _ at => at
 		ast.PConsP _ _ at | ast.PAs _ _ at => at
 		ast.PCtor _ _ _ at | ast.PRecord _ _ _ at => at
+		ast.PSucc _ at => at
 
 ; The names a pattern binds, and where, in the order they are bound.
 pub binders : ast.Pat -> [(Str, Int)]
@@ -192,6 +199,7 @@ binders p =
 	match p
 		ast.PVar name pos => [(name, pos)]
 		ast.PAs inner name pos => binders inner ++ [(name, pos)]
+		ast.PSucc inner _ => binders inner
 		ast.PTuple items _ | ast.PList items _ | ast.PAlt items _ => bindersOf items
 		ast.PConsP h t _ => bindersOf [h, t]
 		ast.PCtor _ _ args _ => bindersOf args

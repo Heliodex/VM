@@ -1,6 +1,5 @@
 ; The sign types are Ints when run. main reads a number and shows what the checked ways in make of it.
 use int
-use option
 use map
 use str
 
@@ -14,11 +13,22 @@ succ : Natural -> Positive
 succ n = n + 1
 
 count : Natural -> Natural -> Natural
-count n acc = if n == 0 then acc else count (lower n) (acc + 1)
+count n acc =
+	match n
+		0 => acc
+		before + 1 => count before (acc + 1)
 
-lower : Natural -> Natural
-lower n = option.or_else 0 (int.natural (n - 1))
+; The pattern inside others, with as, among alternatives and after is.
+halves : (Natural, [Natural]) -> Int
+halves pair =
+	match pair
+		(0, [] | 0 :: _) => 0
+		(0, ((below + 1) as whole) :: _) => int.value whole * 100 + int.value below
+		(_ + 1, (_ + 1) :: _) => 1
+		(a + 1, 0 :: _ | []) => int.value a
 
+test halves (0, []) == 0 and halves (0, [5]) == 504 and halves (3, []) == 2 and halves (3, [0]) == 2 and halves (1, [1]) == 1
+test count 3 0 is _ + 1 and count 0 0 is not _ + 1
 signs : Int -> Str
 signs n =
 	let non = if int.non_zero n is None then "0" else "n"

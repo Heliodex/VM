@@ -265,7 +265,7 @@ if token is Name _ | Number _ then ... else ...
 - It is one of the comparisons: looser than `|>` and the arithmetic, tighter than `and` and `or`, and it does not chain with another comparison or another `is`.
 - The pattern is a whole pattern, alternatives and all: `x is 1 | 2 and y` is `(x is 1 | 2) and y`. A constructor's values go with it, so `x is Some _` needs no brackets.
 - `value is not pattern` is `not (value is pattern)`. The whole pattern is negated, alternatives and all: `x is not "(" | "["` is `True` when `x` is neither. It binds nothing either, is the same comparison in precedence and in not chaining, and has space on both sides. `not` is no keyword: after `is` it can be nothing else, since no pattern is a name there.
-- The pattern **binds no names**: only `_`, `~`, numbers, strings, constructors, lists, tuples, records with such parts, and alternatives of these. A name, or `as`, is an error. To compare with a value, use `==`.
+- The pattern **binds no names**: only `_`, `~`, numbers, `_ + 1`, strings, constructors, lists, tuples, records with such parts, and alternatives of these. A name, or `as`, is an error. To compare with a value, use `==`.
 - As with any comparison, application binds tighter, so `not x is None` would be `(not x) is None`, which is rarely meant. It is an **error**, and so is `not x is not None`: write `x is not None` (or `not (x is None)`) to negate the test, or `(not x) is None` to test what `not` gives.
 - `is` is a keyword, so nothing can be named `is`.
 
@@ -390,6 +390,19 @@ A number written beside an operator may be taken as any type that its value allo
 
 **What the checker knows.** It reads an expression left to right, and a type it has not found yet it takes to be `Int`, or `NonZero` for a divisor. So the parameters of a lambda that is given before the list it works on are `Int`s: `list.map (\x -> x * 2) sizes` is refused for `sizes : [Positive]`; give the function a signature. A number on the left of a comparison is read after the right side. Elsewhere it is not: `[p, 0]` is a `[Positive]`, but `[0, p]` is an error.
 
+**One less.** `name + 1` and `_ + 1` are patterns that match a `Natural` above 0, and bind what is one less, a `Natural`. So two arms cover every `Natural`:
+
+```
+match n
+	0 => acc
+	before + 1 => count before (acc + 1)
+```
+
+- The value matched must be known to be a `Natural`: on an `Int`, a `Positive`, a `NonZero` or a type not yet found it is an error.
+- Only a name or `_`, and only the number `1`. As the `+` is an operator it has a space on each side.
+- It goes where other patterns go: in tuples, lists and constructors, among alternatives, and `_ + 1` after `is`, which binds no names. Like a constructor with values it takes brackets before `as` (`(m + 1) as n`) and as a constructor's value (`Some (m + 1)`).
+- Coverage counts it as every number above 0, so after `0` and `_ + 1` nothing is left, and a `1` after `_ + 1` is never reached.
+
 **Comparisons, patterns and keys.** `==`, `<` and the like take two of one type, never an `Int` and a sign type. A number in a pattern must be a value of the type: `0` cannot be matched in a `Positive`, and `x > 0` or `z != 0` is an error where `0` is not a value of the type. All three can be ordered and be map keys.
 
 **Conversions** are written out (`int`):
@@ -440,7 +453,7 @@ match (word, rest)
 	(_, _) => done
 ```
 
-- `match` patterns: `_`, `~`, a name, a number, a string, a tuple, a list `[]`, `[a, b]` or `h :: t`, a constructor, a record `Point { x, y = 0 }` (fields may be left out), and `p | q | …`, which matches if any alternative does. Every name bound by one alternative must be bound by all of them, with the same type: `Square s | Circle s` is allowed, `Rect w h | Circle w` is not, since `h` is missing from the second.
+- `match` patterns: `_`, `~`, a name, a number, a string, a tuple, a list `[]`, `[a, b]` or `h :: t`, a constructor, a record `Point { x, y = 0 }` (fields may be left out), `name + 1` or `_ + 1` on a `Natural` (Sign types), and `p | q | …`, which matches if any alternative does. Every name bound by one alternative must be bound by all of them, with the same type: `Square s | Circle s` is allowed, `Rect w h | Circle w` is not, since `h` is missing from the second.
 - The alternatives of an arm's pattern may be split over lines, each new line starting with `|`:
 
 ```

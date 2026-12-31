@@ -27,6 +27,10 @@ func TestL3Signs(t *testing.T) {
 		{"[Int]", "list.map int.value [p, p]"},
 		{"Bool", "match n\n\t\t0 => True\n\t\t1 | 2 => False\n\t\t_ => n is 3"},
 		{"Bool", "i is -1 or z is -1 or p is 1"},
+		{"Natural", "match n\n\t\t0 => 0\n\t\tm + 1 => m"},
+		{"Bool", "match n\n\t\t0 => True\n\t\t1 => True\n\t\t_ + 1 => False"},
+		{"Bool", "match n\n\t\t_ + 1 | 0 => True"},
+		{"Bool", "n is _ + 1"},
 		{"Int", "'a' + i"}, {"Positive", "if i > 0 then 1 else p"},
 	} {
 		use := ""
@@ -77,6 +81,23 @@ func TestL3Signs(t *testing.T) {
 		{"Bool", "n is -1", "-1 is not a Natural"},
 		{"Bool", "p is 'a'", "expected Positive, but this is Int"},
 		{"Int", "p + \"a\"", "expected Int, but this is Str"},
+		{"Bool", "i is _ + 1", "matches only what is known to be a Natural, and this is Int"},
+		{"Bool", "p is _ + 1", "this is Positive"},
+		{"Bool", "z is _ + 1", "this is NonZero"},
+		{"Bool", "\"a\" is _ + 1", "this is Str"},
+		{"Bool", "n is _ + 2", "the only patterns with a + are"},
+		{"Bool", "n is _ + 0", "the only patterns with a + are"},
+		{"Bool", "n is _+ 1", "space"},
+		{"Bool", "n is _ +1", "space"},
+		{"Bool", "n is m + 1", "binds"},
+		{"Bool", "match n\n\t\tm + 1 => True", "0"},
+		{"Bool", "match n\n\t\t0 => True", "_"},
+		{"Bool", "match n\n\t\t0 => True\n\t\t1 => True", "_"},
+		{"Bool", "match n\n\t\t_ + 1 => True\n\t\t1 => False\n\t\t0 => False", "reached"},
+		{"Bool", "match n\n\t\t0 => True\n\t\t_ + 1 => True\n\t\t_ => False", "reached"},
+		{"Bool", "match n\n\t\t0 => True\n\t\tm + 1 as k => m == k", "as"},
+		{"Bool", "match n\n\t\t0 => True\n\t\t(_ + 1) + 1 => False", "+"},
+		{"Bool", "let m + 1 = n\n\tm == 0", "0"},
 	} {
 		use := ""
 		if strings.Contains(c.expr, "int.") {
@@ -98,6 +119,47 @@ func TestL3Signs(t *testing.T) {
 		_, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v", source, err)
+		}
+	}
+}
+
+// name + 1 matches a Natural above 0 and binds what is one less, wherever the pattern is.
+func TestL3Predecessor(t *testing.T) {
+	t.Parallel()
+
+	const head = `count : Natural -> Natural -> Natural
+count n acc =
+	match n
+		0 => acc
+		before + 1 => count before (acc + 1)
+
+pick : (Natural, [Natural]) -> Int
+pick pair =
+	match pair
+		(0, [] | 0 :: _) => 0
+		(0, ((below + 1) as whole) :: _) => int.value whole * 100 + int.value below
+		(_ + 1, (_ + 1) :: _) => 1
+		(a + 1, 0 :: _ | []) => int.value a
+
+`
+
+	cases := []string{
+		"count 100000 0 == 100000",
+		"pick (0, []) == 0 and pick (0, [0]) == 0 and pick (0, [5]) == 504",
+		"pick (3, []) == 2 and pick (3, [0]) == 2 and pick (1, [1]) == 1",
+		"count 3 0 is _ + 1 and count 0 0 is not _ + 1",
+	}
+
+	text := "use int\n" + head
+	for _, c := range cases {
+		text += "test " + c + "\n"
+	}
+
+	got := failures(t, text)
+
+	for i, c := range cases {
+		if got[i] != "pass" {
+			t.Errorf("%s: %q", c, got[i])
 		}
 	}
 }

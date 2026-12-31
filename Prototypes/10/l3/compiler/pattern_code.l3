@@ -48,6 +48,8 @@ matches p at =
 	match p
 		core.CAny | core.CBind _ => Always
 		core.CNum n => When (tree.eq at (tree.II n))
+		; A Natural that is not 0.
+		core.CSucc q => both (When (tree.IIf (tree.eq at (tree.II 0)) (tree.II 0) (tree.II 1))) (matches q at)
 		core.CText s => When (tree.eq at (tree.strI s))
 		core.CBool b => When (if b != 0 then at else tree.IIf at (tree.II 0) (tree.II 1))
 		core.CNil => When (tree.eq at tree.INil)
@@ -104,6 +106,7 @@ binds p at =
 	match p
 		core.CBind id => [(id, at)]
 		core.CAs inner id => (id, at) :: binds inner at
+		core.CSucc q => binds q (tree.IPrim 1 [at, tree.II 1])
 		core.CConsP h t => binds h (tree.headI at) ++ binds t (tree.tailI at)
 		core.CProd ps => fieldBinds ps at 0 (list.length ps)
 		core.CTag _ _ ps => fieldBinds ps (tree.payI at) 0 (list.length ps)

@@ -139,6 +139,8 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 
 56. **Properties.** *Chosen:* the values of a sign type are those of `Int` with what is not of the type taken out: negatives are turned round and `0` becomes `1`.
 
+59. **One less.** *Resolved:* the user decided on the pattern `name + 1` or `_ + 1`, which matches a `Natural` above 0 and binds what is one less as a `Natural`, only with the number `1` and with spaces as for an operator (SPEC.md section 5). *Chosen:* only where the value is known to be a `Natural`, not a `Positive`, a `NonZero`, an `Int` or a type not yet found; it takes brackets where a constructor with values does, before `as` and as a constructor's value; `h + 1 :: t` is `(h + 1) :: t`; after `is` only `_ + 1`, as `is` binds nothing.
+
 ## Constants
 
 57. **`const`.** *Resolved:* the user decided on `const name = number` and `pub const`, at the top level only, the right side one integer literal, negative or not; each use typed on its own, as if the number were written there; `const` a keyword; no shadowing, unused is an error, and `pub` and file prefixes as for definitions (SPEC.md section 5).

@@ -20,6 +20,8 @@ pub(all) type Pat =
 	| PRecord Str Str [(Str, Pat, Int)] Int
 	| PAlt [Pat] Int
 	| PAs Pat Str Int
+	; name + 1 or _ + 1: a Natural above 0, and what is one less.
+	| PSucc Pat Int
 
 pub(all) type Expr =
 	| XInt Int Int

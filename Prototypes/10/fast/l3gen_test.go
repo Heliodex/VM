@@ -188,7 +188,9 @@ func (g l3Generator) pattern(depth int) string {
 
 	next := func() string { return g.pattern(depth + 1) }
 
-	switch g.r.IntN(14) {
+	switch g.r.IntN(15) {
+	case 14:
+		return g.pick("x", "_", "w", "1", "(x)") + g.pick(" + 1", " + 1", " + 1", " + 2", "+1", " + x")
 	case 12:
 		return "(" + next() + ") as " + g.pick("w", "_", "x")
 	case 13:
@@ -384,7 +386,7 @@ var l3Records = map[string]string{
 // The values of each constructor of the types of ast.l3, in order: i is an Int, s a Str, a name of a type, [x] a list and (x y) a tuple; o is an Option, which is carried as it is.
 var l3Syntax = map[string][]string{
 	"Syn": {"s i", "s s [Syn] i", "Syn i", "[Syn] i", "Syn Syn i"},
-	"Pat": {"i", "s i", "i i", "i i", "s i", "[Pat] i", "[Pat] i", "Pat Pat i", "s s [Pat] i", "s s [(s Pat i)] i", "[Pat] i", "Pat s i"},
+	"Pat": {"i", "s i", "i i", "i i", "s i", "[Pat] i", "[Pat] i", "Pat Pat i", "s s [Pat] i", "s s [(s Pat i)] i", "[Pat] i", "Pat s i", "Pat i"},
 	"Expr": {"i i", "i i", "s i", "s i", "s s i", "s s i", "[Expr] i", "[Expr] i", "Expr [Expr] i", "s Expr Expr i", "Expr i", "Expr s i", "s s [(s Expr i)] i", "Expr [(s Expr i)] i", "[Pat] Expr i", "Pat Expr Expr i", "Expr Expr Expr i", "Expr [Arm] i", "Expr Pat i", "s i", "Expr i", "Expr Expr i", "[Expr] i", "[(s Expr i)] i"},
 	"TBody": {"[(s [Syn] i)]", "[(s Syn i)]"},
 	"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i i o", "i s i i"},
@@ -1016,7 +1018,7 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 	}
 
 	if depth < 2 && g.r.IntN(3) == 0 {
-		of := g.pick("Shape", "Option Int", "[Int]", "(Int, Str)", "Bool", "Int", "~", "Result ~ Str")
+		of := g.pick("Shape", "Option Int", "[Int]", "(Int, Str)", "Bool", "Int", "~", "Result ~ Str", "Natural")
 		fmt.Fprintf(&b, "%smatch %s\n", tabs, g.expr(of, 1))
 
 		type arm struct {
@@ -1041,6 +1043,11 @@ func (g *l3Typed) block(t string, indent, depth int) string {
 			arms = []arm{{"True", nil}, {"False", nil}}
 		case "~":
 			arms = []arm{{"~", nil}}
+		case "Natural":
+			arms = []arm{{"0", nil}, {n + " + 1", []string{n, "Natural"}}}
+			if g.r.IntN(3) == 0 {
+				arms = []arm{{"0", nil}, {"1", nil}, {n + " + 1", []string{n, "Natural"}}, {"_ + 1", nil}}
+			}
 		case "Result ~ Str":
 			arms = []arm{{"Ok ~", nil}, {"Err " + n, []string{n, "Str"}}}
 		default:

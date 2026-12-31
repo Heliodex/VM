@@ -54,7 +54,7 @@ walkPat refs p =
 	match p
 		ast.PTuple items _ | ast.PList items _ | ast.PAlt items _ => list.fold walkPat refs items
 		ast.PConsP h t _ => walkPat (walkPat refs h) t
-		ast.PAs inner _ _ => walkPat refs inner
+		ast.PAs inner _ _ | ast.PSucc inner _ => walkPat refs inner
 		ast.PCtor prefix n args _ => list.fold walkPat (constructing refs prefix n False) args
 		ast.PRecord prefix n fields _ => list.fold (\found (field, one, _) -> walkField found (if prefix == "" then `{n}.{field}` else "") one) (constructing refs prefix n False) fields
 		_ => refs

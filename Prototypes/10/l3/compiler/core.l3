@@ -39,6 +39,8 @@ pub(all) type CPat =
 	| CTag Int [(Str, Int, Int)] [CPat]
 	| COr [CPat] [Int]
 	| CAs CPat Int
+	; A Natural above 0; the part is for one less, and is CAny or CBind.
+	| CSucc CPat
 
 ; A type a property's values are made from. Each of its constructors has a name, the types of its values and, for a record, the names of its fields.
 pub(all) type PDef = { key : Str, params : [Str], record : Bool, ctors : [(Str, [T], [Str])] }
