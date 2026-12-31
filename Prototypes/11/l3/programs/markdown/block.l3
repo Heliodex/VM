@@ -1,6 +1,5 @@
 ; Lines to a tree of blocks.
 use list
-use option
 use str
 
 pub(all) type Block =
@@ -19,19 +18,16 @@ indent s n =
 		'\t' :. rest => indent rest (n + 4 - n % 4)
 		_ => (n, s)
 
+spacing : Int -> Bool
+spacing c = c is ' ' | '\t' | '\r'
+
 blank : Str -> Bool
-blank match
-	"" => True
-	(' ' | '\t' | '\r') :. rest => blank rest
-	_ => False
+blank line = str.span spacing line is (_, "")
 
 trimEnd : Str -> Str
-trimEnd s = str.of (list.reverse (dropSpaces (list.reverse (str.chars s)))) |> option.or_else ""
-
-dropSpaces : [Int] -> [Int]
-dropSpaces match
-	(' ' | '\t' | '\r') :: rest => dropSpaces rest
-	other => other
+trimEnd s =
+	let (body, _) = str.span_end spacing s
+	body
 
 ; The line without n leading columns of blank.
 outdent : Int -> Str -> Str
@@ -44,18 +40,19 @@ outdent n s =
 			'\t' :. rest => outdent (n - 4) rest
 			_ => s
 
-hashes : Str -> Int -> Option (Int, Str)
-hashes s n =
-	match s
-		'#' :. rest if n < 6 => hashes rest (n + 1)
-		"" if n > 0 => Some (n, "")
-		' ' :. rest if n > 0 => Some (n, trimEnd rest)
+hashes : Str -> Option (Int, Str)
+hashes s =
+	let (marks, rest) = str.span (\c -> c == '#') s
+	let n = str.length marks
+	match rest
+		"" if 1 <= n <= 6 => Some (n, "")
+		' ' :. title if 1 <= n <= 6 => Some (n, trimEnd title)
 		_ => None
 
 heading : Str -> Option (Int, Str)
 heading line =
 	let (n, s) = indent line 0
-	if n < 4 then hashes s 0 else None
+	if n < 4 then hashes s else None
 
 ; The language of a line that opens a fence.
 fence : Str -> Option Str
@@ -82,11 +79,15 @@ quoted line =
 
 pub type Marker = { ordered : Bool, number : Int, width : Int, body : Str }
 
-numbered : Str -> Int -> Int -> Int -> Option Marker
-numbered s n digits column =
-	match s
-		c :. rest if '0' <= c <= '9' and digits < 9 => numbered rest (n * 10 + c - '0') (digits + 1) column
-		". " .. body if digits > 0 => Some (Marker { ordered = True, number = n, width = column + digits + 2, body })
+numbered : Str -> Int -> Option Marker
+numbered s column =
+	let (digits, rest) = str.span (\c -> '0' <= c <= '9') s
+	let size = str.length digits
+	match str.strip_prefix ". " rest
+		Some body if size <= 9 =>
+			match str.parse_int digits
+				Ok number => Some (Marker { ordered = True, number, width = column + size + 2, body })
+				Err _ => None
 		_ => None
 
 marker : Str -> Option Marker
@@ -97,7 +98,7 @@ marker line =
 	else
 		match s
 			('-' | '*' | '+') :. ' ' :. body => Some (Marker { ordered = False, number = 1, width = n + 2, body })
-			_ => numbered s 0 0 n
+			_ => numbered s n
 
 ; Whether a line ends the paragraph before it.
 interrupts : Str -> Bool

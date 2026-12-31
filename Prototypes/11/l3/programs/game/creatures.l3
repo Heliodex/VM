@@ -98,12 +98,7 @@ gull c world =
 nearestPile : w.Pos -> w.World -> Option w.Pos
 nearestPile from world =
 	let shiny = map.entries world.ground
-		|> list.filter (\e ->
-			let (_, items) = e
-			list.contains w.Item.Shell items)
-		|> list.map (\e ->
-			let (p, _) = e
-			p)
+		|> list.filter_map (\(p, items) -> if list.contains w.Item.Shell items then Some p else None)
 	match list.sort_by (\a b -> distance from a < distance from b) shiny
 		[] => None
 		p :: _ => Some p

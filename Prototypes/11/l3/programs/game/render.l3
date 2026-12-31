@@ -5,12 +5,6 @@ use map
 use str
 use game/world as w
 
-; There is no list.range.
-upTo : Int -> [Int]
-upTo n = if n <= 0 then [] else upTo (n - 1) ++ [n - 1]
-
-test upTo 3 == [0, 1, 2]
-
 glyph : w.World -> w.Pos -> Str
 glyph world p =
 	let creature = list.find (\c -> c.at == p and c.hp != 0) world.creatures
@@ -43,11 +37,11 @@ ground turn p =
 		w.Tile.Stall => "$"
 
 row : w.World -> Int -> Str
-row world y = upTo w.width |> list.map (\x -> glyph world (w.Pos { x, y })) |> str.join ""
+row world y = list.range 0 w.width |> list.map (\x -> glyph world (w.Pos { x, y })) |> str.join ""
 
 pub draw : w.World -> Str
 draw world =
-	let rows = list.map (\y -> row world y) (upTo w.height)
+	let rows = list.map (\y -> row world y) (list.range 0 w.height)
 	let player = world.player
 	let bag = map.entries player.bag
 		|> list.map (\e ->

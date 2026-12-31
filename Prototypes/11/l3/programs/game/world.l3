@@ -116,13 +116,6 @@ count bag item =
 		None => 0
 		Some n => int.as_natural n
 
-; There is no map.remove, so the bag is rebuilt without the item.
-without : Item -> Map Item Positive -> Map Item Positive
-without item bag =
-	list.fold (\m entry ->
-		let (k, v) = entry
-		if k == item then m else map.put m k v) map.empty (map.entries bag)
-
 pub add : Item -> Map Item Positive -> Map Item Positive
 add item bag =
 	match map.get bag item
@@ -134,7 +127,7 @@ pub takeOne : Item -> Map Item Positive -> Option (Map Item Positive)
 takeOne item bag =
 	let n = map.get bag item ?
 	match int.positive (int.value n - 1)
-		None => Some (without item bag)
+		None => Some (map.remove bag item)
 		Some less => Some (map.put bag item less)
 
 test for items : [Int]

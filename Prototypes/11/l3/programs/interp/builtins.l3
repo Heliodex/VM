@@ -12,9 +12,6 @@ wrongUse pos name args =
 	let kinds = str.join ", " (list.map v.typeName args)
 	ast.failAt pos `{name} cannot take ({kinds})`
 
-numbers : Int -> Int -> [v.Value] -> [v.Value]
-numbers from to done = if to <= from then done else numbers from (to - 1) (v.Value.Num (to - 1) :: done)
-
 ; Every builtin but print, map, filter and fold, which the evaluator does.
 pub run : ast.Pos -> Str -> [v.Value] -> Result v.Value ast.Error
 run pos name args =
@@ -25,7 +22,7 @@ run pos name args =
 		("tail", [v.Value.ListOf (_ :: rest)]) => Ok (v.Value.ListOf rest)
 		("head" | "tail", [v.Value.ListOf []]) => ast.failAt pos `{name} of an empty list`
 		("str", [x]) => Ok (v.Value.Text (v.show x))
-		("range", [v.Value.Num from, v.Value.Num to]) => Ok (v.Value.ListOf (numbers from to []))
+		("range", [v.Value.Num from, v.Value.Num to]) => Ok (v.Value.ListOf (list.map v.Value.Num (list.range from to)))
 		_ => wrongUse pos name args
 
 test run (ast.Pos { line = 1, col = 1 }) "range" [v.Value.Num 1, v.Value.Num 4] == Ok (v.Value.ListOf [v.Value.Num 1, v.Value.Num 2, v.Value.Num 3])

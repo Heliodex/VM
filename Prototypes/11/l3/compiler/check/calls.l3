@@ -23,9 +23,6 @@ peel ctx st t args (written, count, pos) found =
 				Ok after => peel ctx after r more (written, count, pos) (a :: found)
 				Err _ => env.errAt ctx pos `this is {state.render st written False}, which does not take {str.show_int count} arguments`
 
-range : Int -> Int -> [Int]
-range i n = if i < n then i :: range (i + 1) n else []
-
 localsOf : [Int] -> [core.Core]
 localsOf ids = list.map (\i -> core.Core.Local i) ids
 
@@ -35,7 +32,7 @@ ctorValue tag n =
 	if n < 1 then
 		core.Core.Ctor tag []
 	else
-		core.Core.Lam (range 0 n) (core.Core.Ctor tag (localsOf (range 0 n))) 0
+		core.Core.Lam (list.range 0 n) (core.Core.Ctor tag (localsOf (list.range 0 n))) 0
 
 ; The arguments of a call, and of the calls it is made of, so that every lambda among them can be left to the end: what a parameter of one is may be known only from another argument.
 type Arg =
