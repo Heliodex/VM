@@ -55,14 +55,14 @@ func less(a, b Value) (Value, string) {
 }
 
 // onBytes is length, at or slice (../SPEC.md section 5).
-func onBytes(tag int, vals []Value) (Value, string) {
+func onBytes(tag int, vals []Value, made *boxes) (Value, string) {
 	s, ok := vals[0].(Bytes)
 	if !ok {
 		return nil, "an operation on bytes of a value that is not bytes"
 	}
 
 	if tag == primLength {
-		return Small(len(s)), ""
+		return made.small(Small(len(s))), ""
 	}
 
 	// An index that is no Small is out of range as surely as -1 is.
@@ -93,7 +93,7 @@ func onBytes(tag int, vals []Value) (Value, string) {
 		return nil, "a slice that the bytes do not have"
 	}
 
-	return s[i:j], ""
+	return made.box(s[i:j]), ""
 }
 
 // packBytes is the bytes with the numbers of a list.
@@ -125,7 +125,7 @@ func packBytes(list Value) (Value, string) {
 }
 
 // prim applies primitive tag to vals (../../10/SPEC.md section 4). It gives the result, or a message when the primitive is an error. The message is empty when there is none.
-func prim(tag int, vals []Value) (Value, string) {
+func prim(tag int, vals []Value, made *boxes) (Value, string) {
 	if tag >= 0 && tag <= 4 && (!isInt(vals[0]) || !isInt(vals[1])) {
 		// Tags 0 to 4 are the integer operations; < (5) and = (6) are below.
 		return nil, fmt.Sprintf("the integer operation %d needs integers", tag)
@@ -173,7 +173,7 @@ func prim(tag int, vals []Value) (Value, string) {
 
 		return bit(same), ""
 	case primAt, primLength, primSlice:
-		return onBytes(tag, vals)
+		return onBytes(tag, vals, made)
 	case primJoin:
 		return joinBytes(vals[0])
 	case primPack:

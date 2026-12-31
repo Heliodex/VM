@@ -272,7 +272,7 @@ func TestBytesPrimitives(t *testing.T) {
 			fail: "",
 		},
 	} {
-		if got, msg := prim(c.op, c.args); c.fail == "" && (msg != "" || got != c.want && FormatValue(got) != FormatValue(c.want)) || c.fail != "" && !strings.Contains(msg, c.fail) {
+		if got, msg := prim(c.op, c.args, nil); c.fail == "" && (msg != "" || got != c.want && FormatValue(got) != FormatValue(c.want)) || c.fail != "" && !strings.Contains(msg, c.fail) {
 			t.Errorf("%s: %v %q", c.name, got, msg)
 		}
 	}
