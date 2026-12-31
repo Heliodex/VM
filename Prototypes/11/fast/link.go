@@ -7,12 +7,12 @@ type (
 	// Module is a compiled program: its definitions, and the number of the one that is its value.
 	Module struct {
 		Export int
-		defs []moduleDef
+		defs   []moduleDef
 	}
 
 	moduleDef struct {
 		arity, line int
-		body Value
+		body        Value
 	}
 
 	linker struct {
@@ -46,7 +46,7 @@ func badf(format string, args ...any) {
 
 func callOf(f *Node, args ...*Node) *Node {
 	return {
-		Op: OpCall,
+		Op:   OpCall,
 		Kids: append([]*Node{f}, args...),
 	}
 }
@@ -57,7 +57,7 @@ func (l *linker) global(i int) *Node {
 	}
 
 	return {
-		Op: OpGlobal,
+		Op:  OpGlobal,
 		Def: l.defs[i],
 	}
 }
@@ -97,7 +97,7 @@ func ModuleOf(v Value) (m *Module, err error) {
 	table := pairOf(top.Tail)
 	m = {
 		Export: numberOf(top.Head),
-		defs: make([]moduleDef, numberOf(table.Head)),
+		defs:   make([]moduleDef, numberOf(table.Head)),
 	}
 
 	for list := table.Tail; list != NIL; list = pairOf(list).Tail {
@@ -111,8 +111,8 @@ func ModuleOf(v Value) (m *Module, err error) {
 		rest := pairOf(pairOf(d.Tail).Tail)
 		m.defs[i] = {
 			arity: numberOf(pairOf(d.Tail).Head),
-			line: numberOf(rest.Head),
-			body: rest.Tail,
+			line:  numberOf(rest.Head),
+			body:  rest.Tail,
 		}
 	}
 
@@ -136,17 +136,17 @@ func (l *linker) form(v Value) *Node {
 	switch c.Tag {
 	case fmLit:
 		return {
-			Op: OpLit,
+			Op:  OpLit,
 			Lit: c.Payload,
 		}
 	case fmNil:
 		return {
-			Op: OpLit,
+			Op:  OpLit,
 			Lit: NIL,
 		}
 	case fmArg:
 		return {
-			Op: OpArg,
+			Op:    OpArg,
 			Index: numberOf(c.Payload),
 		}
 	case fmGlobal:
@@ -156,25 +156,25 @@ func (l *linker) form(v Value) *Node {
 	switch p := pairOf(c.Payload); c.Tag {
 	case fmCall:
 		return {
-			Op: OpCall,
+			Op:   OpCall,
 			Kids: append([]*Node{l.form(p.Head)}, l.forms(p.Tail)...),
 		}
 	case fmCon:
 		return {
-			Op: OpCon,
-			Tag: numberOf(p.Head),
+			Op:   OpCon,
+			Tag:  numberOf(p.Head),
 			Kids: {l.form(p.Tail)},
 		}
 	case fmIf:
 		rest := pairOf(p.Tail)
 
 		return {
-			Op: OpIf,
+			Op:   OpIf,
 			Kids: {l.form(p.Head), l.form(rest.Head), l.form(rest.Tail)},
 		}
 	case fmLet:
 		return {
-			Op: OpLet,
+			Op:   OpLet,
 			Kids: {l.form(p.Head), l.form(p.Tail)},
 		}
 	case fmPrim:
@@ -186,8 +186,8 @@ func (l *linker) form(v Value) *Node {
 		}
 
 		return {
-			Op: OpPrim,
-			Tag: tag,
+			Op:   OpPrim,
+			Tag:  tag,
 			Kids: kids,
 		}
 	}
@@ -232,7 +232,7 @@ func Link(m *Module) (p *Program, err error) {
 	l.defs = append(l.defs, entry)
 
 	return {
-		Defs: l.defs,
+		Defs:  l.defs,
 		Entry: entry.Index,
 	}, nil
 }

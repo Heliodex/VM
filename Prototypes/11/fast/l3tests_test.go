@@ -12,10 +12,10 @@ func TestL3RunTests(t *testing.T) {
 	t.Parallel()
 
 	sources := map[string]string{
-		"a.l3": "use b\nuse other\npub x : Int\nx = b.y + other.z\ntest x == 3\n",
+		"a.l3":     "use b\nuse other\npub x : Int\nx = b.y + other.z\ntest x == 3\n",
 		"apart.l3": "test 1 == 1\n",
-		"b.l3": "use c\npub y : Int\ny = c.w\ntest y == 1\n",
-		"c.l3": "pub w : Int\nw = 1\ntest w == 1\ntest for n : Int\n\tn < 5\n",
+		"b.l3":     "use c\npub y : Int\ny = c.w\ntest y == 1\n",
+		"c.l3":     "pub w : Int\nw = 1\ntest w == 1\ntest for n : Int\n\tn < 5\n",
 		"other.l3": "pub z : Int\nz = 2\ntest z == 3\n",
 	}
 	cache := &Cache{
@@ -48,10 +48,10 @@ func TestL3RunTests(t *testing.T) {
 	}
 
 	const (
-		c = "c.l3 2 [line 4 value n = 5]"
-		b = "b.l3 1"
-		o = "other.l3 1 [line 3 value ]"
-		a = "a.l3 1"
+		c          = "c.l3 2 [line 4 value n = 5]"
+		b          = "b.l3 1"
+		o          = "other.l3 1 [line 3 value ]"
+		a          = "a.l3 1"
 		all string = c + " ran; " + b + " ran; " + o + " ran; " + a + " ran"
 	)
 

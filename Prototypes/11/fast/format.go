@@ -14,7 +14,7 @@ type (
 		p int
 		// nodePool and kidPool are the pools the forms are read into, so a program's nodes are a few large arrays, not many small objects: the collector scans every object it finds, and a program is scanned each cycle.
 		nodePool []Node
-		kidPool []*Node
+		kidPool  []*Node
 		// defs is the table being read, which `global` names.
 		defs []*Def
 	}
@@ -27,22 +27,22 @@ type (
 
 // The binary format of ../../10/SPEC.md section 6. Data has the same bytes as in Prototype 8.
 const (
-	valueHeader = 1
+	valueHeader   = 1
 	programHeader = 2
-	vNil = 0
-	vCell = 1
-	vPos = 2
-	vNeg = 3
-	vCon = 4
-	vMap = 8
-	fLit = 0x10
-	fArg = 0x11
-	fCall = 0x12
-	fGlobal = 0x13
-	fCon = 0x14
-	fIf = 0x16
-	fLet = 0x17
-	fPrim = 0x1a
+	vNil          = 0
+	vCell         = 1
+	vPos          = 2
+	vNeg          = 3
+	vCon          = 4
+	vMap          = 8
+	fLit          = 0x10
+	fArg          = 0x11
+	fCall         = 0x12
+	fGlobal       = 0x13
+	fCon          = 0x14
+	fIf           = 0x16
+	fLet          = 0x17
+	fPrim         = 0x1a
 	// maxPos is 2^53 - 1: the largest position a reader accepts (../../10/SPEC.md section 12.2).
 	maxPos = 1<<53 - 1
 )
@@ -304,7 +304,7 @@ func (r *reader) value() (Value, error) {
 		}
 
 		return &Con{
-			Tag: tag,
+			Tag:     tag,
 			Payload: p,
 		}, nil
 	case vMap:
@@ -314,7 +314,7 @@ func (r *reader) value() (Value, error) {
 		}
 
 		var (
-			m *Map
+			m    *Map
 			last Value
 		)
 
@@ -479,7 +479,7 @@ func (r *reader) form() (*Node, error) {
 		}
 
 		return r.node({
-			Op: OpLit,
+			Op:  OpLit,
 			Lit: v,
 		}), nil
 	case fArg:
@@ -489,7 +489,7 @@ func (r *reader) form() (*Node, error) {
 		}
 
 		return r.node({
-			Op: OpArg,
+			Op:    OpArg,
 			Index: i,
 		}), nil
 	case fCall:
@@ -511,7 +511,7 @@ func (r *reader) form() (*Node, error) {
 		}
 
 		return r.node({
-			Op: OpCall,
+			Op:   OpCall,
 			Kids: kids,
 		}), nil
 	case fGlobal:
@@ -525,7 +525,7 @@ func (r *reader) form() (*Node, error) {
 		}
 
 		return r.node({
-			Op: OpGlobal,
+			Op:  OpGlobal,
 			Def: r.defs[i],
 		}), nil
 	case fCon:
@@ -540,8 +540,8 @@ func (r *reader) form() (*Node, error) {
 		}
 
 		return r.node({
-			Op: OpCon,
-			Tag: tag,
+			Op:   OpCon,
+			Tag:  tag,
 			Kids: {e},
 		}), nil
 	case fIf:
@@ -554,7 +554,7 @@ func (r *reader) form() (*Node, error) {
 		}
 
 		return r.node({
-			Op: OpIf,
+			Op:   OpIf,
 			Kids: kids,
 		}), nil
 	case fLet:
@@ -569,7 +569,7 @@ func (r *reader) form() (*Node, error) {
 		}
 
 		return r.node({
-			Op: OpLet,
+			Op:   OpLet,
 			Kids: {e, b},
 		}), nil
 	case fPrim:
@@ -591,8 +591,8 @@ func (r *reader) form() (*Node, error) {
 		}
 
 		return r.node({
-			Op: OpPrim,
-			Tag: op,
+			Op:   OpPrim,
+			Tag:  op,
 			Kids: kids,
 		}), nil
 	}
@@ -654,7 +654,7 @@ func DecodeProgram(s []byte) (*Program, error) {
 	}
 
 	return {
-		Defs: r.defs,
+		Defs:  r.defs,
 		Entry: entry,
 	}, nil
 }

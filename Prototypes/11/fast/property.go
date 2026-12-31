@@ -22,22 +22,22 @@ type (
 	}
 
 	genCtor struct {
-		name string
+		name   string
 		fields []*genType
-		names []string // of a record's fields
+		names  []string // of a record's fields
 	}
 
 	genDef struct {
 		params []string
 		record bool
-		ctors []genCtor
+		ctors  []genCtor
 	}
 
 	// property is what a test with variables makes its values from.
 	property struct {
-		vars []string
+		vars  []string
 		types []*genType
-		defs map[string]*genDef
+		defs  map[string]*genDef
 		// depths is, for each type by its text, the depth of its simplest value, or -1 for none within maxDepth.
 		depths map[string]int
 		// inhabited is what can has found: "depth type".
@@ -45,7 +45,7 @@ type (
 	}
 
 	generator struct {
-		p *property
+		p   *property
 		rng *rand.Rand
 		// budget is how many more parts a value may have before only the simplest ones are made.
 		budget int
@@ -54,7 +54,7 @@ type (
 	}
 
 	seenValue struct {
-		v Value
+		v    Value
 		size int
 	}
 )
@@ -62,9 +62,9 @@ type (
 const (
 	propertyRuns = 100
 	// maxDepth is the deepest a simplest value may be, and maxTypeSize the largest type looked into: a type that needs more has no value that can be made.
-	maxDepth = 64
+	maxDepth    = 64
 	maxTypeSize = 200
-	maxSearch = 100_000
+	maxSearch   = 100_000
 	// A failure is shrunk by at most maxShrinks runs, and only while there is time.
 	maxShrinks = 2_000
 	// maxSeen is the most values of a type kept for using again.
@@ -217,7 +217,7 @@ func (p *property) build(t *genType, i int, parts []Value) Value {
 	}
 
 	return &Con{
-		Tag: i,
+		Tag:     i,
 		Payload: product(parts),
 	}
 }
@@ -358,8 +358,8 @@ func (p *property) ctors(t *genType) []genCtor {
 
 	for i, c := range def.ctors {
 		out[i] = {
-			name: c.name,
-			names: c.names,
+			name:   c.name,
+			names:  c.names,
 			fields: make([]*genType, len(c.fields)),
 		}
 
@@ -511,12 +511,12 @@ func (g *generator) value(t *genType, depth int) (Value, int) {
 	if old := g.seen[t.text]; t.text == "" {
 	} else if len(old) < maxSeen {
 		g.seen[t.text] = append(old, {
-			v: v,
+			v:    v,
 			size: size,
 		})
 	} else {
 		old[g.rng.IntN(maxSeen)] = {
-			v: v,
+			v:    v,
 			size: size,
 		}
 	}
@@ -649,8 +649,8 @@ func readProperty(v Value) *property {
 	}
 
 	p := &property{
-		defs: {},
-		depths: {},
+		defs:      {},
+		depths:    {},
 		inhabited: {},
 	}
 
@@ -1079,8 +1079,8 @@ func (p *property) minimize(args []Value, out Outcome, late *atomic.Bool, run fu
 // run tries the property on values from a fixed seed, and gives a passing outcome, or that of the simplest failure found and its values as text. run gives the outcome of the property on some values, and late is set when the property's time is over. cut says that the time ended the shrinking, so that a simpler failure may be there.
 func (p *property) run(late *atomic.Bool, run func([]Value) Outcome) (_ Outcome, _ string, cut bool) {
 	g := &generator{
-		p: p,
-		rng: rand.New(rand.NewPCG(1, 2)),
+		p:    p,
+		rng:  rand.New(rand.NewPCG(1, 2)),
 		seen: {},
 	}
 

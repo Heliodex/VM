@@ -18,9 +18,9 @@ import (
 //
 // P11_L3CRASH_FULL=1 takes many more inputs.
 type l3Crashing struct {
-	t testing.TB
+	t      testing.TB
 	stages Stages
-	cache *Cache
+	cache  *Cache
 }
 
 var l3Position = regexp.MustCompile(`^a\.l3: line (\d+), column \d+: `)
@@ -76,9 +76,9 @@ func FuzzL3Compile(f *testing.F) {
 	f.Fuzz(func(t *testing.T, text string) {
 		if utf8.ValidString(text) && len(text) < 4_000 {
 			(&l3Crashing{
-				t: t,
+				t:      t,
 				stages: stages,
-				cache: cache,
+				cache:  cache,
 			}).compile(text)
 		}
 	})
@@ -115,7 +115,7 @@ func newL3Crashing(tb testing.TB) *l3Crashing {
 	}
 
 	return {
-		t: tb,
+		t:      tb,
 		stages: stages,
 		cache: {
 			Dir: tb.TempDir(),
@@ -242,9 +242,9 @@ func TestL3ChangedDeclarations(t *testing.T) {
 	read := func(load Loader, path string) {
 		b := &l3Build{
 			stages: L3Stages,
-			cache: c.cache,
-			load: load,
-			done: {},
+			cache:  c.cache,
+			load:   load,
+			done:   {},
 		}
 
 		// A program of many files takes long.

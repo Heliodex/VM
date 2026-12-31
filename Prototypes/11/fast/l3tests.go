@@ -6,8 +6,8 @@ import "encoding/json"
 type (
 	// L3Report is what the tests of one file gave.
 	L3Report struct {
-		File string
-		Total int
+		File     string
+		Total    int
 		Failures []L3Failure
 		// Cached is whether it was read from the cache, and the tests not run.
 		Cached bool `json:"-"`
@@ -15,9 +15,9 @@ type (
 
 	// L3Failure is a test that did not pass: its line, how its run ended, the values a property failed for, and where a run that stopped was.
 	L3Failure struct {
-		Line int
+		Line                    int
 		Status, Message, Values string
-		At []L3Place
+		At                      []L3Place
 	}
 
 	// L3Place is where a function is written. File is "" when that is not known.
@@ -45,7 +45,7 @@ func (c *L3Compiled) runFile(first, end int) L3Report {
 	// A run that the host's own limit or the clock stopped may end otherwise on another machine.
 	keep := true
 	r := L3Report{
-		File: c.Tests[first].File,
+		File:  c.Tests[first].File,
 		Total: end - first,
 	}
 
@@ -57,10 +57,10 @@ func (c *L3Compiled) runFile(first, end int) L3Report {
 
 		keep = keep && o.Status != "host_limit" && !machine
 		f := L3Failure{
-			Line: c.Tests[i].Line,
-			Status: o.Status,
+			Line:    c.Tests[i].Line,
+			Status:  o.Status,
 			Message: o.Message,
-			Values: values,
+			Values:  values,
 		}
 
 		for _, def := range o.At {

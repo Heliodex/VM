@@ -150,7 +150,7 @@ func TestMeasure(t *testing.T) {
 	})
 
 	for _, p := range []struct {
-		name string
+		name  string
 		input []byte
 	}{
 		{"words", wordsInput()},

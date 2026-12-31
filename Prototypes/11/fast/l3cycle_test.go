@@ -13,54 +13,54 @@ func TestL3ValueCycles(t *testing.T) {
 		name, source, want string
 	}{
 		{
-			name: "itself",
+			name:   "itself",
 			source: "pub a : Int\na = a + 1\n",
-			want: "line 1, column 1: the value a needs itself: a -> a",
+			want:   "line 1, column 1: the value a needs itself: a -> a",
 		},
 		{
-			name: "two values",
+			name:   "two values",
 			source: "pub a : Int\na = b\nb : Int\nb = a\n",
-			want: "line 1, column 1: the value a needs itself: a -> b -> a",
+			want:   "line 1, column 1: the value a needs itself: a -> b -> a",
 		},
 		{
-			name: "through a function",
+			name:   "through a function",
 			source: "f : Int -> Int\nf n = n + a\npub a : Int\na = f 1\n",
-			want: "line 3, column 1: the value a needs itself: a -> f -> a",
+			want:   "line 3, column 1: the value a needs itself: a -> f -> a",
 		},
 		{
-			name: "through functions that call each other",
+			name:   "through functions that call each other",
 			source: "pub a : Int\na = f 1\nf : Int -> Int\nf n = g n\ng : Int -> Int\ng n = if n == 0 then a else f (n - 1)\n",
-			want: "the value a needs itself: a -> f -> g -> a",
+			want:   "the value a needs itself: a -> f -> g -> a",
 		},
 		{
-			name: "in a lambda",
+			name:   "in a lambda",
 			source: "pub a : Int -> Int\na = \\n -> a n\n",
-			want: "the value a needs itself: a -> a",
+			want:   "the value a needs itself: a -> a",
 		},
 		{
-			name: "in a lambda, never run",
+			name:   "in a lambda, never run",
 			source: "use list\npub a : [Int]\na = list.map (\\x -> x + list.length a) []\n",
-			want: "the value a needs itself: a -> a",
+			want:   "the value a needs itself: a -> a",
 		},
 		{
-			name: "in a branch never taken",
+			name:   "in a branch never taken",
 			source: "pub a : Int\na = if True then 1 else a\n",
-			want: "needs itself: a -> a",
+			want:   "needs itself: a -> a",
 		},
 		{
-			name: "in a match arm",
+			name:   "in a match arm",
 			source: "pub a : Int\na =\n\tmatch 1\n\t\t1 => 2\n\t\t_ => a\n",
-			want: "needs itself: a -> a",
+			want:   "needs itself: a -> a",
 		},
 		{
-			name: "the shortest way, and the first value written",
+			name:   "the shortest way, and the first value written",
 			source: "pub z : Int\nz = y\ny : Int\ny = x + z\nx : Int\nx = y\n",
-			want: "line 1, column 1: the value z needs itself: z -> y -> z",
+			want:   "line 1, column 1: the value z needs itself: z -> y -> z",
 		},
 		{
-			name: "a value that only leads into one",
+			name:   "a value that only leads into one",
 			source: "pub a : Int\na = b\nb : Int\nb = b\n",
-			want: "line 3, column 1: the value b needs itself: b -> b",
+			want:   "line 3, column 1: the value b needs itself: b -> b",
 		},
 	} {
 		if _, err := compileL3(t, files(map[string]string{"a.l3": c.source}), "a.l3"); err == nil || !strings.Contains(err.Error(), c.want) {

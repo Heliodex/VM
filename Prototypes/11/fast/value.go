@@ -13,20 +13,20 @@ type (
 		Line int
 		// Slots is how long a frame of the body grows: its arguments and the lets inside one another. It only sizes frames, so that a let does not copy its frame.
 		Slots int
-		Body *Node
+		Body  *Node
 		// fn is the function with no arguments yet, made once so that `global` allocates nothing.
 		fn *Fn
 	}
 
 	// Program is a table of definitions and the number of the one to run, which has arity 1.
 	Program struct {
-		Defs []*Def
+		Defs  []*Def
 		Entry int
 	}
 
 	// Fn is a function value: a definition and the arguments it has so far, which are fewer than its arity.
 	Fn struct {
-		Def *Def
+		Def  *Def
 		Args []Value
 	}
 
@@ -46,7 +46,7 @@ type (
 
 	// Con is a constructor: a tag and a payload.
 	Con struct {
-		Tag int
+		Tag     int
 		Payload Value
 	}
 )
@@ -82,7 +82,7 @@ func NewDef(index, arity int, body *Node) *Def {
 	d := &Def{
 		Index: index,
 		Arity: arity,
-		Body: body,
+		Body:  body,
 	}
 	d.fn = &Fn{
 		Def: d,
@@ -145,7 +145,7 @@ func mark(n *Node) int {
 // strOf is the Str whose code points are the list.
 func strOf(codes Value) Value {
 	return &Con{
-		Tag: strTag,
+		Tag:     strTag,
 		Payload: codes,
 	}
 }

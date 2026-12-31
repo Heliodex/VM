@@ -138,7 +138,7 @@ func TestPropertyErrors(t *testing.T) {
 		}
 
 		if _, err := compileL3(t, files({
-			"a.l3": header + c.test + "\n",
+			"a.l3":     header + c.test + "\n",
 			"other.l3": otherFile,
 		}), "a.l3"); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, not %s", c.test, err, c.want)
@@ -151,7 +151,7 @@ func failures(t *testing.T, text string) (out []string) {
 	t.Helper()
 
 	c, err := compileL3(t, files({
-		"a.l3": text,
+		"a.l3":     text,
 		"other.l3": otherFile,
 	}), "a.l3")
 	if err != nil {

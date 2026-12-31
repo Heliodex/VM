@@ -17,24 +17,24 @@ type (
 	// runState is one run: its steps, the flag that its time is over, its two stacks, and what it has computed.
 	runState struct {
 		steps int64
-		late *atomic.Bool
-		vs []Value
+		late  *atomic.Bool
+		vs    []Value
 		// ks is the top of the stack of what waits, and under the chunks below it, each of chunk entries, so that a deep stack is never copied. ks is empty only when the whole stack is. spare is a chunk that was emptied, kept for the next time.
 		ks, spare []cont
-		under [][]cont
+		under     [][]cont
 		// held is the bytes of the frames and extra arguments that the entries of ks hold, and limit is StackLimit.
 		held, limit int64
 		// frames is the pool of frames no body uses any more, by their length (see getFrame).
 		frames [maxPooledFrame][][]Value
 		// values are the top-level values computed so far, by their definition's number, and busy marks those being computed.
 		values []Value
-		busy []bool
+		busy   []bool
 	}
 
 	// cont is something that waits for a value.
 	cont struct {
 		// env is the frame of node, the frame of a body (kBody), or the arguments still to apply (kExtra).
-		env []Value
+		env  []Value
 		node *Node
 		// def is the definition of a body or of a top-level value.
 		def *Def
@@ -62,10 +62,10 @@ const (
 	maxAt = 4
 	// maxPooledFrame is the longest frame that is recycled; a longer one is left to the collector. maxPooled is the most frames of one length that are kept.
 	maxPooledFrame = 32
-	maxPooled = 1024
+	maxPooled      = 1024
 	// maxHeight is the tallest node that is evaluated by Go's recursion.
 	maxHeight = 16
-	contSize = int64(unsafe.Sizeof(cont{}))
+	contSize  = int64(unsafe.Sizeof(cont{}))
 	valueSize = int64(unsafe.Sizeof(Value(nil)))
 )
 
@@ -83,7 +83,7 @@ func partial(def *Def, have, args []Value) Value {
 	all = append(all, args...)
 
 	return &Fn{
-		Def: def,
+		Def:  def,
 		Args: all,
 	}
 }
@@ -123,7 +123,7 @@ func (r *runState) enter() {
 		panic(stopRun{
 			o: {
 				Status: "timeout",
-				Steps: r.steps,
+				Steps:  r.steps,
 			},
 		})
 	}
@@ -217,9 +217,9 @@ func (r *runState) room() {
 	if int64(len(r.under)*chunk+len(r.ks))*contSize+int64(len(r.vs))*valueSize+r.held > r.limit {
 		panic(stopRun{
 			o: {
-				Status: "host_limit",
+				Status:  "host_limit",
 				Message: fmt.Sprintf("the run's stack is over its limit of %d MB; -stack-mb changes the limit", r.limit>>20),
-				Steps: r.steps,
+				Steps:   r.steps,
 			},
 		})
 	}
@@ -241,7 +241,7 @@ func (r *runState) quick(node *Node, env []Value) Value {
 		return r.primOn(node, env)
 	case OpCon:
 		return &Con{
-			Tag: node.Tag,
+			Tag:     node.Tag,
 			Payload: r.quick(node.Kids[0], env),
 		}
 	case OpIf:
@@ -314,10 +314,10 @@ func (r *runState) eval(node *Node, env []Value) Value {
 // run evaluates node in env or, when node is nil, applies fv to args, and everything that leads to, until the value is there. The stacks are empty when it starts.
 func (r *runState) run(node *Node, env []Value, fv Value, args []Value) (v Value) {
 	var (
-		i, base int
-		def, next *Def
+		i, base            int
+		def, next          *Def
 		have, slots, extra []Value
-		k *cont
+		k                  *cont
 	)
 
 	if node == nil {
@@ -346,7 +346,7 @@ descend:
 		r.push({
 			kind: kFirst,
 			node: node,
-			env: env,
+			env:  env,
 		})
 		node = node.Kids[0]
 
@@ -375,12 +375,12 @@ descend:
 		r.held += int64(cap(env)) * valueSize
 		r.push({
 			kind: kStore,
-			def: def,
+			def:  def,
 		})
 		r.push({
 			kind: kBody,
-			def: def,
-			env: env,
+			def:  def,
+			env:  env,
 		})
 
 		r.room()
@@ -412,7 +412,7 @@ first:
 		node = node.Kids[1]
 	default:
 		v = &Con{
-			Tag: node.Tag,
+			Tag:     node.Tag,
 			Payload: v,
 		}
 
@@ -434,7 +434,7 @@ parts:
 		r.push({
 			kind: kParts,
 			node: node,
-			env: env,
+			env:  env,
 			next: int32(i),
 		})
 		node = kid
@@ -489,15 +489,15 @@ call:
 		r.held += int64(len(extra)) * valueSize
 		r.push({
 			kind: kExtra,
-			env: extra,
+			env:  extra,
 		})
 	}
 
 	r.held += int64(cap(slots)) * valueSize
 	r.push({
 		kind: kBody,
-		def: next,
-		env: slots,
+		def:  next,
+		env:  slots,
 	})
 
 	r.room()
@@ -556,10 +556,10 @@ ascend:
 // runMachine runs f with a fresh run, and gives its outcome: a value, an error, a timeout or a host limit. The run ends with a timeout once late is set.
 func runMachine(p *Program, late *atomic.Bool, f func(r *runState) Value) (out Outcome) {
 	r := &runState{
-		late: late,
-		limit: StackLimit,
+		late:   late,
+		limit:  StackLimit,
 		values: make([]Value, len(p.Defs)),
-		busy: make([]bool, len(p.Defs)),
+		busy:   make([]bool, len(p.Defs)),
 	}
 
 	defer func() {
@@ -582,7 +582,7 @@ func runMachine(p *Program, late *atomic.Bool, f func(r *runState) Value) (out O
 
 	return {
 		Status: "value",
-		Value: v,
-		Steps: r.steps,
+		Value:  v,
+		Steps:  r.steps,
 	}
 }

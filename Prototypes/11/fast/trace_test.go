@@ -13,17 +13,17 @@ func TestAt(t *testing.T) {
 
 	for name, c := range map[string]struct {
 		source, status string
-		lines []int
+		lines          []int
 	}{
 		"a loop": {
 			source: "go : Int -> Bool\ngo k = go (k + 1)\ntest go 0\n",
 			status: "timeout",
-			lines: {1},
+			lines:  {1},
 		},
 		"a mutual group": {
 			source: "ping : Int -> Int\nping k = 0 + pong k\npong : Int -> Int\npong k = 0 + ping k\ntest ping 0 == 0\n",
 			status: "host_limit",
-			lines: {1, 3},
+			lines:  {1, 3},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

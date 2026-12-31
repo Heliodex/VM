@@ -33,8 +33,8 @@ func TestL3Entry(t *testing.T) {
 	}
 
 	for name, want := range map[string]string{
-		"add": "there is no definition of add",
-		"both": "both is not written with one parameter",
+		"add":    "there is no definition of add",
+		"both":   "both is not written with one parameter",
 		"hidden": "hidden is not pub",
 	} {
 		if _, err := l3Entry(stages, load, "a.l3", name); err == nil || !strings.Contains(err.Error(), want) {

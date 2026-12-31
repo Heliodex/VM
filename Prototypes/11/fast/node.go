@@ -15,11 +15,11 @@ type (
 	//	let:     Kids = e, b
 	//	prim:    Tag, Kids = the arguments
 	Node struct {
-		Op Op
-		Lit Value
-		Def *Def
+		Op         Op
+		Lit        Value
+		Def        *Def
 		Index, Tag int
-		Kids []*Node
+		Kids       []*Node
 		// simple is set on a node that eval.go may evaluate by Go's recursion (mark).
 		simple bool
 	}
@@ -37,15 +37,15 @@ const (
 )
 
 const (
-	primCons = 12
+	primCons  = 12
 	primEmpty = 13
 	// The primitives that are not an integer operation or a read of one value.
-	primLess = 5
-	primEq = 6
-	primTagof = 10
+	primLess    = 5
+	primEq      = 6
+	primTagof   = 10
 	primPayload = 11
-	primGet = 14
-	primPut = 15
+	primGet     = 14
+	primPut     = 15
 	primEntries = 16
 )
 

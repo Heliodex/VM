@@ -13,10 +13,10 @@ const (
 	// The constructor of ast.l3's Decl for a definition, by tag.
 	declDef = 3
 	// The fields of ast.l3's Def that are read here, by their number among its defFields.
-	defPub = 0
-	defName = 1
+	defPub    = 0
+	defName   = 1
 	defParams = 4
-	defAt = 6
+	defAt     = 6
 	defFields = 7
 )
 
@@ -115,7 +115,7 @@ func l3Entry(stages Stages, load Loader, path, name string) (*Program, error) {
 	named := &Con{
 		Tag: group.Tag,
 		Payload: tuple(parts.Head, &Con{
-			Tag: body.Tag,
+			Tag:     body.Tag,
 			Payload: Small(len(listItems(parts.Head)) - 1 - found),
 		}),
 	}

@@ -22,7 +22,7 @@ import (
 
 // sameFuel and sameLimit stop a main of Prototype 10 and of this one that does not end.
 const (
-	sameFuel = 100_000_000
+	sameFuel  = 100_000_000
 	sameLimit = 2 * time.Second
 )
 
@@ -134,7 +134,7 @@ func same11(load Loader, path string, inputs []string, cache *Cache) (r sameRun)
 		var (
 			output string
 			failed bool
-			at []string
+			at     []string
 		)
 
 		if o.Status == "value" {
@@ -192,7 +192,7 @@ func same10(load Loader, path string, inputs []string, cache *p10.Cache) (r same
 		var (
 			output string
 			failed bool
-			at []string
+			at     []string
 		)
 
 		if o.Status == "value" {
@@ -215,10 +215,10 @@ func same10(load Loader, path string, inputs []string, cache *p10.Cache) (r same
 }
 
 type sameness struct {
-	t *testing.T
+	t       *testing.T
 	workers *workers
-	new *Cache
-	old *p10.Cache
+	new     *Cache
+	old     *p10.Cache
 	// compared, accepted and apart are written by the workers.
 	compared, accepted, apart int
 }
@@ -256,7 +256,7 @@ func TestSameAsPrototype10(t *testing.T) {
 	t.Parallel()
 
 	s := &sameness{
-		t: t,
+		t:       t,
 		workers: newWorkers(),
 		new: {
 			Dir: t.TempDir(),
@@ -300,7 +300,7 @@ func TestSameAsPrototype10(t *testing.T) {
 	}
 
 	for _, p := range []struct {
-		name string
+		name  string
 		input []byte
 	}{
 		{"words", wordsInput()},

@@ -72,19 +72,19 @@ main text =
 `
 
 var l3UnitErrors = map[string]string{
-	"f : Bool\nf = ~ < ~\n": "~ cannot be ordered",
-	"f : Int\nf = -~\n": "expected Int, but this is ~",
+	"f : Bool\nf = ~ < ~\n":        "~ cannot be ordered",
+	"f : Int\nf = -~\n":            "expected Int, but this is ~",
 	"f : Option ~ Int\nf = None\n": "Option takes 1 types",
-	"f : [Int]\nf = 1 :: ~\n": "expected [Int], but this is ~; the empty list is []",
-	"f : [Int]\nf = ~\n": "expected [Int], but this is ~; the empty list is []",
+	"f : [Int]\nf = 1 :: ~\n":      "expected [Int], but this is ~; the empty list is []",
+	"f : [Int]\nf = ~\n":           "expected [Int], but this is ~; the empty list is []",
 	"f : [Int] -> Int\nf xs =\n\tmatch xs\n\t\t~ => 0\n\t\t_ => 1\n": "expected [Int], but this is ~; the empty list is []",
-	"f : ~\nf = 1\n": "expected ~, but this is Int",
-	"f : ~\nf = []\n": "expected ~, but this is [_]; the empty list is []",
+	"f : ~\nf = 1\n":   "expected ~, but this is Int",
+	"f : ~\nf = []\n":  "expected ~, but this is [_]; the empty list is []",
 	"f : ~\nf = m.~\n": "expected a name, but found ~",
 	"f : ~\nf = ~ 1\n": "~ takes no values",
 	"f : ~ -> Int\nf n =\n\tmatch n\n\t\t~ => 1\n\t\t_ => 2\n": "this arm is never reached",
-	"f : ~ Int\nf = ~\n": "expected the end of the declaration, but found Int",
-	"pub main : Str -> ~\nmain s = ~\n": "p11 runs only a main",
+	"f : ~ Int\nf = ~\n":                     "expected the end of the declaration, but found Int",
+	"pub main : Str -> ~\nmain s = ~\n":      "p11 runs only a main",
 	"use list\nf : [~]\nf = list.sort [~]\n": "~ cannot be ordered",
 }
 
@@ -123,11 +123,11 @@ func TestL3UnitProperty(t *testing.T) {
 	t.Parallel()
 
 	for source, want := range map[string]string{
-		"test for u : ~\n\tu != ~\n": "u = ~",
-		"test for xs : [~], n : Int\n\tn > 0 and xs == []\n": "xs = [], n = 0",
+		"test for u : ~\n\tu != ~\n":                                                     "u = ~",
+		"test for xs : [~], n : Int\n\tn > 0 and xs == []\n":                             "xs = [], n = 0",
 		"type T = A ~ Int\ntest for t : T, r : Result ~ ~\n\tr == Ok ~ and t == A ~ 1\n": "t = A ~ 0, r = Ok ~",
-		"use list\ntest for xs : [(~, ~)]\n\tlist.length xs < 2\n": "xs = [(~, ~), (~, ~)]",
-		"use map\ntest for m : Map Str ~\n\tmap.entries m == []\n": `m = {"": ~}`,
+		"use list\ntest for xs : [(~, ~)]\n\tlist.length xs < 2\n":                       "xs = [(~, ~), (~, ~)]",
+		"use map\ntest for m : Map Str ~\n\tmap.entries m == []\n":                       `m = {"": ~}`,
 	} {
 		c, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
 		if err != nil {

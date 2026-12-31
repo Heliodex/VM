@@ -15,7 +15,7 @@ func TestKeyEncoding(t *testing.T) {
 			Tail: NIL,
 		},
 		&Con{
-			Tag: 2,
+			Tag:     2,
 			Payload: NIL,
 		},
 	}
