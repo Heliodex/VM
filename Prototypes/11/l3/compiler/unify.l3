@@ -39,6 +39,10 @@ recordTypes names fields =
 		[] => []
 		(_, t) :: more => ty.subst names t :: recordTypes names more
 
+; The type does not have the class. It is shown only here: need looks at every part of a type, and showing each would take time that grows with the cube of its depth.
+refused : state.St -> core.T -> Str -> Result state.St Str
+refused st t class = Err (why class (state.render st t False))
+
 ; Requires a type to have a class. seen is the declared types being looked into.
 pub need : env.Ctx -> state.St -> core.T -> Str -> [Str] -> Result state.St Str
 need ctx st t class seen =
@@ -47,7 +51,6 @@ need ctx st t class seen =
 			let have = state.classesOf st v
 			Ok (if list.contains class have then st else state.bind st v (state.BOpen (class :: have)))
 		core.TC name args =>
-			let bad = why class (state.render st t False)
 			; Sign is int.value's alone: no signature can write it.
 			if class == "Sign" then
 				if ty.isSign name then Ok st else Err `int.value takes a NonZero, a Natural or a Positive, not {state.render st t False}`
@@ -60,13 +63,13 @@ need ctx st t class seen =
 				else
 					match name
 						_ :: v => Err `this needs {class} {v} in the signature`
-						"" => Err bad
+						"" => refused st t class
 			else if class == "Ord" or name == "->" then
-				Err bad
+				refused st t class
 			else if name is "Bool" | "~" then
 				Ok st
 			else if name == "Map" then
-				if class == "Key" then Err bad else needAll ctx st args class seen
+				if class == "Key" then refused st t class else needAll ctx st args class seen
 			else if (name is "list" | "tup") or list.contains name seen then
 				needAll ctx st args class seen
 			else

@@ -222,6 +222,12 @@ A small gain, under the 5% that would decide it, had the rule applied. The seed 
 - `SPEC.md` section 7 asks that no nesting crash an implementation. It first did: reading a program, the linker, and the tools' reading, writing and showing of values recursed in Go. They now keep what is left in a slice (`reader.form`, `writer.form`, `resolve`, `mark`, the value format, `linker.form`, `FormatValue`, the loading of used files), and `fast/deep_test.go` runs them on a stack too small for recursion. The recursion left in Go is bounded: `quick` by `maxHeight`, a map's walks by its tree, the reading of a property's types by `maxTypeSize`, and making and shrinking a property's values by their depth limit.
 - `PLAN.md` is kept as it was made, but for a line at its top.
 
+## Compiling deeply nested source
+
+`let xs = [[…1…]]` with `xs == xs` took 0.9 s to compile at depth 500, 4 s at 1,000 and 16 s at 2,000. The checker's `need`, which asks a class of every part of a type, built the error message, the whole type as text, at every part before it looked: roughly cubic. It now does so only when it refuses. The same programs take 0.08, 0.15 and 0.25 s (4,000: 0.43 s). `Some (Some …)` and tuples at 1,000 went from 16 s and 11 s in the checker to under 0.1 s.
+
+**What is left is quadratic:** a type written out against one that is already known (two deep literals compared with each other, or passed as two arguments of one type) is looked through at every binding, by `state.occurs`. 1,000 deep takes 0.8 s for lists and 1.5 s for tuples. It is left, as only source nested hundreds deep feels it. To remove it: not to make a fresh unknown in the checking of a literal whose type is known, or to have `occurs` skip an unknown that has just been made.
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:
