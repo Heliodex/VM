@@ -87,7 +87,7 @@ func prim(tag int, vals []Value) (Value, string) {
 		}
 
 		return m.entries(NIL), ""
-	case primGet, primPut:
+	case primPut:
 		m, ok := vals[0].(*Map)
 		if !ok {
 			return nil, "a map operation on a value that is not a map"
@@ -97,15 +97,7 @@ func prim(tag int, vals []Value) (Value, string) {
 			return nil, "a map key with a function or a map in it"
 		}
 
-		if tag == primPut {
-			return m.Put(vals[1], vals[2]), ""
-		}
-
-		if v, ok := m.Get(vals[1]); ok {
-			return v, ""
-		}
-
-		return vals[2], ""
+		return m.Put(vals[1], vals[2]), ""
 	}
 
 	return nil, fmt.Sprintf("primitive %d does not exist", tag)

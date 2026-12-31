@@ -194,6 +194,18 @@ func want(t *testing.T, out Outcome, v Value) {
 	}
 }
 
+// lookup is the value of a key, or [] where the map has none, in a definition of arity 1.
+func lookup(m, k *Node) *Node {
+	return lookupThen(m, k, arg(1), lit(NIL))
+}
+
+func lookupThen(m, k, found, missing *Node) *Node {
+	return {
+		Op:   OpLookup,
+		Kids: {m, k, found, missing},
+	}
+}
+
 func TestMapPrimitives(t *testing.T) {
 	type result struct {
 		body *Node
@@ -211,17 +223,28 @@ func TestMapPrimitives(t *testing.T) {
 	d := table(1)
 
 	for name, c := range map[string]result{
-		"get": {
-			body: op(primGet, ab, lit(Small(2)), lit(NIL)),
+		"found": {
+			body: lookup(ab, lit(Small(2))),
 			want: Small(20),
 		},
 		"missing": {
-			body: op(primGet, ab, lit(Small(3)), lit(NIL)),
+			body: lookup(ab, lit(Small(3))),
 			want: NIL,
 		},
 		"replaced": {
-			body: op(primGet, put(ab, 1, 11), lit(Small(1)), lit(NIL)),
+			body: lookup(put(ab, 1, 11), lit(Small(1))),
 			want: Small(11),
+		},
+		// The value is in the slot after those there are, which a let and a lookup inside add to.
+		"found beside other slots": {
+			body: {
+				Op: OpLet,
+				Kids: {
+					lit(Small(7)),
+					lookupThen(ab, lit(Small(1)), lookupThen(ab, lit(Small(2)), op(0, arg(1), op(0, arg(2), arg(3))), arg(0)), arg(0)),
+				},
+			},
+			want: Small(37),
 		},
 		"equal in any order": {
 			body: op(primEq, ab, ba),
@@ -260,7 +283,8 @@ func TestMapPrimitives(t *testing.T) {
 	}
 
 	for name, body := range map[string]*Node{
-		"not a map":           op(primGet, lit(NIL), lit(Small(1)), lit(NIL)),
+		"not a map":           lookup(lit(NIL), lit(Small(1))),
+		"a function looked up": lookup(empty, ref(d[0])),
 		"entries of no map":   op(primEntries, lit(NIL)),
 		"a map as a key":      op(primPut, empty, empty, lit(NIL)),
 		"a function as a key": op(primPut, empty, ref(d[0]), lit(NIL)),

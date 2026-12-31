@@ -61,6 +61,18 @@ func TestSwitch(t *testing.T) {
 		}
 	}
 
+	// A fall from either side of a lookup, where what it found is gone from the frame.
+	for _, key := range []int{1, 2} {
+		looks := switchOn(field(0), []int{0}, []*Node{
+			lookupThen(op(primPut, op(primEmpty), lit(Small(1)), lit(Small(5))), field(1), fall(), fall()),
+		}, arg(0))
+
+		in := list(Small(0), Small(key))
+		if o := run(looks, in); o.Status != "value" || show(o.Value) != show(in) {
+			t.Error(key, o.Status, o.Message, o.Value)
+		}
+	}
+
 	// The inner default falls too, so a fall in the inner case leaves both switches, and the slot added between them.
 	nested := switchOn(field(0), []int{0}, []*Node{
 		{
