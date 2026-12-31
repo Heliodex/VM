@@ -110,3 +110,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 ## Backtick strings
 
 46. **String interpolation.** *Resolved:* the user decided on backtick strings, each `{expr}` a `Str`, with `"…"` unchanged and a backtick string with nothing in braces an error (SPEC.md section 4). *Chosen* where that leaves room: one line; the escapes of a string and `` \` ``, `\{`, `\}`; no backtick string or comment inside braces; not a pattern; a lone `}` and `{}` are errors; `\{` or `\}` in an ordinary string is still an unknown escape. The pieces are joined by one function of the prelude.
+
+## Range patterns
+
+47. **Integer range patterns.** *Open:* planned, but the user has not decided (SPEC.md section 10). Proposed: `a ..= b` includes `b`, `a ..< b` does not, and `..` alone is never a range. To settle: overlap and unreachability checking; empty ranges being errors; `_` still being needed.

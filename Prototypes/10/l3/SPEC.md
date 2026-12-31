@@ -546,6 +546,19 @@ This orders keys only: `<` and `sort` still take only `Int`s and `Str`s.
 
 Type classes beyond `Ord`, `Eq` and `Key`, user-defined operators, mutation, effects, exceptions, macros, and a separate character type.
 
+### Planned, not decided: integer range patterns
+
+Patterns for a range of integers are planned. Nothing is decided, and none is implemented. The proposed syntax is `a ..= b`, which includes `b`, and `a ..< b`, which does not; `..` alone is never a range.
+
+```
+match n
+	0 ..< 10 => "digit"
+	10 ..= 99 => "two digits"
+	_ => "other"
+```
+
+Open: how overlapping and unreachable ranges are checked, as arms and or-patterns are now. An empty range would be an error, and since `Int` has no bounds `_` would still be needed.
+
 ## 11. Getting there
 
 1. Agree this document.
