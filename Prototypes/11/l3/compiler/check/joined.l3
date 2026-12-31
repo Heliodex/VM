@@ -106,27 +106,18 @@ distinct found match
 	[] => list.reverse found
 	one :: more => distinct (if list.any (\other -> same one other) found then found else one :: found) more
 
-; one and the first of left that it is one pattern with, the others, and which that was.
-absorbed : ast.Pat -> [ast.Pat] -> [ast.Pat] -> Option (ast.Pat, [ast.Pat], ast.Pat)
-absorbed one before match
-	[] => None
-	other :: more =>
-		match combined one other
-			Some both => Some (both, list.reverse before ++ more, other)
-			None => absorbed one (other :: before) more
-
-; The alternatives with the first two that can be made one, and the second of those.
+; The alternatives with the first two beside one another that can be made one, and the second of those. Only neighbours are, so that they are tried in the order they were.
 joinedOnce : [ast.Pat] -> Option ([ast.Pat], ast.Pat)
 joinedOnce match
-	[] => None
-	one :: more =>
-		match absorbed one [] more
-			Some (both, rest, second) => Some (both :: rest, second)
+	one :: other :: more =>
+		match combined one other
+			Some both => Some (both :: more, other)
 			None =>
-				let (rest, second) = joinedOnce more ?
+				let (rest, second) = joinedOnce (other :: more) ?
 				Some (one :: rest, second)
+	_ => None
 
-; The alternatives until no two can be made one.
+; The alternatives until no two beside one another can be made one.
 merged : [ast.Pat] -> [ast.Pat]
 merged alts =
 	match joinedOnce alts

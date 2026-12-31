@@ -364,7 +364,7 @@ Medians of 7 alternating runs, before → after the split, 4 cores with a load o
 
 `../l3/SPEC.md`, "Alternatives that differ in one part". It is looked for in the syntax (`joined.l3`), after the reachability of the pattern's alternatives (`live` in `binding.l3`).
 
-**The spec is wrong in one case.** Where alternatives bind the same names and overlap, what the error says to write can bind them otherwise: `(1, x, _) | (x, _, 2) | (3, x, _)` is to be `(1 | 3, x, _) | (x, _, 2)`, and `(3, 4, 2)` then gives `x` as 4, not 3. The rule is kept as written, since it asks this of "any two alternatives". To narrow it: only alternatives beside one another (`absorbed` in `joined.l3`).
+**Only neighbouring alternatives are merged (decided by the user).** The rule first took any two, and writing what it said could then try alternatives in another order: `(1, x, _) | (x, _, 2) | (3, x, _)` was to be `(1 | 3, x, _) | (x, _, 2)`, and `(3, 4, 2)` then gave `x` as 4, not 3.
 
 | Decision | Why | Other option | To change |
 | --- | --- | --- | --- |

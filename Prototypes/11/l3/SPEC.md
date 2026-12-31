@@ -329,7 +329,7 @@ env.at ctx pos (bare t) ?
 
 ### Alternatives that differ in one part
 
-Two alternatives of an or-pattern that differ in only one part are written as one pattern, with the alternatives in that part:
+Two alternatives of an or-pattern that are beside one another and differ in only one part are written as one pattern, with the alternatives in that part:
 
 ```
 ' ' :: rest | '\t' :: rest         ; error: write (' ' | '\t') :: rest
@@ -337,7 +337,8 @@ Some 1 | Some 2                   ; error: write Some (1 | 2)
 (True, x) | (False, x)            ; error: write (True | False, x)
 ```
 
-- It applies to any two alternatives of one or-pattern, and to every kind of pattern that has parts.
+- It applies to neighbours only, so that writing what the error says tries the alternatives in the same order. `(1, 2) | (3, 4) | (1, 5)` stays as it is.
+- It applies to every kind of pattern that has parts. Alternatives in brackets among others count as of the one or-pattern.
 - The error says what to write.
 - Alternatives that differ in two or more parts, as `(1, 2) | (3, 4)`, stay as they are: merged, they would match more.
 
