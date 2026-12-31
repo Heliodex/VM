@@ -39,6 +39,30 @@ func runL3(root, name string, args []string, stdin bool, limit time.Duration, ca
 
 		return ""
 	}
+	// compared writes the comparison of a failed test on the line of this number. Its source is shown too where it is not all on that line, with a mark under its operator.
+	compared := func(file string, line int, c *fast.Compared) {
+		if c.Line != line || !c.Alone {
+			text, _ := load(file)
+			if lines := strings.Split(text, "\n"); c.Line > 0 && c.Line <= len(lines) {
+				written := strings.TrimRight(lines[c.Line-1], "\r")
+				trimmed := strings.TrimLeft(written, "\t ")
+				head := fmt.Sprintf("    line %d: ", c.Line)
+				fmt.Println(head + trimmed)
+
+				if at := len(head) + c.Column - 1 - (len(written) - len(trimmed)); at >= len(head) {
+					fmt.Println(strings.Repeat(" ", at) + "^")
+				}
+			}
+		}
+
+		for i, name := range c.Names {
+			fmt.Printf("    %-8s%s\n", name+":", c.Values[i])
+		}
+
+		if c.Differ > 0 {
+			fmt.Printf("    (they differ from character %d)\n", c.Differ)
+		}
+	}
 	places := func(at []fast.Place) {
 		for _, p := range at {
 			if text := source(p.File, p.Line); text != "" {
@@ -104,6 +128,10 @@ func runL3(root, name string, args []string, stdin bool, limit time.Duration, ca
 			}
 
 			fmt.Printf("%s line %d: the test %s: %s\n", report.File, f.Line, why, source(report.File, f.Line))
+			if f.Compared != nil {
+				compared(report.File, f.Line, f.Compared)
+			}
+
 			places(f.At)
 		}
 	}

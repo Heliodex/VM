@@ -10,11 +10,11 @@ pub(all) type Bind =
 	| Open [Str]
 	| To core.T
 
-; next numbers unknowns and locals alike.
-pub(all) type St = { next : Int, sub : Map Int Bind }
+; next numbers unknowns and locals alike. sites are the comparisons of a test that are told when it fails, the last first.
+pub(all) type St = { next : Int, sub : Map Int Bind, sites : [core.Site] }
 
 pub start : St
-start = St { next = 1, sub = map.empty }
+start = St { next = 1, sub = map.empty, sites = [] }
 
 pub prune : St -> core.T -> core.T
 prune st t =

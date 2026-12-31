@@ -83,9 +83,14 @@ func TestCachedOutput(t *testing.T) {
 	}
 }
 
-// A test that fails in a file that is used says which file it is in, also when the result was kept.
+// A test that fails in a file that is used says which file it is in and what it compared, also when the result was kept. Where its line has other comparisons, the one that failed is marked.
 func TestUsedFileFails(t *testing.T) {
-	const want = "lib.l3 line 3: the test is False: test y == 2\n1 of 2 tests pass\n"
+	const want = "lib.l3 line 3: the test is False: test y == 1 and y + 1 == 3\n" +
+		"    line 3: test y == 1 and y + 1 == 3\n" +
+		"                                  ^\n" +
+		"    left:   2\n" +
+		"    right:  3\n" +
+		"1 of 2 tests pass\n"
 
 	dir := t.TempDir()
 	p11 := filepath.Join(dir, "p11")
@@ -98,7 +103,7 @@ func TestUsedFileFails(t *testing.T) {
 
 	for name, text := range map[string]string{
 		"a.l3": "use lib\npub x : Int\nx = lib.y\ntest x == 1\n",
-		"lib.l3": "pub y : Int\ny = 1\ntest y == 2\n",
+		"lib.l3": "pub y : Int\ny = 1\ntest y == 1 and y + 1 == 3\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
 			t.Fatal(err)

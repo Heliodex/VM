@@ -6,6 +6,7 @@ use check/infer
 use list
 use map
 use check/resolve
+use check/shown
 use str
 use check/state
 use check/ty
@@ -51,7 +52,7 @@ definitionOf : env.Ctx -> Str -> env.TInfo -> core.PDef
 definitionOf ctx k info =
 	let (record, ctors) =
 		match info.def
-			env.TDef.Rec fields => (True, [(ty.short k, list.map (\(_, t) -> t) fields, list.map (\(name, _) -> name) fields)])
+			env.TDef.Rec fields => (True, [(env.after (prefixOf ctx k) (ty.short k), list.map (\(_, t) -> t) fields, list.map (\(name, _) -> name) fields)])
 			env.TDef.Sum ctors => (False, writtenCtors (prefixOf ctx k) ctors)
 			_ => (False, [])
 	core.PDef { key = k, params = info.params, record, ctors }
@@ -88,6 +89,47 @@ reach ctx st seen defs match
 				Some info =>
 					let with_ = if list.any (\(core.PDef { key }) -> key == name) defs then defs else definitionOf ctx name info :: defs
 					reachAll ctx st (name :: seen) with_ (unify.fieldTypes args (Some info))
+
+; The type as far as it is known, to write a value by: what nothing gives is "?", which no value holds, and so is all beyond so many names, since a type can be far larger than what it was written from.
+known : state.St -> core.T -> Int -> (core.T, Int)
+known st t room =
+	if room < 1 then
+		(core.T.Named "?" [], room)
+	else
+		match state.prune st t
+			core.T.Var _ => (core.T.Named "?" [], room - 1)
+			core.T.Named name args =>
+				let (found, left) = knownAll st args (room - 1)
+				(core.T.Named name found, left)
+
+knownAll : state.St -> [core.T] -> Int -> ([core.T], Int)
+knownAll st ts room =
+	match ts
+		[] => ([], room)
+		one :: more =>
+			let (t, left) = known st one room
+			let (rest, after) = knownAll st more left
+			(t :: rest, after)
+
+; Adds to defs the types that values of t are written by, those of other files too, whose values only they can make.
+seenBy : env.Ctx -> ([Str], [core.PDef]) -> core.T -> ([Str], [core.PDef])
+seenBy ctx found match
+	core.T.Var _ => found
+	core.T.Named name args =>
+		let (seen, defs) = list.fold (\after one -> seenBy ctx after one) found args
+		match env.typeAt ctx name
+			Some info if not (list.contains name seen) =>
+				list.fold (\after one -> seenBy ctx after one) (name :: seen, definitionOf ctx name info :: defs) (unify.fieldTypes args (Some info))
+			_ => (seen, defs)
+
+; The comparisons a test tells of, with their types as they are now known, and the definitions their values are written by.
+told : env.Ctx -> state.St -> ([core.Site], [core.PDef])
+told ctx st =
+	let sites = list.map (\(core.Site { id, at, part, type_ }) ->
+		let (t, _) = known st type_ 200
+		core.Site { id, at, part, type_ = t }) st.sites
+	let (_, defs) = list.fold (\found (core.Site { type_ }) -> seenBy ctx found type_) ([], []) sites
+	(sites, defs)
 
 ; A property's variables as they are read: their numbers and types, the last first.
 type Vars = {
@@ -127,8 +169,10 @@ tests ctx found match
 	[] => Ok found
 	ast.Decl.Test (ast.TestDecl { vars = written, expr = e, at = pos }) :: more =>
 		let vars = variables ctx noVars written ?
-		let inside = { ctx with ret = ty.tBool, locals = vars.locals }
-		let (c, _) = infer.infer inside vars.st e ty.tBool ?
+		let report = list.fold (\after at -> map.put after at ~) map.empty (shown.roots [] e)
+		let inside = { ctx with ret = ty.tBool, locals = vars.locals, report }
+		let (c, after) = infer.infer inside vars.st e ty.tBool ?
+		let (sites, written_) = told ctx after
 		let code = if written is [] then c else core.Core.Lam (list.reverse vars.ids) c (env.lineCode ctx pos)
-		tests ctx ((code, core.Prop { vars = list.reverse vars.types, defs = vars.defs }) :: found) more
+		tests ctx ((code, core.Prop { vars = list.reverse vars.types, defs = vars.defs, sites, shown = written_ }) :: found) more
 	_ :: more => tests ctx found more

@@ -329,15 +329,14 @@ func (p *property) run(late *atomic.Bool, run func([]machine.Value) machine.Outc
 	return out, "", false
 }
 
-// readProperty reads the checker's Prop: variables and definitions. It gives nil for a plain test.
-func readProperty(v machine.Value) *property {
-	top := fieldsOf(v, 2)
+// readProperty reads the checker's Prop: variables and the definitions they reach. It gives nil for a plain test.
+func readProperty(top []machine.Value) *property {
 	if top[0] == machine.Nil {
 		return nil
 	}
 
 	p := &property{
-		defs: {},
+		defs: readDefs(top[1]),
 		depths: {},
 		inhabited: {},
 	}
@@ -348,7 +347,14 @@ func readProperty(v machine.Value) *property {
 		p.types = append(p.types, readGenType(pair[1]))
 	}
 
-	for _, item := range listOf(top[1]) {
+	return p
+}
+
+// readDefs reads the checker's definitions of types, by their keys.
+func readDefs(v machine.Value) map[string]*genDef {
+	defs := map[string]*genDef{}
+
+	for _, item := range listOf(v) {
 		// core.l3's PDef: key, parameters, whether it is a record, constructors.
 		d := fieldsOf(item, 4)
 		def := &genDef{
@@ -381,10 +387,10 @@ func readProperty(v machine.Value) *property {
 			shapef("a record type has %d constructors", len(def.ctors))
 		}
 
-		p.defs[textOf(d[0])] = def
+		defs[textOf(d[0])] = def
 	}
 
-	return p
+	return defs
 }
 
 // def is the definition of a type that has one, which takes as many arguments as the type has.

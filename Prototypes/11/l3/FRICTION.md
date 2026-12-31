@@ -82,7 +82,7 @@ The stages were first held to the bytes of the ones in L2, which shaped the code
 
 A small interpreter (`programs/interp.l3`), a game (`programs/game.l3`) and a Markdown converter (`programs/markdown.l3`), written to find friction. No compiler or runtime bug was met. What was awkward, the worst first:
 
-1. **A failed test shows no values,** only its line, and of a test over several lines only the word `test`. This cost the most time.
+1. ~~A failed test shows no values.~~ Added: the two sides of the comparison that failed (`SPEC.md` section 7). It had cost the most time.
 2. **The library is thin.** `str` has no find, contains, slice, prefix or trim, so "text up to X" is a loop over code points, and `str.of` then gives an `Option` that cannot be `None`. `map` has no remove, size, fold, keys or values. There is no `list.range`, `filter_map`, `concat_map`, `zip`, or a map or fold that may fail or pass a state, and no clamp or saturating arithmetic.
 3. **Error messages.** `c :. _ as s` gave general examples of brackets rather than the pattern rewritten, and named `::` and `|` but not `:.`. `str is not defined` did not say `use str`. A line that wants to be a conditional update is told only that a block is lets and then one expression. An error in a used file is prefixed with two file names, errors come one at a time, and so do unused `use`s.
 4. **A pipeline typed otherwise than its call:** `int.natural n |> option.or_else 0` was refused where `option.or_else 0 (int.natural n)` is not.

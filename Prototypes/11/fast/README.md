@@ -58,6 +58,7 @@ Those five files are at the top of the folder, with what passes between the stag
 - A pattern compiles to a test that is true or false, so no arm's code is written twice. Arms are tried in order; a run of arms that start with constructors is a switch on the tag. The last arm is not tested.
 - `map.get` and `map.has` are built in on the machine's `lookup`. Nothing else is lowered to it.
 - A property (`test for`) is compiled as a function of its variables. The checker also gives the types of the variables and the definitions they reach, which are kept with the program's module; `property.go` reads them, and `generate.go`, `shrink.go` and `write.go` make up, shrink and write the values. There are 100 runs from a fixed seed. See `../l3/QUESTIONS.md` 24 to 32 for the choices and limits.
+- A test whose value is that of comparisons gives, when one is False, its number and the values of its sides rather than `False` (`check/shown.l3`); the checker gives where each is and its type with the module, and `compared.go` writes the values.
 - `std/` is the library. The map's primitives and those on the bytes of a `Str` are built into the checker for the files that use them. A `Str` is bytes of UTF-8, which the library encodes and decodes.
 
 ## Building the L3 compiler
@@ -87,7 +88,6 @@ Go keeps the results and runs a package again only when what it read has changed
 
 ## Not done
 
-- A plain test that fails is reported by its line, without the two values.
 - **Known limitation:** comparing deeply nested literals, such as `[[…1…]] == [[…1…]]`, compiles in time quadratic in their depth: about 1 s at 1,000 deep (`../REVIEW.md`, Compiling deeply nested source).
 - The limit of 1 GB (`-stack-mb`) is on the run's stack only: values are not counted towards it.
 

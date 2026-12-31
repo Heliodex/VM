@@ -11,11 +11,17 @@ use map
 
 pub comparison : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
 comparison infer ctx st op a b pos want =
+	let (ca, cb, _) = sides infer ctx @st op (a, b) pos want ?
+	Ok (compared op ca cb, st)
+
+; The checked sides of a comparison, and their type.
+pub sides : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, ast.Expr) -> Int -> core.T -> Result (core.Core, core.Core, core.T, state.St) Str
+sides infer ctx st op operands pos want =
 	unify.expect ctx @st pos ty.tBool want ?
 	let u = state.fresh @st
-	let (ca, cb) = both infer ctx @st op (a, b) pos u ?
+	let (ca, cb) = both infer ctx @st op operands pos u ?
 	unify.require ctx @st pos u (if op is "==" | "!=" then "Eq" else "Ord") ?
-	Ok (compared op ca cb, st)
+	Ok (ca, cb, u, st)
 
 ; Both sides of a comparison, of one type. A number written on one side is looked at after the other, whose type it takes.
 both : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, ast.Expr) -> Int -> core.T -> Result (core.Core, core.Core, state.St) Str
@@ -82,23 +88,38 @@ settled name op n =
 			"<=" if n < least => Some False
 			_ => None
 
+; What a comparison asks of the machine: a primitive, whether its sides are given to it the other way round, and whether the answer is the opposite.
+pub primitive : Str -> (Int, Bool, Bool)
+primitive match
+	"==" => (6, False, False)
+	"!=" => (6, False, True)
+	"<" => (5, False, False)
+	">" => (5, True, False)
+	">=" => (5, False, True)
+	_ => (5, True, True)
+
 compared : Str -> core.Core -> core.Core -> core.Core
 compared op a b =
-	match op
-		"==" => core.Core.Prim 6 [a, b]
-		"!=" => negated (core.Core.Prim 6 [a, b])
-		"<" => core.Core.Prim 5 [a, b]
-		">" => core.Core.Prim 5 [b, a]
-		">=" => negated (core.Core.Prim 5 [a, b])
-		_ => negated (core.Core.Prim 5 [b, a])
+	let (prim, swapped, opposite) = primitive op
+	let asked = core.Core.Prim prim (if swapped then [b, a] else [a, b])
+	if opposite then core.Core.If asked (core.Core.Int 0) (core.Core.Int 1) else asked
 
-negated : core.Core -> core.Core
-negated c = core.Core.If c (core.Core.Int 0) (core.Core.Int 1)
-
-; a op1 b op2 c, which is a op1 b and b op2 c with b computed once. The numbers written out are looked at after the others, whose type they take.
+; a op1 b op2 c, which is a op1 b and b op2 c with b computed once.
 pub chain : inferred.Infer -> env.Ctx -> state.St -> (ast.Expr, ast.Expr, ast.Expr) -> (Str, Str) -> (Int, Int) -> core.T -> inferred.Inferred
-chain infer ctx st sides ops spots want =
-	let (leftSide, middleSide, rightSide) = sides
+chain infer ctx st written ops spots want =
+	let (first, second) = ops
+	let (ca, cb, cc, _) = chained infer ctx @st written ops spots want ?
+	if copied cb then
+		Ok (both3 first second ca cb cc, st)
+	else
+		let left = state.newId @st
+		let middle = state.newId @st
+		Ok (core.Core.Let left ca (core.Core.Let middle cb (both3 first second (core.Core.Local left) (core.Core.Local middle) cc)), st)
+
+; The checked sides of a chain, and their type. The numbers written out are looked at after the others, whose type they take.
+pub chained : inferred.Infer -> env.Ctx -> state.St -> (ast.Expr, ast.Expr, ast.Expr) -> (Str, Str) -> (Int, Int) -> core.T -> Result (core.Core, core.Core, core.Core, core.T, state.St) Str
+chained infer ctx st written ops spots want =
+	let (leftSide, middleSide, rightSide) = written
 	let (first, second) = ops
 	let (firstAt, secondAt) = spots
 	let a = env.asWritten ctx leftSide
@@ -115,12 +136,7 @@ chain infer ctx st sides ops spots want =
 	let _ = sideCode infer ctx st (mirrored second) b ob secondAt u ?
 	let cc = sideCode infer ctx @st second c oc secondAt u ?
 	unify.require ctx @st firstAt u "Ord" ?
-	if copied cb then
-		Ok (both3 first second ca cb cc, st)
-	else
-		let left = state.newId @st
-		let middle = state.newId @st
-		Ok (core.Core.Let left ca (core.Core.Let middle cb (both3 first second (core.Core.Local left) (core.Core.Local middle) cc)), st)
+	Ok (ca, cb, cc, u, st)
 
 ; The code of a side that is no number written out.
 unwritten : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> Result (Option core.Core, state.St) Str

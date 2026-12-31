@@ -365,6 +365,9 @@ func same11(load Loader, path string, inputs []string, cache *Cache) (r sameRun)
 
 	for _, report := range r.tests {
 		for i := range report.Failures {
+			// Only Prototype 11 tells what was compared.
+			report.Failures[i].Compared = nil
+
 			values, _ := unqualified(report.Failures[i].Values, 0)
 			report.Failures[i].Values = valuePrefix.ReplaceAllString(values, "$1")
 		}

@@ -403,3 +403,16 @@ Simplicity:
 
 1. `quick` and `run` in `machine/` say each form twice.
 2. The `Str` pattern lowering decodes and encodes UTF-8 itself (`lower/utf.l3`), apart from the library's (`std/str.l3`): one of them could use the other.
+
+## What a failed test says
+
+Asked for: the values of the comparison that failed. What was decided without asking:
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| The test's code gives the values when it is False. A passing test runs the same comparisons in the same order, with a side that computes something held in a local. | Nothing is run twice. | Run a failed test again, with other code. | `l3/compiler/check/shown.l3` |
+| Told: comparisons that make the value, through `and`, `let`, `if` branches and `match` arms. Not `or`, `not`, `is`, or a comparison inside a function the test calls. | With `or` two comparisons failed, and `is` has one side. | Tell both of `or`. | `roots` and `stepOf` there |
+| Values of another file's types are written in full, also where its constructors are not `pub`. | It is a message for whoever is at the code. | Write `…` for them. | `seenBy` in `check/properties.l3` |
+| A map is written `{key: value}`, as a property's failure already did. | L3 writes no map. | `[(key, value)]`. | `fast/write.go` |
+| More than 200 characters of a value are cut, from 60 before the first that differs. A value is written to 200 deep and 65,536 parts, and a type read to 200 names. | A value can be any size. | Show all. | `fast/compared.go` |
+| A record of another file is now written with its prefix, in a property's values too. | It is what source writes. | | `definitionOf` in `check/properties.l3` |

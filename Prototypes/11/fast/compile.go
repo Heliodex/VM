@@ -41,6 +41,7 @@ type (
 		File string
 		Line int
 		property *property
+		compared *comparisons // nil for a test that no comparison makes
 		index int // among the tests of every file, as the program numbers them
 		results string // the key of its file's results, with a cache
 	}
@@ -366,7 +367,11 @@ func (b *build) compile(path string) (c *Compiled, err error) {
 			shapef("test %d has no property", test.index)
 		}
 
-		p := readProperty(props[test.index])
+		// core.l3's Prop: variables, their definitions, comparisons, the definitions those are written by.
+		parts := fieldsOf(props[test.index], 4)
+		c.Tests[i].compared = readComparisons(parts[2], parts[3])
+		p := readProperty(parts)
+
 		if p == nil {
 			continue
 		}

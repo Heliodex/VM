@@ -53,8 +53,11 @@ pub(all) type CPat =
 ; A type a property's values are made from. Each of its constructors has a name, the types of its values and, for a record, the names of its fields.
 pub(all) type PDef = { key : Str, params : [Str], record : Bool, ctors : [(Str, [T], [Str])] }
 
-; What a test's values are made from: its variables with their types, none for a plain test, and the types they reach.
-pub(all) type Prop = { vars : [(Str, T)], defs : [PDef] }
+; A comparison of a test whose sides are told when it fails: the number its code gives then, where it is, whether it is a comparison alone (0) or the first (1) or second (2) of a chain, and the type of its sides.
+pub(all) type Site = { id : Int, at : Int, part : Int, type_ : T }
+
+; What a test's values are made from: its variables with their types, none for a plain test, and the types they reach. sites are the comparisons it tells of, and shown the types that their values are written by, which are not values that are made up.
+pub(all) type Prop = { vars : [(Str, T)], defs : [PDef], sites : [Site], shown : [PDef] }
 
 ; The checked program. cores is each definition (value and line), in the order of their numbers; main is its number, or -1; props says, in the order of the tests, what their values are made from.
 pub(all) type Checked = { cores : [(Core, Int)], main : Int, tests : [Core], props : [Prop] }

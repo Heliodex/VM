@@ -1,0 +1,99 @@
+; The code of a test that tells the sides of a comparison that is False: where a test's value is that of a comparison, or of comparisons joined by and, the code gives 1 when it holds, and else the number of the comparison that failed with the values of its two sides. The sides are computed once each, and in the order they are otherwise.
+use ast
+use core
+use check/comparisons
+use check/env
+use check/inferred
+use list
+use check/state
+use check/ty
+use check/unify
+
+; Where the comparisons are that make a test's value: after its lets and checks, in the branches of an if and the arms of a match.
+pub roots : [Int] -> ast.Expr -> [Int]
+roots found match
+	ast.Expr.Let _ _ body _ => roots found body
+	ast.Expr.Line _ body _ => roots found body
+	ast.Expr.Brackets inner _ => roots found inner
+	ast.Expr.If _ yes no _ => roots (roots found yes) no
+	ast.Expr.Match _ written _ => list.fold (\after (ast.Arm { body }) -> roots after body) found written
+	ast.Expr.Bin ("and" | "==" | "!=" | "<" | "<=" | ">" | ">=") _ _ at => at :: found
+	ast.Expr.Chain _ _ _ _ _ at _ => at :: found
+	_ => found
+
+; One comparison: what is bound before it, what asks the machine, whether the answer is the opposite, and what the test gives when it is False.
+type Comparison = { lets : [(Int, core.Core)], asked : core.Core, opposite : Bool, failed : core.Core }
+
+type Step =
+	| Plain core.Core
+	| Compared Comparison
+	| Both Step Step
+
+; The code that runs after when the step holds.
+joined : Step -> core.Core -> core.Core
+joined step after =
+	match step
+		Step.Plain c => if after is core.Core.Int 1 then c else core.Core.If c after (core.Core.Int 0)
+		Step.Compared (Comparison { lets, asked, opposite, failed }) =>
+			let (yes, no) = if opposite then (failed, after) else (after, failed)
+			bound lets (core.Core.If asked yes no)
+		Step.Both first second => joined first (joined second after)
+
+bound : [(Int, core.Core)] -> core.Core -> core.Core
+bound lets body =
+	match lets
+		[] => body
+		(id, value) :: more => core.Core.Let id value (bound more body)
+
+; A side that can be written twice: itself where writing it computes nothing and cannot stop the run, and else a local that holds it.
+held : state.St -> core.Core -> (core.Core, [(Int, core.Core)], state.St)
+held st c =
+	if c is core.Core.Int _ | core.Core.Text _ | core.Core.Nil | core.Core.Local _ then
+		(c, [], st)
+	else
+		let id = state.newId @st
+		(core.Core.Local id, [(id, c)], st)
+
+; The comparison of two sides, which are bound in the order the machine computes them.
+compare : state.St -> Str -> (core.Core, core.Core) -> (Int, Int, core.T) -> (core.Core, core.Core, Step, state.St)
+compare st op operands site =
+	let (ca, cb) = operands
+	let (at, part, type_) = site
+	let (prim, swapped, opposite) = comparisons.primitive op
+	let (early, late) = if swapped then (cb, ca) else (ca, cb)
+	let (x, first) = held @st early
+	let (y, second) = held @st late
+	let (a, b) = if swapped then (y, x) else (x, y)
+	let id = state.newId @st
+	let noted = { st with sites = core.Site { id, at, part, type_ } :: st.sites }
+	let failed = core.Core.Tuple [core.Core.Int id, a, b]
+	(a, b, Step.Compared (Comparison { lets = first ++ second, asked = core.Core.Prim prim [x, y], opposite, failed }), noted)
+
+stepOf : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> Result (Step, state.St) Str
+stepOf infer ctx st e want =
+	match e
+		ast.Expr.Brackets inner _ => stepOf infer ctx st inner want
+		ast.Expr.Bin "and" a b pos =>
+			unify.expect ctx @st pos ty.tBool want ?
+			let first = stepOf infer ctx @st a ty.tBool ?
+			let second = stepOf infer ctx @st b ty.tBool ?
+			comparisons.unranged ctx (comparisons.lastAnd a) (comparisons.firstAnd b) ?
+			Ok (Step.Both first second, st)
+		ast.Expr.Bin (("==" | "!=" | "<" | "<=" | ">" | ">=") as op) a b pos =>
+			let (ca, cb, u) = comparisons.sides infer ctx @st op (a, b) pos want ?
+			let (_, _, made) = compare @st op (ca, cb) (pos, 0, u)
+			Ok (made, st)
+		ast.Expr.Chain a first b second c firstAt secondAt =>
+			let (ca, cb, cc, u) = comparisons.chained infer ctx @st (a, b, c) (first, second) (firstAt, secondAt) want ?
+			let (_, middle, lower) = compare @st first (ca, cb) (firstAt, 1, u)
+			let (_, _, upper) = compare @st second (middle, cc) (secondAt, 2, u)
+			Ok (Step.Both lower upper, st)
+		_ =>
+			let c = infer ctx @st e want ?
+			Ok (Step.Plain c, st)
+
+; An expression that makes a test's value.
+pub checked : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> inferred.Inferred
+checked infer ctx st e want =
+	let made = stepOf infer ctx @st e want ?
+	Ok (joined made (core.Core.Int 1), st)

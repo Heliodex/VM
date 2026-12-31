@@ -18,6 +18,8 @@ type (
 		Line int
 		Status, Message, Values string
 		At []Place
+		// Compared is the comparison that was False, where the test's value is that of one.
+		Compared *Compared `json:",omitempty"`
 	}
 )
 
@@ -56,6 +58,13 @@ func (c *Compiled) runFile(first, end int) Report {
 			Message: o.Message,
 			Values: values,
 			At: c.Places(o),
+		}
+
+		// A value that cannot be read leaves the failure as it is, with why.
+		var err error
+		if f.Compared, err = c.Compared(i, o); err != nil {
+			keep = false
+			f.Message = err.Error()
 		}
 
 		r.Failures = append(r.Failures, f)
