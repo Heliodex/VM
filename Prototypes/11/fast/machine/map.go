@@ -104,3 +104,49 @@ func (m *Map) Put(key, val Value) *Map {
 
 	return node(key, val, m.left, m.right)
 }
+
+// Remove gives the map without the key, which is m itself when m has no such key. m is unchanged. The key must be one (order.go).
+func (m *Map) Remove(key Value) *Map {
+	if m == nil {
+		return nil
+	}
+
+	switch c, _ := order(key, m.key); {
+	case c < 0:
+		if left := m.left.Remove(key); left != m.left {
+			return balance(m.key, m.val, left, m.right)
+		}
+
+		return m
+	case c > 0:
+		if right := m.right.Remove(key); right != m.right {
+			return balance(m.key, m.val, m.left, right)
+		}
+
+		return m
+	}
+
+	if m.left == nil {
+		return m.right
+	}
+
+	if m.right == nil {
+		return m.left
+	}
+
+	// The least key after it takes its place.
+	next, right := m.right.removeLeast()
+
+	return balance(next.key, next.val, m.left, right)
+}
+
+// removeLeast gives the node of the least key of a map that is not empty, and the map without it.
+func (m *Map) removeLeast() (least, rest *Map) {
+	if m.left == nil {
+		return m, m.right
+	}
+
+	least, left := m.left.removeLeast()
+
+	return least, balance(m.key, m.val, left, m.right)
+}

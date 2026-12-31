@@ -3,7 +3,9 @@ package machine
 // A table of definitions, top-level values and the map.
 
 import (
+	"maps"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -159,6 +161,79 @@ func runTable(t *testing.T, defs []*Def, input Value) Outcome {
 	return Run(p, nil, input)
 }
 
+// Removes and puts against Go's map: every map keeps its keys, in order, and stays balanced; removing an absent key gives the same map.
+func TestMapRemoveAgainstGo(t *testing.T) {
+	t.Parallel()
+
+	var check func(m *Map) (height, size int)
+
+	check = func(m *Map) (int, int) {
+		if m == nil {
+			return 0, 0
+		}
+
+		lh, ls := check(m.left)
+		rh, rs := check(m.right)
+
+		if lh-rh > 1 || rh-lh > 1 || m.height != 1+max(lh, rh) || m.size != 1+ls+rs {
+			t.Fatalf("unbalanced or miscounted: heights %d and %d, %d for %d; sizes %d and %d, %d", lh, rh, m.height, m.size, ls, rs, m.size)
+		}
+
+		return m.height, m.size
+	}
+	keys := func(m *Map) (out []int) {
+		m.Each(func(k, _ Value) bool {
+			out = append(out, int(k.(Small)))
+
+			return true
+		})
+
+		return out
+	}
+
+	var m *Map
+
+	model := map[int]bool{}
+	r := rand.New(rand.NewPCG(5, 6))
+
+	for i := range 20_000 {
+		k := r.IntN(300)
+		old, was := m, keys(m)
+
+		// More puts than removes for a while, then the other way, so that the tree grows and empties.
+		if r.IntN(10) < 3+4*(i/2_000%2) {
+			m = m.Remove(Small(k))
+			if !model[k] && m != old {
+				t.Fatal("removing an absent key made another map", k)
+			}
+
+			delete(model, k)
+		} else {
+			m = m.Put(Small(k), Small(i))
+			model[k] = true
+		}
+
+		check(m)
+
+		if got, want := keys(m), slices.Sorted(maps.Keys(model)); !slices.Equal(got, want) {
+			t.Fatalf("keys %v, not %v", got, want)
+		}
+
+		if !slices.Equal(keys(old), was) {
+			t.Fatal("the old map changed")
+		}
+	}
+
+	for k := range 300 {
+		m = m.Remove(Small(k))
+		check(m)
+	}
+
+	if m != nil {
+		t.Fatal("not empty", m.Len())
+	}
+}
+
 func table(arities ...int) (defs []*Def) {
 	for i, a := range arities {
 		defs = append(defs, NewDef(i, a))
@@ -231,6 +306,36 @@ func TestMapPrimitives(t *testing.T) {
 			body: op(primEq, ab, put(empty, 1, 10)),
 			want: Small(0),
 		},
+		"removed": {
+			body: op(primEntries, op(primRemove, ab, lit(Small(1)))),
+			want: ListOf(BlockOf(Small(2), Small(20))),
+		},
+		"removed to none": {
+			body: op(primEq, op(primRemove, op(primRemove, ab, lit(Small(2))), lit(Small(1))), empty),
+			want: Small(1),
+		},
+		"removed is not found": {
+			body: lookup(op(primRemove, ab, lit(Small(2))), lit(Small(2))),
+			want: Nil,
+		},
+		"removing leaves the map as it was": {
+			body: {
+				Op: OpLet,
+				Kids: {ab, {
+					Op: OpLet,
+					Kids: {op(primRemove, arg(1), lit(Small(1))), lookupThen(arg(1), lit(Small(1)), arg(3), arg(0))},
+				}},
+			},
+			want: Small(10),
+		},
+		"removing an absent key": {
+			body: op(primEq, op(primRemove, ab, lit(Small(3))), ab),
+			want: Small(1),
+		},
+		"removing from none": {
+			body: op(primEq, op(primRemove, empty, lit(Small(3))), empty),
+			want: Small(1),
+		},
 		"entries of none": {
 			body: op(primEntries, empty),
 			want: Nil,
@@ -257,6 +362,9 @@ func TestMapPrimitives(t *testing.T) {
 		"entries of no map": op(primEntries, lit(Nil)),
 		"a map as a key": op(primPut, empty, empty, lit(Nil)),
 		"a function as a key": op(primPut, empty, ref(d[0]), lit(Nil)),
+		"removing from no map": op(primRemove, lit(Nil), lit(Small(1))),
+		"removing a map": op(primRemove, empty, empty),
+		"removing a function": op(primRemove, empty, ref(d[0])),
 		"a function inside": op(primEq, op(primPut, empty, lit(Small(1)), ref(d[0])), op(primPut, empty, lit(Small(1)), lit(Nil))),
 	} {
 		// One at a time: they share the table, to which "a function inside" refers.

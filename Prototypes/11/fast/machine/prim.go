@@ -22,6 +22,7 @@ const (
 	primSlice
 	primJoin
 	primPack
+	primRemove
 )
 
 // primArity is the number of arguments of each primitive.
@@ -41,6 +42,7 @@ var primArity = [...]int{
 	primSlice: 3,
 	primJoin: 1,
 	primPack: 1,
+	primRemove: 2,
 }
 
 // maxArity is the most of them.
@@ -214,7 +216,7 @@ func prim(n int, vals []Value) (Value, string) {
 		return Bool(same), ""
 	case primEmpty:
 		return (*Map)(nil), ""
-	case primPut, primEntries:
+	case primPut, primEntries, primRemove:
 		m, ok := vals[0].(*Map)
 		if !ok {
 			return nil, "a map operation on a value that is not a map"
@@ -226,6 +228,10 @@ func prim(n int, vals []Value) (Value, string) {
 
 		if !isKey(vals[1]) {
 			return nil, "a map key with a function or a map in it"
+		}
+
+		if n == primRemove {
+			return m.Remove(vals[1]), ""
 		}
 
 		return m.Put(vals[1], vals[2]), ""

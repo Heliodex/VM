@@ -33,6 +33,12 @@ func TestSpecExamples(t *testing.T) {
 			in: Nil,
 			want: Small(5),
 		},
+		{
+			name: "remove",
+			hex: "00 01 01 06 09 06 0f 06 08 06 07 00 02 01 61 00 00 04 01 00 00",
+			in: Bytes("a"),
+			want: Nil,
+		},
 	} {
 		b, err := hex.DecodeString(strings.ReplaceAll(c.hex, " ", ""))
 		if err != nil {
@@ -110,7 +116,7 @@ func TestSpecRefusals(t *testing.T) {
 			want: "after the program",
 		},
 		"primitive": {
-			hex: "00 01 01 06 0f 00",
+			hex: "00 01 01 06 10 00",
 			want: "does not exist",
 		},
 		"slot": {

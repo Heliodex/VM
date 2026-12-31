@@ -151,6 +151,7 @@ The arguments are evaluated before the primitive looks at any of them. An argume
 | 12 | `slice` | bytes `s`, integers `i j` | bytes `i` up to but not including `j`. Error unless `0 ≤ i ≤ j ≤ length s` |
 | 13 | `join` | a list `l` of bytes | the bytes of all of them, one after another. `[]` gives `<>`. Error if `l` is not a list or an item is not bytes |
 | 14 | `pack` | a list `l` of integers | the bytes with those numbers. Error if `l` is not a list or an item is not an integer from 0 to 255 |
+| 15 | `remove` | map `m`, key `k` | a map as `m` but without the key `k`. If `m` has no key `k`, a map as `m` |
 
 So `div(-7, 2)` is -4 and `mod(-7, 2)` is 1; `div(7, -2)` is -4 and `mod(7, -2)` is -1. `slice(<61 62 63>, 1, 3)` is `<62 63>`, and `slice(s, i, i)` is `<>`.
 
@@ -180,9 +181,9 @@ A function is an error only when the comparison reaches it, even when `a` and `b
 
 ### 5.3 Maps
 
-A **key** is an integer, bytes, or a block whose items are all keys. `put` and `lookup` given a key that holds a function or a map anywhere in it end with an error, whatever the map holds. Two keys are the same when neither comes before the other.
+A **key** is an integer, bytes, or a block whose items are all keys. `put`, `remove` and `lookup` given a key that holds a function or a map anywhere in it end with an error, whatever the map holds. Two keys are the same when neither comes before the other.
 
-`put` and `lookup` check first that `m` is a map, then the key. A map's values may be any values. `put` leaves `m` as it was.
+`put`, `remove` and `lookup` check first that `m` is a map, then the key: also when the map is empty. A map's values may be any values. `put` and `remove` leave `m` as it was. A removed key leaves nothing behind: the map equals, and has the entries of, one that never had it.
 
 ## 6. Examples
 
@@ -236,6 +237,22 @@ With the input `[1, [2, [3, []]]]` it gives 6. With the input 4 it is an error: 
                 (lit 0))
 
 It gives 5. With `<62>` as the key of the `lookup` it gives 0. With `(local 1)` replaced by `(lit 7)` it is an error.
+
+**Removing.** The body of the entry, of arity 1. It takes the input as a key out of a map that has `<61>`:
+
+    prim entries (prim remove (prim put (prim empty) (lit <61>) (lit 4)) (local 0))
+
+With the input `<61>` it gives `[]`, and with `<62>` it gives `[[<61>, 4], []]`. With a function as the input it is an error. In binary:
+
+    00 01 01
+    06 09                          prim entries
+       06 0f                       prim remove
+          06 08                    prim put
+             06 07                 prim empty
+             00 02 01 61           lit <61>
+             00 00 04              lit 4
+          01 00                    local 0
+    00
 
 **A value that needs itself.** `0 (arity 0): prim add (global 0) (lit 1)`: any use of `global 0` is an error.
 
