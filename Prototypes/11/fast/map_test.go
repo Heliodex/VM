@@ -14,10 +14,10 @@ use map
 
 ; The keys from 0 below n, put in an order far from theirs: 7919 is prime to n.
 filled : Positive -> Map Int Int
-filled n = list.fold (\m k -> map.put m (k * 7919 % n) k) map.empty (list.range 0 (int.value n))
+filled n = list.fold (\m k -> map.put m (int.value (k * 7919 % n)) k) map.empty (list.range 0 (int.value n))
 
 without : [Int] -> Map Int Int -> Map Int Int
-without keys m = list.fold map.remove m keys
+without gone m = list.fold map.remove m gone
 
 keys : Map k v -> [k]
 keys m = list.map (\(k, _) -> k) (map.entries m)
