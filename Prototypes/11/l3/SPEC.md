@@ -356,6 +356,68 @@ Some 1 | Some 2                   ; error: write Some (1 | 2)
 
 **Why:** there were two ways to write the same pattern, and the longer one repeated all but one part.
 
+### An `if` without `else`
+
+**Not implemented yet.** A line of a block may be an `if` with no `else`, to update state or to leave early only when something holds:
+
+```
+if world.player.hunger > 12 then
+	creatures.hurt 1 @world
+	w.say "You are starving." @world
+if map.has found.names name then
+	env.errAt ctx pos (name .. " is declared twice") ?
+```
+
+The first means
+
+```
+let world =
+	if world.player.hunger > 12 then
+		let world = creatures.hurt 1 world
+		let world = w.say "You are starving." world
+		world
+	else
+		world
+```
+
+which could not be written by hand, as it binds a name again.
+
+- The names bound again after the `if` are those that its body marks and that were bound before it. With several, all are.
+- The body is on the lines below `then`, indented by one tab. Its lines are `let`s, marked calls, checks and further `if`s without `else`. It has no value, so it does not end in one, and at least one line has a mark or a check.
+- A `?` in it returns from the function, as anywhere else.
+- It is not the last line of its block, which is the block's value.
+- A mark is allowed in it where the `if`'s own line could have one. A body with only checks may stand wherever a check may.
+- There is no `else if`: an `if` with `else` is as before, and has a value.
+
+**Why:** a step taken only sometimes needed its own function, or the rest of the body indented under an `else`.
+
+### Conditions under one pattern
+
+**Not implemented yet.** Arms of a `match` that share a pattern write it once, with their conditions below it:
+
+```
+match lines
+	[] => list.reverse done
+	line :: rest
+		if blank line => blocks rest done
+		if fence line is Some lang => fenced lang rest done
+		if heading line is Some (n, title) => blocks rest (Block.Heading n title :: done)
+		else => paragraph line rest done
+```
+
+- A pattern with no `=>` is followed by lines indented by one more tab: one or more `if condition => body`, then one `else => body`. A body is on the same line, or a block below.
+- The conditions are tried from the top. `else` is required, so the group takes every value its pattern matches.
+- The names the pattern binds are seen by every line of the group.
+- **It is the only way to write it:** two neighbouring arms with the same pattern, the first with a guard, are an error that says to group them. A single guard is written as before, `x :: rest if x > 0 => body`.
+
+**`is` binds names in a condition.** In a condition under a pattern, a guard, or the condition of an `if`, the pattern after `is` may bind names:
+
+- The `is` is the whole condition, or an operand of `and`. Under `or` or `not`, and in `is not`, its pattern binds no names, as everywhere else.
+- The names are seen by the operands of `and` after it, and by what the condition guards: the arm's body or the `then` branch.
+- The rules for names hold: none may be shadowed, and each must be used.
+
+**Why:** trying one thing after another nested a `match` for each, and arms that shared a pattern repeated it.
+
 ### Testing a pattern
 
 `value is pattern` is `True` when the value matches the pattern, and else `False`.
