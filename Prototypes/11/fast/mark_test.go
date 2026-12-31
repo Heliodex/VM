@@ -50,7 +50,7 @@ func TestL3MarkErrors(t *testing.T) {
 			source: "h : St -> Int -> Int\nh st k =\n\tlet v = f @1\n\tv\n",
 			line: 16,
 			column: 12,
-			want: "only a local's name may be marked with @",
+			want: "only a local's name, or a field of one, may be marked with @",
 		},
 		{
 			name: "@ twice",
@@ -71,7 +71,7 @@ func TestL3MarkErrors(t *testing.T) {
 			source: "h : St -> Int -> Int\nh st k =\n\tlet v = f @St\n\tv\n",
 			line: 16,
 			column: 12,
-			want: "only a local's name may be marked with @",
+			want: "only a local's name, or a field of one, may be marked with @",
 		},
 		{
 			name: "@ in a pattern",
@@ -102,18 +102,11 @@ func TestL3MarkErrors(t *testing.T) {
 			want: "only a local's name may be marked with @, and zz is not one",
 		},
 		{
-			name: "a field",
-			source: "h : St -> Int -> Int\nh st k =\n\tlet v = f @st.n\n\tv\n",
-			line: 16,
-			column: 12,
-			want: "only a local's name may be marked with @: not a field",
-		},
-		{
 			name: "a name of a file",
 			source: "use list\nh : St -> Int -> Int\nh st k =\n\tlet v = f @list.sum\n\tv\n",
 			line: 17,
 			column: 12,
-			want: "only a local's name may be marked with @: not a field",
+			want: "only a local's name may be marked with @, and list is not one",
 		},
 		{
 			name: "marked twice",

@@ -76,9 +76,9 @@ noMatch match
 	tok.Tok { kind = tok.Kind.Sym "match", at } :: _ => stream.errorAt at "only a top-level definition can end in match, not a let"
 	_ => Ok ~
 
-lastLine : [(Str, Int)] -> Result a Str
+lastLine : [marks.Mark] -> Result a Str
 lastLine match
-	(name, at) :: _ => stream.errorAt at (marks.lastMessage name)
+	(marks.Mark { at } as last) :: _ => stream.errorAt at (marks.lastMessage last)
 	[] => Err ""
 
 ; Whether there is an @ before the position end.
@@ -245,9 +245,9 @@ piped : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
 piped a ts =
 	match ts
 		tok.Tok { kind = tok.Kind.Sym "|>", at } :: more =>
-			match a
-				ast.Expr.At _ marked => stream.errorAt marked "@ goes on an argument of the last step of a pipeline, not on what goes into it"
-				_ =>
+			match marks.markOf a
+				marks.Mark { at = marked } :: _ => stream.errorAt marked "@ goes on an argument of the last step of a pipeline, not on what goes into it"
+				[] =>
 					let (f, rest) = join more ?
 					piped (ast.Expr.App f [a] at) rest
 		_ => Ok (a, ts)
@@ -323,13 +323,12 @@ operand ts =
 			let (a, rest) = atom ts ?
 			fields a rest
 
-; What follows an @: a local's name, and no field of it.
+; What follows an @: a local's name, and any fields of it.
 mark : [tok.Tok] -> Int -> stream.Parsed ast.Expr
 mark ts at =
 	match ts
-		tok.Tok { kind = tok.Kind.Name _ } :: tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: _ => stream.errorAt at "only a local's name may be marked with @: not a field, or a name of another file"
-		tok.Tok { kind = tok.Kind.Name name } :: more => Ok (ast.Expr.At name at, more)
-		_ => stream.errorAt at "only a local's name may be marked with @"
+		tok.Tok { kind = tok.Kind.Name name } :: more => fields (ast.Expr.At name at) more
+		_ => stream.errorAt at "only a local's name, or a field of one, may be marked with @"
 
 fields : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
 fields a ts =

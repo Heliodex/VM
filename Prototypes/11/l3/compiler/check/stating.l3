@@ -8,29 +8,50 @@ use check/inferred
 use list
 use map
 use marks
+use check/references
 use check/state
+use str
 use check/ty
 use check/unify
 
-; How often the arguments name this local.
-uses : Str -> [ast.Expr] -> Int
-uses name match
+; Whether one of two paths of a local leads into the other, or they are the same.
+related : [Str] -> [Str] -> Bool
+related a b =
+	match (a, b)
+		(x :: more, y :: rest) => x == y and related more rest
+		_ => True
+
+; How many arguments of the call may not stand beside this mark, itself among them. A mark of a whole local is beside no other argument that is the local; a mark of a part of one, beside none that is it, holds it or is inside it.
+clashes : marks.Mark -> [ast.Expr] -> Int
+clashes (marks.Mark { name, path } as mark) match
 	[] => 0
-	(ast.Expr.Name found _ | ast.Expr.At found _) :: more if found == name => 1 + uses name more
-	_ :: more => uses name more
+	one :: more => (if clash name path one then 1 else 0) + clashes mark more
+
+clash : Str -> [Str] -> ast.Expr -> Bool
+clash name path argument =
+	match marks.pathOf argument
+		Some (found, other) if found == name =>
+			if marks.markOf argument is [] and path == [] then
+				other == []
+			else
+				related path other
+		_ => False
 
 ; That each mark is of a local that may be bound again, and of no other argument or name on the left.
-allowed : env.Ctx -> [(Str, Int)] -> marks.Marked -> [(Str, Int)] -> Result ~ Str
+allowed : env.Ctx -> [marks.Mark] -> marks.Marked -> [(Str, Int)] -> Result ~ Str
 allowed ctx names found left =
 	match names
 		[] => Ok ~
-		(name, pos) :: more =>
+		(marks.Mark { name, path, at = pos } as mark) :: more =>
 			if not (map.has ctx.locals name) then
 				env.errAt ctx pos ("only a local's name may be marked with @, and " .. name .. " is not one")
 			else if map.has ctx.outer name then
 				env.errAt ctx pos `a lambda may mark only the names it binds itself: {name} is bound outside it`
-			else if uses name found.arguments > 1 then
-				env.errAt ctx pos `{name} is marked with @, so it may not be another argument of the same call`
+			else if clashes mark found.arguments > 1 then
+				if path == [] then
+					env.errAt ctx pos `{name} is marked with @, so it may not be another argument of the same call`
+				else
+					env.errAt ctx pos `{marks.written mark} is marked with @, so no other argument of the same call may be it, hold it or be inside it`
 			else
 				match list.find (\(bound, _) -> bound == name) left
 					Some (_, at) => env.errAt ctx at `{name} is marked with @, which binds it: the pattern on the left may not`
@@ -51,34 +72,98 @@ shaped ctx st vt whole pos =
 		Ok after => Ok after
 		Err _ => env.errAt ctx pos `a call with @ gives its values and then the states, so {state.render st whole False} is expected, but this is {state.render st vt False}`
 
-; The types of the marked names, in order.
-old : env.Ctx -> [(Str, Int)] -> [core.T]
-old ctx match
-	[] => []
-	(name, _) :: more =>
+; The expression that reads what a mark is of.
+reading : marks.Mark -> ast.Expr
+reading (marks.Mark { name, path, at }) = list.fold (\e field -> ast.Expr.Field e field at) (ast.Expr.Name name at) path
+
+; The types of what is marked, in order.
+old : inferred.Infer -> env.Ctx -> state.St -> [marks.Mark] -> Result ([core.T], state.St) Str
+old infer ctx st match
+	[] => Ok ([], st)
+	(marks.Mark { name, path } as mark) :: more =>
 		match map.get ctx.locals name
-			Some (_, t) => t :: old ctx more
-			None => old ctx more
+			Some (_, t) if path == [] =>
+				let (ts, after) = old infer ctx st more ?
+				Ok (t :: ts, after)
+			Some _ =>
+				let t = state.fresh @st
+				let _ = infer ctx @st (reading mark) t ?
+				let ts = old infer ctx @st more ?
+				Ok (t :: ts, st)
+			None => old infer ctx st more
 
 ; That what is given back for each state has the type the state had.
-same : env.Ctx -> state.St -> [(Str, Int)] -> [core.T] -> [core.T] -> Result state.St Str
+same : env.Ctx -> state.St -> [marks.Mark] -> [core.T] -> [core.T] -> Result state.St Str
 same ctx st names given had =
 	match (names, given, had)
-		((name, pos) :: more, t :: ts, u :: us) =>
+		((marks.Mark { at = pos } as mark) :: more, t :: ts, u :: us) =>
 			match unify.unify ctx st t u
 				Ok after => same ctx after more ts us
-				Err _ => env.errAt ctx pos `@{name} gives back {state.render st t False} as the new {name}, which is {state.render st u False}: the states come last, in the order of their marks`
+				Err _ => env.errAt ctx pos `@{marks.written mark} gives back {state.render st t False} as the new {marks.written mark}, which is {state.render st u False}: the states come last, in the order of their marks`
 		_ => Ok st
 
-; New numbers for the marked names, which the body sees in place of the old.
-rebound : state.St -> [(Str, Int)] -> [core.T] -> ([(Str, (Int, core.T))], [core.CPat], state.St)
+; A new variable for each thing that the call gives back a state for, with the mark and its type.
+rebound : state.St -> [marks.Mark] -> [core.T] -> ([(marks.Mark, (Int, core.T))], [core.CPat], state.St)
 rebound st names types =
 	match (names, types)
-		((name, _) :: more, t :: ts) =>
+		(mark :: more, t :: ts) =>
 			let id = state.newId @st
 			let (found, pats) = rebound @st more ts
-			((name, (id, t)) :: found, core.CPat.Bind id :: pats, st)
+			((mark, (id, t)) :: found, core.CPat.Bind id :: pats, st)
 		_ => ([], [], st)
+
+; The name under which the state in the variable id is while a record is copied with it: one that nothing written can have.
+hidden : Int -> Str
+hidden id = `@{str.show_int id}`
+
+; The changes of a copy that puts each new state in its place: the paths that are left, none inside another, each with the variable that holds what goes there.
+changes : [([Str], Int)] -> Int -> [(Str, ast.Expr, Int)]
+changes found at =
+	match found
+		[] => []
+		([field], id) :: more => (field, ast.Expr.Name (hidden id) at, at) :: changes more at
+		(field :: _, _) :: _ =>
+			let inside = list.filter_map (\(path, id) -> under field path id) found
+			let others = list.filter (\(path, id) -> under field path id is None) found
+			(field, ast.Expr.Deeper (changes inside at) at, at) :: changes others at
+		([], _) :: more => changes more at
+
+under : Str -> [Str] -> Int -> Option ([Str], Int)
+under field path id =
+	match path
+		first :: rest if first == field => Some (rest, id)
+		_ => None
+
+; What is bound again of one local: the local itself, or else a copy of it with each new state in its field. Gives what is bound in the core, the name's new variable and type.
+again : inferred.Infer -> env.Ctx -> state.St -> [(marks.Mark, (Int, core.T))] -> marks.Mark -> Result ([(Int, core.Core)], (Str, (Int, core.T)), state.St) Str
+again infer ctx st states (marks.Mark { name, at }) =
+	let own = list.filter (\(marks.Mark { name = other }, _) -> other == name) states
+	match own
+		[(marks.Mark { path = [] }, local)] => Ok ([], (name, local), st)
+		_ =>
+			match map.get ctx.locals name
+				Some (_, t) =>
+					let hiding = list.fold (\locals (_, (id, u)) -> map.put locals (hidden id) (id, u)) ctx.locals own
+					let paths = list.map (\(marks.Mark { path = fields }, (id, _)) -> (fields, id)) own
+					let copy = ast.Expr.With (ast.Expr.Name name at) (changes paths at) at
+					let c = infer ({ ctx with locals = hiding }) @st copy t ?
+					let id = state.newId @st
+					Ok ([(id, c)], (name, (id, t)), st)
+				None => env.errAt ctx at (name .. " is not defined")
+
+againEach : inferred.Infer -> env.Ctx -> state.St -> [(marks.Mark, (Int, core.T))] -> [marks.Mark] -> Result ([(Int, core.Core)], [(Str, (Int, core.T))], state.St) Str
+againEach infer ctx st states match
+	[] => Ok ([], [], st)
+	mark :: more =>
+		let (here, bound) = again infer ctx @st states mark ?
+		let (rest, others) = againEach infer ctx @st states more ?
+		Ok (here ++ rest, bound :: others, st)
+
+bindAll : [(Int, core.Core)] -> core.Core -> core.Core
+bindAll copies body =
+	match copies
+		[] => body
+		(id, c) :: more => core.Core.Let id c (bindAll more body)
 
 single : [a] -> a -> a
 single found other =
@@ -99,7 +184,7 @@ stating infer ctx st left found body want =
 	allowed ctx found.names found (ast.bindersOf patterns) ?
 	let pos =
 		match found.names
-			(_, at) :: _ => at
+			marks.Mark { at } :: _ => at
 			[] => 0
 	let vt = state.fresh @st
 	let v = infer ctx @st found.call vt ?
@@ -109,7 +194,7 @@ stating infer ctx st left found body want =
 	let all = values ++ given
 	let whole = single all (ty.tupleOf all)
 	shaped ctx @st vt whole pos ?
-	let had = old ctx found.names
+	let had = old infer ctx @st found.names ?
 	same ctx @st found.names given had ?
 	; A type that was not yet known is now.
 	complete ctx st vt found.tried pos ?
@@ -122,9 +207,10 @@ stating infer ctx st left found body want =
 	if cover.irrefutable p then
 		let id = binding.holder p @st
 		let inside = binding.withNames ctx names
-		let locals = list.fold (\scope (name, local) -> map.put scope name local) inside.locals states
+		let (copies, bound) = againEach infer inside @st states (references.firstOfEach [] found.names) ?
+		let locals = list.fold (\scope (name, local) -> map.put scope name local) inside.locals bound
 		let b = infer ({ inside with locals }) @st body want ?
-		Ok (core.Core.Let id v (binding.unpack [p] [id] b), st)
+		Ok (core.Core.Let id v (binding.unpack [p] [id] (bindAll copies b)), st)
 	else
 		match left
 			Some pat => env.errAt ctx (ast.position pat) "a let takes a pattern that every value matches: use match for one that may not"

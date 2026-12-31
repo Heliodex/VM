@@ -195,7 +195,7 @@ both st =
 7. A line with no `let` is not the last of its block, and a marked call is not the last thing a function does: nothing would see the new value.
 8. A mark is only in the function's own lines, or in the `if` branches and `match` arms that **end** the function, and in those inside them. So it is not in a `let` value's block, a condition, a guard, a matched value or a branch followed by more code. In a lambda the same holds of the lambda's body, and only names that the lambda binds itself may be marked. A test's body is like a function's.
 
-**A field of a local.** **Not implemented yet.** A mark may name a field, or a field of a field, of a local record, as `{ world with player.hp = x }` does:
+**A field of a local.** A mark may name a field, or a field of a field, of a local record, as `{ world with player.hp = x }` does:
 
 ```
 let k = rng.below n @world.rng      ; let (k, r) = rng.below n world.rng

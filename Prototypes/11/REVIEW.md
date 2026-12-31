@@ -388,6 +388,17 @@ The new compiler was compared with the one before: it compiles the old compiler'
 | `testdata/l3expect/programs.jsonl` was recorded again for `words.l3` and `json.l3`. | Their tests moved to other lines; nothing else changed. | | |
 | The `Str` forms of the lowering still decode and encode UTF-8 apart from the library. | What the library encodes with is private to it, and making it `pub` would add to what every program can use. | A `pub` `str.bytes`. | `lower/utf.l3` |
 
+## A mark on a field
+
+`../l3/SPEC.md`, "State marks". The parser reads fields after `@name`, so a mark is `.field`s on an `At`, and nothing of the syntax tree changed. The checker passes the field to the call, and then binds the local again to a copy with each new state in its place, made as a `with` with paths is (`again` in `stating.l3`).
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| "Another argument may not read it" is about an argument that is the local or a field of it, also in brackets. A call inside an argument, `f (g w) @w.a`, is allowed and sees the old value. | As `x @a (f a)`, which the section allows. | Refuse any mention of the field. | `clash` in `stating.l3` |
+| A whole local's mark is beside no argument that is the local, as before, so `f w.a @w` is still allowed. | The rule on fields is under marks of a field. | Refuse it too. | `clash` |
+| Each field on the way to a marked one counts as read, also for unused fields. | The call is given `w.a.b`, which reads both. | Count the last only. | `reading` |
+| The record's type must be known where the call is checked, as for reading the field. | As `.field`. | | |
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:

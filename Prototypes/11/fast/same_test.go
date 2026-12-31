@@ -57,6 +57,8 @@ type (
 //
 // Two messages say more in Prototype 11, and are compared as far as Prototype 10's go: that about as, which says what to write, and that about an undefined name that a file of the library has (sameWords).
 //
+// A mark on a field is only in Prototype 11, so a program that Prototype 10 refuses for one is left out (marksApart).
+//
 // The functions of the library that Prototype 10 has not, or has otherwise, it is given in L3, in a file of its own (standIn, stoodIn).
 //
 // It cannot check what only Prototype 11 has, and a mistake that both share passes.
@@ -182,6 +184,11 @@ func checksApart(refused string) bool {
 // unjoinedApart is whether the two differ for alternatives that are to be one pattern.
 func unjoinedApart(refused string) bool {
 	return strings.Contains(refused, "differ in one part")
+}
+
+// marksApart is whether the two differ for a mark on a field, which Prototype 10 refuses.
+func marksApart(was string) bool {
+	return strings.Contains(was, "may be marked with @: not a field")
 }
 
 // standInName is the file that holds what Prototype 10's library has not.
@@ -616,7 +623,7 @@ func (s *sameness) compare(name string, load Loader, path string, inputs []strin
 
 		s.apart += len(stopped)
 
-		if was != is && (strSymbol(load, path, b.refused) || strSymbolAt(load, a.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused) || checksApart(b.refused) || unjoinedApart(b.refused)) {
+		if was != is && (strSymbol(load, path, b.refused) || strSymbolAt(load, a.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused) || checksApart(b.refused) || unjoinedApart(b.refused) || marksApart(a.refused)) {
 			s.apart++
 
 			return
@@ -753,7 +760,7 @@ func TestSameAsPrototype10(t *testing.T) {
 	}
 
 	s.workers.wait()
-	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth the cons of a Str, a definition that ends in match, chains of comparisons, checks, alternatives that differ in one part or the names of constructors set apart", s.compared, s.accepted, s.apart)
+	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth the cons of a Str, a definition that ends in match, chains of comparisons, checks, alternatives that differ in one part, marks on fields or the names of constructors set apart", s.compared, s.accepted, s.apart)
 
 	if s.accepted < generated/3 {
 		t.Errorf("only %d accepted programs are compared", s.accepted)

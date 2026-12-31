@@ -76,8 +76,8 @@ close refs binders message =
 pub unbound : Str -> Str
 unbound n = `{n} is never used: write _ in its place, or leave it out`
 
-unread : Str -> Str
-unread n = `the new {n} that @{n} binds is never used: write the call without @, with _ for the new {n}`
+unread : Str -> Str -> Str
+unread n marked = `the new {n} that @{marked} binds is never used: write the call without @, with _ for the new {marked}`
 
 pub idle : Str -> Str
 idle n = `the test's variable {n} is never used: leave it out`
@@ -86,8 +86,19 @@ idle n = `the test's variable {n} is never used: leave it out`
 rebinds : Refs -> ast.Expr -> Refs
 rebinds refs value =
 	match marks.of value
-		Some found => close refs found.names unread
+		Some found => list.fold closeMarked refs (firstOfEach [] found.names)
 		None => refs
+
+closeMarked : Refs -> marks.Mark -> Refs
+closeMarked refs (marks.Mark { name, at } as mark) = close refs [(name, at)] (\n -> unread n (marks.written mark))
+
+; The first mark of each local, in order: a local whose fields are marked is bound again once.
+pub firstOfEach : [marks.Mark] -> [marks.Mark] -> [marks.Mark]
+firstOfEach found match
+	[] => list.reverse found
+	(marks.Mark { name } as mark) :: more =>
+		let seen = list.any (\(marks.Mark { name = other }) -> other == name) found
+		firstOfEach (if seen then found else mark :: found) more
 
 walkArm : Refs -> ast.Arm -> Refs
 walkArm refs (ast.Arm { pattern = pat, guard, body }) =
