@@ -1,6 +1,8 @@
 # The machine of Prototype 11
 
-A small strict machine that runs programs. This document is complete: it needs no other. Nothing in it is implemented yet.
+A small strict machine that runs programs. This document is complete: it needs no other.
+
+`fast/` implements it (`DESIGN.md` says how, and what it costs), but for one requirement of section 7: reading a program, and the tools' reading and writing of values, still recurse in Go, so nesting many millions deep crashes them instead of ending the run.
 
 ## 1. Values
 
@@ -336,4 +338,4 @@ The program of "Looking up" in section 6:
 
 ## Appendix: moving values in and out
 
-A format for values apart from programs is not decided, and this document has none. How the input reaches a run and the result leaves it is the implementation's.
+A format for values apart from programs is not decided, and this document has none. How the input reaches a run and the result leaves it is the implementation's. (`fast/` has a format of its own for what its tools keep in their cache, which is no part of the machine.)

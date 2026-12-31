@@ -1,6 +1,6 @@
 # Prototype 11: plan
 
-An L3-only machine and toolchain. Prototype 10 stays as it is. The machine is specified in [`SPEC.md`](SPEC.md). Nothing here is implemented. Figures are from `MEASUREMENTS.md`; "at most" means an upper bound from counts, not a measured speed-up.
+An L3-only machine and toolchain. Prototype 10 stays as it is. The machine is specified in [`SPEC.md`](SPEC.md). The plan has been carried out: [`DESIGN.md`](DESIGN.md) says what was built and what it costs, and [`REVIEW.md`](REVIEW.md) where it differs from this plan. What follows is the plan as it was made. Figures are from `MEASUREMENTS.md`; "at most" means an upper bound from counts, not a measured speed-up.
 
 ## Decided
 

@@ -1,0 +1,47 @@
+# Prototype 11: what was built, and what it costs
+
+The machine of [`SPEC.md`](SPEC.md) and the L3 toolchain on it, in `fast/` and `l3/`. It began as a copy of Prototype 10 and was changed in the steps of [`PLAN.md`](PLAN.md); [`REVIEW.md`](REVIEW.md) records the choices made on the way. What is as in Prototype 10, such as caching and the stages of the compiler, is in [`../10/DESIGN.md`](../10/DESIGN.md).
+
+## The machine
+
+| | |
+| --- | --- |
+| Values | Go's `Small` and `*big.Int`, `Bytes` (a `string`, so a slice shares it), `*Fn` and `*Map`. A block of none is `NilT`, of two a `*Cell`, of any other size a `*Block` (`fast/block.go`). |
+| Forms | A tree of `Node`s (`fast/node.go`). A constructor with no value, `make` of one constant, is made once when the program is loaded. |
+| Evaluator | A loop with its own stack of what waits and of the parts evaluated, in chunks, capped at 1 GB (`-stack-mb`). A node that calls nothing and is at most 16 forms tall is evaluated by Go's recursion, which is faster (`fast/eval.go`). |
+| `switch`, `fall` | Where a `fall` leads and the slots there are found when a program is loaded (`fast/switch.go`). Labels below 1,024 are looked up in a table. |
+| Refused when loaded | All of `SPEC.md` 8.3, a slot that does not exist included. |
+| Time | A test or a property has 10 seconds (`-timeout`), looked at when a function or a top-level value is entered. |
+
+## The compiler
+
+Five stages written in L3, run from a seed (`fast/testdata/l3seed.p11`) that compiles its own sources to itself.
+
+- A tuple or record is the block of its fields, and a constructor the block of its tag and then its values.
+- A run of `match` arms that start with constructors, of two tags or more, is a `switch` on item 0, with what follows the run as its default.
+- A `Str` is bytes of UTF-8. The library decodes and encodes it (`fast/std/str.l3`), and string literals are constants. `length`, `split` and `parse_int` walk the bytes. `chars` builds the list.
+- The patterns `c :: rest` and `"--" .. rest` on a `Str` are compiled to reads of bytes, with a slice only for a `rest` that is used.
+- The lexer walks the list of `str.chars` of the source. Walking the `Str` by patterns was tried and was slower: each step allocates a slice.
+- `map.get` and `map.has` are built in on `lookup`. A `match` of `map.get` with arms for `Some` and `None`, where the `Some`'s pattern matches every value, and `option.or_else d (map.get m k)`, are lowered to `lookup` and build no `Option` (`l3/compiler/lower.l3`).
+
+## Changing the seed
+
+A change that the seed there is cannot take in one go is made in generations: `P11_SEED_WRITE=1 P11_SEED_ONCE=1 go test -count=1 -run L3Seed` writes one, the Go code or the library is then changed, and a run without `P11_SEED_ONCE` goes on to the fixed point. A change of the program format or of primitive numbers needs, for that one rebuild, a reader of the old as well as the new (`REVIEW.md`, step 14).
+
+## Measures
+
+Step 1, which is Prototype 10's code, against the end. Medians of 7 alternating runs on 4 cores with a load of about 5 to 6 from other work; times that differ by less than about 5% are noise. The self-compile is of each version's own sources, so its two sides also differ in what is compiled. Words and json are the same programs. `P11_MEASURE=1 go test -run Measure -v` gives them, with `-tags p11count` for steps.
+
+| | time, s | steps, millions | allocations, millions | MB allocated |
+| --- | --- | --- | --- | --- |
+| self-compile | 4.88 → 3.18 (−35%) | 196 → 172 (−12%) | 13.53 → 6.93 (−49%) | 428 → 270 (−37%) |
+| words | 1.38 → 1.08 (−22%) | 62.3 → 65.2 (+5%) | 2.81 → 3.00 (+7%) | 106 → 95 (−10%) |
+| json | 0.55 → 0.73 (**+33%**) | 33.6 → 54.6 (**+63%**) | 0.89 → 1.81 (**+103%**) | 29 → 51 (**+76%**) |
+
+The compiler's seed went from 162 KB to 111 KB.
+
+**json is the cost of bytes.** It makes its input a list with `str.chars`, and its output, which is not all ASCII, with `str.of`: both decode or encode in L3, where Go did it before. On its own (step 8 against step 11), `str.chars` and `str.of` of 390,000 characters of 1 to 4 bytes went from 153 to 661 ms.
+
+## Where the time could still go
+
+See the list at the end of `REVIEW.md`.

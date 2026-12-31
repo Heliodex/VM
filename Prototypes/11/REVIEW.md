@@ -1,6 +1,6 @@
 # Choices to review
 
-What was decided without asking while doing steps 1 to 4 of `PLAN.md`, and what did not go as expected.
+What was decided without asking while doing the steps of `PLAN.md`, and what did not go as expected.
 
 ## Own stack (step 4)
 
@@ -105,7 +105,7 @@ It saves half of the 13% of steps that the plan gave as the most it could. Why w
 | Constructors inside a tuple, such as `match (a, b)`, are not switched on. | The plan speaks of arms that start with a constructor. | Switch on the first part. | |
 | Where nothing follows the run, the last tag's arms are the default. | It saves a case. | A default that is never taken. | `switched` |
 | A `fall` is resolved when a program is loaded, to its default and slot count. | It then costs one jump. | Keep a stack of switches. | `fast/switch.go` |
-| A slot that does not exist is still an error of the run, not refused when loading as `SPEC.md` 3.1 says. | Not part of this step. | Check it in `resolve`. | Step 14 or 15 |
+| A slot that does not exist is still an error of the run, not refused when loading as `SPEC.md` 3.1 says. | Not part of this step. | Check it in `resolve`. | Done in step 14 |
 
 The sources of the step 6 comparisons also differ a little; on the same sources the dropped matched-tuple change saves 1.9% of the self-compile's allocations (11.84 → 11.62 M) and 1.6% of memory, so it stays dropped.
 
@@ -166,3 +166,77 @@ On the same sources, the step costs the self-compile 0.9% of its allocations and
 | The first code point is decoded by forms written in place, not by a call to the library. | It needs nothing new between checker and lowering, and ASCII is one comparison. It makes code larger at each use. | Private functions in the prelude. | `first` in `pattern_code.l3` |
 | Code worked out from a part of a value holds it in variable 999998. | Like 999999 for a match's value. | Number them. | `held` in `pattern_code.l3` |
 | The comparison with Prototype 10 leaves out a program that it refuses at a `::` for wanting a `Str`. | A generated program had one. | | `strPattern` in `same_test.go` |
+
+## Reading strings without `str.chars` (step 12)
+
+Same sources, medians of 7 alternating runs.
+
+| | before → after |
+| --- | --- |
+| `ty.short`, `ty.isRigid`, types in messages, prefix patterns: self-compile | 2.95 → 2.82 s, 7.08 → 6.91 M allocations, 274 → 269 MB; words and json the same |
+| `str.split` at spaces and `str.lines` of 333 KB, best of 5 | 1.22 → 0.43 s, 36 → 20 MB |
+| the lexer on the compiler's files (tried, **dropped**) | 0.99 → 1.07 s, 2.44 → 3.76 M allocations, 78 → 86 MB |
+| self-compile with that lexer (tried, **dropped**) | 3.23 → 3.46 s, 6.95 → 8.53 M, 270 → 280 MB |
+
+**Step 12 wins back nothing of what step 9 lost on json and words.** Their cost is `str.chars` and `str.of` as the programs call them, and the plan's step is about what else reads a string.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| **The lexer stays on `str.chars`.** | By patterns it allocates a slice at nearly every step, some more than once, where the list costs one cell a character. It fails the 5% rule. | Change the types of the text in `lex.l3`, `token_reader.l3` and `chars.l3` from `[Int]` to `Str`; only `negation` needs rewriting. Worth it once a slice costs no allocation. | |
+| `str.split` searches the bytes for the separator's, from the end. `str.parse_int` reads bytes. | No list, and a slice for each part only. The parts now keep the whole text alive, which the plan accepts for slices. | Decode as before. | `std/str.l3` |
+| `ty.short` is the last of `str.split ':'`. | A handful of allocations, whatever the length. The primitives are the library's only. | A library function that searches from the end. | `ty.l3` |
+| A prefix pattern keeps its text as a `Str` in the checked program. | Coverage walks it by patterns. | The list of code points. | `CPrefix` in `core.l3` |
+
+The test that makes changed declarations did not know the syntax of `name + 1` and `"ab" .. rest`, which the compiler's sources had not used before; it does now (`l3Syntax`).
+
+## Maps and `lookup` (step 13)
+
+The measure the plan asked for: before `lookup` was used (commit dfbf2e7) and after the two shortcuts. Times and allocations are of the same sources, medians of 7; steps are of each version's own.
+
+| | time, s | steps, millions | allocations, millions | MB allocated |
+| --- | --- | --- | --- | --- |
+| self-compile | 3.23 → 3.10 | 175.4 → 172.0 | 7.05 → 6.93 | 274 → 270 |
+| words | 1.12 → 1.08 | 66.5 → 65.2 | 3.07 → 3.00 | 98 → 95 |
+| json (no maps) | the same | | | |
+
+A small gain, under the 5% that would decide it, had the rule applied. The seed took the generations of the plan, and only the fixed point is committed. 15 recorded `obs` lines of `generated.jsonl` were recorded again: a map now shows its values without `Some`.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| The lowering knows `map.get` and `option.or_else` by their code. A function written like `or_else` is taken for it, which changes nothing that a program can see. | The checked program keeps its layout, which the Go code reads. | The checker gives their numbers. **If `or_else` in the library is written differently, the shortcut silently stops**; `TestLookupShortcuts` then fails. | `isGet`, `isOrElse` in `lower.l3` |
+| A `match` is a `lookup` only with one arm for `Some`, without guard and with a pattern that every value matches, and one for `None` or `_`. | It is what the plan says, and other arms need the `Option`. | Test the value in the `found` branch and fall back. | `split`, `looked` in `lower.l3` |
+| Neither shortcut applies where the arguments themselves have a `?`. | They are bound to variables first. | Look through the variables. | |
+| `map.has` is built in beside `get`, and `std/map.l3` is only a comment. | The plan puts both in the library's file of built-ins. | `has` in L3 on `get`, which builds a `Some`. | `builtins.l3` |
+
+## The program format (step 14)
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| The reader of the old format and the mapping of its primitive numbers were in the working tree for one rebuild, and are not committed. | The committed seed is all new, and the plan removes them in the step. | Commit them and remove them after. To redo: translate the old tags and numbers in `reader.form`, and the numbers in `linker.form` while an old seed runs. | |
+| The value format, which the cache uses, keeps its header 1 and tags. | `SPEC.md` leaves it open. | Drop it, or give it the new constants' tags. | `format.go` |
+| A constant in a program is an integer or bytes: the writer refuses any other. | `SPEC.md` 3. | | `writer.constant` |
+| A `local` with no slot is refused when a program is loaded. | `SPEC.md` 3.1. | | `resolve` in `switch.go` |
+
+## Documents (step 15)
+
+- `SPEC.md` section 7 asks that no nesting crash an implementation. Reading a program, and the tools' reading and writing of values, recurse in Go. The requirement is left, and the gap is stated at the top of `SPEC.md`. Other option: weaken the requirement. To close it: a stack of its own in `reader.form`, `resolve`, `mark`, `letDepth` and the value format.
+- `PLAN.md` is kept as it was made, but for a line at its top.
+
+## Where to go next
+
+Speed, roughly by what there is to gain:
+
+1. **`str.chars` and `str.of`** are what json lost. `of` walks its list up to four times for text that is not ASCII (`ascii`, `any`, `reverse`, `encoded`); one pass that checks and encodes would do. `chars` could decode by fewer calls.
+2. **Slices without an allocation.** `Bytes` as a Go `string` is boxed at every slice made at run time. A representation that is not, or a form that reads a code point at an offset, would make patterns on a `Str` cheap enough for the lexer, and for programs that walk text.
+3. **The lexer** then walks the source without the list, and takes its names and numbers as slices rather than lists reversed and packed.
+4. **`Some` built to be taken apart** elsewhere: `match` on `list.find`, `list.nth` and the programs' own functions. Putting small functions in place would cover the `map.get` shortcuts too, and make them needless.
+5. **Matched tuples** (`match (a, b)`) were dropped by the 5% rule; a program that matches them in loops would gain.
+6. **A decision tree** for arms inside a tag and for tuples of constructors.
+
+Simplicity:
+
+1. Blocks of two are a Go type of their own (`*Cell`) beside `*Block`: every walk of a value has both cases. Whether it still saves memory is worth measuring.
+2. `quick` and `run` in `eval.go` say each form twice.
+3. The value format is used only by the cache, and could be smaller or go.
+4. The `Str` pattern lowering decodes UTF-8 in forms written out in `pattern_code.l3`, apart from the library's decoding: one of them could use the other.
+5. `-tags p11count` and the counters could go once there is no more measuring to do.

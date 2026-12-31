@@ -1,6 +1,6 @@
 # L3 (draft 13)
 
-A proposal for discussion. Nothing here is implemented, and the examples have not been run.
+Prototype 11 implements this (`../fast/`, with the compiler in `compiler/`), but for what section 10 says is only planned. The examples are not run as they stand here; `programs/` holds programs that are.
 
 L3 keeps what L2 (Prototypes 9 and 10) is underneath: pure, strict, statically typed, laid out by indentation, on a small machine. It changes the surface. Each change answers something that was awkward in the JSON printer, the word counter or the compiler.
 
@@ -352,7 +352,7 @@ let p = Point { x = 1, y = 2 }
   - The record being copied is evaluated once. Reading a field of it on the way does not count as reading the field (section 3).
 - Different records may share field names. A `.` or `with` needs the record's type to be known at that point, or it is an error.
 - `~` is the type with one value, which is also written `~`. It stands for "nothing to give", as in `Result ~ Str`, `Ok ~` or the set `Map Str ~`. As a pattern it matches every value of its type, so `let ~ = check x ?` is a `let`. It can be compared with `==` and `!=` and be a map key; it cannot be ordered. It is not the empty list, which is `[]`.
-- `Str` is as in L2: a list of Unicode code points, which are 0 to 0x10FFFF but for the surrogates, 0xD800 to 0xDFFF. `str.chars` gives the list, and `str.of` makes a `Str` of a list, or `None` if it holds any other number. There is no other way to a `Str` with one: a source file and the input of `main` must be UTF-8, or they are refused, and no escape writes a code point by its number.
+- `Str` is text: a sequence of Unicode code points, which are 0 to 0x10FFFF but for the surrogates, 0xD800 to 0xDFFF. When run it is the bytes of its UTF-8, which the library encodes and decodes; a program sees only code points. `str.chars` gives the list of them, `str.of` makes a `Str` of a list, or `None` if it holds any other number, and `str.length` counts them. There is no other way to a `Str` with one: a source file and the input of `main` must be UTF-8, or they are refused, and no escape writes a code point by its number. A `Str` is walked without making the list by the patterns of section 6.
 - `Map k v` is used through `map.empty`, `map.get m k`, which gives `Option v`, `map.has m k`, `map.put m k v` and `map.entries`.
 - `Option a` (`Some a`, `None`) and `Result a e` (`Ok a`, `Err e`) are built in.
 
@@ -668,6 +668,8 @@ match n
 Open: how overlapping and unreachable ranges are checked, as arms and or-patterns are now. An empty range would be an error, and since `Int` has no bounds `_` would still be needed.
 
 ## 11. Getting there
+
+How L3 was first built, in Prototype 10.
 
 1. Agree this document.
 2. Write the parser and checker for L3 in L2, next to the L2 compiler, sharing its desugarer's output and lift.
