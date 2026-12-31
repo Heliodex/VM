@@ -169,9 +169,9 @@ Each step ends with `go test ./...` passing, the seed a fixed point, the recorde
 2. Remove L2: its folder, seed, pipeline and program files, and `l3lift_test.go`. Keep what the L3 code shares with them.
 3. Remove fuel and bound tests by time. Outcomes change.
 4. Own stack, with the 1 GB limit. Go only. Go or no-go by the measure above. If it is not kept, how to meet the limit on Go's stack has to be worked out, as going over Go's own limit cannot be recovered from.
-5. Constants for constructors with no value, and no tuple for a matched tuple.
-6. Switch and `fall`.
-7. Blocks, with the tag as the first item, pairs and the empty list among them: machine and Go readers, then the lowering, then remove the old layout and the switch's use of `con`.
+5. Blocks, with the tag as the first item, pairs and the empty list among them: machine and Go readers, then the lowering, then remove the old layout.
+6. Constants for constructors with no value, and no tuple for a matched tuple.
+7. Switch and `fall`, on `field 0` of a block.
 8. Bytes and their primitives in the machine, under the old seed's forms.
 9. `Str` as bytes: the decoding and encoding in the library.
 10. String literals as constants.
