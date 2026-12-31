@@ -47,7 +47,7 @@ Where packed strings do **not** help:
 
 - Forms `make tag e1 … en` and `field i e`, in place of `con` on nested cells and chains of `head` and `tail`.
 - One value kind for constructors: a tag and a slice of fields. A tuple or record has tag 0. With no field it is a shared constant; `~` stays nil; a product of one is still the value itself.
-- One Go allocation each: struct types with the fields inline for up to 4, or so.
+- One Go type, `Block{Tag, Fields []Value}`, whatever the size. For the small sizes (up to 4 or so), build it as a struct that embeds the `Block` with a fixed array beside it, and point `Fields` at that array: one allocation, at the cost of the slice header. Larger ones may take two.
 - Keys order by tag, then field by field, which is the order L3 gives now.
 - The Go code that reads the compiler's output by cells (`l3.go`, `l3boot.go`, `property.go`), the binary format and `eq` change with it.
 
