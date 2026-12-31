@@ -131,3 +131,52 @@ func TestStrCoding(t *testing.T) {
 		t.Errorf("%q, not %q", got, want)
 	}
 }
+
+// str.split, which searches the bytes, splits as Go does at separators of every width.
+func TestStrSplit(t *testing.T) {
+	t.Parallel()
+
+	stages, err := L3Stages()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A separator of each width, each with another that shares its first byte or its last.
+	separators := []rune{'a', 'é', 'è', '€', '₭', '😀', '😁'}
+	text := "a€é😀b€€è😁₭a\néé" + "😀"
+
+	var calls []string
+
+	for _, r := range separators {
+		calls = append(calls, fmt.Sprintf("str.join \"|\" (str.split %d s)", r))
+	}
+
+	// A number that is no code point splits nowhere.
+	calls = append(calls, "str.join \"|\" (str.split (-1) s)", "str.join \"|\" (str.split 55296 s)")
+
+	c, err := CompileL3(stages, files({
+		"a.l3": "use str\npub main : Str -> Str\nmain s = str.join \"/\" [" + strings.Join(calls, ", ") + "]\n",
+	}), "a.l3")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, s := range []string{"", text, string(separators), "no separator", "é"} {
+		o, err := c.Main([]byte(s))
+		if err != nil || o.Status != "value" {
+			t.Fatal(err, o.Status, o.Message)
+		}
+
+		var want []string
+
+		for _, r := range separators {
+			want = append(want, strings.Join(strings.Split(s, string(r)), "|"))
+		}
+
+		want = append(want, s, s)
+
+		if got := pipeText(o.Value); got != strings.Join(want, "/") {
+			t.Errorf("%q: %q, not %q", s, got, strings.Join(want, "/"))
+		}
+	}
+}

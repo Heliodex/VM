@@ -1,4 +1,4 @@
-; A Str is bytes that this file and the prelude keep valid UTF-8. byte_count, byte_at, byte_join and byte_pack are built in.
+; A Str is bytes that this file and the prelude keep valid UTF-8. byte_count, byte_at, byte_slice, byte_join and byte_pack are built in.
 use list
 
 ; The code points, read from the end so that the list is made once.
@@ -62,10 +62,6 @@ of codes =
 test of [65, 1114111, 55295, 57344] is Some _
 test of [-1] is None and of [1114112] is None and of [65, 55296] is None and of [57343] is None
 
-; The Str of numbers that are known to be code points.
-packed : [Int] -> Str
-packed codes = if ascii codes then byte_pack codes else byte_pack (encoded (list.reverse codes) [])
-
 ; The UTF-8 bytes of code points, given the last first.
 encoded : [Int] -> [Int] -> [Int]
 encoded back done =
@@ -91,16 +87,26 @@ between separator parts =
 pub join : Str -> [Str] -> Str
 join separator parts = byte_join (between separator parts)
 
-splitFrom : Int -> [Int] -> [Int] -> [Str] -> [Str]
-splitFrom separator text part parts =
-	match text
-		[] => list.reverse (packed (list.reverse part) :: parts)
-		c :: rest if c == separator => splitFrom separator rest [] (packed (list.reverse part) :: parts)
-		c :: rest => splitFrom separator rest (c :: part) parts
+; Whether the bytes of mark from j on are those of s from i on. The first byte of a character says how long it is, so none are past the end once the first is the same.
+follows : Str -> Str -> Int -> Int -> Bool
+follows s mark i j = j == byte_count mark or byte_at s (i + j) == byte_at mark j and follows s mark i (j + 1)
 
-; There is always at least one part.
+; The parts before end, from the byte at i back, put ahead of parts. UTF-8 has a character's bytes nowhere but where the character is.
+cutBack : Str -> Str -> Int -> Int -> [Str] -> [Str]
+cutBack s mark i end parts =
+	if i < 0 then
+		byte_slice s 0 end :: parts
+	else if byte_at s i == byte_at mark 0 and follows s mark i 1 then
+		cutBack s mark (i - 1) i (byte_slice s (i + byte_count mark) end :: parts)
+	else
+		cutBack s mark (i - 1) end parts
+
+; There is always at least one part. A separator that is no code point splits nowhere.
 pub split : Int -> Str -> [Str]
-split separator s = splitFrom separator (chars s) [] []
+split separator s =
+	match of [separator]
+		None => [s]
+		Some mark => cutBack s mark (byte_count s - 1) (byte_count s) []
 
 ; A newline at the end does not start another line, and "" has no lines.
 pub lines : Str -> [Str]
@@ -118,19 +124,25 @@ digits n done =
 pub show_int : Int -> Str
 show_int n = if n < 0 then byte_pack ('-' :: digits (0 - n) []) else byte_pack (digits n [])
 
-number : [Int] -> Int -> Result Int Str
-number text so_far =
-	match text
-		[] => Ok so_far
-		c :: rest if c >= '0' and c <= '9' => number rest (so_far * 10 + (c - '0'))
-		_ => Err "not a number"
+; The number that the digits from i up to end add to so_far.
+number : Str -> Int -> Int -> Int -> Result Int Str
+number s i end so_far =
+	if i == end then
+		Ok so_far
+	else
+		let c = byte_at s i
+		if c >= '0' and c <= '9' then
+			number s (i + 1) end (so_far * 10 + (c - '0'))
+		else
+			Err "not a number"
 
 pub parse_int : Str -> Result Int Str
 parse_int s =
-	match chars s
-		[] => Err "not a number"
-		['-'] => Err "not a number"
-		'-' :: rest =>
-			let n = number rest 0 ?
-			Ok (0 - n)
-		text => number text 0
+	let n = byte_count s
+	if n == 0 or s == "-" then
+		Err "not a number"
+	else if byte_at s 0 != '-' then
+		number s 0 n 0
+	else
+		let size = number s 1 n 0 ?
+		Ok (0 - size)
