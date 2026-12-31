@@ -66,3 +66,20 @@ func TestValueFormat(t *testing.T) {
 		}
 	}
 }
+
+// No bytes crash the reader of the cache's values. Go test -fuzz FuzzValue tries more.
+func FuzzValue(f *testing.F) {
+	b, err := encodeValue(machine.BlockOf(machine.Small(1), machine.Bytes("a"), machine.ListOf(machine.Nil)))
+	if err != nil {
+		f.Fatal(err)
+	}
+
+	f.Add(b)
+	f.Fuzz(func(t *testing.T, b []byte) {
+		if v, err := decodeValue(b); err == nil {
+			if _, err := encodeValue(v); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+}

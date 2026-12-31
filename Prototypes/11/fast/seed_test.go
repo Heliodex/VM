@@ -1,11 +1,12 @@
 package fast
 
 import (
-	"proto11/fast/machine"
 	"bytes"
 	"os"
 	"strings"
 	"testing"
+
+	"proto11/fast/machine"
 )
 
 // The compiler and its seed, testdata/l3seed.p11, which p11 compiles with.

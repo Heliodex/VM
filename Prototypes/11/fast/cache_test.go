@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+
+	"proto11/fast/machine"
 )
 
 // What is compiled again after each kind of change: main uses mid, which uses leaf, and both use the library.
@@ -164,5 +166,41 @@ func TestL3Cache(t *testing.T) {
 
 	if left, _ := filepath.Glob(filepath.Join(shared.Dir, "tmp-*")); len(left) > 0 {
 		t.Errorf("temporary files left: %v", left)
+	}
+}
+
+// An entry that is whole, but is not what the compiler would have kept, is an error, not a crash.
+func TestCacheOfAnotherShape(t *testing.T) {
+	t.Parallel()
+
+	load := files(map[string]string{"a.l3": "pub main : Str -> Str\nmain s = s\ntest for n : Int\n\tn == n\n"})
+
+	for _, wrong := range []machine.Value{
+		machine.Small(1),
+		machine.Bytes("x"),
+		machine.BlockOf(machine.Small(1), machine.Nil, machine.Small(2)),
+		machine.BlockOf(machine.Small(1), machine.ListOf(machine.Small(2)), machine.Small(3)),
+		machine.ListOf(machine.ListOf(machine.Small(0))),
+	} {
+		cache := &Cache{
+			Dir: t.TempDir(),
+		}
+
+		if _, err := CompileCached(cache, []byte("test"), load, "a.l3"); err != nil {
+			t.Fatal(err)
+		}
+
+		entries, err := os.ReadDir(cache.Dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, e := range entries {
+			cache.putValue(e.Name(), wrong)
+		}
+
+		if _, err := CompileCached(cache, []byte("test"), load, "a.l3"); err == nil {
+			t.Errorf("%s is read", formatValue(wrong))
+		}
 	}
 }

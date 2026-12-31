@@ -1,7 +1,6 @@
 package fast
 
 import (
-	"proto11/fast/machine"
 	"io/fs"
 	"math/rand/v2"
 	"os"
@@ -13,6 +12,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"proto11/fast/machine"
 )
 
 // What must hold of the compiler on any input, on inputs made up at random: it gives a module or a message, never a stage that stops; a message's position is in the source; and a program that is accepted does not go wrong when it runs. None of this says that an answer is the right one, which l3expect_test.go does for the sources it has.

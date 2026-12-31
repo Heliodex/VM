@@ -116,16 +116,27 @@ func constant(parts []*Node) Value {
 //
 // The definitions that the form names must have their arities by now.
 func (d *Def) SetBody(body *Node) error {
+	order, slots, err := check(body, d.Arity)
+	if err != nil {
+		return err
+	}
+
+	mark(order)
+
+	d.body, d.slots = body, slots
+
+	return nil
+}
+
+// check checks the form of a body that has arity slots at its start. It gives its nodes, each before its parts, and the most slots there are anywhere in it.
+func check(body *Node, arity int) (order []*Node, slots int, err error) {
 	var room [32]checkWork
 
 	todo := append(room[:0], {
 		n: body,
-		slots: d.Arity,
+		slots: arity,
 	})
-	// order is the nodes, each before its parts.
-	var order []*Node
-
-	slots := d.Arity
+	slots = arity
 
 	for len(todo) > 0 {
 		w := todo[len(todo)-1]
@@ -136,11 +147,11 @@ func (d *Def) SetBody(body *Node) error {
 
 		parts, err := shape(n)
 		if err != nil {
-			return err
+			return nil, 0, err
 		}
 
 		if parts >= 0 && len(n.Kids) != parts {
-			return fmt.Errorf("form %d has %d parts, not %d", n.Op, len(n.Kids), parts)
+			return nil, 0, fmt.Errorf("form %d has %d parts, not %d", n.Op, len(n.Kids), parts)
 		}
 
 		// Parts are pushed from the last, so that they are checked in order. push is a part that is not at a fall point, and last one that is at the same as n.
@@ -162,17 +173,17 @@ func (d *Def) SetBody(body *Node) error {
 		switch n.Op {
 		case OpLocal:
 			if n.Index < 0 || n.Index >= w.slots {
-				return fmt.Errorf("no slot %d where there are %d", n.Index, w.slots)
+				return nil, 0, fmt.Errorf("no slot %d where there are %d", n.Index, w.slots)
 			}
 		case OpFall:
 			if w.fall == nil {
-				return errors.New("a fall that is not at a fall point")
+				return nil, 0, errors.New("a fall that is not at a fall point")
 			}
 
 			n.fall, n.fallSlots = w.fall, w.fallSlots
 		case OpSwitch:
 			if err := prepare(n); err != nil {
-				return err
+				return nil, 0, err
 			}
 
 			// The cases fall to the default, or when that falls, to where it does.
@@ -213,7 +224,11 @@ func (d *Def) SetBody(body *Node) error {
 		}
 	}
 
-	// From the last, so that each node's parts are done before it is.
+	return order, slots, nil
+}
+
+// mark sets the height of each node, and makes the blocks that are constants. The nodes are given each before its parts, and taken from the last, so that a node's parts are done before it is.
+func mark(order []*Node) {
 	for _, n := range slices.Backward(order) {
 		height := 1
 
@@ -231,10 +246,6 @@ func (d *Def) SetBody(body *Node) error {
 
 		n.height = uint8(min(height, maxHeight+1))
 	}
-
-	d.body, d.slots = body, slots
-
-	return nil
 }
 
 // simple is whether Go's recursion may evaluate the node: it calls nothing, computes no top-level value and is at most maxHeight tall.

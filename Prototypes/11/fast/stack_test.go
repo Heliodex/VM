@@ -1,9 +1,10 @@
 package fast
 
 import (
-	"proto11/fast/machine"
 	"strings"
 	"testing"
+
+	"proto11/fast/machine"
 )
 
 const deepSum = `use str

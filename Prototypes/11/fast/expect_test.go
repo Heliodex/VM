@@ -1,7 +1,6 @@
 package fast
 
 import (
-	"proto11/fast/machine"
 	"bytes"
 	"encoding/json"
 	"fmt"
@@ -11,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"proto11/fast/machine"
 )
 
 // l3Case is a source, compiled as the file a.l3 beside l3CheckFiles, or else a file of the prototype. In is what main is run on. Limit is the milliseconds that a test, main and obs may take, when the usual limit is not wanted: for a case that does not end, so that what it gives is the same however fast the machine is.

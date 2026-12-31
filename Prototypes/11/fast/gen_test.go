@@ -1,7 +1,6 @@
 package fast
 
 import (
-	"proto11/fast/machine"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -16,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"proto11/fast/machine"
 )
 
 type (

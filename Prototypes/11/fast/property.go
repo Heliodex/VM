@@ -376,6 +376,11 @@ func readProperty(v machine.Value) *property {
 			def.ctors = append(def.ctors, ctor)
 		}
 
+		// A record has one constructor, with a name for each field.
+		if def.record && (len(def.ctors) != 1 || len(def.ctors[0].names) != len(def.ctors[0].fields)) {
+			shapef("a record type has %d constructors", len(def.ctors))
+		}
+
 		p.defs[textOf(d[0])] = def
 	}
 
