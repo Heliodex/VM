@@ -171,7 +171,7 @@ comparison ts =
 	match rest
 		tok.Tok { kind = tok.Kind.Sym op, at } :: more if isComparison op =>
 			let (b, left) = pipe more ?
-			unchained (ast.Expr.Bin op a b at) left
+			ranged op (a, b) at left
 		; is is one of the comparisons, with a pattern, alternatives and all, on its right.
 		tok.Tok { kind = tok.Kind.Sym "is", at } :: more =>
 			let _ = plainNot ts a ?
@@ -187,6 +187,16 @@ comparison ts =
 					let (p, left) = patterns.pattern more ?
 					unchained (ast.Expr.Is a p at) left
 		_ => Ok (a, rest)
+
+; What follows a op b: a second < or <= makes a chain of the first, and nothing else chains.
+ranged : Str -> (ast.Expr, ast.Expr) -> Int -> [tok.Tok] -> stream.Parsed ast.Expr
+ranged op sides at ts =
+	let (a, b) = sides
+	match ts
+		tok.Tok { kind = tok.Kind.Sym (("<" | "<=") as second), at = secondAt } :: more if op is "<" | "<=" =>
+			let (c, left) = pipe more ?
+			unchained (ast.Expr.Chain a op b second c at secondAt) left
+		_ => unchained (ast.Expr.Bin op a b at) ts
 
 ; That not x is P, which could be read two ways, has brackets. ts starts the left side, which is a: a call of not that no bracket holds.
 plainNot : [tok.Tok] -> ast.Expr -> Result ~ Str

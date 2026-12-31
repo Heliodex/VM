@@ -58,6 +58,8 @@ pub(all) type Expr =
 	| Interp [Expr] Int
 	; Only as the value of a field after with: the field's old value, with these changes. It is what a path such as env.types = x is.
 	| Deeper [(Str, Expr, Int)] Int
+	; a < b <= c, with each operator, < or <=, and where each is.
+	| Chain Expr Str Expr Str Expr Int Int
 
 ; An arm of a match; guard holds none or one.
 pub(all) type Arm = { pattern : Pat, guard : [Expr], body : Expr, at : Int }

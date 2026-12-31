@@ -1,0 +1,76 @@
+package fast
+
+import (
+	"strings"
+	"testing"
+)
+
+// Two comparisons, each < or <=, chain, and are the only way to write a range.
+func TestL3Chains(t *testing.T) {
+	t.Parallel()
+
+	const (
+		chains string = "comparisons do not chain"
+		bounds string = "two comparisons bound "
+	)
+
+	for _, c := range []struct {
+		name, source, want string
+	}{
+		{name: "each mix", source: "f : Int -> Int -> Int -> (Bool, Bool, Bool, Bool)\nf a b c = (a < b < c, a <= b < c, a < b <= c, a <= b <= c)\n\ntest f 1 2 3 == (True, True, True, True)\ntest f 1 1 1 == (False, False, False, True)\ntest f 1 1 2 == (False, True, False, True)\ntest f 1 2 2 == (False, False, True, True)\ntest f 2 1 3 == (False, False, False, False)\n"},
+		{name: "numbers, characters and strings", source: "f : Int -> Str -> Bool\nf c s = '0' <= c <= '9' and \"a\" <= s < \"b\"\n\ntest f '5' \"ab\" and not (f 'a' \"ab\") and not (f '5' \"b\")\ntest 1 < 2 < 3\n"},
+		{name: "a number in the middle", source: "f : Int -> Int -> Bool\nf a c = a < 5 <= c\n\ntest f 4 5 and not (f 5 5) and not (f 4 4)\n"},
+		{name: "the middle computed", source: "f : Int -> Int -> Bool\nf a n = a < n * 2 <= a + 10\n\ntest f 1 3 and not (f 1 9) and not (f 7 3)\n"},
+		{name: "the last only after the first holds", source: "spin : Int -> Int\nspin n = spin n\n\ntest not (1 < 0 < spin 0)\n"},
+		{name: "a ? in each", source: "f : Option Int -> Option Int -> Option Int -> Option Bool\nf a b c = Some (a? <= b? < c?)\n\ntest f (Some 1) (Some 1) (Some 2) == Some True\ntest f (Some 2) (Some 1) None == Some False\ntest f (Some 1) (Some 2) None == None\ntest f (Some 1) None (Some 2) == None\n"},
+		{name: "as a value of and", source: "f : Int -> Bool -> Bool\nf n p = p and 0 < n < 9 and n != 5\n\ntest f 1 True and not (f 5 True)\n"},
+		{name: "a property", source: "test for n : Int\n\t(0 <= n < 10) == (0 <= n and n != 10 and n < 11)\n", want: ""},
+		{name: "downwards", source: "test 3 > 2 > 1\n", want: "line 1, column 12: " + chains},
+		{name: "then downwards", source: "test 1 < 2 > 1\n", want: "line 1, column 12: " + chains},
+		{name: "after >=", source: "test 3 >= 2 < 4\n", want: "line 1, column 13: " + chains},
+		{name: "==", source: "test 1 < 2 == True\n", want: chains},
+		{name: "!=", source: "test True != 1 < 2\n", want: chains},
+		{name: "is", source: "test 1 < 2 is True\n", want: chains},
+		{name: "three", source: "test 1 < 2 < 3 < 4\n", want: "line 1, column 16: " + chains},
+		{name: "types", source: "test 1 < 2 < \"a\"\n", want: "expected"},
+		{name: "not ordered", source: "test () < () < ()\n", want: "expected a value"},
+		{name: "a sign type settles the first", source: "f : Natural -> Natural -> Bool\nf n m = -1 < n < m\n", want: "line 2, column 12: a Natural is never below 0, so this is always True"},
+		{name: "a sign type settles the second", source: "f : Natural -> Natural -> Bool\nf n m = m < n < 0\n", want: "line 2, column 15: a Natural is never below 0, so this is always False"},
+		{name: "a sign type settles a number in the middle", source: "f : Natural -> Natural -> Bool\nf n m = n < 0 <= m\n", want: "line 2, column 11: a Natural is never below 0, so this is always False"},
+
+		{name: "from below and above", source: "f : Int -> Bool\nf c = c >= 'A' and c <= 'Z'\n", want: "line 2, column 22: " + bounds + "c from below and from above: write 'A' <= c <= 'Z'"},
+		{name: "the name on either side", source: "f : Int -> Int -> Int -> Bool\nf a b c = a < c and b >= c\n", want: "write a < c <= b"},
+		{name: "above first", source: "f : Int -> Bool\nf n = 10 > n and 0 < n\n", want: "write 0 < n < 10"},
+		{name: "strings and calls", source: "g : Str -> Str\ng s = s\n\nf : Str -> Bool\nf s = \"a\" < s and s < g (g \"z\")\n", want: "write \"a\" < s < g (g \"z\")"},
+		{name: "a top-level value", source: "top : Int\ntop = 5\n\ntest 0 < top and top < 9\n", want: "write 0 < top < 9"},
+		{name: "beside one another in a longer and", source: "f : Int -> Bool -> Bool\nf n p = p and n > 0 and n < 9 and p\n", want: "write 0 < n < 9"},
+		{name: "across brackets", source: "f : Int -> Bool -> Bool\nf n p = (p and n > 0) and (n < 9 and p)\n", want: "write 0 < n < 9"},
+		{name: "not beside", source: "f : Int -> Bool -> Bool\nf n p = n > 0 and p and n < 9\n\ntest f 1 True\n"},
+		{name: "the same side", source: "f : Int -> Bool\nf n = n > 0 and n > 5 and 9 >= n and 8 >= n\n\ntest f 6\n", want: "write 5 < n <= 9"},
+		{name: "only the same side", source: "f : Int -> Bool\nf n = n > 0 and n > 5 and 3 < n\n\ntest f 6\n"},
+		{name: "not a name", source: "type R = { x : Int }\n\nf : R -> [Int] -> Bool\nf r xs = 0 < r.x and r.x < 9 and 0 < len xs and len xs < 9\n\nlen : [Int] -> Int\nlen match\n\t[] => 0\n\t_ :: xs => 1 + len xs\n\ntest f (R { x = 1 }) [1]\n"},
+		{name: "or", source: "f : Int -> Bool\nf n = n > 9 or n < 0\n\ntest f 10\n"},
+		{name: "a chain beside a comparison", source: "f : Int -> Int -> Bool\nf n m = 0 < n < m and m < 9\n\ntest f 1 2\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			compiled, err := compileL3(t, files(map[string]string{"a.l3": c.source}), "a.l3")
+
+			switch {
+			case c.want != "":
+				if err == nil || !strings.Contains(err.Error(), c.want) {
+					t.Errorf("%v, not %q", err, c.want)
+				}
+			case err != nil:
+				t.Error(err)
+			default:
+				for _, report := range compiled.RunTests() {
+					for _, f := range report.Failures {
+						t.Errorf("test on line %d: %s %s %s", f.Line, f.Status, f.Message, f.Values)
+					}
+				}
+			}
+		})
+	}
+}

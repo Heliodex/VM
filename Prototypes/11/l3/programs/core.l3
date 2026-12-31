@@ -197,7 +197,7 @@ alias Parsed a = Result (a, [Int]) Error
 
 number : [Int] -> Parsed Int
 number match
-	c :: rest if c >= '0' and c <= '9' => Ok (c - '0', rest)
+	c :: rest if '0' <= c <= '9' => Ok (c - '0', rest)
 	c :: _ => Err (c, "not a digit")
 	[] => Err (0, "the end")
 

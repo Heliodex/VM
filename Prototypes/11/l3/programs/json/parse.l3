@@ -16,7 +16,7 @@ ws l =
 		_ => l
 
 isDigit : Int -> Bool
-isDigit c = c >= '0' and c <= '9'
+isDigit c = '0' <= c <= '9'
 
 ; The number's characters are gathered, the last first.
 more : [Int] -> [Int] -> ([Int], [Int])

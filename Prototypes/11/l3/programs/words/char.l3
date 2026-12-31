@@ -9,7 +9,7 @@ pub(all) type Kind =
 	| Apostrophe
 
 within : Int -> Int -> Int -> Bool
-within lo hi c = c >= lo and c <= hi
+within lo hi c = lo <= c <= hi
 
 asciiKind : Int -> Kind
 asciiKind c =

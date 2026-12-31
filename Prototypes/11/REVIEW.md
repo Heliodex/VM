@@ -335,6 +335,19 @@ Medians of 7 alternating runs, before → after the split, 4 cores with a load o
 | `T.Name { … }` is read as a record, and refused as `T.Name is not a type`, as `Name { … }` was. | Constructors have no named fields. | A message of its own. | `constructor` in `exprs.l3` |
 | The comparison with Prototype 10 gives it constructors without their types, and takes the types off what Prototype 11 says. It leaves out what Prototype 11 refuses in words of its own, and what Prototype 10 refuses for two constructors, or a constructor and a record, of one name. | Only Prototype 11 has the names. | | `namesApart` in `same_test.go` |
 
+## Chained comparisons
+
+`../l3/SPEC.md`, "Chained comparisons". The parser makes a `Chain` of the two, and the checker lowers it to an `If` of the two comparisons, with the outer sides bound to locals where the middle computes something (`chain` in `operators.l3`). The rule for ranges is checked at each `and`, between the last condition of its left and the first of its right.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| A third comparison, or `>`, `>=`, `==`, `!=` or `is` in a chain, gets the message there was: "comparisons do not chain: use and, or brackets". | The spec gives none. | One that names `a < b <= c`. | `unchained` in `exprs.l3` |
+| "Beside one another in an `and`" looks through brackets: `(p and n > 0) and n < 9` is refused. | The brackets change nothing, and refusing is easy to lift. | Only conditions with no bracket between them. | `lastAnd`, `firstAnd` |
+| A name is a local's, or a top-level value's or constant's of this file or another (`list.limit`). A field, `r.x`, is no name. | The spec says where what is compared twice is not a name, `and` is as before. | Fields too. | `nameOfValue` |
+| The message writes the bounds as source, and `…` for one that is a tuple, a `match` or the like. | It says what to write without the source text. | Keep the text of the source. | `rewrite.l3` |
+| The range rule is reported after both sides are checked, so after their other mistakes, and also where the rewritten chain would compute the upper bound later or earlier than the `and` did. | The spec asks for the chain wherever the name is bounded from both sides. | | `binary` |
+| The comparison with Prototype 10 gives it a chain of names and literals as two comparisons, and leaves out what Prototype 11 refuses for a range, and any other refusal of a source with a chain. | Only Prototype 11 has chains. | | `chainsApart` in `same_test.go` |
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:

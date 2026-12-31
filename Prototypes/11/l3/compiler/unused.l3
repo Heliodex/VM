@@ -127,6 +127,7 @@ walkExpr refs match
 	ast.Expr.Line value body _ => walkExpr (rebinds (walkExpr refs body) value) value
 	ast.Expr.If c yes no _ => walkExpr (walkExpr (walkExpr refs c) yes) no
 	ast.Expr.Match value written _ => walkExpr (list.fold walkArm refs written) value
+	ast.Expr.Chain a _ b _ c _ _ => walkExpr (walkExpr (walkExpr refs a) b) c
 	ast.Expr.Is value pat _ => walkPat (walkExpr refs value) pat
 	ast.Expr.Int _ _ | ast.Expr.Char _ _ | ast.Expr.Str _ _ => refs
 

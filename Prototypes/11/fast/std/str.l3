@@ -37,13 +37,13 @@ counted s i end found =
 		found
 	else
 		let b = byte_at s i
-		counted s (i + 1) end (if b >= 128 and b < 192 then found else found + 1)
+		counted s (i + 1) end (if 128 <= b < 192 then found else found + 1)
 
 ; Whether every number is a code point of one byte, so that a list of them is its own bytes.
 ascii : [Int] -> Bool
 ascii match
 	[] => True
-	c :: more => c >= 0 and c < 128 and ascii more
+	c :: more => 0 <= c < 128 and ascii more
 
 ; None for a list that holds any number that is no code point.
 pub of : [Int] -> Option Str
@@ -58,7 +58,7 @@ of codes =
 valid : [Int] -> Bool
 valid match
 	[] => True
-	c :: more => (c >= 0 and c < 55296 or c >= 57344 and c <= 1114111) and valid more
+	c :: more => (0 <= c < 55296 or 57344 <= c <= 1114111) and valid more
 
 runs : [Int] -> [Str]
 runs codes =
@@ -144,7 +144,7 @@ number s i end so_far =
 		Ok so_far
 	else
 		let c = byte_at s i
-		if c >= '0' and c <= '9' then
+		if '0' <= c <= '9' then
 			number s (i + 1) end (so_far * 10 + (c - '0'))
 		else
 			Err "not a number"

@@ -1,0 +1,47 @@
+; Syntax written out as source, for a message that says what to write. What a message has no need to spell out is …
+use ast
+use list
+use option
+use str
+
+; A character of a string or of a character literal, inside these quotes.
+escaped : Int -> Int -> Str
+escaped quote c =
+	match c
+		'\n' => "\\n"
+		'\t' => "\\t"
+		'\r' => "\\r"
+		0 => "\\0"
+		'\\' => "\\\\"
+		_ =>
+			let written = option.or_else "" (str.of [c])
+			if c == quote then "\\" .. written else written
+
+quoted : Int -> [Int] -> Str
+quoted quote codes = str.join "" (list.map (\c -> escaped quote c) codes)
+
+pub character : Int -> Str
+character c = `'{quoted '\'' [c]}'`
+
+pub text : Str -> Str
+text s = `"{quoted '"' (str.chars s)}"`
+
+pub expression : ast.Expr -> Str
+expression match
+	ast.Expr.Int n _ => str.show_int n
+	ast.Expr.Char c _ => character c
+	ast.Expr.Str s _ => text s
+	ast.Expr.Name name _ => name
+	ast.Expr.Qual prefix name _ => `{prefix}.{name}`
+	ast.Expr.Field inner name _ => `{argument inner}.{name}`
+	ast.Expr.App f args _ => str.join " " (list.map argument (f :: args))
+	ast.Expr.Bin "neg" _ b _ => "-" .. argument b
+	ast.Expr.Bin op a b _ => `{expression a} {op} {expression b}`
+	_ => "…"
+
+; An expression where only one that needs no brackets may be.
+argument : ast.Expr -> Str
+argument e =
+	match e
+		ast.Expr.Int _ _ | ast.Expr.Char _ _ | ast.Expr.Str _ _ | ast.Expr.Name _ _ | ast.Expr.Qual _ _ _ | ast.Expr.Field _ _ _ => expression e
+		_ => `({expression e})`

@@ -9,7 +9,7 @@ peek match
 	[] => -1
 
 within : Int -> Int -> Int -> Bool
-within lo hi c = c >= lo and c <= hi
+within lo hi c = lo <= c <= hi
 
 hexDigit : Int -> Int
 hexDigit c =

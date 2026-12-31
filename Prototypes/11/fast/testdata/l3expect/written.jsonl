@@ -151,7 +151,7 @@
 {"src":"f : Int\nf = match a\n\tx =>\n\t\t1\n\t\t| y => 1\n","out":"refused: a.l3: line 5, column 3: this | continues no pattern: a line starting with | goes directly below a match arm's alternatives, indented as the arm's first line, before the =>"}
 {"src":"f : Int\nf = \\ -> 1\n","out":"refused: a.l3: line 2, column 7: expected a parameter, but found ->"}
 {"src":"f : Int\nf = \\x 1\n","out":"refused: a.l3: line 3, column 1: expected ->, but found the end of the declaration"}
-{"src":"f : Int\nf = 1 < 2 < 3\n","out":"refused: a.l3: line 2, column 11: comparisons do not chain: use and, or brackets"}
+{"src":"f : Int\nf = 1 < 2 < 3\n","out":"refused: a.l3: line 2, column 7: expected Int, but this is Bool"}
 {"src":"f : Int\nf = -g 1\n","out":"refused: a.l3: line 2, column 5: - negates only what is right after it: to negate a call, put it in brackets, -(f x)"}
 {"src":"f : Int\nf = -g?\n","out":"refused: a.l3: line 2, column 7: - binds before ?: write -(x?)"}
 {"src":"f : Int\nf = g \\x -> x\n","out":"refused: a.l3: line 2, column 7: put brackets round a lambda that is an argument"}

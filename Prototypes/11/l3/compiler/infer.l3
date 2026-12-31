@@ -258,6 +258,7 @@ infer ctx st e want =
 			elements ctx st items u
 		ast.Expr.App _ _ _ => whole ctx st e want
 		ast.Expr.Bin op a b pos => operators.binary infer ctx st op a b pos want
+		ast.Expr.Chain a first b second c firstAt secondAt => operators.chain infer ctx st (a, b, c) (first, second) (firstAt, secondAt) want
 		ast.Expr.Try inner pos => operators.try_ infer ctx st inner pos want
 		ast.Expr.Field inner name pos =>
 			let rt = state.fresh @st

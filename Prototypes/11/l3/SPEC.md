@@ -284,7 +284,7 @@ From tightest to loosest:
 | `::` `++` `..` | cons, join lists, join strings | right |
 | `:.` | in a pattern only: the front of a `Str` (section 6) | right |
 | `\|>` | `x \|> f` is `f x` | left |
-| `== != < <= > >=` `is` | give `Bool`; `is` takes a pattern on its right | do not chain |
+| `== != < <= > >=` `is` | give `Bool`; `is` takes a pattern on its right | only `<` and `<=` chain (below) |
 | `and` | stops early | right |
 | `or` | stops early | right |
 
@@ -296,7 +296,7 @@ From tightest to loosest:
 
 ### Chained comparisons
 
-**Not implemented yet.** `a < b <= c` asks whether `b` is in a range:
+`a < b <= c` asks whether `b` is in a range:
 
 ```
 isDigit : Int -> Bool

@@ -7,13 +7,13 @@ pub str_of : [Int] -> Str
 str_of codes = option.or_else "" (str.of codes)
 
 pub isDigit : Int -> Bool
-isDigit c = c >= '0' and c <= '9'
+isDigit c = '0' <= c <= '9'
 
 pub isLower : Int -> Bool
-isLower c = c == '_' or c >= 'a' and c <= 'z'
+isLower c = c == '_' or 'a' <= c <= 'z'
 
 pub isUpper : Int -> Bool
-isUpper c = c >= 'A' and c <= 'Z'
+isUpper c = 'A' <= c <= 'Z'
 
 pub isName : Int -> Bool
 isName c = isLower c or isUpper c or isDigit c

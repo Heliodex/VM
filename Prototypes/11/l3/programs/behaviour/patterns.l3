@@ -15,7 +15,7 @@ token : Str -> Token
 token s =
 	match str.chars s
 		[] => Token.Blank
-		[c] if c < 'a' and not (c >= '0' and c <= '9') => Token.Mark c
+		[c] if c < 'a' and not ('0' <= c <= '9') => Token.Mark c
 		_ =>
 			match str.parse_int s
 				Ok n => Token.Number n

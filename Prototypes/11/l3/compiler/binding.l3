@@ -108,7 +108,7 @@ check ctx st p want names =
 ; A number that a pattern of the first code point of a Str asks for and that is no code point, if there is one.
 noCode : core.CPat -> Option Int
 noCode match
-	core.CPat.Num n if n < 0 or n > 1114111 or n >= 55296 and n < 57344 => Some n
+	core.CPat.Num n if n < 0 or n > 1114111 or 55296 <= n < 57344 => Some n
 	core.CPat.As inner _ => noCode inner
 	core.CPat.Or alts _ => noCodeIn alts
 	_ => None

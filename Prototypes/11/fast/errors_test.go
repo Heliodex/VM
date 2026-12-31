@@ -495,7 +495,7 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "chained comparison",
-			source: "f : Bool\nf = 1 < 2 < 3\n",
+			source: "f : Bool\nf = 3 > 2 > 1\n",
 			want: "line 2, column 11: comparisons do not chain",
 		},
 		{

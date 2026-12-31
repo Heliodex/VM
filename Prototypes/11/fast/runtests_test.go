@@ -128,7 +128,7 @@ func TestL3RunTestsShrinkingCut(t *testing.T) {
 	t.Parallel()
 
 	load := files({
-		"a.l3": "spin : Int -> Bool\nspin n = spin n\ntest for n : Int\n\tif n > 5000 and n < 1000000 then spin n else n < 1000000\n",
+		"a.l3": "spin : Int -> Bool\nspin n = spin n\ntest for n : Int\n\tif 5000 < n < 1000000 then spin n else n < 1000000\n",
 	})
 	cache := &Cache{
 		Dir: t.TempDir(),

@@ -137,6 +137,7 @@ var (
 			"Expr Expr i",
 			"[Expr] i",
 			"[(s Expr i)] i",
+			"Expr s Expr s Expr i i",
 		},
 		"Pat": {
 			"i",

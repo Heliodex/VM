@@ -21,7 +21,7 @@ test for a : Int, b : Int
 	a + b == b + a
 test for n : Int
 	let r = n % 7
-	n / 7 * 7 + r == n and r >= 0 and r < 7
+	n / 7 * 7 + r == n and 0 <= r < 7
 test for xs : [(Int, Str)]
 	map.entries (list.fold (\m (k, v) -> map.put m k v) map.empty xs) == map.entries (list.fold (\m (k, v) -> map.put m k v) map.empty (list.fold (\acc x -> acc ++ [x]) [] xs))
 test for m : Map Int Int, k : Int

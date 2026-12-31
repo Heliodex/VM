@@ -5,9 +5,9 @@ use str
 
 shift : Int -> Int -> Int
 shift by c =
-	if c >= 'a' and c <= 'z' then
+	if 'a' <= c <= 'z' then
 		turn 'a' by c
-	else if c >= 'A' and c <= 'Z' then
+	else if 'A' <= c <= 'Z' then
 		turn 'A' by c
 	else
 		c
