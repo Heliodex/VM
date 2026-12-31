@@ -12,6 +12,8 @@ An L3-only machine and toolchain. Prototype 10 stays as it is. Nothing here is i
 6. The machine keeps its own stack, if that is not a major cost in complexity.
 7. No fuel in the language, `test fuel n:` included. Tests have one internal step limit.
 
+**When a change is kept:** if it saves at least 5% of time or memory on one of the measured programs, and costs no more than 5% on any of the others. Otherwise it is dropped. Removals (L2, fuel) are exempt, and the own stack keeps its own measure (below).
+
 ## Findings
 
 | Change | Could save at most (self-compile) | Note |
