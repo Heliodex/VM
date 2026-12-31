@@ -161,3 +161,20 @@ parse_int s =
 	else
 		let size = number s 1 n 0 ?
 		Ok (0 - size)
+
+; What a Str has before rest, where rest is its end, as what a pattern leaves of it is. It takes no time to speak of, as rest is not looked at but for its length: for a rest that is not the end, it is some beginning of the Str.
+pub upTo : Str -> Str -> Str
+upTo whole rest = cut whole (byte_count whole - byte_count rest)
+
+; The characters that end by the byte at end, which may be inside one, or before the start.
+cut : Str -> Int -> Str
+cut s end =
+	if end <= 0 then
+		""
+	else if end < byte_count s and byte_at s end >= 128 and byte_at s end < 192 then
+		cut s (end - 1)
+	else
+		byte_slice s 0 end
+
+test upTo "abé😀" "é😀" == "ab" and upTo "ab" "ab" == "" and upTo "ab" "" == "ab" and upTo "a" "abc" == ""
+test upTo "a😀" "xy" == "a" and upTo "é" "x" == ""
