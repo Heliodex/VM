@@ -385,7 +385,7 @@ var l3Records = map[string]string{
 var l3Syntax = map[string][]string{
 	"Syn": {"s i", "s s [Syn] i", "Syn i", "[Syn] i", "Syn Syn i"},
 	"Pat": {"i", "s i", "i i", "s i", "[Pat] i", "[Pat] i", "Pat Pat i", "s s [Pat] i", "s s [(s Pat i)] i", "[Pat] i", "Pat s i"},
-	"Expr": {"i i", "s i", "s i", "s s i", "s s i", "[Expr] i", "[Expr] i", "Expr [Expr] i", "s Expr Expr i", "Expr i", "Expr s i", "s s [(s Expr i)] i", "Expr [(s Expr i)] i", "[Pat] Expr i", "Pat Expr Expr i", "Expr Expr Expr i", "Expr [Arm] i", "Expr Pat i", "s i", "Expr i", "Expr Expr i", "[Expr] i"},
+	"Expr": {"i i", "s i", "s i", "s s i", "s s i", "[Expr] i", "[Expr] i", "Expr [Expr] i", "s Expr Expr i", "Expr i", "Expr s i", "s s [(s Expr i)] i", "Expr [(s Expr i)] i", "[Pat] Expr i", "Pat Expr Expr i", "Expr Expr Expr i", "Expr [Arm] i", "Expr Pat i", "s i", "Expr i", "Expr Expr i", "[Expr] i", "[(s Expr i)] i"},
 	"TBody": {"[(s [Syn] i)]", "[(s Syn i)]"},
 	"Decl": {"s s i", "i s [s] TBody i", "i s [s] Syn i", "Def", "[(s Syn i)] Expr i i"},
 }

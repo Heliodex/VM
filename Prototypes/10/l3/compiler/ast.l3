@@ -47,6 +47,8 @@ pub(all) type Expr =
 	| XLine Expr Expr Int
 	; A backtick string: its pieces of text and what is in its braces, in order, each a Str.
 	| XInterp [Expr] Int
+	; Only as the value of a field after with: the field's old value, with these changes. It is what a path such as env.types = x is.
+	| XDeeper [(Str, Expr, Int)] Int
 
 ; An arm of a match; guard holds none or one.
 pub(all) type Arm = { pattern : Pat, guard : [Expr], body : Expr, at : Int }

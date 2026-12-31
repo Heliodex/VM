@@ -188,6 +188,8 @@ infer ctx st e want =
 			records.fieldOf ctx rc st rt name pos want
 		ast.XRecord prefix name inits pos => records.record infer ctx st prefix name inits pos want
 		ast.XWith base inits pos => records.update infer ctx st base inits pos want
+		; The parser puts one only where records.update looks for it.
+		ast.XDeeper _ pos => env.errAt ctx pos "a path goes only after with"
 		ast.XLam pats body pos => lambda ctx st pats body pos want
 		ast.XLet pat value body _ =>
 			match marks.of value

@@ -122,6 +122,7 @@ walkExpr refs e =
 		ast.XTry inner _ | ast.XField inner _ _ | ast.XBrackets inner _ => walkExpr refs inner
 		ast.XRecord prefix n inits _ => walkInits (constructing refs prefix n True) inits
 		ast.XWith base inits _ => walkInits (walkExpr refs base) inits
+		ast.XDeeper inits _ => walkInits refs inits
 		ast.XLam pats body _ => close (list.fold walkPat (walkExpr refs body) pats) (binding.bindersOf pats) unbound
 		ast.XLet pat value body _ =>
 			let after = rebinds (walkExpr refs body) value

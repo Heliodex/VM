@@ -45,10 +45,9 @@ signatures ctx ds n last seen =
 				let t = resolve.resolve ctx signature [] True [] ?
 				let cs = classes ctx constraints (ty.varsIn t []) ?
 				let _ = resolve.noLeak ctx (if vis > 0 then [t] else []) name pos ?
-				let environment = ctx.env
-				let values = map.put environment.values k (env.GVal { number = n, classes = cs, type_ = t, vis })
+				let values = map.put ctx.env.values k (env.GVal { number = n, classes = cs, type_ = t, vis })
 				let main = last and name == "main" and vis > 0
-				let after = { ctx with env = { environment with values = values, main = (if main then n else environment.main) } }
+				let after = { ctx with env.values = values, env.main = (if main then n else ctx.env.main) }
 				if main and not (runnable t) then
 					env.errAt ctx pos "p10 runs only a main of type Str -> Str or Str -> Result Str Str"
 				else

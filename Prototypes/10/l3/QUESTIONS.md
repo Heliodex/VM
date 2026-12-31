@@ -114,3 +114,7 @@ Where the specification is silent, unclear or contradicts itself, the compiler t
 ## Range patterns
 
 47. **Integer range patterns.** *Open:* planned, but the user has not decided (SPEC.md section 10). Proposed: `a ..= b` includes `b`, `a ..< b` does not, and `..` alone is never a range. To settle: overlap and unreachability checking; empty ranges being errors; `_` still being needed.
+
+## Nested record update
+
+48. **Changing a field of a field.** *Resolved:* the user decided on `{ ctx with env.types = t }`, only after `with`, to any depth; paths under one field merged; overlapping paths an error; a path needing `= value`; the base evaluated once (SPEC.md section 5). *Chosen:* the values are evaluated in the order the record declares its fields, at each depth, as `with` already does, and not in the order written; the fields read on the way do not count as reads for the unused-field rule.

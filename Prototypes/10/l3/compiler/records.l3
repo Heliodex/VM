@@ -63,6 +63,11 @@ fields infer ctx st declared params name inits pos =
 pub update : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> [(Str, ast.Expr, Int)] -> Int -> core.T -> inferred.Inferred
 update infer ctx st base inits pos want =
 	let c = infer ctx @st base want ?
+	changed infer ctx st c inits pos want
+
+; A copy of the record c, of type want, with changes.
+changed : inferred.Infer -> env.Ctx -> state.St -> core.Core -> [(Str, ast.Expr, Int)] -> Int -> core.T -> inferred.Inferred
+changed infer ctx st c inits pos want =
 	match state.prune st want
 		core.TV _ => env.errAt ctx pos "the record that with copies must have a known type here"
 		core.TC k args =>
@@ -95,6 +100,17 @@ copied infer ctx st declared params inits (old, count) i =
 					let cs = copied infer ctx @st more params inits (old, count) (i + 1) ?
 					Ok (core.KField (core.KLocal old) i count "" :: cs, st)
 				Some value =>
-					let v = infer ctx @st value (ty.subst params t) ?
+					let type_ = ty.subst params t
+					let v = newValue infer ctx @st value (old, count, i) type_ ?
 					let cs = copied infer ctx @st more params inits (old, count) (i + 1) ?
 					Ok (v :: cs, st)
+
+; The value of a field that is changed. at is the variable of the record that is being copied, its number of fields, and the field's index.
+newValue : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> (Int, Int, Int) -> core.T -> inferred.Inferred
+newValue infer ctx st value at type_ =
+	match value
+		; The field is read from the record that is being copied, which does not count as reading it.
+		ast.XDeeper deeper pos =>
+			let (old, count, i) = at
+			changed infer ctx st (core.KField (core.KLocal old) i count "") deeper pos type_
+		_ => infer ctx st value type_

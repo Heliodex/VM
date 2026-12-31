@@ -132,6 +132,7 @@ parts e =
 		ast.XTry inner _ | ast.XField inner _ _ | ast.XIs inner _ _ => [inner]
 		ast.XRecord _ _ inits _ => values inits
 		ast.XWith base inits _ => base :: values inits
+		ast.XDeeper inits _ => values inits
 		_ => []
 
 values : [(Str, ast.Expr, Int)] -> [ast.Expr]

@@ -344,6 +344,12 @@ let p = Point { x = 1, y = 2 }
 - A record is built and matched with its type's name: `Point { x = 1, y = 2 }`, `Point { x }`. From another file that is `tree.Point { … }`.
 - In building a record, a field's name alone stands for `name = name`, where the name is a local or a value of this file: `Point { x, y = 0 }`, and from another file `tree.Point { x }`. It is the same after `with`: `{ p with x }` is `{ p with x = x }`.
 - `p.x` reads a field, and `{ p with x = 3 }` copies with a change.
+- After `with`, and only there, a **path** changes a field of a record inside the record: `{ ctx with env.types = t }` is `{ ctx with env = { ctx.env with types = t } }`, to any depth.
+  - Paths under one field are one change of it: `{ ctx with env.a = 1, env.b = 2 }`.
+  - Paths that overlap are an error: `env = x` with `env.a = 1`, or one path twice.
+  - A path of two or more fields needs `= value`.
+  - Each field but the last is a record whose fields can be seen here, as for a `with` written out.
+  - The record being copied is evaluated once. Reading a field of it on the way does not count as reading the field (section 3).
 - Different records may share field names. A `.` or `with` needs the record's type to be known at that point, or it is an error.
 - `~` is the type with one value, which is also written `~`. It stands for "nothing to give", as in `Result ~ Str`, `Ok ~` or the set `Map Str ~`. As a pattern it matches every value of its type, so `let ~ = check x ?` is a `let`. It can be compared with `==` and `!=` and be a map key; it cannot be ordered. It is not the empty list, which is `[]`.
 - `Str` is as in L2. `str.chars` and `str.of` convert.

@@ -137,3 +137,19 @@ main text =
 	match result.map both (str.parse_int text)
 		Ok (Ok n) => str.show_int n
 		Ok (Err e) | Err e => e
+
+; A path after with changes a record inside a record, to any depth.
+pub(all) type Inner = { a : Int, b : Int }
+pub(all) type Mid = { leaf : Inner, name : Str }
+pub(all) type Top = { mid : Mid, n : Int }
+
+top : Top
+top = Top { mid = Mid { leaf = Inner { a = 1, b = 2 }, name = "m" }, n = 3 }
+
+test ({ top with mid.leaf.a = 10 }).mid == Mid { leaf = Inner { a = 10, b = 2 }, name = "m" }
+test { top with mid.leaf.a = 10, n = 4, mid.name = "k", mid.leaf.b = 20 } == Top { mid = Mid { leaf = Inner { a = 10, b = 20 }, name = "k" }, n = 4 }
+
+deepened : Top -> Int -> Top
+deepened t a = { t with mid.leaf.a = a, mid.leaf.b = a + t.mid.leaf.b }
+
+test (deepened top 7).mid.leaf == Inner { a = 7, b = 9 }

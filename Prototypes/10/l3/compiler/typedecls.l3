@@ -81,9 +81,8 @@ addCtors ctx ctors shared tag found =
 				Some _ => env.errAt ctx pos `the constructor {name} is declared twice`
 				None if (name is "True" | "False" | "Some" | "None" | "Ok" | "Err") and ctx.mod != "prelude" => env.errAt ctx pos (name .. " is a built-in constructor")
 				None =>
-					let environment = ctx.env
 					let info = env.CInfo { owner = shared.owner, tag, vis = shared.vis, fields = ts, siblings = shared.siblings }
-					let after = { ctx with env = { environment with ctors = map.put environment.ctors k info } }
+					let after = { ctx with env.ctors = map.put ctx.env.ctors k info }
 					addCtors after more shared (tag + 1) ((name, ts) :: found)
 
 recordFields : env.Ctx -> [(Str, ast.Syn, Int)] -> [Str] -> Int -> [Str] -> Result [(Str, core.T)] Str
