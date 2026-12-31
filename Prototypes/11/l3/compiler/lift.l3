@@ -18,6 +18,7 @@ pub(all) type Form =
 	| FSwitch Form [(Int, Form)] Form
 	| FFall
 	| FBytes Str
+	| FLookup Form Form Form Form
 
 ; A definition of the module: its number, its arity, the line of its source and its body.
 pub alias Def = (Int, Int, Int, Form)
@@ -88,6 +89,7 @@ freeVars c depth =
 			let inner = depth + list.length members
 			union (freeAll members inner) (freeVars body inner)
 		code.CMark _ a | code.CField _ a => freeVars a depth
+		code.CLookup m k found missing => union (freeVars m depth) (union (freeVars k depth) (union (freeVars found (depth + 1)) (freeVars missing depth)))
 
 ; Those of the free variables that are not definitions, and so have to be passed.
 captured : Env -> [Int] -> [Int]
@@ -206,6 +208,13 @@ expression c scope st =
 			let dForm = expression d scope @st
 			(FSwitch aForm armForms dForm, st)
 		code.CFall => (FFall, st)
+		code.CLookup m k found missing =>
+			let mForm = expression m scope @st
+			let kForm = expression k scope @st
+			let inside = Scope { env = bind scope.env (BSlot scope.next), next = scope.next + 1, line = scope.line }
+			let foundForm = expression found inside @st
+			let missingForm = expression missing scope @st
+			(FLookup mForm kForm foundForm missingForm, st)
 		code.CField i of =>
 			let ofForm = expression of scope @st
 			(FField i ofForm, st)

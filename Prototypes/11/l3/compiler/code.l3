@@ -16,3 +16,5 @@ pub(all) type Code =
 	; A switch on an integer, its cases by their labels and its default, and what gives up on a case and takes the default.
 	| CSwitch Code [(Int, Code)] Code
 	| CFall
+	; A map and a key, what follows when the key is there, with its value bound as by a lambda, and what follows when it is not.
+	| CLookup Code Code Code Code

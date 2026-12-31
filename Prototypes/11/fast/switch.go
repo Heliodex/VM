@@ -107,6 +107,18 @@ func resolve(n *Node, slots int, fall *Node, fallSlots int) error {
 		}
 
 		return resolve(n.Kids[1], slots+1, fall, fallSlots)
+	case OpLookup:
+		for _, k := range n.Kids[:2] {
+			if err := resolve(k, slots, nil, 0); err != nil {
+				return err
+			}
+		}
+
+		if err := resolve(n.Kids[2], slots+1, fall, fallSlots); err != nil {
+			return err
+		}
+
+		return resolve(n.Kids[3], slots, fall, fallSlots)
 	default:
 		for _, k := range n.Kids {
 			if err := resolve(k, slots, nil, 0); err != nil {

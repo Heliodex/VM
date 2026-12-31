@@ -47,6 +47,7 @@ const (
 	fField        = 0x19
 	fSwitch       = 0x1c
 	fFall         = 0x1d
+	fLookup       = 0x1e
 	// maxPos is 2^53 - 1: the largest position a reader accepts (../../10/SPEC.md section 12.2).
 	maxPos = 1<<53 - 1
 )
@@ -474,6 +475,16 @@ func (w *writer) form(n *Node) error {
 		w.buf = append(w.buf, fFall)
 
 		return nil
+	case OpLookup:
+		w.buf = append(w.buf, fLookup)
+
+		for _, k := range n.Kids {
+			if err := w.form(k); err != nil {
+				return err
+			}
+		}
+
+		return nil
 	case OpField:
 		w.buf = append(w.buf, fField)
 
@@ -659,6 +670,19 @@ func (r *reader) form() (*Node, error) {
 	case fFall:
 		return r.node({
 			Op: OpFall,
+		}), nil
+	case fLookup:
+		kids := r.kids(4)
+
+		for i := range kids {
+			if kids[i], err = r.form(); err != nil {
+				return nil, err
+			}
+		}
+
+		return r.node({
+			Op:   OpLookup,
+			Kids: kids,
 		}), nil
 	case fField:
 		i, err := r.pos("an item")

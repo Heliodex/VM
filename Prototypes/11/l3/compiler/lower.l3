@@ -146,6 +146,7 @@ low c =
 		core.KLet id v b => tree.letI id (low v) (low b)
 		core.KIf a b d => tree.branch (low a) (low b) (low d)
 		core.KMatch value written => matched (low value) written low
+		core.KLookup m k id found missing => tree.ILookup (low m) (low k) id (low found) (low missing)
 		_ => build c (list.map low (children c))
 
 ; The body of a function: a ? in it leaves it.

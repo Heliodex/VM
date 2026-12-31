@@ -17,6 +17,7 @@ type (
 	//	field:   Index, Kids = e
 	//	switch:  Kids = e, b1 … bn, d, with Labels = the labels of b1 … bn (switch.go)
 	//	fall:    Fall = what is evaluated instead, Index = the slots there are there
+	//	lookup:  Kids = m, k, found, missing
 	Node struct {
 		Op         Op
 		Lit        Value
@@ -44,6 +45,7 @@ const (
 	OpField
 	OpSwitch
 	OpFall
+	OpLookup
 )
 
 const (

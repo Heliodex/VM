@@ -38,6 +38,7 @@ const (
 	fmSwitch
 	fmFall
 	fmBytes
+	fmLookup
 )
 
 func badf(format string, args ...any) {
@@ -161,6 +162,13 @@ func (l *linker) form(v Value) *Node {
 		}
 
 		return switchOn(l.form(p[0]), labels, bodies, l.form(p[2]))
+	case fmLookup:
+		p := valuesOf(v, 4)
+
+		return {
+			Op:   OpLookup,
+			Kids: {l.form(p[0]), l.form(p[1]), l.form(p[2]), l.form(p[3])},
+		}
 	case fmFall:
 		return {
 			Op: OpFall,

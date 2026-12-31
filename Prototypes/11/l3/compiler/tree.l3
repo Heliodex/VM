@@ -20,6 +20,8 @@ pub(all) type I =
 	| ISwitch I [(Int, I)] I
 	| IFall
 	| IMark Int I
+	; lookup m k found missing, where found has the value in the variable of this number.
+	| ILookup I I Int I I
 
 ; A constructor is the block of its tag and then its values.
 pub ctor : Int -> [I] -> I
@@ -98,3 +100,6 @@ index e scope depth total =
 		IMake items => code.CMake (indexAll items scope depth total)
 		IField i a => code.CField i (index a scope depth total)
 		IMark line a => code.CMark line (index a scope depth total)
+		ILookup m k id found missing =>
+			let inside = index found (map.put scope id depth) (depth + 1) total
+			code.CLookup (index m scope depth total) (index k scope depth total) inside (index missing scope depth total)

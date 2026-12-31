@@ -22,6 +22,8 @@ pub(all) type Core =
 	| KTry Core
 	| KMatch Core [CArm]
 	| KField Core Int Int Str
+	; lookup m k found missing: found has the value in the local of this number. Only the library's built-ins make one.
+	| KLookup Core Core Int Core Core
 
 ; An arm of a match; guard holds none or one.
 pub(all) type CArm = { pattern : CPat, guard : [Core], body : Core }

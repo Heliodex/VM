@@ -374,6 +374,7 @@ readIn found e =
 		core.KLam _ body _ => readIn found body
 		core.KLet _ a b => readIn (readIn found a) b
 		core.KIf a b c => readIn (readIn (readIn found a) b) c
+		core.KLookup a b _ c d => readIn (readIn (readIn (readIn found a) b) c) d
 		core.KTry a => readIn found a
 		core.KMatch value branches => list.fold (\before (core.CArm { guard, body }) -> readIn (readAll before guard) body) (readIn found value) branches
 		core.KInt _ | core.KText _ | core.KNil | core.KLocal _ | core.KGlobal _ => found

@@ -98,6 +98,10 @@ func letDepth(n *Node) int {
 		return max(letDepth(n.Kids[0]), 1+letDepth(n.Kids[1]))
 	}
 
+	if n.Op == OpLookup {
+		return max(letDepth(n.Kids[0]), letDepth(n.Kids[1]), 1+letDepth(n.Kids[2]), letDepth(n.Kids[3]))
+	}
+
 	var deepest int
 
 	for _, k := range n.Kids {

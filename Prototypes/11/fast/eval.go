@@ -287,6 +287,14 @@ func (r *runState) quick(node *Node, env []Value) Value {
 		v := r.quick(node.Kids[0], env)
 
 		return r.quick(node.Kids[1], append(env, v))
+	case OpLookup:
+		m := r.quick(node.Kids[0], env)
+
+		if v, ok := r.lookup(m, r.quick(node.Kids[1], env)); ok {
+			return r.quick(node.Kids[2], append(env, v))
+		}
+
+		return r.quick(node.Kids[3], env)
 	}
 
 	panic("the form is not one the machine knows")
@@ -319,6 +327,20 @@ func (r *runState) primOn(node *Node, env []Value) Value {
 	}
 
 	return res
+}
+
+// lookup is the value of a key in a map, and whether it has one (../SPEC.md section 3.4).
+func (r *runState) lookup(m, key Value) (Value, bool) {
+	table, ok := m.(*Map)
+	if !ok {
+		r.fail("a map operation on a value that is not a map")
+	}
+
+	if !isKey(key) {
+		r.fail("a map key with a function or a map in it")
+	}
+
+	return table.Get(key)
 }
 
 // field is item i of a block.
@@ -401,7 +423,7 @@ descend:
 	r.charge()
 
 	switch node.Op {
-	case OpCall, OpPrim, OpMake:
+	case OpCall, OpPrim, OpMake, OpLookup:
 		i = 0
 		goto parts
 	case OpIf, OpLet, OpField, OpSwitch:
@@ -494,8 +516,8 @@ first:
 	goto descend
 
 parts:
-	// The parts of the call, primitive or make node before i are on vs.
-	for ; i < len(node.Kids); i++ {
+	// The parts of the call, primitive, make or lookup node before i are on vs. Of a lookup they are the map and the key.
+	for ; i < len(node.Kids) && (i < 2 || node.Op != OpLookup); i++ {
 		kid := node.Kids[i]
 
 		if kid.simple {
@@ -510,6 +532,21 @@ parts:
 			next: int32(i),
 		})
 		node = kid
+
+		goto descend
+	}
+
+	if node.Op == OpLookup {
+		base = len(r.vs) - 2
+		found, ok := r.lookup(r.vs[base], r.vs[base+1])
+		r.vs = r.vs[:base]
+
+		if ok {
+			env = append(env, found)
+			node = node.Kids[2]
+		} else {
+			node = node.Kids[3]
+		}
 
 		goto descend
 	}
