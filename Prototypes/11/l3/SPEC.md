@@ -327,6 +327,22 @@ env.at ctx pos (bare t) ?
 
 **Why:** a check was written as a `let` that threw away nothing.
 
+### Alternatives that differ in one part
+
+**Not implemented yet.** Two alternatives of an or-pattern that differ in only one part are written as one pattern, with the alternatives in that part:
+
+```
+' ' :: rest | '\t' :: rest         ; error: write (' ' | '\t') :: rest
+Some 1 | Some 2                   ; error: write Some (1 | 2)
+(True, x) | (False, x)            ; error: write (True | False, x)
+```
+
+- It applies to any two alternatives of one or-pattern, and to every kind of pattern that has parts.
+- The error says what to write.
+- Alternatives that differ in two or more parts, as `(1, 2) | (3, 4)`, stay as they are: merged, they would match more.
+
+**Why:** there were two ways to write the same pattern, and the longer one repeated all but one part.
+
 ### Testing a pattern
 
 `value is pattern` is `True` when the value matches the pattern, and else `False`.
