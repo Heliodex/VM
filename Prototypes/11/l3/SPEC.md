@@ -9,18 +9,20 @@ L3 keeps what L2 (Prototypes 9 and 10) is underneath: pure, strict, statically t
 ```
 ; A .l3 file. The order of declarations does not matter.
 use list
-use str
 
 pub(all) type Pair a = Pair a a
 
 pub swap : Pair a -> Pair a
-swap (Pair x y) = Pair y x
+swap (Pair.Pair x y) = Pair.Pair y x
 
-test swap (Pair 1 2) == Pair 2 1
+test swap (Pair.Pair 1 2) == Pair.Pair 2 1
+
+pub swapAll : [Pair a] -> [Pair a]
+swapAll pairs = list.map swap pairs
 ```
 
 - A declaration is a `use`, a `type`, an `alias`, a `const`, a definition with its signature, or a `test`. It starts in the first column.
-- `pub` makes a definition, alias or type visible to files that use this one. Nothing else is.
+- `pub` makes a definition, constant, alias or type visible to files that use this one. Nothing else is.
 - A type has three levels:
 
 | Written | Other files can name the type | Other files can build, read and match it |
@@ -108,7 +110,7 @@ hypotSquared a b =
 
 - `name p1 p2 = body`. The body is on the same line, or a block below.
 - A parameter is a name or a pattern that every value matches.
-- A block is any number of `let`s and checks (below), then one expression.
+- A block is any number of lines, then one expression. A line is a `let`, a check (below), a call with a state mark (below) or an `if` without `else` (section 6).
 - `let` takes a name, or any pattern that every value matches: `let (a, b) = halve xs`, `let Point { x } = p`, `let (q, r) = divide n ?`. A pattern that some value does not match is an error, and takes a `match`.
 - `\x y -> e` is a lambda, a function without a name. Its body is on the same line, or a block below:
 
@@ -136,7 +138,7 @@ map f match
 - `name p1 … pn match` takes one parameter more than it names. That last one has no name, and is what the arms match.
 - The arms are those of a `match`, indented by one tab, with the same patterns, guards, coverage and state marks. What is said of the whole `match`, such as a missing case, is said at the word `match`.
 - Only a top-level definition can be written so: not a lambda, a `let` or a test.
-- **It is the only way to write such a function.** A definition whose whole body is a `match` on its last parameter, which no arm reads, is an error that says to write it so. A `match` on anything else, on a parameter that is not the last, on a tuple of them, or after a `let` is written as before, and so is one whose arms read the parameter.
+- **It is the only way to write such a function.** A definition whose whole body is a `match` on its last parameter, which no arm reads, is an error that says to write it so. A `match` on anything else, on a parameter that is not the last, on a tuple of them, or after any other line of the block (a `let`, a check, a marked call or an `if` without `else`) is written as before, and so is one whose arms read the parameter.
 
 **Why:** functions that only take their last parameter apart are common, and named it just to match it.
 
@@ -193,7 +195,7 @@ both st =
 5. The call is complete, and is the whole of a `let`'s value or of a line. A call that gives a function is refused. A `Result` or an `Option` needs `?`, since a state cannot be taken out of one.
 6. The new value has the type of the old.
 7. A line with no `let` is not the last of its block, and a marked call is not the last thing a function does: nothing would see the new value.
-8. A mark is only in the function's own lines, or in the `if` branches and `match` arms that **end** the function, and in those inside them. So it is not in a `let` value's block, a condition, a guard, a matched value or a branch followed by more code. In a lambda the same holds of the lambda's body, and only names that the lambda binds itself may be marked. A test's body is like a function's.
+8. A mark is only in the function's own lines, or in the `if` branches and `match` arms that **end** the function, and in those inside them (and in an `if` without `else` in any of these: section 6). So it is not in a `let` value's block, a condition, a guard, a matched value or a branch followed by more code. In a lambda the same holds of the lambda's body, and only names that the lambda binds itself may be marked. A test's body is like a function's.
 
 **A field of a local.** A mark may name a field, or a field of a field, of a local record, as `{ world with player.hp = x }` does:
 
@@ -219,6 +221,23 @@ let a = fresh @st
 ```
 
 **Why:** a state passed by hand takes a new name at each step, `st2`, `st3`, and a wrong number is easy to write and hard to see.
+
+### A check on its own line
+
+A line of a block may be a `?` whose value is `~`, with no `let`. It is run for the error it may return:
+
+```
+env.unused ctx name pos ?
+let t = resolve.resolve ctx syn ?
+env.at ctx pos (bare t) ?
+```
+
+- The line ends with `?`, on a `Result ~ e` or an `Option ~`. A line with any other value is an error, so nothing that matters is dropped unsaid.
+- It is not the last line of its block, which is the block's value.
+- **It is the only way to write it:** `let _ = e ?` and `let ~ = e ?` where the value is `~` are errors that say to drop the `let`.
+- A call with state marks is a line of its own kind (above), whatever it gives.
+
+**Why:** a check was written as a `let` that threw away nothing.
 
 ### Lines and brackets
 
@@ -261,28 +280,6 @@ These are reported after every other mistake in the program, the first of the fi
 
 **Why:** what is not used is often a mistake, and always something to read for nothing.
 
-### Constructors are named with their type
-
-A constructor is written after the name of the type that declares it, and a `.`, wherever it is built or matched:
-
-```
-type Expr = | Int Int | Name Str
-
-show : Expr -> Str
-show match
-	Expr.Int n => str.show_int n
-	Expr.Name x => x
-```
-
-- This holds also in the file that declares the type. From another file the file's prefix comes first: `ast.Expr.Int`.
-- **It is the only way to write one.** A constructor's name alone is an error that says what to write.
-- The built-in constructors `Some`, `None`, `Ok`, `Err`, `True` and `False` are written alone, and only so.
-- The name is the declaring type's, not an alias's.
-- Two types of one file may have constructors of the same name, and a constructor may have the name of a type. One type's constructors have different names.
-- Records are as they were: they are written with their type's name already.
-
-**Why:** a file's constructors needed different names, so types were told apart by letters put in front, as `XName` and `PName`.
-
 ## 4. Operators
 
 From tightest to loosest:
@@ -322,103 +319,6 @@ isDigit c = '0' <= c <= '9'
 
 **Why:** a range test named its value twice, and its ends could be read in any order.
 
-### A check on its own line
-
-A line of a block may be a `?` whose value is `~`, with no `let`. It is run for the error it may return:
-
-```
-env.unused ctx name pos ?
-let t = resolve.resolve ctx syn ?
-env.at ctx pos (bare t) ?
-```
-
-- The line ends with `?`, on a `Result ~ e` or an `Option ~`. A line with any other value is an error, so nothing that matters is dropped unsaid.
-- It is not the last line of its block, which is the block's value.
-- **It is the only way to write it:** `let _ = e ?` and `let ~ = e ?` where the value is `~` are errors that say to drop the `let`.
-- A line with state marks is as before.
-
-**Why:** a check was written as a `let` that threw away nothing.
-
-### Alternatives that differ in one part
-
-Two alternatives of an or-pattern that are beside one another and differ in only one part are written as one pattern, with the alternatives in that part:
-
-```
-' ' :: rest | '\t' :: rest         ; error: write (' ' | '\t') :: rest
-Some 1 | Some 2                   ; error: write Some (1 | 2)
-(True, x) | (False, x)            ; error: write (True | False, x)
-```
-
-- It applies to neighbours only, so that writing what the error says tries the alternatives in the same order. `(1, 2) | (3, 4) | (1, 5)` stays as it is.
-- It applies to every kind of pattern that has parts. Alternatives in brackets among others count as of the one or-pattern.
-- The error says what to write.
-- Alternatives that differ in two or more parts, as `(1, 2) | (3, 4)`, stay as they are: merged, they would match more.
-
-**Why:** there were two ways to write the same pattern, and the longer one repeated all but one part.
-
-### An `if` without `else`
-
-A line of a block may be an `if` with no `else`, to update state or to leave early only when something holds:
-
-```
-if world.player.hunger > 12 then
-	creatures.hurt 1 @world
-	w.say "You are starving." @world
-if map.has found.names name then
-	env.errAt ctx pos (name .. " is declared twice") ?
-```
-
-The first means
-
-```
-let world =
-	if world.player.hunger > 12 then
-		let world = creatures.hurt 1 world
-		let world = w.say "You are starving." world
-		world
-	else
-		world
-```
-
-which could not be written by hand, as it binds a name again.
-
-- The names bound again after the `if` are those that its body marks and that were bound before it. With several, all are.
-- The body is on the lines below `then`, indented by one tab. Its lines are `let`s, marked calls, checks and further `if`s without `else`. It has no value, so it does not end in one, and at least one line has a mark or a check.
-- A `?` in it returns from the function, as anywhere else.
-- It is not the last line of its block, which is the block's value.
-- A mark is allowed in it where the `if`'s own line could have one. A body with only checks may stand wherever a check may.
-- There is no `else if`: an `if` with `else` is as before, and has a value.
-
-**Why:** a step taken only sometimes needed its own function, or the rest of the body indented under an `else`.
-
-### Conditions under one pattern
-
-Arms of a `match` that share a pattern write it once, with their conditions below it:
-
-```
-match lines
-	[] => list.reverse done
-	line :: rest
-		if blank line => blocks rest done
-		if fence line is Some lang => fenced lang rest done
-		if heading line is Some (n, title) => blocks rest (Block.Heading n title :: done)
-		else => paragraph line rest done
-```
-
-- A pattern with no `=>` is followed by lines indented by one more tab: `if condition => body` lines, then at most one `else => body`. A body is on the same line, or a block below.
-- The conditions are tried from the top. With `else`, the group takes every value its pattern matches.
-- Without `else`, a value that meets no condition goes on to the arms that follow, as after a guard. Such a group counts for nothing in the coverage of the `match`, and needs at least two conditions: one alone is a guard, `pattern if condition => body`.
-- The names the pattern binds are seen by every line of the group.
-- **It is the only way to write it:** two neighbouring arms with the same pattern, the first with a guard, are an error that says to group them, and so is an arm with the pattern of a group without `else` straight above it: it belongs in that group, as `else`. A single guard is written as before, `x :: rest if x > 0 => body`.
-
-**`is` binds names in a condition.** In a condition under a pattern, a guard, or the condition of an `if`, the pattern after `is` may bind names:
-
-- The `is` is the whole condition, or an operand of `and`. Under `or` or `not`, and in `is not`, its pattern binds no names, as everywhere else.
-- The names are seen by the operands of `and` after it, and by what the condition guards: the arm's body or the `then` branch.
-- The rules for names hold: none may be shadowed, and each must be used.
-
-**Why:** trying one thing after another nested a `match` for each, and arms that shared a pattern repeated it.
-
 ### Testing a pattern
 
 `value is pattern` is `True` when the value matches the pattern, and else `False`.
@@ -430,9 +330,15 @@ if token is Token.Name _ | Token.Number _ then ... else ...
 - It is one of the comparisons: looser than `|>` and the arithmetic, tighter than `and` and `or`, and it does not chain with another comparison or another `is`.
 - The pattern is a whole pattern, alternatives and all: `x is 1 | 2 and y` is `(x is 1 | 2) and y`. A constructor's values go with it, so `x is Some _` needs no brackets.
 - `value is not pattern` is `not (value is pattern)`. The whole pattern is negated, alternatives and all: `x is not "(" | "["` is `True` when `x` is neither. It binds nothing either, is the same comparison in precedence and in not chaining, and has space on both sides. `not` is no keyword: after `is` it can be nothing else, since no pattern is a name there.
-- The pattern **binds no names**: only `_`, `~`, numbers, `_ + 1`, strings, constructors, lists, tuples, records with such parts, `"--" .. _`, and alternatives of these. A name, or `as`, is an error. To compare with a value, use `==`.
+- The pattern **binds no names**, except in a condition (below): it may have only `_`, `~`, numbers, `_ + 1`, strings, constructors, lists, tuples, records with such parts, `"--" .. _`, and alternatives of these. A name, or `as`, is an error. To compare with a value, use `==`.
 - As with any comparison, application binds tighter, so `not x is None` would be `(not x) is None`, which is rarely meant. It is an **error**, and so is `not x is not None`: write `x is not None` (or `not (x is None)`) to negate the test, or `(not x) is None` to test what `not` gives.
 - `is` is a keyword, so nothing can be named `is`.
+
+**`is` binds names in a condition.** In a condition under a pattern (section 6), a guard, or the condition of an `if`, the pattern after `is` may bind names:
+
+- The `is` is the whole condition, or an operand of `and`. Under `or` or `not`, and in `is not`, its pattern binds no names, as everywhere else.
+- The names are seen by the operands of `and` after it, and by what the condition guards: the arm's body or the `then` branch.
+- The rules for names hold: none may be shadowed, and each must be used.
 
 ### Spaces
 
@@ -516,14 +422,36 @@ let p = Point { x = 1, y = 2 }
   - Each field but the last is a record whose fields can be seen here, as for a `with` written out.
   - The record being copied is evaluated once. Reading a field of it on the way does not count as reading the field (section 3).
 - Different records may share field names. A `.` or `with` needs the record's type to be known at that point, or it is an error.
-- `~` is the type with one value, which is also written `~`. It stands for "nothing to give", as in `Result ~ Str`, `Ok ~` or the set `Map Str ~`. As a pattern it matches every value of its type, so `let ~ = check x ?` is a `let`. It can be compared with `==` and `!=` and be a map key; it cannot be ordered. It is not the empty list, which is `[]`.
+- `~` is the type with one value, which is also written `~`. It stands for "nothing to give", as in `Result ~ Str`, `Ok ~` or the set `Map Str ~`. As a pattern it matches every value of its type, so `let ~ = u x` is a `let` (but a `?` whose value is `~` takes no `let`: section 3). It can be compared with `==` and `!=` and be a map key; it cannot be ordered. It is not the empty list, which is `[]`.
 - `Str` is text: a sequence of Unicode code points, which are 0 to 0x10FFFF but for the surrogates, 0xD800 to 0xDFFF. When run it is the bytes of its UTF-8, which the library encodes and decodes; a program sees only code points. `str.chars` gives the list of them, `str.of` makes a `Str` of a list, or `None` if it holds any other number, and `str.length` counts them. There is no other way to a `Str` with one: a source file and the input of `main` must be UTF-8, or they are refused, and no escape writes a code point by its number. A `Str` is walked without making the list by the patterns of section 6.
 - `Map k v` is used through `map.empty`, `map.get m k`, which gives `Option v`, `map.has m k`, `map.put m k v`, `map.remove m k` and `map.entries`.
 - `Option a` (`Some a`, `None`) and `Result a e` (`Ok a`, `Err e`) are built in.
 
-`head`, `tail`, `fst`, `snd` and `@` are gone: use `match` or a pattern.
+`head`, `tail`, `fst`, `snd` and L2's `@` are gone: use `match` or a pattern. (`@` is now the state mark of section 3.)
 
 **Why:** one value per constructor meant trees built from nested pairs, read with chains of `fst` and `snd`. `⟨ ⟩` is hard to type. `head` and `tail` duplicated `match`.
+
+### Constructors are named with their type
+
+A constructor is written after the name of the type that declares it, and a `.`, wherever it is built or matched:
+
+```
+type Expr = | Int Int | Name Str
+
+show : Expr -> Str
+show match
+	Expr.Int n => str.show_int n
+	Expr.Name x => x
+```
+
+- This holds also in the file that declares the type. From another file the file's prefix comes first: `ast.Expr.Int`.
+- **It is the only way to write one.** A constructor's name alone is an error that says what to write.
+- The built-in constructors `Some`, `None`, `Ok`, `Err`, `True` and `False` are written alone, and only so.
+- The name is the declaring type's, not an alias's.
+- Two types of one file may have constructors of the same name, and a constructor may have the name of a type. One type's constructors have different names.
+- Records are as they were: they are written with their type's name already.
+
+**Why:** a file's constructors needed different names, so types were told apart by letters put in front, as `XName` and `PName`.
 
 ### Sign types
 
@@ -567,7 +495,7 @@ match n
 
 - The value matched must be known to be a `Natural`: on an `Int`, a `Positive`, a `NonZero` or a type not yet found it is an error.
 - Only a name or `_`, and only the number `1`. As the `+` is an operator it has a space on each side.
-- It goes where other patterns go: in tuples, lists and constructors, among alternatives, and `_ + 1` after `is`, which binds no names. Like a constructor with values it takes brackets before `as` (`(m + 1) as n`) and as a constructor's value (`Some (m + 1)`).
+- It goes where other patterns go: in tuples, lists and constructors, among alternatives, and `_ + 1` after `is` (in a condition, `name + 1` too). Like a constructor with values it takes brackets before `as` (`(m + 1) as n`) and as a constructor's value (`Some (m + 1)`).
 - Coverage counts it as every number above 0, so after `0` and `_ + 1` nothing is left, and a `1` after `_ + 1` is never reached.
 
 **Comparisons, patterns and keys.** `==`, `<` and the like take two of one type, never an `Int` and a sign type. A comparison with a number, written on either side or as a `const`, is an error where the sign type of the other side settles its answer: `x > 0`, `x >= 1` and `x > -5` are always `True` for a `Positive` `x`, `n < 0` always `False` for a `Natural`, and `z != 0` always `True` for a `NonZero`. Any other is allowed, also with a number that is no value of the type, as `z > 0` is. Only the type is looked at, not what is known of the value. A number in a pattern, also after `is`, must be a value of the type, since else it never matches. All three can be ordered and be map keys.
@@ -659,12 +587,87 @@ match xs
   `x :: rest as y`, `Some y as z`, `1 | 2 as n` and `a as b as c` are errors, which say what to write, as `(x :: rest) as y`. A parameter takes brackets round the whole: `f ((a, b) as pair) = …`. A name after `as` covers what its pattern covers.
 - An arm is `pattern => body`, the body on the same line or a block below. `->` is only for function types and lambdas.
 - An arm may have a guard, `if condition`. A guarded arm does not count towards covering.
+- A `?` is not allowed in a guard, nor in a condition under a pattern (below). The condition of an `if` may have one.
 - Arms must cover every value, and each must be reachable. So must every alternative of an or-pattern, wherever the or-pattern is: in an arm, nested in another pattern, in a `let`, a parameter or after `is`. An alternative is reachable when some value that no arm above (without a guard) and no earlier alternative matches gets to it, so in `_ | 1` the `1` is an error.
 - `cond` is gone: it is `else if`.
 - `e?` gives the value of `Ok`, or returns the `Err` from the enclosing definition. It also works on `Option`. Inside a lambda it leaves the **lambda**, not the definition around it.
 - `?` applies to the whole call before it: `parse text ?` and `parse text?` are both `(parse text)?`, and `list.sum xs?` is `(list.sum xs)?`. To apply it to an argument, put the `?` inside brackets with what it applies to: `add (parse a ?) 1`. `add (parse a)? 1` applies `?` to `add (parse a)`. An operator ends the call, so `a + f b?` is `a + (f b)?`, and in `x |> f?` it applies to `f` alone: write `(x |> f)?`.
 
 **Why:** the word counter nested three `match`es for what is one guard, and the compiler had about 180 comparisons that literal patterns only partly replaced.
+
+### Conditions under one pattern
+
+Arms of a `match` that share a pattern write it once, with their conditions below it:
+
+```
+match lines
+	[] => list.reverse done
+	line :: rest
+		if blank line => blocks rest done
+		if fence line is Some lang => fenced lang rest done
+		if heading line is Some (n, title) => blocks rest (Block.Heading n title :: done)
+		else => paragraph line rest done
+```
+
+- A pattern with no `=>` is followed by lines indented by one more tab: `if condition => body` lines, then at most one `else => body`. A body is on the same line, or a block below.
+- The conditions are tried from the top. With `else`, the group takes every value its pattern matches.
+- Without `else`, a value that meets no condition goes on to the arms that follow, as after a guard. Such a group counts for nothing in the coverage of the `match`, and needs at least two conditions: one alone is a guard, `pattern if condition => body`.
+- The names the pattern binds are seen by every line of the group.
+- **It is the only way to write it:** two neighbouring arms with the same pattern, the first with a guard, are an error that says to group them, and so is an arm with the pattern of a group without `else` straight above it: it belongs in that group, as `else` or as more `if` lines. A single guard is written as before, `x :: rest if x > 0 => body`.
+
+**Why:** trying one thing after another nested a `match` for each, and arms that shared a pattern repeated it.
+
+### Alternatives that differ in one part
+
+Two alternatives of an or-pattern that are beside one another and differ in only one part are written as one pattern, with the alternatives in that part:
+
+```
+' ' :: rest | '\t' :: rest         ; error: write (' ' | '\t') :: rest
+Some 1 | Some 2                   ; error: write Some (1 | 2)
+(True, x) | (False, x)            ; error: write (True | False, x)
+```
+
+- It applies to neighbours only, so that writing what the error says tries the alternatives in the same order. `(1, 2) | (3, 4) | (1, 5)` stays as it is.
+- It applies to every kind of pattern that has parts. Alternatives in brackets among others count as of the one or-pattern.
+- The error says what to write.
+- Alternatives that differ in two or more parts, as `(1, 2) | (3, 4)`, stay as they are: merged, they would match more.
+
+**Why:** there were two ways to write the same pattern, and the longer one repeated all but one part.
+
+### An `if` without `else`
+
+A line of a block may be an `if` with no `else`, to update state or to leave early only when something holds:
+
+```
+if world.player.hunger > 12 then
+	creatures.hurt 1 @world
+	w.say "You are starving." @world
+if map.has found.names name then
+	env.errAt ctx pos (name .. " is declared twice") ?
+```
+
+The first means
+
+```
+let world =
+	if world.player.hunger > 12 then
+		let world = creatures.hurt 1 world
+		let world = w.say "You are starving." world
+		world
+	else
+		world
+```
+
+which could not be written by hand, as it binds a name again.
+
+- The names bound again after the `if` are those that its body marks and that were bound before it. With several, all are.
+- The body is on the lines below `then`, indented by one tab. Its lines are `let`s, marked calls, checks and further `if`s without `else`. It has no value, so it does not end in one, and at least one line has a mark or a check.
+- A `?` in it returns from the function, as anywhere else.
+- It is not the last line of its block, which is the block's value.
+- A mark is allowed in it where the `if`'s own line could have one. A body with only checks may stand wherever a check may.
+- An `if` with an `else` is as before, and has a value. So an `else if` chain still ends in an `else`.
+
+**Why:** a step taken only sometimes needed its own function, or the rest of the body indented under an `else`.
 
 ## 7. Tests
 
