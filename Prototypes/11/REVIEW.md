@@ -474,7 +474,7 @@ The self-compile takes 4.75 s where it took 4.29 (9.86 million allocations for 9
 Speed, roughly by what there is to gain:
 
 1. **`str.chars` and `str.of`** are still most of what json lost (above).
-2. **Integers without an allocation.** An integer past 255 is allocated wherever arithmetic makes it, such as a counter or a position.
+2. **Integers without an allocation.** An integer past 255 is allocated wherever arithmetic makes it, such as a counter or a position (measured since: A performance pass).
 3. **Patterns on a `Str`** slice wherever a `rest` is bound and take `length` for it. A primitive for the end of bytes from a position would spare the second.
 4. **`Some` built to be taken apart** elsewhere: `match` on `list.find`, `list.nth` and the programs' own functions. Putting small functions in place would cover `map.get` too.
 5. **Matched tuples** (`match (a, b)`) were dropped by the 5% rule; a program that matches them in loops would gain.
@@ -574,3 +574,46 @@ Asked for: a formatter of L3, written in L3, with one layout for every file, no 
 Not kept: the blank lines inside a file's header comment and between comments, and a `match` or `if` condition broken over lines is legal but reads poorly (the body is at the depth of the condition's second line), as the layout allows no deeper body.
 
 Reformatting the sources moved lines, so the line numbers in `fast/testdata/l3expect` were recorded again (nothing else in them changed), and the Prototype 10 comparison now looks for a `:.` on the line in the text Prototype 10 was given.
+
+## A performance pass
+
+Asked for: the cost of the day's features, and the biggest wins. Machine: 4 cores, noisy (the same binary varies by 20%), so each figure is a median of alternating runs.
+
+**Where the growth came from.** More source, not a slower compiler. On the same sources, the compiler before the formatter (167eb24) and after it (c53a4ed) differ by about 6%, in `lex` and `check`. From the `str.chars` change (0275409) to 167eb24 the sources grew 32% and the self-compile 39%. The formatter then added a sixth stage, which compiles `lex` and `parse` a second time: 4.1 to 6.1 s, 9.1 to 14.1 million allocations.
+
+| Medians, before (c53a4ed) → after | time | memory |
+| --- | --- | --- |
+| self-compile | 6.3 → 4.8 s | 593 → 556 MB allocated, 14.1 → 13.5 million allocations |
+| words (in `Measure`) | 1.01 → 0.74 s | 95 MB |
+| json (in `Measure`) | 0.64 → 0.47 s | 43 MB |
+| words, as `p11` runs it, 418 KB | 1.28 → 1.11 s | 32 MB peak |
+| json, 148 KB | 0.79 → 0.60 s | 27 MB |
+| a `Str` walked by `:.`, 2.1 million characters | 1.14 → 0.70 s | 18 MB |
+| the same through `str.chars` and a list | 0.71 → 0.52 s | 20 MB |
+| `markdown.l3`, 70 KB | 0.73 → 0.57 s | 18 MB |
+| `interp.l3`, `fib(21)` | 0.83 → 0.76 s | 18 MB |
+| `-fmt-check` of `parse.l3` and `lift.l3` | 0.70 → 0.30 s | 33 → 35 MB |
+| the tests of `words.l3`, `-nocache` | 0.26 → 0.23 s | 30 → 25 MB peak |
+
+What was done:
+
+- **A simple form is a Go function** (`machine/quick.go`), made when the program is loaded, with shapes of their own for a slot, a literal, a field of a pair, integers that stay small and a comparison that is only tested. It was the big win: self-compile 17%, words 23%, json 28%. The format of programs and what they mean are unchanged.
+- **A slice to the end of bytes** takes no integer for their length. A `Str` walked by `:.` is 23% faster, with half the allocations. It is the same two primitives, seen together by the machine; no new one.
+- **Coverage** builds no second list of a type's constructors: 6.5% of the self-compile's memory.
+- **`-fmt` and `-fmt-check`** do not parse a file twice more to compare it with itself when the formatter gives it back unchanged, which halves them.
+- **The formatter's stage is decoded only to format.** Without this, the functions above cost a small compilation 4 MB, 13%; with it the peak is 5 MB below where it was.
+
+Dropped, as under 5% or noise:
+
+| Tried | Measured |
+| --- | --- |
+| The run's loop reads an argument in a slot without calling its function | words -7% to +6%, self-compile the same |
+| One function for each of the first slots, shared | peak memory of a small compilation 34 → 34 MB |
+
+Looked at and not tried:
+
+- **Small functions put in place.** Calls (the frame, its mark, the pool) are now about 15% of a run, and only some are of functions that could be put in place. It would change which functions a run that stops reports.
+- **A table of small integers, already boxed.** Integers are about 5% of the self-compile's allocations, and 8 bytes each, and the table would add over 1 MB to every process.
+- **A higher `GOGC`.** The collector is 15 to 20% of the self-compile. It would trade memory for it.
+- **Parsing shared files once across the stages.** It would speed only the building of the seed.
+- **The text of a `Str` walk** still takes a slice at each character, as a slice is a new value of Go.

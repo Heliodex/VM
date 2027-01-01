@@ -35,7 +35,7 @@ Beside `words` and `json`, `../l3/programs/` holds three larger trial programs, 
     go run ./cmd/p11 -fmt ../l3/programs/words.l3            # rewrites the files
     go run ./cmd/p11 -fmt-check ../l3/programs/*.l3          # names those it would change, and fails
 
-Every file has one layout (`../l3/FORMAT.md`), and `go test` fails while a file of the compiler, the library or the programs is not written so. The formatter is `../l3/compiler/format.l3`, a sixth program in the seed; `format.go` parses what it writes and refuses it unless it means what it was given and has its comments. After a change to it, rebuild the seed, and format its own sources with what that makes.
+Every file has one layout (`../l3/FORMAT.md`), and `go test` fails while a file of the compiler, the library or the programs is not written so. The formatter is `../l3/compiler/format.l3`, a sixth program in the seed; Where what it writes differs from what it was given, `format.go` parses both and refuses it unless it means the same and has the comments. After a change to it, rebuild the seed, and format its own sources with what that makes.
 
 `main` gives an `io.Step` (`../l3/SPEC.md` section 1), and `host.go` acts it out: it applies the machine's program, and then the functions in the `Step`s, and does their reading and writing. The machine knows nothing of it.
 
