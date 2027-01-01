@@ -1,5 +1,4 @@
 ; What a code point is to the word counter, and its lower case. There are no Unicode tables here: a code point is part of a word unless it is listed as something else.
-
 pub(all) type Kind =
 	| Letter
 	| Separator
@@ -27,9 +26,14 @@ otherKind match
 	; the multiplication and division signs
 	215 | 247 => Kind.Separator
 	; Greek question mark and middle dot, Arabic punctuation, danda
-	894 | 903
-	| 1548 | 1563 | 1567 | 1748
-	| 2404 | 2405 => Kind.Separator
+	894
+	| 903
+	| 1548
+	| 1563
+	| 1567
+	| 1748
+	| 2404
+	| 2405 => Kind.Separator
 	; zero width non-joiner and joiner
 	8204 | 8205 => Kind.Joiner
 	; ’
@@ -51,7 +55,11 @@ otherKind match
 		else => Kind.Letter
 
 pub kind : Int -> Kind
-kind c = if c < 128 then asciiKind c else otherKind c
+kind c =
+	if c < 128 then
+		asciiKind c
+	else
+		otherKind c
 
 pub lower : Int -> Int
 lower c =

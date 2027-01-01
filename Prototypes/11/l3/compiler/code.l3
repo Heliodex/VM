@@ -1,5 +1,4 @@
 ; The desugarer's code, which the lowering gives and lift takes: variables are de Bruijn indices, and a mutual group's members are bound in its body and in each other.
-
 pub(all) type Code =
 	| Int Int
 	| Nil

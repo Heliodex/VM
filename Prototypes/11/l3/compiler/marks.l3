@@ -21,7 +21,7 @@ pub(all) type Marked = {
 
 ; What a mark is of as it is written, without the @.
 pub written : Mark -> Str
-written (Mark { name, path }) = str.join "." (name :: path)
+written Mark { name, path } = str.join "." (name :: path)
 
 unbracketed : ast.Expr -> ast.Expr
 unbracketed match
@@ -38,11 +38,14 @@ markOf match
 			at,
 		},
 	]
-	ast.Expr.Field inner field _ => list.map (\(Mark { name, path, at }) -> Mark {
-		name,
-		path = path ++ [field],
-		at,
-	}) (markOf inner)
+	ast.Expr.Field inner field _ => (list.map
+		(\Mark { name, path, at } -> Mark {
+			name,
+			path = path ++ [field],
+			at,
+		})
+		(markOf inner)
+	)
 	_ => []
 
 ; The local and the fields of it that an expression reads, if it is no more than that.
@@ -72,21 +75,25 @@ called match
 		match f
 			ast.Expr.App g step stepAt if marked step is not [] =>
 				let inner = ast.Expr.App g (list.map plain step) stepAt
-				Some (Marked {
-					call = ast.Expr.App inner args at,
-					names = marked step,
-					arguments = step ++ args,
-					tried = False,
-				})
+				(Some
+					Marked {
+						call = ast.Expr.App inner args at,
+						names = marked step,
+						arguments = step ++ args,
+						tried = False,
+					}
+				)
 			_ =>
 				match marked args
 					[] => None
-					names => Some (Marked {
-						call = ast.Expr.App f (list.map plain args) at,
-						names,
-						arguments = args,
-						tried = False,
-					})
+					names => (Some
+						Marked {
+							call = ast.Expr.App f (list.map plain args) at,
+							names,
+							arguments = args,
+							tried = False,
+						}
+					)
 	_ => None
 
 ; The marked call that an expression is, with at most one ?, and in any brackets.
@@ -95,10 +102,12 @@ of e =
 	match unbracketed e
 		ast.Expr.Try inner at =>
 			match called (unbracketed inner)
-				Some found => Some ({ found with
-					call = ast.Expr.Try found.call at,
-					tried = True,
-				})
+				Some found => (Some
+					({ found with
+						call = ast.Expr.Try found.call at,
+						tried = True,
+					})
+				)
 				None => None
 		whole => called whole
 

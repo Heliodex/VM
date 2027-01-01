@@ -15,18 +15,22 @@ type Shape = {
 shapes : [ast.Decl] -> [Shape]
 shapes match
 	[] => []
-	ast.Decl.Type (ast.TypeDecl { name, vars, body, at }) :: more => Shape {
-		name,
-		at,
-		vars,
-		parts = ast.written body,
-	} :: shapes more
-	ast.Decl.Alias (ast.AliasDecl { name, vars, type_, at }) :: more => Shape {
-		name,
-		at,
-		vars,
-		parts = [type_],
-	} :: shapes more
+	ast.Decl.Type ast.TypeDecl { name, vars, body, at } :: more =>
+		Shape {
+			name,
+			at,
+			vars,
+			parts = ast.written body,
+		}
+			:: shapes more
+	ast.Decl.Alias ast.AliasDecl { name, vars, type_, at } :: more =>
+		Shape {
+			name,
+			at,
+			vars,
+			parts = [type_],
+		}
+			:: shapes more
 	_ :: more => shapes more
 
 ; A parameter of a type of the file, by its place.
@@ -65,11 +69,18 @@ marking name i found held match
 ; The parameters that are held: the least that the types' parts give, found by going round until nothing is added.
 heldIn : [Shape] -> Map Str Bool -> Map Str Bool -> Map Str Bool
 heldIn all own held =
-	let after = list.fold (\before (Shape { name, vars, parts }) ->
-		let found = list.fold (holding own before) map.empty parts
-		marking name 0 found before vars
-	) held all
-	if list.length (map.entries after) == list.length (map.entries held) then held else heldIn all own after
+	let after = (list.fold
+		(\before Shape { name, vars, parts } ->
+			let found = list.fold (holding own before) map.empty parts
+			marking name 0 found before vars
+		)
+		held
+		all
+	)
+	if list.length (map.entries after) == list.length (map.entries held) then
+		held
+	else
+		heldIn all own after
 
 idleAt : Str -> Int -> Int -> Map Str Bool -> [(Int, Str)] -> [Str] -> [(Int, Str)]
 idleAt name at i held found match
@@ -82,6 +93,6 @@ idleAt name at i held found match
 pub find : [ast.Decl] -> [(Int, Str)]
 find ds =
 	let all = shapes ds
-	let own = list.fold (\found (Shape { name }) -> map.put found name True) map.empty all
+	let own = list.fold (\found Shape { name } -> map.put found name True) map.empty all
 	let held = heldIn all own map.empty
-	list.fold (\found (Shape { name, at, vars }) -> idleAt name at 0 held found vars) [] all
+	list.fold (\found Shape { name, at, vars } -> idleAt name at 0 held found vars) [] all

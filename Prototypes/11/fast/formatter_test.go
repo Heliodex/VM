@@ -221,10 +221,10 @@ func TestFormatAnySource(t *testing.T) {
 	}
 
 	full := os.Getenv("P11_FORMAT_FULL") != ""
-	every, changed, generated, tries := 40, 1, 25, 30
+	every, changed, generated, tries, files := 200, 1, 6, 15, 12
 
 	if full {
-		every, changed, generated, tries = 1, 2, 200, 60
+		every, changed, generated, tries, files = 1, 2, 200, 60, 1
 	}
 
 	w := newWorkers()
@@ -297,7 +297,11 @@ func TestFormatAnySource(t *testing.T) {
 		}
 	}
 
-	for _, path := range formattedFiles(t) {
+	for i, path := range formattedFiles(t) {
+		if i%files != 0 {
+			continue
+		}
+
 		b, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
@@ -327,5 +331,35 @@ func TestFormatAnySource(t *testing.T) {
 		typed.wrong = []int{0, 0, 3}[n%3]
 		text = typed.program()
 		each("typed", text, l3Loader(text), "a.l3", n)
+	}
+}
+
+// Every L3 file of the compiler, the library and the programs is formatted.
+func TestL3Formatted(t *testing.T) {
+	t.Parallel()
+
+	stages, err := SeedStages()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	w := newWorkers()
+
+	defer w.wait()
+
+	for _, path := range formattedFiles(t) {
+		w.do(func() {
+			b, err := os.ReadFile(path)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+
+			if out, err := formatted(stages, string(b)); err != nil {
+				t.Errorf("%s: %v", path, err)
+			} else if out != string(b) {
+				t.Errorf("%s is not formatted: run go run ./cmd/p11 -fmt %s", path, path)
+			}
+		})
 	}
 }

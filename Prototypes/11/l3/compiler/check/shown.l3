@@ -1,13 +1,13 @@
 ; The code of a test that tells the sides of a comparison that is False: where a test's value is that of a comparison, or of comparisons joined by and, the code gives 1 when it holds, and else the number of the comparison that failed with the values of its two sides. The sides are computed once each, and in the order they are otherwise.
 use ast
-use core
 use check/comparisons
 use check/env
 use check/inferred
-use list
 use check/state
 use check/ty
 use check/unify
+use core
+use list
 
 ; Where the comparisons are that make a test's value: after its lets and checks, in the branches of an if and the arms of a match.
 pub roots : [Int] -> ast.Expr -> [Int]
@@ -16,7 +16,7 @@ roots found match
 	ast.Expr.Line _ body _ => roots found body
 	ast.Expr.Brackets inner _ => roots found inner
 	ast.Expr.If _ yes no _ => roots (roots found yes) no
-	ast.Expr.Match _ written _ => list.fold (\after (ast.Arm { body }) -> roots after body) found written
+	ast.Expr.Match _ written _ => list.fold (\after ast.Arm { body } -> roots after body) found written
 	ast.Expr.Bin ("and" | "==" | "!=" | "<" | "<=" | ">" | ">=") _ _ at => at :: found
 	ast.Expr.Chain _ _ _ _ _ at _ => at :: found
 	_ => found
@@ -38,8 +38,12 @@ type Step =
 joined : Step -> core.Core -> core.Core
 joined step after =
 	match step
-		Step.Plain c => if after is core.Core.Int 1 then c else core.Core.If c after (core.Core.Int 0)
-		Step.Compared (Comparison { lets, asked, opposite, failed }) =>
+		Step.Plain c =>
+			if after is core.Core.Int 1 then
+				c
+			else
+				core.Core.If c after (core.Core.Int 0)
+		Step.Compared Comparison { lets, asked, opposite, failed } =>
 			let (yes, no) = if opposite then (failed, after) else (after, failed)
 			bound lets (core.Core.If asked yes no)
 		Step.Both first second => joined first (joined second after)
@@ -71,23 +75,27 @@ compare st op operands site =
 	let (a, b) = if swapped then (y, x) else (x, y)
 	let id = state.newId @st
 	let noted = { st with
-		sites = core.Site {
-			id,
-			at,
-			part,
-			type_,
-		} :: st.sites,
+		sites =
+			core.Site {
+				id,
+				at,
+				part,
+				type_,
+			}
+				:: st.sites,
 	}
 	let failed = core.Core.Tuple [core.Core.Int id, a, b]
 	(
 		a,
 		b,
-		Step.Compared (Comparison {
-			lets = first ++ second,
-			asked = core.Core.Prim prim [x, y],
-			opposite,
-			failed,
-		}),
+		(Step.Compared
+			Comparison {
+				lets = first ++ second,
+				asked = core.Core.Prim prim [x, y],
+				opposite,
+				failed,
+			}
+		),
 		noted,
 	)
 

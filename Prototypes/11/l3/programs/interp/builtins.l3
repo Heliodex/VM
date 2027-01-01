@@ -1,8 +1,8 @@
 ; The functions the language starts with that need no evaluator.
 use interp/ast
+use interp/value as v
 use list
 use str
-use interp/value as v
 
 pub all : [Str]
 all = ["print", "len", "head", "tail", "str", "range", "map", "filter", "fold"]
@@ -25,7 +25,13 @@ run pos name args =
 		("range", [v.Value.Num from, v.Value.Num to]) => Ok (v.Value.ListOf (list.map v.Value.Num (list.range from to)))
 		_ => wrongUse pos name args
 
-test run (ast.Pos {
-	line = 1,
-	col = 1,
-}) "range" [v.Value.Num 1, v.Value.Num 4] == Ok (v.Value.ListOf [v.Value.Num 1, v.Value.Num 2, v.Value.Num 3])
+test
+	(run
+		ast.Pos {
+			line = 1,
+			col = 1,
+		}
+		"range"
+		[v.Value.Num 1, v.Value.Num 4]
+	)
+		== Ok (v.Value.ListOf [v.Value.Num 1, v.Value.Num 2, v.Value.Num 3])

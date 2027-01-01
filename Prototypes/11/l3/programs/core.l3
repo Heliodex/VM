@@ -1,21 +1,30 @@
 ; The core of the language, on one file. The order of declarations does not matter.
+use int
 use list
-use str
 use map
 use option
 use result
-use int
+use str
 
 test isEven 10 and not (isOdd 10)
 
 isEven : Int -> Bool
-isEven n = if n == 0 then True else isOdd (n - 1)
+isEven n =
+	if n == 0 then
+		True
+	else
+		isOdd (n - 1)
 
 isOdd : Int -> Bool
-isOdd n = if n == 0 then False else isEven (n - 1)
+isOdd n =
+	if n == 0 then
+		False
+	else
+		isEven (n - 1)
 
 ; Operators.
 test 1 + 2 * 3 == 7
+
 test (1 + 2) * 3 == 9
 test 10 - 2 - 3 == 5
 test 1 :: 2 :: [] == [1, 2]
@@ -27,8 +36,10 @@ test True or diverge 0
 test 'a' == 97 and '\'' == 39
 test -5 + 3 == -2
 test "abc" < "abd" and "ab" < "abc"
+
 ; |> is looser than the joins and tighter than the comparisons.
 test [1, 2] |> list.reverse |> list.sum == 3
+
 test 3 == [1] ++ [2] |> list.sum
 test 0 :: [1, 2] |> list.length == 3
 test "a" .. "b" |> str.length == 2 and 1 + 1 |> int.abs == 2
@@ -73,17 +84,20 @@ test sign -3 == "negative" and sign 0 == "zero" and sign 3 == "positive"
 
 long : Int -> Int
 long x =
-	(x
-	+ 1 +
-		2
-	)
-	+ 3
-		* 2
+	x
+		+ 1
+		+ 2
+		+ 3
+			* 2
 
 test long 0 == 9
 
 count : Int -> Int -> Int
-count n total = if n == 0 then total else count (n - 1) (total + 1)
+count n total =
+	if n == 0 then
+		total
+	else
+		count (n - 1) (total + 1)
 
 ; A call in tail position uses no stack, or this would nest too deep.
 test count 1000000 0 == 1000000
@@ -124,39 +138,57 @@ pub type Point = {
 norm : Point -> Int
 norm p = p.x * p.x + p.y * p.y
 
-test norm (Point {
-	x = 3,
-	y = 4,
-}) == 25
+test
+	(norm
+		Point {
+			x = 3,
+			y = 4,
+		}
+	)
+		== 25
+
 origin : Point
 origin = Point {
 	x = 1,
 	y = 2,
 }
 
-test { origin with
-	y = 5,
-} == Point {
-	y = 5,
-	x = 1,
-}
-test (Point {
-	x = 1,
-	y = 2,
-}).y == 2
+test
+	{ origin with
+		y = 5,
+	}
+		== Point {
+			y = 5,
+			x = 1,
+		}
+
+test
+	Point {
+		x = 1,
+		y = 2,
+	}.y
+		== 2
 
 first : Point -> Int
 first match
 	Point { x = 0, y } => y
 	Point { x } => x
 
-test first (Point {
-	x = 0,
-	y = 7,
-}) == 7 and first (Point {
-	x = 2,
-	y = 7,
-}) == 2
+test
+	(first
+		Point {
+			x = 0,
+			y = 7,
+		}
+	)
+		== 7
+		and (first
+			Point {
+				x = 2,
+				y = 7,
+			}
+		)
+			== 2
 
 swap : (Int, Str, Bool) -> (Bool, Str, Int)
 swap (a, b, c) = (c, b, a)
@@ -211,7 +243,7 @@ insert v tree =
 toList : Tree a -> [a]
 toList match
 	Tree.Leaf => []
-	Tree.Node l x r => toList l ++ (x :: toList r)
+	Tree.Node l x r => toList l ++ x :: toList r
 
 fromList : Ord a. [a] -> Tree a
 fromList xs = list.fold (\t x -> insert x t) Tree.Leaf xs
@@ -221,6 +253,7 @@ test toList (fromList ["b", "a"]) == ["a", "b"]
 
 ; Aliases.
 alias Error = (Int, Str)
+
 alias Parsed a = Result (a, [Int]) Error
 
 number : [Int] -> Parsed Int
@@ -251,10 +284,11 @@ test divisor 0 == Err "division by zero"
 
 deep : Int -> Int -> Result Int Str
 deep a b =
-	let x = 1 + (if a > 0 then 100 / (divisor b)? else 0)
-	let y = match x > 50
-		True => 1
-		False => 2
+	let x = 1 + (if a > 0 then 100 / divisor b ? else 0)
+	let y =
+		match x > 50
+			True => 1
+			False => 2
 	Ok (x + y)
 
 test deep 0 0 == Ok 3
@@ -282,7 +316,7 @@ test twoHeads [1] [] == None
 
 ; ? in a lambda leaves the lambda.
 each : [Int] -> [Result Int Str]
-each xs = list.map (\x -> Ok (10 / (divisor x)? + 1)) xs
+each xs = list.map (\x -> Ok (10 / divisor x ? + 1)) xs
 
 test each [1, 0] == [Ok 11, Err "division by zero"]
 
@@ -297,6 +331,7 @@ test map.put (map.put map.empty 1 2) 2 3 == map.put (map.put map.empty 2 3) 1 2
 
 ; The library.
 test list.length [1, 2, 3] == 3
+
 test list.reverse [1, 2, 3] == [3, 2, 1]
 test list.filter (\x -> x > 1) [1, 2, 3] == [2, 3]
 test list.contains 2 [1, 2] and not (list.contains "c" ["a"])
@@ -358,4 +393,3 @@ test longer [1, 2, 3] and not (longer [1, 2]) and not (longer [])
 test (1, -2) is (_, -2) and "a" is "a" | "b"
 test [1] is [1] or diverge 0
 test list.filter (\x -> x is 0 | 2) [0, 1, 2] == [0, 2]
-

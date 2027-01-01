@@ -1,16 +1,16 @@
 ; The tests of a file, and for a property what its values are made from.
 use ast
-use core
 use check/env
 use check/infer
-use list
-use map
 use check/resolve
 use check/shown
-use str
 use check/state
 use check/ty
 use check/unify
+use core
+use list
+use map
+use str
 
 noVariable : Str
 noVariable = "a property's types cannot hold a type variable"
@@ -93,7 +93,7 @@ reach ctx st seen defs match
 					if ty.key ctx.mod (ty.short name) != name and info.vis < 2 => Err `a property cannot make up values of {ty.short name}, which is not pub(all): take other values, and build one with the pub functions of its file`
 					if list.contains name seen => reachAll ctx st seen defs args
 					else =>
-						let with_ = if list.any (\(core.PDef { key }) -> key == name) defs then defs else definitionOf ctx name info :: defs
+						let with_ = if list.any (\core.PDef { key } -> key == name) defs then defs else definitionOf ctx name info :: defs
 						reachAll ctx st (name :: seen) with_ (unify.fieldTypes args (Some info))
 
 ; The type as far as it is known, to write a value by: what nothing gives is "?", which no value holds, and so is all beyond so many names, since a type can be far larger than what it was written from.
@@ -131,16 +131,19 @@ seenBy ctx found match
 ; The comparisons a test tells of, with their types as they are now known, and the definitions their values are written by.
 told : env.Ctx -> state.St -> ([core.Site], [core.PDef])
 told ctx st =
-	let sites = list.map (\(core.Site { id, at, part, type_ }) ->
-		let (t, _) = known st type_ 200
-		core.Site {
-			id,
-			at,
-			part,
-			type_ = t,
-		}
-	) st.sites
-	let (_, defs) = list.fold (\found (core.Site { type_ }) -> seenBy ctx found type_) ([], []) sites
+	let sites = (list.map
+		(\core.Site { id, at, part, type_ } ->
+			let (t, _) = known st type_ 200
+			core.Site {
+				id,
+				at,
+				part,
+				type_ = t,
+			}
+		)
+		st.sites
+	)
+	let (_, defs) = list.fold (\found core.Site { type_ } -> seenBy ctx found type_) ([], []) sites
 	(sites, defs)
 
 ; A property's variables as they are read: their numbers and types, the last first.
@@ -175,20 +178,24 @@ variables ctx found match
 			env.at ctx pos (bare t) ?
 			let defs = env.at ctx pos (reach ctx found.st [] found.defs t) ?
 			let (id, st) = state.newId found.st
-			variables ctx (Vars {
-				st,
-				names = map.put found.names name True,
-				locals = map.put found.locals name (id, t),
-				ids = id :: found.ids,
-				types = (name, t) :: found.types,
-				defs,
-			}) more
+			(variables
+				ctx
+				Vars {
+					st,
+					names = map.put found.names name True,
+					locals = map.put found.locals name (id, t),
+					ids = id :: found.ids,
+					types = (name, t) :: found.types,
+					defs,
+				}
+				more
+			)
 
 ; The tests of the file, added to those of the files before it, the last first.
 pub tests : env.Ctx -> [(core.Core, core.Prop)] -> [ast.Decl] -> Result [(core.Core, core.Prop)] Str
 tests ctx found match
 	[] => Ok found
-	ast.Decl.Test (ast.TestDecl { vars = written, expr = e, at = pos }) :: more =>
+	ast.Decl.Test ast.TestDecl { vars = written, expr = e, at = pos } :: more =>
 		let vars = variables ctx noVars written ?
 		let report = list.fold (\after at -> map.put after at ~) map.empty (shown.roots [] e)
 		let inside = { ctx with
@@ -199,13 +206,19 @@ tests ctx found match
 		let (c, after) = infer.infer inside vars.st e ty.tBool ?
 		let (sites, written_) = told ctx after
 		let code = if written is [] then c else core.Core.Lam (list.reverse vars.ids) c (env.lineCode ctx pos)
-		tests ctx ((
-			code,
-			core.Prop {
-				vars = list.reverse vars.types,
-				defs = vars.defs,
-				sites,
-				shown = written_,
-			},
-		) :: found) more
+		(tests
+			ctx
+			((
+				code,
+				core.Prop {
+					vars = list.reverse vars.types,
+					defs = vars.defs,
+					sites,
+					shown = written_,
+				},
+			)
+				:: found
+			)
+			more
+		)
 	_ :: more => tests ctx found more

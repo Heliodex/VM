@@ -6,9 +6,11 @@ use str
 test 2 + 3 * 4 - 5 == 9 and (2 + 3) * 4 == 20 and 2 * 3 + 4 * 5 == 26
 test 100 - 10 - 1 == 89
 test -(3 + 4) == -7 and 3 - -4 == 7 and -3 * -3 == 9
+
 ; Division rounds down, and the remainder has the sign of the divisor.
 ; By a number that is not 0 they give an Int.
 test 7 / 2 == 3 and 7 % 2 == 1
+
 test -7 / 2 == -4 and -7 % 2 == 1
 test 7 / -2 == -4 and 7 % -2 == -1
 test -7 / -2 == 3 and -7 % -2 == -1
@@ -18,7 +20,7 @@ test 6 / -2 == -3 and 6 % -2 == 0 and 0 / 5 == 0
 two : Positive
 two = 2
 
-test 7 / two == 3 and -7 % two == 1 and 7 / (2) == 3 and 97 / two == 48
+test 7 / two == 3 and -7 % two == 1 and 7 / 2 == 3 and 97 / two == 48
 test 9223372036854775807 + 1 == 9223372036854775808
 test -9223372036854775808 - 1 == -9223372036854775809
 test 4294967296 * 4294967296 == 18446744073709551616
@@ -36,10 +38,18 @@ a = -7
 test -a == 7 and int.abs a == 7 and a - a == 0
 
 factorial : Int -> Int -> Int
-factorial n total = if n <= 1 then total else factorial (n - 1) (total * n)
+factorial n total =
+	if n <= 1 then
+		total
+	else
+		factorial (n - 1) (total * n)
 
 fibonacci : Int -> Int -> Int -> Int
-fibonacci n x y = if n == 0 then x else fibonacci (n - 1) y (x + y)
+fibonacci n x y =
+	if n == 0 then
+		x
+	else
+		fibonacci (n - 1) y (x + y)
 
 test factorial 20 1 == 2432902008176640000
 test fibonacci 90 0 1 == 2880067194370816120

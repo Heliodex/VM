@@ -52,7 +52,10 @@ hashes s =
 heading : Str -> Option (Int, Str)
 heading line =
 	let (n, s) = indent line 0
-	if n < 4 then hashes s else None
+	if n < 4 then
+		hashes s
+	else
+		None
 
 ; The language of a line that opens a fence.
 fence : Str -> Option Str
@@ -89,12 +92,14 @@ numbered s column =
 	let (digits, rest) = str.span (\c -> '0' <= c <= '9') s
 	let size = str.length digits
 	if size <= 9 and str.strip_prefix ". " rest is Some body and str.parse_int digits is Ok number then
-		Some (Marker {
-			ordered = True,
-			number,
-			width = column + size + 2,
-			body,
-		})
+		(Some
+			Marker {
+				ordered = True,
+				number,
+				width = column + size + 2,
+				body,
+			}
+		)
 	else
 		None
 
@@ -105,22 +110,24 @@ marker line =
 		None
 	else
 		match s
-			('-' | '*' | '+') :. ' ' :. body => Some (Marker {
-				ordered = False,
-				number = 1,
-				width = n + 2,
-				body,
-			})
+			('-' | '*' | '+') :. ' ' :. body => (Some
+				Marker {
+					ordered = False,
+					number = 1,
+					width = n + 2,
+					body,
+				}
+			)
 			_ => numbered s n
 
 ; Whether a line ends the paragraph before it.
 interrupts : Str -> Bool
 interrupts line =
 	blank line
-	or heading line is Some _
-	or fence line is Some _
-	or quoted line is Some _
-	or marker line is Some _
+		or heading line is Some _
+		or fence line is Some _
+		or quoted line is Some _
+		or marker line is Some _
 
 ; The lines of a fenced block up to its closing line, and what follows.
 fenced : [Str] -> [Str] -> (Str, [Str])
@@ -177,7 +184,7 @@ items : Bool -> [Str] -> Bool -> [[Block]] -> ([[Block]], Bool, [Str])
 items ordered lines loose done =
 	let ahead = skipBlank lines
 	match ahead
-		line :: rest if marker line is Some (Marker { ordered = kind, width, body }) and kind == ordered =>
+		line :: rest if marker line is Some Marker { ordered = kind, width, body } and kind == ordered =>
 			let (more, past) = itemLines width rest [body]
 			let gap = done != [] and startsBlank lines
 			let inner = list.any blank more
@@ -202,7 +209,7 @@ blocks lines done =
 			if quoted line is Some _ =>
 				let (inner, past) = quoteLines lines []
 				blocks past (Block.Quote (parse inner) :: done)
-			if marker line is Some (Marker { ordered, number }) =>
+			if marker line is Some Marker { ordered, number } =>
 				let (found, loose, past) = items ordered lines False []
 				blocks past (Block.Items ordered number (not loose) found :: done)
 			else =>

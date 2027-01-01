@@ -2,19 +2,19 @@
 use ast
 use check/binding
 use check/comparisons
-use core
 use check/cover
 use check/env
 use check/inferred
 use check/joined
 use check/rewrite
+use check/state
+use check/ty
+use check/unify
+use core
 use list
 use map
 use marks
 use option
-use check/state
-use check/ty
-use check/unify
 
 ; The value is checked first, so that the pattern's names have known types.
 pub letting : inferred.Infer -> env.Ctx -> state.St -> ast.Pat -> ast.Expr -> ast.Expr -> core.T -> inferred.Inferred
@@ -107,16 +107,21 @@ renewed ctx st match
 pub whenever : inferred.Infer -> env.Ctx -> state.St -> (ast.Expr, ast.Expr, Int) -> ast.Expr -> core.T -> inferred.Inferred
 whenever infer ctx st written body want =
 	let (condition, lines, at) = written
-	let carried = list.filter (\(marks.Mark { name }) -> map.has ctx.locals name) (marks.carried lines)
-	let now = together (list.map (\(marks.Mark { name }) -> ast.Expr.Name name at) carried) at
+	let carried = list.filter (\marks.Mark { name } -> map.has ctx.locals name) (marks.carried lines)
+	let now = together (list.map (\marks.Mark { name } -> ast.Expr.Name name at) carried) at
 	let vt = state.fresh @st
 	let v = infer ctx @st (ast.Expr.If condition (given now lines) now at) vt ?
 	let (found, pats) = renewed ctx @st carried
 	let id = state.newId @st
 	let locals = list.fold (\scope (name, local) -> map.put scope name local) ctx.locals found
-	let b = infer ({ ctx with
-		locals,
-	}) @st body want ?
+	let b = (infer
+		{ ctx with
+			locals,
+		}
+		@st
+		body
+		want
+	)?
 	let p =
 		match pats
 			[] => core.CPat.Any
@@ -211,11 +216,22 @@ arms infer ctx st scrutinee want seen found match
 				let b = infer guardedCtx @st body want ?
 				if g is not [] then
 					ungrouped ctx pat more "this arm has the pattern of the one above, which has a guard: write the pattern once, with its conditions below it, as lines if condition => body, then else => body if there is one; patterns that differ only in their names are one, so use the same names in every line" ?
-				arms infer ctx st scrutinee want (if g is [] then cover.covering seen p else seen) (core.CArm {
-					pattern = p,
-					guard = g,
-					body = b,
-				} :: found) more
+				(arms
+					infer
+					ctx
+					st
+					scrutinee
+					want
+					(if g is [] then cover.covering seen p else seen)
+					(core.CArm {
+						pattern = p,
+						guard = g,
+						body = b,
+					}
+						:: found
+					)
+					more
+				)
 		else
 			env.errAt ctx at "this arm is never reached"
 
@@ -240,11 +256,21 @@ passing infer ctx st want p found match
 		let (conds, inside) = conditionsOf infer ctx @st c ?
 		unasked ctx c conds ?
 		let b = infer inside @st yes want ?
-		passing infer ctx st want p (core.CArm {
-			pattern = p,
-			guard = conds,
-			body = b,
-		} :: found) rest
+		(passing
+			infer
+			ctx
+			st
+			want
+			p
+			(core.CArm {
+				pattern = p,
+				guard = conds,
+				body = b,
+			}
+				:: found
+			)
+			rest
+		)
 	_ => Ok (found, st)
 
 pub matching : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> [ast.Arm] -> Int -> core.T -> inferred.Inferred
@@ -300,18 +326,23 @@ testing infer ctx st value pat pos want =
 			let (p, after, _) = binding.check ctx st pat vt binding.noNames ?
 			binding.live ctx cover.nothing pat p ?
 			telling ctx pat p ?
-			Ok (
-				core.Core.Match v [
-					core.CArm {
-						pattern = p,
-						guard = [],
-						body = core.Core.Int 1,
-					},
-					core.CArm {
-						pattern = core.CPat.Any,
-						guard = [],
-						body = core.Core.Int 0,
-					},
-				],
-				after,
+			(Ok
+				(
+					(core.Core.Match
+						v
+						[
+							core.CArm {
+								pattern = p,
+								guard = [],
+								body = core.Core.Int 1,
+							},
+							core.CArm {
+								pattern = core.CPat.Any,
+								guard = [],
+								body = core.Core.Int 0,
+							},
+						]
+					),
+					after,
+				)
 			)

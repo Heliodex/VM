@@ -65,12 +65,17 @@ paired a op b =
 	let left = piece.fit 3 a
 	let right = piece.fit 2 b
 	let written = doc.cat [left.doc, doc.text ` {op} `, right.doc]
-	stream.tight written 2 piece.Shape.Plain [
-		left,
-		{ right with
-			first = left.last,
-		},
-	]
+	(stream.tight
+		written
+		2
+		piece.Shape.Plain
+		[
+			left,
+			{ right with
+				first = left.last,
+			},
+		]
+	)
 
 cons : [w.Word] -> (piece.Piece, [w.Word])
 cons ts =

@@ -135,4 +135,7 @@ pub parse : [Int] -> Result v.Json Error
 parse l =
 	let (value, rest) = item (ws l) 0 ?
 	let end = ws rest
-	if end == [] then Ok value else Err (end, "more text after the value")
+	if end == [] then
+		Ok value
+	else
+		Err (end, "more text after the value")

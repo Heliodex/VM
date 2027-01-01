@@ -1,11 +1,11 @@
 ; Counts the words of a text, most frequent first, words of equal count in code point order. One line for each: the count, a tab, the word.
-use io
-use words/char
 use int
+use io
 use list
 use map
 use option
 use str
+use words/char
 
 ; The word is its code points, the last first.
 add : [Int] -> Map Str Int -> Map Str Int
@@ -36,7 +36,7 @@ count text = map.entries (scan [] map.empty (str.chars text))
 write : [Int] -> [(Str, Int)] -> [Int]
 write rest match
 	[] => rest
-	(word, n) :: more => write (str.chars (str.show_int n) ++ ('\t' :: str.chars word ++ ('\n' :: rest))) more
+	(word, n) :: more => write (str.chars (str.show_int n) ++ '\t' :: str.chars word ++ '\n' :: rest) more
 
 report : Str -> Str
 report text =

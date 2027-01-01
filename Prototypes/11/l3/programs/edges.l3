@@ -11,13 +11,21 @@ swap (Pair.Pair x y) = Pair.Pair y x
 test swap (Pair.Pair 1 2) == Pair.Pair 2 1
 
 pub max : Ord a. a -> a -> a
-max a b = if a < b then b else a
+max a b =
+	if a < b then
+		b
+	else
+		a
 
 test max 1 2 == 2 and max "b" "a" == "b"
 
 ; ? in every position an expression is evaluated in.
 get : Int -> Option Int
-get n = if n > 0 then Some n else None
+get n =
+	if n > 0 then
+		Some n
+	else
+		None
 
 inList : Int -> Option [Int]
 inList n = Some [1, get n ?, 3]
@@ -28,26 +36,34 @@ type R = {
 	a : Int,
 	b : Int,
 }
+
 type Box = Box Int Int
 
 inData : Int -> Option (R, Box, (Int, Int))
-inData n = Some (
-	R {
-		a = get n ?,
-		b = 2,
-	},
-	Box.Box 1 (get n ?),
-	(get n ?, 0),
+inData n = (Some
+	(
+		R {
+			a = get n ?,
+			b = 2,
+		},
+		Box.Box 1 (get n ?),
+		(get n ?, 0),
+	)
 )
 
-test inData 1 == Some (
-	R {
-		a = 1,
-		b = 2,
-	},
-	Box.Box 1 1,
-	(1, 0),
-)
+test
+	inData 1
+		== (Some
+			(
+				R {
+					a = 1,
+					b = 2,
+				},
+				Box.Box 1 1,
+				(1, 0),
+			)
+		)
+
 test inData 0 == None
 
 inAnd : Bool -> Int -> Option Bool
@@ -81,7 +97,7 @@ test nestedTry 0 1 == Some 202
 test nestedTry 3 0 == Some 10
 
 operand : Option Int -> Option Int
-operand o = Some (o ? * 2 - 1)
+operand o = Some (o? * 2 - 1)
 
 test operand (Some 4) == Some 7 and operand None == None
 
@@ -111,6 +127,7 @@ three match
 test three [1, 2] == 12 and three [1, 2, 3] == 3 and three [] == 0
 
 type A = ALeaf | AB B
+
 type B = BA A A
 
 depth : A -> Int
@@ -153,7 +170,7 @@ compose : (b -> c) -> (a -> b) -> a -> c
 compose f g x = f (g x)
 
 test compose add add 0 == 2
-test (0 |> add |> compose add add) == 3
+test 0 |> add |> compose add add == 3
 
 adder : Int -> Int -> Int
 adder a = \b -> a + b
@@ -182,21 +199,26 @@ whole = R {
 }
 
 lines : Int
-lines =
-	list.sum [
+lines = (list.sum
+	[
 		1,
 		2,
 		{ whole with
 			a = 3,
 		}.a,
 	]
+)
 
 test lines == 6
 
 type Wrap = Wrap Int Int
 
 halves : Int -> Option (Int, Int)
-halves n = if n > 0 then Some (n, n + 1) else None
+halves n =
+	if n > 0 then
+		Some (n, n + 1)
+	else
+		None
 
 lets : Int -> Option Int
 lets n =
@@ -215,9 +237,13 @@ test lets 1 == Some 4 and lets 0 == None
 
 ; ? applies to the whole call before it, and an operator ends the call.
 positive : Int -> Option Int
-positive n = if n > 0 then Some n else None
+positive n =
+	if n > 0 then
+		Some n
+	else
+		None
 
 sums : Int -> Int -> Option Int
-sums a b = Some (a + positive b? + (b |> positive)?)
+sums a b = Some (a + positive b ? + (b |> positive)?)
 
 test sums 1 2 == Some 5 and sums 1 0 == None

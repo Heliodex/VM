@@ -1,11 +1,11 @@
 ; Written types, as the checker's types.
 use ast
-use core
 use check/env
+use check/ty
+use core
 use list
 use map
 use str
-use check/ty
 
 ; vars is the variables allowed, or any when any holds. seen is the aliases being expanded.
 pub resolve : env.Ctx -> [Str] -> Bool -> [Str] -> ast.Syn -> Result core.T Str
@@ -41,8 +41,8 @@ resolveEach ctx vars any seen syns = list.try_map (resolve ctx vars any seen) sy
 named : env.Ctx -> Str -> Str -> [core.T] -> Int -> [Str] -> Result core.T Str
 named ctx k name ts pos seen =
 	match env.typeAt ctx k
-		Some (env.TInfo { params, def = env.TDef.Alias t }) => Ok (ty.subst (ty.zip params ts map.empty) t)
-		Some (env.TInfo { params, def = env.TDef.Syn syn _ }) =>
+		Some env.TInfo { params, def = env.TDef.Alias t } => Ok (ty.subst (ty.zip params ts map.empty) t)
+		Some env.TInfo { params, def = env.TDef.Syn syn _ } =>
 			if list.contains k seen then
 				env.errAt ctx pos `the alias {name} refers to itself`
 			else

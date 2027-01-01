@@ -44,7 +44,11 @@ between separator match
 	one :: more => Doc.Cat one (Doc.Cat separator (between separator more))
 
 tabs : Int -> [Str] -> [Str]
-tabs n done = if n <= 0 then done else tabs (n - 1) ("\t" :: done)
+tabs n done =
+	if n <= 0 then
+		done
+	else
+		tabs (n - 1) ("\t" :: done)
 
 indented : Int -> Str -> Str
 indented n s = str.join "" (tabs n [s])
@@ -104,24 +108,34 @@ bracket open inner close tall out =
 		put closing closeSource filled
 	else
 		let placed = if map.get filled.shut opened.number == Some filled.number then filled else newLine opened.indent True filled
-		put closing closeSource ({ placed with
-			shut = map.put placed.shut opened.number placed.number,
-		})
+		(put
+			closing
+			closeSource
+			{ placed with
+				shut = map.put placed.shut opened.number placed.number,
+			}
+		)
 
 ; The lines of a document, with the comments, each on the line above the first that holds something from after it. Those that nothing follows go above the last line.
 pub render : Doc -> [(Int, Str)] -> [Str]
 render doc comments =
-	let out = walk doc 0 (Out {
-		done = [],
-		line = [],
-		indent = 0,
-		number = 0,
-		source = 0,
-		closer = False,
-		comments = comments,
-		shut = map.empty,
-	})
-	let ended = finished ({ out with
-		source = 1000000000,
-	})
+	let out = (walk
+		doc
+		0
+		Out {
+			done = [],
+			line = [],
+			indent = 0,
+			number = 0,
+			source = 0,
+			closer = False,
+			comments = comments,
+			shut = map.empty,
+		}
+	)
+	let ended = (finished
+		{ out with
+			source = 1000000000,
+		}
+	)
 	list.reverse ended.done

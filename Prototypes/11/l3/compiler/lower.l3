@@ -3,9 +3,9 @@
 use code
 use core
 use list
-use map
 use lower/pattern_code as pc
 use lower/tree
+use map
 
 ; What follows an expression that has a ?: it takes the value and the next free temporary.
 alias K = tree.I -> Int -> tree.I
@@ -42,7 +42,7 @@ arms left at body =
 
 ; An arm whose pattern's test is t, and what follows when it does not match. The arms cover every value, and each is reachable, so the last of all has no guard and needs no test.
 tried : core.CArm -> pc.Test -> tree.I -> (core.Core -> tree.I) -> Bool -> tree.I -> tree.I
-tried (core.CArm { pattern = p, guard, body = b }) t at body last next =
+tried core.CArm { pattern = p, guard, body = b } t at body last next =
 	let names = pc.binds p at
 	let inside = tree.lets names (body b)
 	match guard
@@ -72,10 +72,13 @@ steps conds yes no =
 	match conds
 		[] => yes
 		core.CCond.Holds c :: more => tree.branch (low c) (steps more yes no) no
-		core.CCond.Matches value p :: more =>
-			tree.held matching (low value) (\at ->
+		core.CCond.Matches value p :: more => (tree.held
+			matching
+			(low value)
+			(\at ->
 				testing (pc.matches p at) (tree.lets (pc.binds p at) (steps more yes no)) no
 			)
+		)
 
 ; The arms at the front that a switch can take, each with its tag, and the arms after them.
 tagRun : [core.CArm] -> [(Int, core.CArm)] -> ([(Int, core.CArm)], [core.CArm])
@@ -139,10 +142,10 @@ low match
 	core.Core.Lam ids body line => tree.lams ids (tree.I.Mark line (whole body))
 	core.Core.Let id v b => tree.letI id (low v) (low b)
 	core.Core.If a b d => tree.branch (low a) (low b) (low d)
-	core.Core.Match value written => matched (low value) written (low)
+	core.Core.Match value written => matched (low value) written low
 	core.Core.When conds yes no => falling (steps conds (low yes) tree.I.Fall) (low no)
 	core.Core.Lookup m k id found missing => tree.I.Lookup (low m) (low k) id (low found) (low missing)
-	c => build c (list.map (low) (core.children c))
+	c => build c (list.map low (core.children c))
 
 ; The body of a function: a ? in it leaves it.
 whole : core.Core -> tree.I
@@ -164,16 +167,23 @@ tailPos c n =
 
 ; c followed by k.
 cps : core.Core -> Int -> K -> tree.I
-cps c n k = if core.hasTry c then cpsTry c n k else k (low c) n
+cps c n k =
+	if core.hasTry c then
+		cpsTry c n k
+	else
+		k (low c) n
 
 cpsTry : core.Core -> Int -> K -> tree.I
 cpsTry c n k =
 	match c
-		core.Core.Try e =>
-			cps e n (\v m ->
+		core.Core.Try e => (cps
+			e
+			n
+			(\v m ->
 				let x = tree.I.Var m
 				tree.letI m v (tree.I.If (tree.I.Field 0 x) x (k (tree.I.Field 1 x) (m + 1)))
 			)
+		)
 		core.Core.Let id v b => cps v n (\vv m -> tree.letI id vv (cps b m k))
 		core.Core.If a b d => cps a n (\av m -> join m (\free j -> tree.branch av (cps b free j) (cps d free j)) k)
 		core.Core.When conds yes no => join n (\free j -> asking conds free (\m -> cps no m j) (\m -> cps yes m j)) k
@@ -193,12 +203,17 @@ cpsSteps conds n yes no =
 	match conds
 		[] => yes n
 		core.CCond.Holds c :: more => cps c n (\v m -> tree.branch v (cpsSteps more m yes no) no)
-		core.CCond.Matches value p :: more =>
-			cps value n (\v m ->
-				tree.held matching v (\at ->
+		core.CCond.Matches value p :: more => (cps
+			value
+			n
+			(\v m -> (tree.held
+				matching
+				v
+				(\at ->
 					testing (pc.matches p at) (tree.lets (pc.binds p at) (cpsSteps more m yes no)) no
 				)
-			)
+			))
+		)
 
 cpsArm : tree.I -> Int -> K -> [core.CArm] -> tree.I
 cpsArm sv m k match

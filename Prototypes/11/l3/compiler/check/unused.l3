@@ -25,68 +25,94 @@ unreached what = what .. " is never used: nothing that is pub, main or a test re
 itemsOf : [Item] -> [ast.Decl] -> [Item]
 itemsOf found match
 	[] => found
-	ast.Decl.Def (ast.Def { vis, name, signature, params = pats, body, at }) :: more =>
+	ast.Decl.Def ast.Def { vis, name, signature, params = pats, body, at } :: more =>
 		let inside = list.fold references.walkPat (references.walkExpr references.none body) pats
 		let refs = references.walkSyn (references.close inside (ast.bindersOf pats) references.unbound) signature
-		itemsOf (Item {
-			key = "v:" .. name,
-			root = vis > 0,
-			at,
-			message = unreached name,
-			refs,
-		} :: found) more
-	ast.Decl.Type (ast.TypeDecl { vis, name, body, at }) :: more =>
-		itemsOf (Item {
+		(itemsOf
+			(Item {
+				key = "v:" .. name,
+				root = vis > 0,
+				at,
+				message = unreached name,
+				refs,
+			}
+				:: found
+			)
+			more
+		)
+	ast.Decl.Type ast.TypeDecl { vis, name, body, at } :: more => (itemsOf
+		(Item {
 			key = "t:" .. name,
 			root = vis > 0,
 			at,
 			message = unreached ("type " .. name),
 			refs = list.fold references.walkSyn references.none (ast.written body),
-		} :: found) more
-	ast.Decl.Alias (ast.AliasDecl { vis, name, type_, at }) :: more =>
-		itemsOf (Item {
+		}
+			:: found
+		)
+		more
+	)
+	ast.Decl.Alias ast.AliasDecl { vis, name, type_, at } :: more => (itemsOf
+		(Item {
 			key = "t:" .. name,
 			root = vis > 0,
 			at,
 			message = unreached ("alias " .. name),
 			refs = references.walkSyn references.none type_,
-		} :: found) more
-	ast.Decl.Test (ast.TestDecl { vars, expr, at }) :: more =>
+		}
+			:: found
+		)
+		more
+	)
+	ast.Decl.Test ast.TestDecl { vars, expr, at } :: more =>
 		let binders = list.map (\(n, _, pos) -> (n, pos)) vars
 		let inside = references.close (references.walkExpr references.none expr) binders references.idle
 		let refs = list.fold (\found2 (_, t, _) -> references.walkSyn found2 t) inside vars
-		itemsOf (Item {
-			key = "",
-			root = True,
-			at,
-			message = "",
-			refs,
-		} :: found) more
+		(itemsOf
+			(Item {
+				key = "",
+				root = True,
+				at,
+				message = "",
+				refs,
+			}
+				:: found
+			)
+			more
+		)
 	ast.Decl.Use _ _ _ :: more => itemsOf found more
-	ast.Decl.Const (ast.ConstDecl { vis, name, at }) :: more =>
-		itemsOf (Item {
+	ast.Decl.Const ast.ConstDecl { vis, name, at } :: more => (itemsOf
+		(Item {
 			key = "v:" .. name,
 			root = vis > 0,
 			at,
 			message = unreached name,
 			refs = references.none,
-		} :: found) more
+		}
+			:: found
+		)
+		more
+	)
 
 ; Which type each of the file's constructors and records is of.
 owners : Map Str Str -> [ast.Decl] -> Map Str Str
 owners found match
 	[] => found
-	ast.Decl.Type (ast.TypeDecl { name, body }) :: more => owners (list.fold (\after built -> map.put after built name) found (ast.builds name body)) more
+	ast.Decl.Type ast.TypeDecl { name, body } :: more => owners (list.fold (\after built -> map.put after built name) found (ast.builds name body)) more
 	_ :: more => owners found more
 
 ; The keys that a declaration refers to.
 edges : Map Str Str -> references.Refs -> [Str]
 edges owned refs =
-	let through = list.fold (\found (ctor, _) ->
-		match map.get owned ctor
-			Some owner => ("t:" .. owner) :: found
-			None => found
-	) [] (map.entries refs.ctors)
+	let through = (list.fold
+		(\found (ctor, _) ->
+			match map.get owned ctor
+				Some owner => ("t:" .. owner) :: found
+				None => found
+		)
+		[]
+		(map.entries refs.ctors)
+	)
 	references.keysOf "v:" refs.names ++ references.keysOf "t:" refs.types ++ through
 
 ; The keys that those in todo lead to.
@@ -102,7 +128,7 @@ idleUses : [Item] -> [(Int, Str)] -> [ast.Decl] -> [(Int, Str)]
 idleUses all found match
 	[] => found
 	ast.Decl.Use path prefix at :: more =>
-		if list.any (\(Item { refs }) -> map.has refs.prefixes prefix) all then
+		if list.any (\Item { refs } -> map.has refs.prefixes prefix) all then
 			idleUses all found more
 		else
 			idleUses all ((at, `nothing of {path} is used: take this use out`) :: found) more
@@ -113,19 +139,30 @@ unusedNames : [ast.Decl] -> [Item] -> [(Int, Str)]
 unusedNames ds all =
 	let owned = owners map.empty ds
 	let byKey = list.fold (\found (Item { key } as item) -> map.put found key item) map.empty all
-	let roots = list.fold (\found (Item { key, root, refs }) ->
-		if not root then
-			found
-		else if key == "" then
-			edges owned refs ++ found
-		else
-			key :: found
-	) [] all
+	let roots = (list.fold
+		(\found Item { key, root, refs } ->
+			if not root then
+				found
+			else if key == "" then
+				edges owned refs ++ found
+			else
+				key :: found
+		)
+		[]
+		all
+	)
 	let seen = reach byKey owned map.empty roots
-	let found = list.fold (\before (Item { key, at, message, refs }) ->
-		let here = refs.found ++ before
-		if key != "" and not (map.has seen key) then (at, message) :: here else here
-	) [] all
+	let found = (list.fold
+		(\before Item { key, at, message, refs } ->
+			let here = refs.found ++ before
+			if key != "" and not (map.has seen key) then
+				(at, message) :: here
+			else
+				here
+		)
+		[]
+		all
+	)
 	idleUses all found ds
 
 unreadFields : Str -> Str -> Int -> Map Str Bool -> [(Int, Str)] -> [(Str, ast.Syn, Int)] -> [(Int, Str)]
@@ -141,15 +178,25 @@ unreadFields path record i reads found match
 unbuilt : Str -> Map Str Bool -> Map Str Bool -> [(Int, Str)] -> [ast.Decl] -> [(Int, Str)]
 unbuilt path built reads found match
 	[] => found
-	ast.Decl.Type (ast.TypeDecl { vis, name, body, at }) :: more if vis < 2 =>
+	ast.Decl.Type ast.TypeDecl { vis, name, body, at } :: more if vis < 2 =>
 		let here =
 			match body
-				ast.TBody.Sum ctors => list.fold (\before (ctor, _, pos) ->
-					if map.has built `{name}.{ctor}` then before else (pos, `the constructor {name}.{ctor} is never built`) :: before
-				) found ctors
+				ast.TBody.Sum ctors => (list.fold
+					(\before (ctor, _, pos) ->
+						if map.has built `{name}.{ctor}` then
+							before
+						else
+							(pos, `the constructor {name}.{ctor} is never built`) :: before
+					)
+					found
+					ctors
+				)
 				ast.TBody.Rec fields =>
 					let unread = unreadFields path name 0 reads found fields
-					if map.has built name then unread else (at, `the record {name} is never built`) :: unread
+					if map.has built name then
+						unread
+					else
+						(at, `the record {name} is never built`) :: unread
 		unbuilt path built reads here more
 	_ :: more => unbuilt path built reads found more
 
@@ -160,7 +207,7 @@ union into from = list.fold (\found (k, v) -> map.put found k v) into (map.entri
 generated : Str -> Map Str Bool -> Map Str Bool -> [ast.Decl] -> Map Str Bool
 generated path made built match
 	[] => built
-	ast.Decl.Type (ast.TypeDecl { name, body }) :: more if map.has made (ty.key path name) => generated path made (list.fold (\after one -> map.put after one True) built (ast.builds name body)) more
+	ast.Decl.Type ast.TypeDecl { name, body } :: more if map.has made (ty.key path name) => generated path made (list.fold (\after one -> map.put after one True) built (ast.builds name body)) more
 	_ :: more => generated path made built more
 
 ; The first of what was found in the file, if any.
@@ -187,7 +234,7 @@ readIn found match
 	core.Core.If a b c => readIn (readIn (readIn found a) b) c
 	core.Core.Lookup a b _ c d => readIn (readIn (readIn (readIn found a) b) c) d
 	core.Core.Try a => readIn found a
-	core.Core.Match value branches => list.fold (\before (core.CArm { guard, body }) -> readIn (list.fold readCond before guard) body) (readIn found value) branches
+	core.Core.Match value branches => list.fold (\before core.CArm { guard, body } -> readIn (list.fold readCond before guard) body) (readIn found value) branches
 	core.Core.When conds yes no => readIn (readIn (list.fold readCond found conds) yes) no
 	c => readAll found (core.children c)
 
@@ -206,9 +253,9 @@ looked path std ds dotted made =
 	if std then
 		Ok ~
 	else
-		let written = list.fold (\found (Item { refs }) -> union found refs.built) map.empty all
+		let written = list.fold (\found Item { refs } -> union found refs.built) map.empty all
 		let built = generated path made written ds
-		let reads = list.fold (\found (Item { refs }) -> union found refs.reads) dotted all
+		let reads = list.fold (\found Item { refs } -> union found refs.reads) dotted all
 		first path (unbuilt path built reads [] ds)
 
 units : Map Str Bool -> Map Str Bool -> [ast.Unit] -> Result ~ Str
@@ -221,5 +268,5 @@ units reads made match
 ; That nothing in the files is unused. codes is the whole checked program: every definition and test. props is what the tests' values are made from.
 pub check : [ast.Unit] -> [core.Core] -> [core.Prop] -> Result ~ Str
 check files codes props =
-	let made = list.fold (\found (core.Prop { defs }) -> list.fold (\after (core.PDef { key }) -> map.put after key True) found defs) map.empty props
+	let made = list.fold (\found core.Prop { defs } -> list.fold (\after core.PDef { key } -> map.put after key True) found defs) map.empty props
 	units (readAll map.empty codes) made files

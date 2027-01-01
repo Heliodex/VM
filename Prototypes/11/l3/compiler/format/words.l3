@@ -23,11 +23,14 @@ type Source = {
 seek : Source -> tok.Place -> Source
 seek source at =
 	match source.rest
-		c :: more if source.line < at.line or source.line == at.line and source.col < at.col => seek ({ source with
-			rest = more,
-			line = if c == '\n' then source.line + 1 else source.line,
-			col = if c == '\n' then 1 else source.col + 1,
-		}) at
+		c :: more if source.line < at.line or source.line == at.line and source.col < at.col => (seek
+			{ source with
+				rest = more,
+				line = if c == '\n' then source.line + 1 else source.line,
+				col = if c == '\n' then 1 else source.col + 1,
+			}
+			at
+		)
 		_ => source
 
 ; The text of the first n characters.
@@ -77,21 +80,39 @@ collect tokens source chunked open comments done =
 		tok.Tok { kind, at } :: more =>
 			let place = tok.place at
 			if kind is tok.Kind.In | tok.Kind.De | tok.Kind.NL | tok.Kind.Eof then
-				collect more source chunked open comments (Word {
-					kind,
-					text = "",
-					line = place.line,
-					noted = False,
-				} :: done)
+				(collect
+					more
+					source
+					chunked
+					open
+					comments
+					(Word {
+						kind,
+						text = "",
+						line = place.line,
+						noted = False,
+					}
+						:: done
+					)
+				)
 			else
 				let (commented, later) = passed place.line False comments
 				let (here, written, next, depths) = written_as kind source place chunked open
-				collect more here next depths later (Word {
-					kind,
-					text = written,
-					line = place.line,
-					noted = commented,
-				} :: done)
+				(collect
+					more
+					here
+					next
+					depths
+					later
+					(Word {
+						kind,
+						text = written,
+						line = place.line,
+						noted = commented,
+					}
+						:: done
+					)
+				)
 
 ; Whether any of the comments is before the line, and those that are not.
 passed : Int -> Bool -> [Int] -> (Bool, [Int])
@@ -113,12 +134,18 @@ written_as kind source place chunked open =
 
 ; The words of the tokens of a text, whose comments are on these lines.
 pub words : [tok.Tok] -> Str -> [Int] -> [Word]
-words tokens text comments =
-	collect tokens (Source {
+words tokens text comments = (collect
+	tokens
+	Source {
 		rest = str.chars text,
 		line = 1,
 		col = 1,
-	}) False [] comments []
+	}
+	False
+	[]
+	comments
+	[]
+)
 
 ; Whether a comment comes before the first token that is written.
 pub noted : [Word] -> Bool

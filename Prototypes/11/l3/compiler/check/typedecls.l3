@@ -1,12 +1,12 @@
 ; The types and aliases of a file: first every name, then what each stands for.
 use ast
-use core
 use check/constructors
 use check/env
-use list
-use map
 use check/resolve
 use check/ty
+use core
+use list
+use map
 
 ; The environment with a type's name in it, without what it is.
 add : env.Ctx -> Int -> Str -> [Str] -> env.TDef -> Int -> Result env.Ctx Str
@@ -18,11 +18,17 @@ add ctx vis name vars def pos =
 			if ctx.mod != "prelude" and env.isBuiltinType name then
 				env.errAt ctx pos (name .. " is a built-in type")
 			else
-				Ok (env.setType ctx k (env.TInfo {
-					vis,
-					params = vars,
-					def,
-				}))
+				(Ok
+					(env.setType
+						ctx
+						k
+						env.TInfo {
+							vis,
+							params = vars,
+							def,
+						}
+					)
+				)
 
 emptyDef : ast.TBody -> env.TDef
 emptyDef match
@@ -33,10 +39,10 @@ emptyDef match
 pub declare : env.Ctx -> [ast.Decl] -> Result env.Ctx Str
 declare ctx match
 	[] => Ok ctx
-	ast.Decl.Type (ast.TypeDecl { vis, name, vars, body, at = pos }) :: more =>
+	ast.Decl.Type ast.TypeDecl { vis, name, vars, body, at = pos } :: more =>
 		let after = add ctx vis name vars (emptyDef body) pos ?
 		declare after more
-	ast.Decl.Alias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
+	ast.Decl.Alias ast.AliasDecl { vis, name, vars, type_ = syn, at = pos } :: more =>
 		let after = add ctx vis name vars (env.TDef.Syn syn pos) pos ?
 		declare after more
 	_ :: more => declare ctx more
@@ -45,20 +51,31 @@ declare ctx match
 pub aliases : env.Ctx -> [ast.Decl] -> Result env.Ctx Str
 aliases ctx match
 	[] => Ok ctx
-	ast.Decl.Alias (ast.AliasDecl { vis, name, vars, type_ = syn, at = pos }) :: more =>
+	ast.Decl.Alias ast.AliasDecl { vis, name, vars, type_ = syn, at = pos } :: more =>
 		let k = ty.key ctx.mod name
 		let t = resolve.resolve ctx vars False [k] syn ?
 		resolve.noLeak ctx name pos (if vis > 0 then [t] else []) ?
-		aliases (env.setType ctx k (env.TInfo {
-			vis,
-			params = vars,
-			def = env.TDef.Alias t,
-		})) more
+		(aliases
+			(env.setType
+				ctx
+				k
+				env.TInfo {
+					vis,
+					params = vars,
+					def = env.TDef.Alias t,
+				}
+			)
+			more
+		)
 	_ :: more => aliases ctx more
 
 ; A constructor of the type of this name as it is written in its own file, with its type's name: but a built-in one, which the prelude declares, alone.
 qualified : env.Ctx -> Str -> Str -> Str
-qualified ctx type_ name = if ctx.mod == "prelude" then name else `{type_}.{name}`
+qualified ctx type_ name =
+	if ctx.mod == "prelude" then
+		name
+	else
+		`{type_}.{name}`
 
 ; The constructors of a type as (name, tag, arity), from tag.
 siblings : env.Ctx -> Str -> Int -> [(Str, [ast.Syn], Int)] -> [(Str, Int, Int)]
@@ -115,7 +132,7 @@ recordFields ctx vars vis seen match
 pub types : env.Ctx -> [ast.Decl] -> Result env.Ctx Str
 types ctx match
 	[] => Ok ctx
-	ast.Decl.Type (ast.TypeDecl { vis, name, vars, body }) :: more =>
+	ast.Decl.Type ast.TypeDecl { vis, name, vars, body } :: more =>
 		let k = ty.key ctx.mod name
 		match body
 			ast.TBody.Sum ctors =>
@@ -126,16 +143,30 @@ types ctx match
 					siblings = siblings ctx name 0 ctors,
 				}
 				let (after, found) = addCtors ctx shared 0 [] ctors ?
-				types (env.setType after k (env.TInfo {
-					vis,
-					params = vars,
-					def = env.TDef.Sum found,
-				})) more
+				(types
+					(env.setType
+						after
+						k
+						env.TInfo {
+							vis,
+							params = vars,
+							def = env.TDef.Sum found,
+						}
+					)
+					more
+				)
 			ast.TBody.Rec written =>
 				let fields = recordFields ctx vars vis [] written ?
-				types (env.setType ctx k (env.TInfo {
-					vis,
-					params = vars,
-					def = env.TDef.Rec fields,
-				})) more
+				(types
+					(env.setType
+						ctx
+						k
+						env.TInfo {
+							vis,
+							params = vars,
+							def = env.TDef.Rec fields,
+						}
+					)
+					more
+				)
 	_ :: more => types ctx more

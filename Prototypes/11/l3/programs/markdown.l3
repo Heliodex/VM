@@ -1,9 +1,9 @@
 ; Markdown (a subset) to HTML.
 use io
+use list
 use markdown/block
 use markdown/escape as esc
 use markdown/inline
-use list
 use str
 
 render : Bool -> block.Block -> Str

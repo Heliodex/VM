@@ -39,10 +39,24 @@ word text =
 	}
 
 isKeyword : Str -> Bool
-isKeyword w =
-	(w is "use" | "as" | "type" | "alias" | "pub" | "test" | "if"
-		| "then" | "else" | "match" | "let" | "and" | "or" | "with" | "is" | "const"
-	)
+isKeyword w = (w
+	is "use"
+	| "as"
+	| "type"
+	| "alias"
+	| "pub"
+	| "test"
+	| "if"
+	| "then"
+	| "else"
+	| "match"
+	| "let"
+	| "and"
+	| "or"
+	| "with"
+	| "is"
+	| "const"
+)
 
 ; A number. sign is 1, or -1 after a - that negates, which signWidth counts.
 number : [Int] -> Int -> Int -> tok.Place -> Result Read Str
@@ -51,11 +65,13 @@ number text sign signWidth at =
 	if chars.startsName rest then
 		tok.error at "a number runs into a name"
 	else
-		Ok (Read {
-			kind = tok.Kind.Int (sign * value),
-			rest,
-			width = width + signWidth,
-		})
+		(Ok
+			Read {
+				kind = tok.Kind.Int (sign * value),
+				rest,
+				width = width + signWidth,
+			}
+		)
 
 escape : Int -> Int -> Option Int
 escape e quote =
@@ -88,10 +104,13 @@ pub chunk : [Int] -> [Int] -> Int -> tok.Place -> Result (Str, [Int], Int) Str
 chunk text back width at =
 	match text
 		[] | ('\n' | '{' | '`') :: _ => Ok (chars.str_of (list.reverse back), text, width)
-		'}' :: _ => tok.error (tok.Place {
-			line = at.line,
-			col = at.col + width,
-		}) "write \\} for a } in a backtick string"
+		'}' :: _ => (tok.error
+			tok.Place {
+				line = at.line,
+				col = at.col + width,
+			}
+			"write \\} for a } in a backtick string"
+		)
 		'\\' :: e :: rest =>
 			match escape e '`'
 				Some c => chunk rest (c :: back) (width + 2) at
@@ -102,16 +121,39 @@ chunk text back width at =
 		c :: rest => chunk rest (c :: back) (width + 1) at
 
 unknownEscape : Int -> tok.Place -> Result a Str
-unknownEscape width at = tok.error (tok.Place {
-	line = at.line,
-	col = at.col + width,
-}) "unknown escape"
+unknownEscape width at = (tok.error
+	tok.Place {
+		line = at.line,
+		col = at.col + width,
+	}
+	"unknown escape"
+)
 
 oneCharacter : Int -> Bool
-oneCharacter c =
-	(c is '*' | '/' | '%' | '+' | '-' | '<' | '>' | '=' | '(' | ')'
-		| '[' | ']' | '{' | '}' | ',' | '.' | ':' | '?' | '\\' | '|' | '~' | '@'
-	)
+oneCharacter c = (c
+	is '*'
+	| '/'
+	| '%'
+	| '+'
+	| '-'
+	| '<'
+	| '>'
+	| '='
+	| '('
+	| ')'
+	| '['
+	| ']'
+	| '{'
+	| '}'
+	| ','
+	| '.'
+	| ':'
+	| '?'
+	| '\\'
+	| '|'
+	| '~'
+	| '@'
+)
 
 ; A symbol of two characters, or else of one.
 symbol : [Int] -> Option (Str, [Int], Int)
@@ -140,19 +182,23 @@ read text mayNegate at =
 		'-' :: next :: _ if mayNegate and not (chars.isGap next) and next != '>' => negation text at
 		'"' :: rest =>
 			let (back, left, width) = quoted rest '"' [] 1 at ?
-			Ok (Read {
-				kind = tok.Kind.Str (chars.str_of (list.reverse back)),
-				rest = left,
-				width,
-			})
+			(Ok
+				Read {
+					kind = tok.Kind.Str (chars.str_of (list.reverse back)),
+					rest = left,
+					width,
+				}
+			)
 		'\'' :: rest =>
 			let (back, left, width) = quoted rest '\'' [] 1 at ?
 			match back
-				[one] => Ok (Read {
-					kind = tok.Kind.Char one,
-					rest = left,
-					width,
-				})
+				[one] => (Ok
+					Read {
+						kind = tok.Kind.Char one,
+						rest = left,
+						width,
+					}
+				)
 				_ => tok.error at "a character literal holds one character"
 		_ => punctuation text at
 
@@ -160,19 +206,23 @@ read text mayNegate at =
 negation : [Int] -> tok.Place -> Result Read Str
 negation text at =
 	match text
-		_ :: c :: more if chars.isDigit c => number (c :: more) (-1) 1 at
-		_ => Ok (Read {
-			kind = tok.Kind.Sym "neg",
-			rest = list.drop 1 text,
-			width = 1,
-		})
+		_ :: c :: more if chars.isDigit c => number (c :: more) -1 1 at
+		_ => (Ok
+			Read {
+				kind = tok.Kind.Sym "neg",
+				rest = list.drop 1 text,
+				width = 1,
+			}
+		)
 
 punctuation : [Int] -> tok.Place -> Result Read Str
 punctuation text at =
 	match symbol text
-		Some (s, rest, width) => Ok (Read {
-			kind = tok.Kind.Sym s,
-			rest,
-			width,
-		})
+		Some (s, rest, width) => (Ok
+			Read {
+				kind = tok.Kind.Sym s,
+				rest,
+				width,
+			}
+		)
 		None => tok.error at ("unexpected character " .. chars.str_of (list.take 1 text))

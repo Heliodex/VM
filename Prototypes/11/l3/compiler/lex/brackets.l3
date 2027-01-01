@@ -7,7 +7,7 @@ use token as tok
 ; A token that is written, with whether it starts its line.
 type Word = {
 	at : tok.Place,
-	first : Bool, 
+	first : Bool,
 }
 
 ; What is kept of the tokens directly inside a bracket: the first of each item, and each , with the line of the token before it.
@@ -28,7 +28,7 @@ type Open = {
 ; What the line being read starts with: its tabs, and for a closing bracket the line of the one it closes.
 type Start = {
 	col : Int,
-	closes : Option Int, 
+	closes : Option Int,
 }
 
 ; before is the line of the token before. shut maps the line of an opening bracket that was closed on a later line to the line of the closing one.
@@ -36,7 +36,7 @@ type Reading = {
 	frames : [Open],
 	before : Int,
 	start : Start,
-	shut : Map Int Int, 
+	shut : Map Int Int,
 }
 
 ; The bracket that closes what this one opens.
@@ -52,17 +52,17 @@ tabs match
 	n => `{str.show_int n} tabs`
 
 ownLine : Open -> tok.Place -> Result a Str
-ownLine (Open { sym, at, indent }) here = tok.error here `the {closer sym} of a {sym} that is closed on a later line starts a line, indented like line {str.show_int at.line}, which has the {sym}: with {tabs indent}`
+ownLine Open { sym, at, indent } here = tok.error here `the {closer sym} of a {sym} that is closed on a later line starts a line, indented like line {str.show_int at.line}, which has the {sym}: with {tabs indent}`
 
 ; Whether the bracket has items to separate: ( ) round one thing has none.
 separates : Open -> Bool
-separates (Open { sym, parts }) = sym != "(" or list.any (\part -> part is Part.Comma _ _) parts
+separates Open { sym, parts } = sym != "(" or list.any (\part -> part is Part.Comma _ _) parts
 
 ; The items and commas of a bracket whose closing one is on a later line, in order. opening is where it opens, and indent the tabs of that line.
 laid : tok.Place -> Int -> [Part] -> Result ~ Str
 laid opening indent match
 	[] => Ok ~
-	Part.Item (Word { at, first }) :: more =>
+	Part.Item Word { at, first } :: more =>
 		if not first then
 			if at.line == opening.line then
 				tok.error at "nothing follows the opening bracket of a list, tuple or record that takes several lines: put each item on a line of its own, one tab further in, and end each with ,"
@@ -107,24 +107,30 @@ closed (Open { sym, at = opening, indent, parts, with_ } as frame) here reading 
 began : [Open] -> Word -> [Open]
 began frames word =
 	match frames
-		frame :: more if frame.awaiting => { frame with
-			awaiting = False,
-			parts = Part.Item word :: frame.parts, 
-		} :: more
+		frame :: more if frame.awaiting =>
+			{ frame with
+				awaiting = False,
+				parts = Part.Item word :: frame.parts,
+			}
+				:: more
 		_ => frames
 
 ; The reading after the token, which is written.
 step : Reading -> tok.Kind -> Word -> Result Reading Str
-step (Reading { frames, before, start, shut }) kind word =
+step Reading { frames, before, start, shut } kind word =
 	let at = word.at
 	let here = Reading {
 		frames,
 		before,
 		shut,
-		start = if word.first then Start {
-			col = at.col,
-			closes = closes kind frames, 
-		} else start,
+		start =
+			if word.first then
+				Start {
+					col = at.col,
+					closes = closes kind frames,
+				}
+			else
+				start,
 	}
 	match kind
 		tok.Kind.Sym (("(" | "[" | "{") as sym) =>
@@ -135,39 +141,59 @@ step (Reading { frames, before, start, shut }) kind word =
 				indent,
 				awaiting = True,
 				parts = [],
-				with_ = None, 
+				with_ = None,
 			}
 			Ok (after here (frame :: began frames word) at.line)
 		tok.Kind.Sym (")" | "]" | "}") =>
 			match frames
 				frame :: more =>
 					closed frame word here ?
-					let noted = if at.line == frame.at.line then here else { here with
-						shut = map.put here.shut frame.at.line at.line, 
-					}
+					let noted =
+						if at.line == frame.at.line then
+							here
+						else
+							{ here with
+								shut = map.put here.shut frame.at.line at.line,
+							}
 					Ok (after noted more at.line)
 				[] => Ok (after here [] at.line)
 		tok.Kind.Sym "," =>
 			match frames
-				frame :: more => Ok (after here ({ frame with
-					awaiting = True,
-					parts = Part.Comma at before :: frame.parts, 
-				} :: more) at.line)
+				frame :: more => (Ok
+					(after
+						here
+						({ frame with
+							awaiting = True,
+							parts = Part.Comma at before :: frame.parts,
+						}
+							:: more
+						)
+						at.line
+					)
+				)
 				[] => Ok (after here [] at.line)
 		tok.Kind.Sym "with" =>
 			match frames
-				frame :: more => Ok (after here ({ frame with
-					awaiting = True,
-					parts = [],
-					with_ = Some at, 
-				} :: more) at.line)
+				frame :: more => (Ok
+					(after
+						here
+						({ frame with
+							awaiting = True,
+							parts = [],
+							with_ = Some at,
+						}
+							:: more
+						)
+						at.line
+					)
+				)
 				[] => Ok (after here [] at.line)
 		_ => Ok (after here (began frames word) at.line)
 
 after : Reading -> [Open] -> Int -> Reading
 after reading frames line = { reading with
 	frames,
-	before = line, 
+	before = line,
 }
 
 ; For a closing bracket, the line of the one it closes.
@@ -187,20 +213,28 @@ words ts line reading =
 		tok.Tok { kind = tok.Kind.NL | tok.Kind.In | tok.Kind.De | tok.Kind.Eof } :: more => words more line reading
 		tok.Tok { kind, at } :: more =>
 			let here = tok.place at
-			let next = step reading kind (Word {
-				at = here,
-				first = here.line != line, 
-			}) ?
+			let next = (step
+				reading
+				kind
+				Word {
+					at = here,
+					first = here.line != line,
+				}
+			)?
 			words more here.line next
 
 ; That every bracket of the tokens is written as it may be. The brackets are taken to be matched, as the parser says where they are not.
 pub check : [tok.Tok] -> Result ~ Str
-check ts = words ts 0 (Reading {
-	frames = [],
-	before = 0,
-	start = Start {
-		col = 1,
-		closes = None, 
-	},
-	shut = map.empty,
-})
+check ts = (words
+	ts
+	0
+	Reading {
+		frames = [],
+		before = 0,
+		start = Start {
+			col = 1,
+			closes = None,
+		},
+		shut = map.empty,
+	}
+)

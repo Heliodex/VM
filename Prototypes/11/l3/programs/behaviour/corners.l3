@@ -16,10 +16,15 @@ type Tree a =
 	| Node (Tree a) a (Tree a)
 
 alias Checked a = Result a Str
+
 alias Both a = Pair a a
 
 check : Bool -> Str -> Checked ~
-check ok message = if ok then Ok ~ else Err message
+check ok message =
+	if ok then
+		Ok ~
+	else
+		Err message
 
 both : Int -> Checked Int
 both n =
@@ -28,7 +33,7 @@ both n =
 	Ok (n * 2)
 
 test both 3 == Ok 6 and both 0 == Err "not positive" and both 10 == Err "too big"
-test ~ == ~ and not (~ != ~) and (Some ~ != None)
+test ~ == ~ and not (~ != ~) and Some ~ != None
 
 nothing : ~ -> Int
 nothing ~ = 1
@@ -43,39 +48,52 @@ matched match
 test matched (Ok ~) == "ok" and matched (Err "x") == "x"
 
 swapped : Pair a b -> Pair b a
-swapped (Pair { left, right }) = Pair {
+swapped Pair { left, right } = Pair {
 	left = right,
 	right = left,
 }
 
-test swapped (Pair {
-	left = 1,
-	right = "a",
-}) == Pair {
-	left = "a",
-	right = 1,
-}
+test
+	(swapped
+		Pair {
+			left = 1,
+			right = "a",
+		}
+	)
+		== Pair {
+			left = "a",
+			right = 1,
+		}
 
 mirrored : Both Int -> Int
 mirrored p = -p.left + -(p.right * 2)
 
-test mirrored (Pair {
-	left = 1,
-	right = 2,
-}) == -5
+test
+	(mirrored
+		Pair {
+			left = 1,
+			right = 2,
+		}
+	)
+		== -5
 
 replaced : Both Int -> Int -> Both Int
 replaced p left = { p with
 	left,
 }
 
-test replaced (Pair {
-	left = 1,
-	right = 2,
-}) 9 == Pair {
-	left = 9,
-	right = 2,
-}
+test
+	(replaced
+		Pair {
+			left = 1,
+			right = 2,
+		}
+		9
+	)
+		== Pair {
+			left = 9,
+			right = 2,
+		}
 
 largest : Ord a. a -> [a] -> a
 largest first rest = list.fold (\m x -> if x > m then x else m) first rest
@@ -113,7 +131,11 @@ items tree after =
 test items (list.fold (\t x -> insert x t) Tree.Leaf [5, 3, 8, 3, 1]) [] == [1, 3, 3, 5, 8]
 
 half : Int -> Option Int
-half n = if n % 2 == 0 then option_of (Ok (n / 2)) else None
+half n =
+	if n % 2 == 0 then
+		option_of (Ok (n / 2))
+	else
+		None
 
 option_of : Result a e -> Option a
 option_of match
@@ -148,10 +170,10 @@ test quarters 4 3 == None
 continued : Int -> Int
 continued x =
 	x
-	+ 1
-		* 3
-	- 2
-	|> add 10
+		+ 1
+			* 3
+		- 2
+		|> add 10
 
 test continued 5 == 16
 
@@ -166,10 +188,12 @@ pub(all) type Inner = {
 	a : Int,
 	b : Int,
 }
+
 pub(all) type Mid = {
 	leaf : Inner,
 	name : Str,
 }
+
 pub(all) type Top = {
 	mid : Mid,
 	n : Int,
@@ -187,30 +211,35 @@ top = Top {
 	n = 3,
 }
 
-test ({ top with
-	mid.leaf.a = 10,
-}).mid == Mid {
-	leaf = Inner {
-		a = 10,
-		b = 2,
-	},
-	name = "m",
-}
-test { top with
-	mid.leaf.a = 10,
-	n = 4,
-	mid.name = "k",
-	mid.leaf.b = 20,
-} == Top {
-	mid = Mid {
-		leaf = Inner {
-			a = 10,
-			b = 20,
-		},
-		name = "k",
-	},
-	n = 4,
-}
+test
+	{ top with
+		mid.leaf.a = 10,
+	}.mid
+		== Mid {
+			leaf = Inner {
+				a = 10,
+				b = 2,
+			},
+			name = "m",
+		}
+
+test
+	{ top with
+		mid.leaf.a = 10,
+		n = 4,
+		mid.name = "k",
+		mid.leaf.b = 20,
+	}
+		== Top {
+			mid = Mid {
+				leaf = Inner {
+					a = 10,
+					b = 20,
+				},
+				name = "k",
+			},
+			n = 4,
+		}
 
 deepened : Top -> Int -> Top
 deepened t a = { t with
@@ -218,10 +247,12 @@ deepened t a = { t with
 	mid.leaf.b = a + t.mid.leaf.b,
 }
 
-test (deepened top 7).mid.leaf == Inner {
-	a = 7,
-	b = 9,
-}
+test
+	(deepened top 7).mid.leaf
+		== Inner {
+			a = 7,
+			b = 9,
+		}
 
 pub main : Str -> io.Step
 main _ = io.filter answer

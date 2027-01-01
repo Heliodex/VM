@@ -2,9 +2,9 @@
 use lex/brackets
 use lex/chars
 use lex/layout
+use lex/reader
 use str
 use token as tok
-use lex/reader
 
 ; Where the reading is. fresh is whether no token of this line has been read, and indent is the tabs the line starts with.
 type Cursor = {
@@ -51,9 +51,12 @@ scan text cursor =
 		';' :: _
 			if not cursor.fresh => tok.error cursor.at "a comment goes on a line of its own: only indentation may be before it"
 			; A comment takes no columns: only a line break or the end follows it.
-			else => scan (chars.toLineEnd text) ({ cursor with
-				spaced = True,
-			})
+			else => (scan
+				(chars.toLineEnd text)
+				{ cursor with
+					spaced = True,
+				}
+			)
 		'\t' :: _ if cursor.fresh => indentation text cursor 0
 		(' ' | '\r' | '\t') :: rest => blank text rest cursor
 		'`' :: rest =>
@@ -65,10 +68,13 @@ indentation : [Int] -> Cursor -> Int -> Result [tok.Tok] Str
 indentation text cursor tabs =
 	match text
 		'\t' :: rest => indentation rest cursor (tabs + 1)
-		_ => scan text ({ forward cursor tabs with
-			indent = tabs,
-			spaced = True,
-		})
+		_ => (scan
+			text
+			{ forward cursor tabs with
+				indent = tabs,
+				spaced = True,
+			}
+		)
 
 skipSpaces : [Int] -> Int -> ([Int], Int)
 skipSpaces text n =
@@ -83,13 +89,19 @@ blank text rest cursor =
 		' ' :: _ if cursor.fresh =>
 			let (left, n) = skipSpaces text 0
 			match left
-				[] | ('\n' | ';') :: _ => scan left ({ forward cursor n with
-					spaced = True,
-				})
+				[] | ('\n' | ';') :: _ => (scan
+					left
+					{ forward cursor n with
+						spaced = True,
+					}
+				)
 				_ => tok.error cursor.at "a line is indented with tabs, not spaces"
-		_ => scan rest ({ forward cursor 1 with
-			spaced = True,
-		})
+		_ => (scan
+			rest
+			{ forward cursor 1 with
+				spaced = True,
+			}
+		)
 
 ; Whether a - here may negate as far as what comes before it goes: nothing, or an opening bracket.
 atStart : [tok.Tok] -> Bool
@@ -177,20 +189,24 @@ one text cursor =
 emit : tok.Kind -> [Int] -> Int -> Cursor -> Result Cursor Str
 emit kind rest width cursor =
 	let state = before kind cursor ?
-	let done = tok.Tok {
-		kind,
-		at = tok.position cursor.at,
-		spaced = cursor.spaced,
-	} :: state.done
+	let done =
+		tok.Tok {
+			kind,
+			at = tok.position cursor.at,
+			spaced = cursor.spaced,
+		}
+			:: state.done
 	let frames = after kind state.frames rest cursor.indent
-	Ok ({ forward cursor width with
-		state = layout.State {
-			frames,
-			done,
-		},
-		fresh = False,
-		spaced = False,
-	})
+	(Ok
+		({ forward cursor width with
+			state = layout.State {
+				frames,
+				done,
+			},
+			fresh = False,
+			spaced = False,
+		})
+	)
 
 ; A backtick string, after its first `. Its tokens are that `, then each piece of text, followed by the tokens of a pair of braces or by the closing `.
 backtick : [Int] -> Cursor -> Result ([Int], Cursor) Str
@@ -223,9 +239,14 @@ braces text cursor depth at =
 		[] | '\n' :: _ => tok.error at "this { is not closed: a backtick string is on one line"
 		';' :: _ => tok.error cursor.at "a comment cannot be inside a backtick string"
 		'`' :: _ => tok.error cursor.at "a backtick string cannot be inside the braces of another"
-		(' ' | '\r' | '\t') :: rest => braces rest ({ forward cursor 1 with
-			spaced = True,
-		}) depth at
+		(' ' | '\r' | '\t') :: rest => (braces
+			rest
+			{ forward cursor 1 with
+				spaced = True,
+			}
+			depth
+			at
+		)
 		'}' :: rest if depth == 0 =>
 			if cursor.state.done is tok.Tok { kind = tok.Kind.Sym "{" } :: _ then
 				tok.error at "there is nothing between { and }"
@@ -261,13 +282,16 @@ lex source =
 	brackets.check found ?
 	Ok found
 
-test lex "" == Ok [
-	tok.Tok {
-		kind = tok.Kind.Eof,
-		at = 100001,
-		spaced = True,
-	},
-]
+test
+	let end = [
+		tok.Tok {
+			kind = tok.Kind.Eof,
+			at = 100001,
+			spaced = True,
+		},
+	]
+	lex "" == Ok end
+
 test lex "a ;" == Err "line 1, column 3: a comment goes on a line of its own: only indentation may be before it"
 test lex "(a,b)" == Err "line 1, column 3: put a space or a new line after ,"
 test lex "a-1" == Err "line 1, column 2: put a space on both sides of - to subtract: a - b. To negate, write it with a space or an opening bracket before it and none after it: -x"

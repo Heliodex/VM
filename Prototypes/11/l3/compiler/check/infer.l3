@@ -3,12 +3,8 @@ use ast
 use check/binding
 use check/calls
 use check/comparisons
-use core
 use check/env
 use check/inferred
-use list
-use map
-use marks
 use check/matching
 use check/operators
 use check/records
@@ -17,6 +13,10 @@ use check/state
 use check/stating
 use check/ty
 use check/unify
+use core
+use list
+use map
+use marks
 
 ; A use of a top-level value.
 global : env.Ctx -> state.St -> env.GVal -> Int -> core.T -> inferred.Inferred
@@ -92,10 +92,15 @@ lambda ctx st pats body pos want =
 	let names = binding.noNames
 	let (cs, ids) = binding.params ctx @st pats ts @names ?
 	let inside = binding.withNames ctx names
-	let b = infer { inside with
-		ret = ret,
-		outer = ctx.locals,
-	} @st body ret ?
+	let b = (infer
+		{ inside with
+			ret = ret,
+			outer = ctx.locals,
+		}
+		@st
+		body
+		ret
+	)?
 	Ok (core.Core.Lam ids (binding.unpack cs ids b) (env.lineCode ctx pos), st)
 
 ; The list of what these give.
@@ -122,7 +127,7 @@ infer ctx st e want =
 			if binding.isBuiltin prefix name then
 				let unit = name == "~"
 				unify.expect ctx @st pos (if unit then ty.tUnit else ty.tBool) want ?
-				Ok ((if unit then core.Core.Nil else core.Core.Int (if name == "True" then 1 else 0)), st)
+				Ok (if unit then core.Core.Nil else core.Core.Int (if name == "True" then 1 else 0), st)
 			else
 				calls.checked infer ctx st e want
 		ast.Expr.Tuple items pos =>

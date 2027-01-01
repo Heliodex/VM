@@ -1,5 +1,6 @@
 ; Runs that do not give a value.
 use io
+
 spin : Int -> Int
 spin n = spin n
 
@@ -9,7 +10,11 @@ test 1 == 2 or 2 == 3
 test True
 
 answer : Str -> Str
-answer text = if text == "spin" then loop text else text
+answer text =
+	if text == "spin" then
+		loop text
+	else
+		text
 
 loop : Str -> Str
 loop s = loop s

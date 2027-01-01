@@ -30,19 +30,25 @@ pub(all) type Stmt =
 	| Do Expr
 
 pub failAt : Pos -> Str -> Result a Error
-failAt pos msg = Err (Error {
-	pos,
-	msg,
-})
+failAt pos msg = (Err
+	Error {
+		pos,
+		msg,
+	}
+)
 
 pub showError : Error -> Str
-showError (Error { pos = Pos { line, col }, msg }) =
+showError Error { pos = Pos { line, col }, msg } =
 	`error at {str.show_int line}:{str.show_int col}: {msg}`
 
-test showError (Error {
-	pos = Pos {
-		line = 2,
-		col = 7,
-	},
-	msg = "boom",
-}) == "error at 2:7: boom"
+test
+	(showError
+		Error {
+			pos = Pos {
+				line = 2,
+				col = 7,
+			},
+			msg = "boom",
+		}
+	)
+		== "error at 2:7: boom"

@@ -25,7 +25,11 @@ note text st = { st with
 
 ; The state is not the last argument here, so that where the mark is written is seen to matter.
 check : St -> Int -> Result St Str
-check st n = if n < 0 then Err ("negative " .. str.show_int n) else Ok (note (str.show_int n) st)
+check st n =
+	if n < 0 then
+		Err ("negative " .. str.show_int n)
+	else
+		Ok (note (str.show_int n) st)
 
 both : Int -> Int -> (Int, Int, Int)
 both a b = (a * 10 + b, a + 1, b + 2)
@@ -74,7 +78,11 @@ counted : St -> Int -> Result (Int, St) Str
 counted st n = Ok (n, note "counted" st)
 
 halved : Int -> Int -> Option (Int, Int)
-halved n count = if n < 0 then None else Some (n + n, count + 1)
+halved n count =
+	if n < 0 then
+		None
+	else
+		Some (n + n, count + 1)
 
 optional : Int -> Option Int
 optional n =
@@ -85,8 +93,9 @@ optional n =
 pipes : Int -> St -> (Int, St)
 pipes n st =
 	let v = n |> list_of |> list.sum |> added @st
-	let w = v
+	let w = (v
 		|> added @st
+	)
 	(w, st)
 
 list_of : Int -> [Int]
@@ -121,10 +130,12 @@ inLambda n =
 		let b = fresh @other
 		let (c, _) = fresh st
 		a + b + c + other.next
-	go (St {
-		next = n,
-		log = [],
-	})
+	(go
+		St {
+			next = n,
+			log = [],
+		}
+	)
 
 values : Int -> (((Int, Int), [Int], [(Str, Int)]), ([Int], Int), (Int, Int, Int), Int)
 values zero =
@@ -132,10 +143,13 @@ values zero =
 	let counts = map.empty
 	let ab = push (zero + 4) @seen @counts
 	let whole = push 7 @seen @counts
-	let items = each [0, 0, 0] (St {
-		next = 5,
-		log = [],
-	})
+	let items = (each
+		[0, 0, 0]
+		St {
+			next = 5,
+			log = [],
+		}
+	)
 	let (found, st) = items
 	let x = zero + 1
 	let y = zero + 2
@@ -155,42 +169,69 @@ answer text =
 	note "end" @st
 	Ok (out .. " / " .. str.join "," (list.reverse st.log))
 
-test each [0, 0] (St {
-	next = 1,
-	log = [],
-}) == (
-	[1, 2],
-	St {
-		next = 3,
-		log = [],
-	},
-)
-test checked [1, 2] (St {
-	next = 0,
-	log = [],
-}) == Ok (St {
-	next = 0,
-	log = ["2", "1"],
-})
-test checked [1, -2, 3] (St {
-	next = 0,
-	log = [],
-}) == Err "negative -2"
+test
+	(each
+		[0, 0]
+		St {
+			next = 1,
+			log = [],
+		}
+	)
+		== (
+			[1, 2],
+			St {
+				next = 3,
+				log = [],
+			},
+		)
+
+test
+	(checked
+		[1, 2]
+		St {
+			next = 0,
+			log = [],
+		}
+	)
+		== (Ok
+			St {
+				next = 0,
+				log = ["2", "1"],
+			}
+		)
+
+test
+	(checked
+		[1, -2, 3]
+		St {
+			next = 0,
+			log = [],
+		}
+	)
+		== Err "negative -2"
+
 test optional 3 == Some 61
-test optional (-1) == None
-test pipes 5 (St {
-	next = 1,
-	log = [],
-}) == (
-	13,
-	St {
-		next = 3,
-		log = [],
-	},
-)
+test optional -1 == None
+
+test
+	(pipes
+		5
+		St {
+			next = 1,
+			log = [],
+		}
+	)
+		== (
+			13,
+			St {
+				next = 3,
+				log = [],
+			},
+		)
+
 test ran fresh == (1, [])
 test inLambda 3 == 608
-test values 0 == ((((4, 5), [7, 4], map.entries (map.put (map.put map.empty "4" 4) "7" 7)), ([5, 6, 7], 716), (24, 3, 6), 608))
+test values 0 == (((4, 5), [7, 4], map.entries (map.put (map.put map.empty "4" 4) "7" 7)), ([5, 6, 7], 716), (24, 3, 6), 608)
 
 test for n : Int
 	let st = St {

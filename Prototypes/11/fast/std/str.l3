@@ -119,7 +119,10 @@ suffix mark reversed ms j k p =
 		let a = byte_at mark (j + k)
 		let b = byte_at mark (ms + k)
 		if a == b then
-			if k != p then suffix mark reversed ms j (k + 1) p else suffix mark reversed ms (j + p) 1 p
+			if k != p then
+				suffix mark reversed ms j (k + 1) p
+			else
+				suffix mark reversed ms (j + p) 1 p
 		else if (a < b) != reversed then
 			suffix mark reversed ms (j + k) 1 (j + k - ms)
 		else
@@ -150,12 +153,18 @@ plan mark =
 ; The first byte of mark from i on that is not that of s when the mark is at at, or the mark's length.
 ahead : Str -> Str -> Int -> Int -> Int
 ahead s mark at i =
-	if i < byte_count mark and byte_at mark i == byte_at s (at + i) then ahead s mark at (i + 1) else i
+	if i < byte_count mark and byte_at mark i == byte_at s (at + i) then
+		ahead s mark at (i + 1)
+	else
+		i
 
 ; The same from i back, down to known, which is not looked at.
 behind : Str -> Str -> Int -> Int -> Int -> Int
 behind s mark at i known =
-	if i > known and byte_at mark i == byte_at s (at + i) then behind s mark at (i - 1) known else i
+	if i > known and byte_at mark i == byte_at s (at + i) then
+		behind s mark at (i - 1) known
+	else
+		i
 
 ; Where the byte b first is in s, at at or after and before end.
 byte_from : Str -> Int -> Int -> Int -> Option Int
@@ -202,7 +211,11 @@ pieces s (Plan { mark } as sought) from done =
 
 ; The text between the matches of the separator, from the first on, none overlapping another. There is always at least one part, and "" splits nowhere.
 pub split : Str -> Str -> [Str]
-split separator s = if separator == "" then [s] else pieces s (plan separator) 0 []
+split separator s =
+	if separator == "" then
+		[s]
+	else
+		pieces s (plan separator) 0 []
 
 ; What follows the prefix, if the text starts with it.
 pub strip_prefix : Str -> Str -> Option Str
@@ -236,7 +249,11 @@ spannedBack fits s end =
 
 ; The first byte of the character that the byte at i is of.
 leading : Str -> Int -> Int
-leading s i = if 128 <= byte_at s i < 192 then leading s (i - 1) else i
+leading s i =
+	if 128 <= byte_at s i < 192 then
+		leading s (i - 1)
+	else
+		i
 
 ; The lines before end, from the byte at i back, put ahead of done. It looks for its one byte itself, so that a program that only reads lines has none of split in it.
 lines_back : Str -> Int -> Int -> [Str] -> [Str]
@@ -261,11 +278,18 @@ lines s =
 digits : Int -> [Int] -> [Int]
 digits n done =
 	let digit = n % 10 + '0'
-	if n < 10 then digit :: done else digits (n / 10) (digit :: done)
+	if n < 10 then
+		digit :: done
+	else
+		digits (n / 10) (digit :: done)
 
 ; Digits and - are one byte each.
 pub show_int : Int -> Str
-show_int n = if n < 0 then byte_pack ('-' :: digits (0 - n) []) else byte_pack (digits n [])
+show_int n =
+	if n < 0 then
+		byte_pack ('-' :: digits (0 - n) [])
+	else
+		byte_pack (digits n [])
 
 ; The number that the digits from i up to end add to so_far.
 number : Str -> Int -> Int -> Int -> Result Int Str

@@ -24,11 +24,12 @@ halves : (Natural, [Natural]) -> Int
 halves match
 	(0, [] | 0 :: _) => 0
 	(0, ((below + 1) as whole) :: _) => int.value whole * 100 + int.value below
-	(_ + 1, (_ + 1) :: _) => 1
+	(_ + 1, _ + 1 :: _) => 1
 	(a + 1, 0 :: _ | []) => int.value a
 
 test halves (0, []) == 0 and halves (0, [5]) == 504 and halves (3, []) == 2 and halves (3, [0]) == 2 and halves (1, [1]) == 1
 test count 3 0 is _ + 1 and count 0 0 is not _ + 1
+
 signs : Int -> Str
 signs n =
 	let non = if int.non_zero n is None then "0" else "n"
@@ -42,9 +43,12 @@ test int.value (wrap -1) == 4 and int.value (succ 0) == 1
 test count 10 0 == 10
 test int.value (int.as_natural size) == 5 and int.value (int.as_non_zero size) == 5
 test -7 / int.as_non_zero size == -2 and -7 % size == 3 and 7 % -2 == -1
+
 ; Map keys and order.
 test map.get (map.put map.empty size "five") 5 == Some "five"
+
 test 4 < size < 6 and size == 5
+
 test for a : Natural, b : Positive, c : NonZero
 	int.value a >= 0 and int.value b > 0 and int.value c != 0 and int.value (b + a) > int.value a
 
@@ -55,6 +59,7 @@ answer text =
 
 ; A const is the number it was written as, wherever it is named.
 const step = 3
+
 const nothing = 0
 
 stepped : Int -> Natural

@@ -1,16 +1,16 @@
 ; The top-level values of a file: every signature first, then each body on its own.
 use ast
 use check/binding
-use core
 use check/env
 use check/infer
-use list
-use map
-use option
+use check/references
 use check/resolve
 use check/state
 use check/ty
-use check/references
+use core
+use list
+use map
+use option
 
 ; A signature's classes, as (variable, class).
 classes : env.Ctx -> [Str] -> [(Str, Str, Int)] -> Result [(Str, Str)] Str
@@ -46,39 +46,47 @@ declarable ctx name twice pos =
 pub constants : env.Ctx -> Bool -> [ast.Decl] -> Result env.Ctx Str
 constants ctx last match
 	[] => Ok ctx
-	ast.Decl.Const (ast.ConstDecl { vis, name, value, at = pos }) :: more =>
+	ast.Decl.Const ast.ConstDecl { vis, name, value, at = pos } :: more =>
 		let k = ty.key ctx.mod name
 		declarable ctx name (env.constAt ctx k is not None) pos ?
 		if last and name == "main" and vis > 0 then
 			env.errAt ctx pos onlyMain
 		else
 			env.unprefixed ctx name pos ?
-			constants { ctx with
-				env.consts = map.put ctx.env.consts k (value, vis),
-			} last more
+			(constants
+				{ ctx with
+					env.consts = map.put ctx.env.consts k (value, vis),
+				}
+				last
+				more
+			)
 	_ :: more => constants ctx last more
 
 ; Each definition of the file, numbered from n in the order written. last is whether it is the file compiled, whose main is the program's.
 pub signatures : env.Ctx -> Int -> Bool -> Map Str Bool -> [ast.Decl] -> Result env.Ctx Str
 signatures ctx n last seen match
 	[] => Ok ctx
-	ast.Decl.Def (ast.Def { vis, name, constraints, signature, at = pos }) :: more =>
+	ast.Decl.Def ast.Def { vis, name, constraints, signature, at = pos } :: more =>
 		let k = ty.key ctx.mod name
 		declarable ctx name (map.has seen name or env.constAt ctx k is not None) pos ?
 		env.unprefixed ctx name pos ?
 		let t = resolve.resolve ctx [] True [] signature ?
 		let cs = classes ctx (ty.varsIn [] t) constraints ?
 		resolve.noLeak ctx name pos (if vis > 0 then [t] else []) ?
-		let values = map.put ctx.env.values k (env.GVal {
-			number = n,
-			classes = cs,
-			type_ = t,
-			vis,
-		})
+		let values = (map.put
+			ctx.env.values
+			k
+			env.GVal {
+				number = n,
+				classes = cs,
+				type_ = t,
+				vis,
+			}
+		)
 		let main = last and name == "main" and vis > 0
 		let after = { ctx with
 			env.values = values,
-			env.main = (if main then n else ctx.env.main),
+			env.main = if main then n else ctx.env.main,
 		}
 		if main and not (runnable t) then
 			env.errAt ctx pos onlyMain
@@ -106,7 +114,7 @@ endsInMatch : env.Ctx -> [ast.Pat] -> ast.Expr -> Result ~ Str
 endsInMatch ctx pats body =
 	match (list.reverse pats, body)
 		(ast.Pat.Var n _ :: _, ast.Expr.Match (ast.Expr.Name m _) arms at) if n == m and n != "match" =>
-			let others = list.filter (\(ast.Arm { pattern }) -> pattern is not ast.Pat.Any _) arms
+			let others = list.filter (\ast.Arm { pattern } -> pattern is not ast.Pat.Any _) arms
 			if reads n others at then
 				Ok ~
 			else
@@ -128,7 +136,7 @@ arrows pats =
 
 ; A definition's core and line.
 definition : env.Ctx -> ast.Def -> Result (core.Core, Int) Str
-definition ctx (ast.Def { name, params = pats, body, at = pos }) =
+definition ctx ast.Def { name, params = pats, body, at = pos } =
 	let (constraints, t) =
 		match env.valueAt ctx (ty.key ctx.mod name)
 			Some value => (value.classes, value.type_)
@@ -144,7 +152,7 @@ definition ctx (ast.Def { name, params = pats, body, at = pos }) =
 			endsInMatch inside pats body ?
 			let (b, _) = infer.infer (binding.withNames inside names) st body ret ?
 			let line = env.lineCode ctx pos
-			Ok ((if pats is [] then b else core.Core.Lam ids (binding.unpack cps ids b) line), line)
+			Ok (if pats is [] then b else core.Core.Lam ids (binding.unpack cps ids b) line, line)
 
 pub definitions : env.Ctx -> [(core.Core, Int)] -> [ast.Decl] -> Result [(core.Core, Int)] Str
 definitions ctx found match

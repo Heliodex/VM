@@ -49,10 +49,16 @@ newline p = ast.Pos {
 ; The tokens are put in front of done, which is turned round at the end.
 scan : ast.Pos -> [Token] -> Str -> Result [Token] ast.Error
 scan pos done match
-	"" => Ok (list.reverse (Token {
-		tok = Tok.End,
-		pos,
-	} :: done))
+	"" => (Ok
+		(list.reverse
+			(Token {
+				tok = Tok.End,
+				pos,
+			}
+				:: done
+			)
+		)
+	)
 	'\n' :. rest => scan (newline pos) done rest
 	(' ' | '\t' | '\r') :. rest => scan (advance pos 1) done rest
 	'#' :. rest =>
@@ -63,30 +69,53 @@ scan pos done match
 		if isDigit c =>
 			let (digits, rest) = str.span isDigit s
 			match str.parse_int digits
-				Ok n => scan (advance pos (str.length digits)) (Token {
-					tok = Tok.Num n,
-					pos,
-				} :: done) rest
+				Ok n => (scan
+					(advance pos (str.length digits))
+					(Token {
+						tok = Tok.Num n,
+						pos,
+					}
+						:: done
+					)
+					rest
+				)
 				Err m => ast.failAt pos m
 		if isStart c =>
 			let (word, rest) = str.span isRest s
 			let tok = if isKeyword word then Tok.Word word else Tok.Name word
-			scan (advance pos (str.length word)) (Token {
-				tok,
-				pos,
-			} :: done) rest
-	a :. b :. rest if list.contains (text [b, a]) ["==", "!=", "<=", ">=", "=>", "++"] =>
-		scan (advance pos 2) (Token {
+			(scan
+				(advance pos (str.length word))
+				(Token {
+					tok,
+					pos,
+				}
+					:: done
+				)
+				rest
+			)
+	a :. b :. rest if list.contains (text [b, a]) ["==", "!=", "<=", ">=", "=>", "++"] => (scan
+		(advance pos 2)
+		(Token {
 			tok = Tok.Sym (text [b, a]),
 			pos,
-		} :: done) rest
+		}
+			:: done
+		)
+		rest
+	)
 	c :. rest
 		if list.contains c (str.chars "+-*/%<>=(),;[]{}") =>
 			let op = text [c]
-			scan (advance pos 1) (Token {
-				tok = Tok.Sym op,
-				pos,
-			} :: done) rest
+			(scan
+				(advance pos 1)
+				(Token {
+					tok = Tok.Sym op,
+					pos,
+				}
+					:: done
+				)
+				rest
+			)
 		else => ast.failAt pos `unexpected character '{text [c]}'`
 
 ; open is the quote's position, pos is where the next character is.
@@ -94,10 +123,16 @@ scanString : ast.Pos -> ast.Pos -> [Int] -> [Token] -> Str -> Result [Token] ast
 scanString open pos got done match
 	"" => ast.failAt open "string is never closed"
 	'\n' :. _ => ast.failAt open "string is never closed"
-	'"' :. rest => scan (advance pos 1) (Token {
-		tok = Tok.Text (text got),
-		pos = open,
-	} :: done) rest
+	'"' :. rest => (scan
+		(advance pos 1)
+		(Token {
+			tok = Tok.Text (text got),
+			pos = open,
+		}
+			:: done
+		)
+		rest
+	)
 	'\\' :. e :. rest =>
 		match escape e
 			Some c => scanString open (advance pos 2) (c :: got) done rest
@@ -113,10 +148,14 @@ escape match
 	_ => None
 
 pub lex : Str -> Result [Token] ast.Error
-lex source = scan (ast.Pos {
-	line = 1,
-	col = 1,
-}) [] source
+lex source = (scan
+	ast.Pos {
+		line = 1,
+		col = 1,
+	}
+	[]
+	source
+)
 
 ; Without the positions, for tests.
 kinds : Str -> [Tok]
@@ -127,13 +166,21 @@ kinds source =
 
 test kinds "let x=12 # c\n" == [Tok.Word "let", Tok.Name "x", Tok.Sym "=", Tok.Num 12, Tok.End]
 test kinds "a<=\"q\\n\"" == [Tok.Name "a", Tok.Sym "<=", Tok.Text "q\n", Tok.End]
-test lex "x\n  $" == Err (ast.Error {
-	pos = ast.Pos {
-		line = 2,
-		col = 3,
-	},
-	msg = "unexpected character '$'",
-})
+
+test
+	lex "x\n  $"
+		== (Err
+			ast.Error {
+				pos = ast.Pos {
+					line = 2,
+					col = 3,
+				},
+				msg = "unexpected character '$'",
+			}
+		)
 
 test for s : Str
-	if lex s is Ok (_ :: _) | Err _ then True else False
+	if lex s is Ok (_ :: _) | Err _ then
+		True
+	else
+		False

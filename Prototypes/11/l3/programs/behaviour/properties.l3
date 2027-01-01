@@ -16,35 +16,52 @@ area match
 	Shape.Rect w h => w * h
 
 size : P -> Int
-size p = if p.ok then p.x else 0
+size p =
+	if p.ok then
+		p.x
+	else
+		0
 
 test for s : Shape
 	area s == area s
+
 test for a : Int, b : Int
 	a + b == b + a
+
 test for n : Int
 	let r = n % 7
 	n / 7 * 7 + r == n and 0 <= r < 7
+
 test for xs : [(Int, Str)]
 	map.entries (list.fold (\m (k, v) -> map.put m k v) map.empty xs) == map.entries (list.fold (\m (k, v) -> map.put m k v) map.empty (list.fold (\acc x -> acc ++ [x]) [] xs))
+
 test for m : Map Int Int, k : Int
 	map.get (map.put m k 1) k == Some 1
+
 test for n : Int
 	n < 10
+
 test for n : Int
 	n != 0
+
 test for n : Int
 	n > -5
+
 test for b : Bool, n : Int
 	b or n >= 0
+
 test for xs : [Int]
 	list.length xs < 3
+
 test for s : Str
 	s == ""
+
 test for p : P
 	size p == 0
+
 test for p : (Int, Int)
 	match p
 		(a, b) => a >= 0 or b >= 0
+
 test for n : Int
 	n == n

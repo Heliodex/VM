@@ -1,10 +1,10 @@
 ; What a pattern compiles to: a test that the value at some place matches it, and the way from there to each name it binds.
 use core
-use list
-use str
-use lower/utf
-use lower/tree
 use lex/chars
+use list
+use lower/tree
+use lower/utf
+use str
 
 ; A pattern's test: none when everything matches.
 pub(all) type Test =
@@ -80,19 +80,24 @@ matches p at =
 		core.CPat.Prod ps => fields at 0 (list.length ps) ps
 		core.CPat.Tag tag siblings ps =>
 			let inner = values ps at
-			if list.length siblings < 2 then inner else both (Test.When (tree.eq (tree.I.Field 0 at) (tree.I.Int tag))) inner
+			if list.length siblings < 2 then
+				inner
+			else
+				both (Test.When (tree.eq (tree.I.Field 0 at) (tree.I.Int tag))) inner
 		core.CPat.As inner _ => matches inner at
 		core.CPat.Or alts _ => alternatives at alts
 
 ; The test of h :. t on a Str, where h is not a code point written out.
 uncons : core.CPat -> core.CPat -> tree.I -> Test
-uncons h t at =
-	heldTest at (\v ->
+uncons h t at = (heldTest
+	at
+	(\v ->
 		let filled = unless (tree.eq (utf.size v) (tree.I.Int 0))
 		let head = heldTest (utf.first v) (\c -> matches h c)
 		let tail = heldTest (utf.after v) (\r -> matches t r)
 		both filled (both head tail)
 	)
+)
 
 ; The test of a constructor's values, which are after its tag.
 values : [core.CPat] -> tree.I -> Test
@@ -145,7 +150,10 @@ same all id =
 		[] => tree.I.Nil
 		(_, found) :: _ =>
 			let way = lookup found id
-			if alike id way all then way else choose id all
+			if alike id way all then
+				way
+			else
+				choose id all
 
 ; The names a pattern binds, each with the way to its value.
 pub binds : core.CPat -> tree.I -> [(Int, tree.I)]
@@ -193,11 +201,14 @@ prefixed codes end at =
 		_ =>
 			let bytes = utf.encoded codes
 			let n = list.length bytes
-			heldTest at (\v ->
-				; A few bytes are read one by one, which builds nothing.
-				let equal = if n > 8 then tree.eq (tree.I.Prim 12 [v, tree.I.Int 0, tree.I.Int n]) (tree.I.Bytes (chars.str_of codes)) else bytesAt v 0 bytes
-				let long = Test.When (tree.I.If (utf.below (utf.size v) n) (tree.I.Int 0) equal)
-				both long (heldTest (utf.dropped v n) (\r -> matches end r))
+			(heldTest
+				at
+				(\v ->
+					; A few bytes are read one by one, which builds nothing.
+					let equal = if n > 8 then tree.eq (tree.I.Prim 12 [v, tree.I.Int 0, tree.I.Int n]) (tree.I.Bytes (chars.str_of codes)) else bytesAt v 0 bytes
+					let long = Test.When (tree.I.If (utf.below (utf.size v) n) (tree.I.Int 0) equal)
+					both long (heldTest (utf.dropped v n) (\r -> matches end r))
+				)
 			)
 
 bytesAt : tree.I -> Int -> [Int] -> tree.I

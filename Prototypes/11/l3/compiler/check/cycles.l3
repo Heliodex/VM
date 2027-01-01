@@ -1,42 +1,50 @@
 ; A value, which is a definition with no parameters, may not need itself (../../SPEC.md, "Values"): nothing it refers to may lead back to it, in a lambda or not. Files cannot use one another in a circle, so such a chain stays in one file.
 use ast
 use check/env
+use check/references
 use list
 use map
 use option
 use str
-use check/references
 
 ; The top-level names that each definition of a file refers to.
 graph : Map Str [Str] -> [ast.Decl] -> Map Str [Str]
 graph found match
 	[] => found
-	ast.Decl.Def (ast.Def { name, body }) :: more => graph (map.put found name (references.refersTo body)) more
+	ast.Decl.Def ast.Def { name, body } :: more => graph (map.put found name (references.refersTo body)) more
 	_ :: more => graph found more
 
 ; The names on a shortest way from goal back to it, going on from the ways in level, each the last name first. next has those one longer.
 way : Map Str [Str] -> Str -> [[Str]] -> Map Str Bool -> [[Str]] -> Option [Str]
 way edges goal next seen match
-	[] => if next is [] then None else way edges goal [] seen (list.reverse next)
+	[] =>
+		if next is [] then
+			None
+		else
+			way edges goal [] seen (list.reverse next)
 	[] :: more => way edges goal next seen more
 	(last :: before) :: more =>
 		let refs = option.or_else [] (map.get edges last)
 		if list.contains goal refs then
 			Some (list.reverse (goal :: last :: before))
 		else
-			let (longer, now) = list.fold (\(found, known) n ->
-				if map.has known n or not (map.has edges n) then
-					(found, known)
-				else
-					((n :: last :: before) :: found, map.put known n True)
-			) (next, seen) refs
+			let (longer, now) = (list.fold
+				(\(found, known) n ->
+					if map.has known n or not (map.has edges n) then
+						(found, known)
+					else
+						((n :: last :: before) :: found, map.put known n True)
+				)
+				(next, seen)
+				refs
+			)
 			way edges goal longer now more
 
 ; The first value of the file, as written, that needs itself.
 first : Str -> Map Str [Str] -> [ast.Decl] -> Result ~ Str
 first path edges match
 	[] => Ok ~
-	ast.Decl.Def (ast.Def { name, params, at }) :: more if params is [] =>
+	ast.Decl.Def ast.Def { name, params, at } :: more if params is [] =>
 		match way edges name [] map.empty [[name]]
 			None => first path edges more
 			Some names => Err (env.located path at `the value {name} needs itself: {str.join " -> " names}`)

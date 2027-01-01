@@ -105,7 +105,10 @@ compared : Str -> core.Core -> core.Core -> core.Core
 compared op a b =
 	let (prim, swapped, opposite) = primitive op
 	let asked = core.Core.Prim prim (if swapped then [b, a] else [a, b])
-	if opposite then core.Core.If asked (core.Core.Int 0) (core.Core.Int 1) else asked
+	if opposite then
+		core.Core.If asked (core.Core.Int 0) (core.Core.Int 1)
+	else
+		asked
 
 ; a op1 b op2 c, which is a op1 b and b op2 c with b computed once.
 pub chain : inferred.Infer -> env.Ctx -> state.St -> (ast.Expr, ast.Expr, ast.Expr) -> (Str, Str) -> (Int, Int) -> core.T -> inferred.Inferred
@@ -175,18 +178,22 @@ type Bound = {
 
 bounding : ast.Expr -> Option Bound
 bounding match
-	ast.Expr.Bin (("<" | "<=") as op) a b at => Some (Bound {
-		low = a,
-		op,
-		high = b,
-		at,
-	})
-	ast.Expr.Bin ((">" | ">=") as op) a b at => Some (Bound {
-		low = b,
-		op = mirrored op,
-		high = a,
-		at,
-	})
+	ast.Expr.Bin (("<" | "<=") as op) a b at => (Some
+		Bound {
+			low = a,
+			op,
+			high = b,
+			at,
+		}
+	)
+	ast.Expr.Bin ((">" | ">=") as op) a b at => (Some
+		Bound {
+			low = b,
+			op = mirrored op,
+			high = a,
+			at,
+		}
+	)
 	_ => None
 
 ; The name an expression is, of a local or of a top-level value, if it is one: a field is not.

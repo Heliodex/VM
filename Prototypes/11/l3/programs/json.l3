@@ -50,7 +50,7 @@ numbered match
 	other => other
 
 ; What is printed reads back as the same tree.
-test for j : (v.Json)
+test for j : v.Json
 	let tree = numbered j
 	reader.parse (str.chars (printer.print tree)) == Ok tree
 

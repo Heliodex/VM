@@ -76,7 +76,11 @@ wrap p = { p with
 
 ; The piece where one of this level or tighter is wanted.
 pub fit : Int -> Piece -> Piece
-fit level p = if p.level >= level then p else wrap p
+fit level p =
+	if p.level >= level then
+		p
+	else
+		wrap p
 
 ; Whether pieces that follow one another are on several lines: one of them is, or the next starts on a later line than the one before ends on.
 pub spread : [Piece] -> Bool
@@ -138,16 +142,23 @@ lined p =
 
 pub ifDoc : Bool -> [(Piece, Piece)] -> Piece -> doc.Doc
 ifDoc broken pairs last =
-	let written = list.map (\(condition, yes) ->
-		doc.cat [doc.text "if ", (fit 1 condition).doc, doc.text " then", branch broken yes]
-	) pairs
+	let written = (list.map
+		(\(condition, yes) ->
+			doc.cat [doc.text "if ", (fit 1 condition).doc, doc.text " then", branch broken yes]
+		)
+		pairs
+	)
 	let separator = if broken then doc.Doc.Line 0 else doc.text " "
-	doc.Doc.Based (doc.cat [
-		doc.between (doc.cat [separator, doc.text "else "]) written,
-		separator,
-		doc.text "else",
-		branch broken last,
-	])
+	(doc.Doc.Based
+		(doc.cat
+			[
+				doc.between (doc.cat [separator, doc.text "else "]) written,
+				separator,
+				doc.text "else",
+				branch broken last,
+			]
+		)
+	)
 
 branch : Bool -> Piece -> doc.Doc
 branch broken p =

@@ -45,17 +45,24 @@ constructing refs prefix n made =
 		let seen = { refs with
 			ctors = map.put refs.ctors n True,
 		}
-		if made then { seen with
-			built = map.put seen.built n True,
-		} else seen
+		if made then
+			{ seen with
+				built = map.put seen.built n True,
+			}
+		else
+			seen
 
 pub walkSyn : Refs -> ast.Syn -> Refs
 walkSyn refs match
 	ast.Syn.Var _ _ => refs
 	ast.Syn.Named prefix n args _ =>
-		let after = if prefix == "" then { refs with
-			types = map.put refs.types n True,
-		} else prefixed refs prefix
+		let after =
+			if prefix == "" then
+				{ refs with
+					types = map.put refs.types n True,
+				}
+			else
+				prefixed refs prefix
 		list.fold walkSyn after args
 	ast.Syn.List a _ => walkSyn refs a
 	ast.Syn.Tuple items _ => list.fold walkSyn refs items
@@ -74,9 +81,12 @@ walkField refs field one =
 	if one is ast.Pat.Any _ then
 		refs
 	else
-		walkPat ({ refs with
-			reads = map.put refs.reads field True,
-		}) one
+		(walkPat
+			{ refs with
+				reads = map.put refs.reads field True,
+			}
+			one
+		)
 
 unusedOnes : Refs -> (Str -> Str) -> [(Int, Str)] -> [(Str, Int)] -> [(Int, Str)]
 unusedOnes refs message found match
@@ -121,7 +131,7 @@ walkWhen : Refs -> ast.Expr -> ast.Expr -> ast.Expr -> Refs
 walkWhen refs c lines body =
 	let carried = marks.carried lines
 	let after = list.fold closeCarried (walkExpr refs body) carried
-	let passing = list.fold (\found (marks.Mark { name }) -> named found name) after carried
+	let passing = list.fold (\found marks.Mark { name } -> named found name) after carried
 	walkExpr (walkExpr passing lines) c
 
 closeCarried : Refs -> marks.Mark -> Refs
@@ -138,7 +148,7 @@ walkOperand refs operand =
 		_ => walkExpr refs operand
 
 walkArm : Refs -> ast.Arm -> Refs
-walkArm refs (ast.Arm { pattern = pat, guard, body }) =
+walkArm refs ast.Arm { pattern = pat, guard, body } =
 	let inside = list.fold walkCondition (walkExpr refs body) guard
 	close (walkPat inside pat) (ast.binders pat) unbound
 

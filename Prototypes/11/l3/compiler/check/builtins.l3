@@ -1,8 +1,8 @@
 ; The values that are built into three files of the library.
-use core
 use check/env
-use map
 use check/ty
+use core
+use map
 
 ; A new top-level value with this code and line.
 pub addCore : env.Env -> core.Core -> Int -> env.Env
@@ -19,9 +19,13 @@ global environment k classes t vis code =
 		type_ = t,
 		vis,
 	}
-	addCore { environment with
-		values = map.put environment.values k value,
-	} code 0
+	(addCore
+		{ environment with
+			values = map.put environment.values k value,
+		}
+		code
+		0
+	)
 
 lambda : [Int] -> core.Core -> core.Core
 lambda ids body = core.Core.Lam ids body 0

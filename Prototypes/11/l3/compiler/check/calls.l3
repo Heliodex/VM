@@ -132,7 +132,7 @@ constructed infer ctx st prefix name args pos want =
 		unify.expect ctx @st pos (ty.arrows (list.drop given ts) t) want ?
 		let cs = arguments infer ctx @st args (list.take given ts) ?
 		let value = Call.Head (ctorValue c.tag taken)
-		Ok ((if args is [] then value else Call.Apply value cs), st)
+		Ok (if args is [] then value else Call.Apply value cs, st)
 
 ; The lambdas of a call, those of the calls it is made of first, and the call itself.
 finish : inferred.Infer -> env.Ctx -> state.St -> Call -> inferred.Inferred

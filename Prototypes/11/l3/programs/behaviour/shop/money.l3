@@ -16,7 +16,11 @@ pub times : Int -> Money -> Money
 times n (Money.Money a) = Money.Money (n * a)
 
 two : Int -> Str
-two n = if n < 10 then "0" .. str.show_int n else str.show_int n
+two n =
+	if n < 10 then
+		"0" .. str.show_int n
+	else
+		str.show_int n
 
 pub show : Money -> Str
 show (Money.Money a) =

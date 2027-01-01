@@ -1,6 +1,5 @@
 ; The binary operators and ?.
 use ast
-use core
 use check/arithmetic
 use check/comparisons
 use check/env
@@ -8,6 +7,7 @@ use check/inferred
 use check/state
 use check/ty
 use check/unify
+use core
 
 pub prelude : env.Ctx -> Str -> core.Core
 prelude ctx name =

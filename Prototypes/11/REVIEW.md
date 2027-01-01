@@ -572,3 +572,5 @@ Asked for: a formatter of L3, written in L3, with one layout for every file, no 
 | The formatter is a stage of the seed, run by `p11 -fmt` and `-fmt-check`. It takes only what parses, and `format.go` refuses what does not parse to the same tree with the same comments. | One binary, no files to find at run time. | A program run on the standard input, which could not be checked by itself. | `format.go` |
 
 Not kept: the blank lines inside a file's header comment and between comments, and a `match` or `if` condition broken over lines is legal but reads poorly (the body is at the depth of the condition's second line), as the layout allows no deeper body.
+
+Reformatting the sources moved lines, so the line numbers in `fast/testdata/l3expect` were recorded again (nothing else in them changed), and the Prototype 10 comparison now looks for a `:.` on the line in the text Prototype 10 was given.

@@ -1,9 +1,9 @@
 ; The unknowns: how many there are, what each is bound to, and how a type is written with them.
+use check/ty
 use core
 use list
 use map
 use str
-use check/ty
 
 ; An unknown: open, with the classes it must have, or bound.
 pub(all) type Bind =
@@ -84,7 +84,11 @@ renderAll : St -> [core.T] -> Str -> Bool -> Str
 renderAll st ts separator inner = str.join separator (list.map (\t -> render st t inner) ts)
 
 bracketed : Str -> Bool -> Str
-bracketed text need = if need then "(" .. text .. ")" else text
+bracketed text need =
+	if need then
+		"(" .. text .. ")"
+	else
+		text
 
 ; A type as text. inner is where an application or an arrow needs brackets. An arrow's left side is written as inside: it is 2 there.
 pub render : St -> core.T -> Bool -> Str

@@ -214,12 +214,19 @@ lambda ts line =
 	; The block is the body's own, below, or that of a lambda that the body is and that is on this line.
 	let hugged = e.broken and piece.hugs e and not (w.noted (w.skip arrow))
 	let open = if hugged then e.shape is piece.Shape.Lambda True else broken
-	let all = stream.joined (doc.cat [
-		doc.Doc.Text "\\" line,
-		doc.between (doc.text " ") head,
-		doc.text " ->",
-		doc.Doc.Based written,
-	]) 0 (piece.Shape.Lambda open) (stream.at line :: params ++ [e])
+	let all = (stream.joined
+		(doc.cat
+			[
+				doc.Doc.Text "\\" line,
+				doc.between (doc.text " ") head,
+				doc.text " ->",
+				doc.Doc.Based written,
+			]
+		)
+		0
+		(piece.Shape.Lambda open)
+		(stream.at line :: params ++ [e])
+	)
 	let changed = { all with
 		broken = broken or all.broken,
 	}
@@ -356,17 +363,23 @@ marked first others made =
 		(op, line, last) :: before =>
 			match last.shape
 				piece.Shape.Call True _ open =>
-					let relaid = list.reverse ((
-						op,
-						line,
-						{ last with
-							doc = open,
-						},
-					) :: before)
+					let relaid = (list.reverse
+						((
+							op,
+							line,
+							{ last with
+								doc = open,
+							},
+						)
+							:: before
+						)
+					)
 					let written = list.map (\(o, at, e) -> doc.cat [doc.Doc.Line 1, doc.Doc.Text `{o} ` at, doc.Doc.Based e.doc]) relaid
-					piece.wrap ({ made with
-						doc = doc.Doc.Based (doc.cat (first.doc :: written)),
-					})
+					(piece.wrap
+						{ made with
+							doc = doc.Doc.Based (doc.cat (first.doc :: written)),
+						}
+					)
 				_ => made
 		[] => made
 
@@ -431,19 +444,28 @@ tried e line =
 				else => piece.Shape.Plain
 			piece.Shape.Bracketed | piece.Shape.Update => piece.Shape.Bracketed
 			_ => piece.Shape.Plain
-	stream.joined (doc.cat [inner.doc, doc.Doc.Text sign line]) piece.call shape [
-		inner,
-		{ inner with
-			broken = False,
-			first = inner.last,
-		},
-	]
+	(stream.joined
+		(doc.cat [inner.doc, doc.Doc.Text sign line])
+		piece.call
+		shape
+		[
+			inner,
+			{ inner with
+				broken = False,
+				first = inner.last,
+			},
+		]
+	)
 
 startsOperand : [w.Word] -> Bool
-startsOperand ts =
-	(w.kindOf ts is tok.Kind.Int _ | tok.Kind.Char _ | tok.Kind.Str _ | tok.Kind.Name _ | tok.Kind.Upper _
-		| tok.Kind.Sym ("(" | "[" | "{" | "neg" | "~" | "@" | "`")
-	)
+startsOperand ts = (w.kindOf ts
+	is tok.Kind.Int _
+	| tok.Kind.Char _
+	| tok.Kind.Str _
+	| tok.Kind.Name _
+	| tok.Kind.Upper _
+	| tok.Kind.Sym ("(" | "[" | "{" | "neg" | "~" | "@" | "`")
+)
 
 arguments : [w.Word] -> [piece.Piece] -> ([piece.Piece], [w.Word])
 arguments ts found =

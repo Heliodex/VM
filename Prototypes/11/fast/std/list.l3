@@ -1,5 +1,4 @@
 ; Lists. Every function here runs in tail calls, so a long list does not nest the run.
-
 lengthFrom : Int -> [a] -> Int
 lengthFrom n match
 	[] => n
@@ -60,7 +59,11 @@ pub try_map : (a -> Result b e) -> [a] -> Result [b] e
 try_map f xs = tryMapOnto f [] xs
 
 rangeOnto : Int -> Int -> [Int] -> [Int]
-rangeOnto from to done = if to <= from then done else rangeOnto from (to - 1) (to - 1 :: done)
+rangeOnto from to done =
+	if to <= from then
+		done
+	else
+		rangeOnto from (to - 1) (to - 1 :: done)
 
 ; From from up to to, which is left out.
 pub range : Int -> Int -> [Int]
@@ -93,7 +96,11 @@ any wanted match
 pub find : (a -> Bool) -> [a] -> Option a
 find wanted match
 	[] => None
-	x :: rest => if wanted x then Some x else find wanted rest
+	x :: rest =>
+		if wanted x then
+			Some x
+		else
+			find wanted rest
 
 pub contains : Eq a. a -> [a] -> Bool
 contains wanted match

@@ -39,7 +39,11 @@ eq a b = I.Prim 6 [a, b]
 
 ; Part i of a product of count parts.
 pub part : I -> Int -> Int -> I
-part e i count = if count < 2 then e else I.Field i e
+part e i count =
+	if count < 2 then
+		e
+	else
+		I.Field i e
 
 pub letI : Int -> I -> I -> I
 letI id value body = I.App (I.Lam id body) value

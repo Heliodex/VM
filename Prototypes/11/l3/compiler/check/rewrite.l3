@@ -14,7 +14,10 @@ escaped quote match
 	'\\' => "\\\\"
 	c =>
 		let written = option.or_else "" (str.of [c])
-		if c == quote then "\\" .. written else written
+		if c == quote then
+			"\\" .. written
+		else
+			written
 
 quoted : Int -> [Int] -> Str
 quoted quote codes = str.join "" (list.map (\c -> escaped quote c) codes)
@@ -34,7 +37,11 @@ pub condition : ast.Expr -> Option Str
 condition e = line (at 0 e)
 
 line : Str -> Option Str
-line written = if str.find "\0" written is None then Some written else None
+line written =
+	if str.find "\0" written is None then
+		Some written
+	else
+		None
 
 ; How loosely each form holds together: 0 for a lambda or an if, which end where nothing more can be theirs, then or, and, the comparisons, |>, the joins, + and -, * / %, application with ?, negation, and what needs no brackets anywhere.
 level : ast.Expr -> Int
@@ -64,7 +71,10 @@ operatorLevel match
 at : Int -> ast.Expr -> Str
 at tightest e =
 	let written = expression e
-	if level e < tightest then `({written})` else written
+	if level e < tightest then
+		`({written})`
+	else
+		written
 
 expression : ast.Expr -> Str
 expression match
@@ -149,7 +159,11 @@ whole p = within 3 p
 
 ; A pattern, where loose is how much it may be: 0 for any, 1 for what :: and | may hold, 2 for a head of ::, 3 for what needs no brackets as a constructor's value.
 bracketed : Int -> Int -> Str -> Str
-bracketed loose most written = if loose > most then `({written})` else written
+bracketed loose most written =
+	if loose > most then
+		`({written})`
+	else
+		written
 
 within : Int -> ast.Pat -> Str
 within loose match
@@ -168,7 +182,10 @@ within loose match
 	ast.Pat.Succ inner _ => bracketed loose 2 `{within 3 inner} + 1`
 	ast.Pat.Ctor prefix name args _ =>
 		let written = if prefix == "" then name else `{prefix}.{name}`
-		if args is [] then written else bracketed loose 2 (str.join " " (written :: list.map (\p -> within 3 p) args))
+		if args is [] then
+			written
+		else
+			bracketed loose 2 (str.join " " (written :: list.map (\p -> within 3 p) args))
 	ast.Pat.Record prefix name fields _ =>
 		let written = if prefix == "" then name else `{prefix}.{name}`
 		; A field that is _ says nothing, and is left out.

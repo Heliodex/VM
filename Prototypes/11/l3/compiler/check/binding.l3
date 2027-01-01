@@ -1,17 +1,17 @@
 ; Patterns as the checker takes them: each is checked against the type it must have, gives its names numbers, and becomes a core pattern.
 use ast
-use core
-use check/cover
 use check/constructors
+use check/cover
 use check/env
 use check/joined
-use list
-use map
 use check/rewrite
 use check/state
-use str
 use check/ty
 use check/unify
+use core
+use list
+use map
+use str
 
 ; The names a pattern has bound: those so far and their number, and in an alternative after the first, what the first bound.
 pub(all) type Names = {
@@ -31,10 +31,9 @@ noNames = Names {
 
 ; The names that a pattern's parts bind, as locals.
 pub withNames : env.Ctx -> Names -> env.Ctx
-withNames ctx names =
-	{ ctx with
-		locals = list.fold (\found (name, local) -> map.put found name local) ctx.locals (map.entries names.cur),
-	}
+withNames ctx names = { ctx with
+	locals = list.fold (\found (name, local) -> map.put found name local) ctx.locals (map.entries names.cur),
+}
 
 ; The local of a name that a pattern binds: a new one, or in an alternative after the first, the one it has there.
 localOf : env.Ctx -> state.St -> Names -> Str -> Int -> core.T -> Result ((Int, core.T), state.St) Str
@@ -57,13 +56,15 @@ bindName ctx st names name pos t =
 	else
 		let (local, after) = localOf ctx st names name pos t ?
 		let (id, _) = local
-		Ok (
-			id,
-			after,
-			{ names with
-				cur = map.put names.cur name local,
-				count = names.count + 1,
-			},
+		(Ok
+			(
+				id,
+				after,
+				{ names with
+					cur = map.put names.cur name local,
+					count = names.count + 1,
+				},
+			)
 		)
 
 ; The pattern, the state and the names bound.
@@ -193,14 +194,18 @@ constructed ctx st prefix name args pos want names =
 
 ; The constructors of a type as they are written after this prefix, for what a message says is missing.
 writtenSiblings : Str -> [(Str, Int, Int)] -> [(Str, Int, Int)]
-writtenSiblings prefix siblings = if prefix == "" then siblings else list.map (\(name, tag, arity) -> (env.after prefix name, tag, arity)) siblings
+writtenSiblings prefix siblings =
+	if prefix == "" then
+		siblings
+	else
+		list.map (\(name, tag, arity) -> (env.after prefix name, tag, arity)) siblings
 
 isBool : Str -> Str -> Bool
-isBool prefix name = prefix == "" and (name is "True" | "False")
+isBool prefix name = prefix == "" and name is "True" | "False"
 
 ; A value that is part of the language, not a constructor of a type.
 pub isBuiltin : Str -> Str -> Bool
-isBuiltin prefix name = prefix == "" and (name is "True" | "False" | "~")
+isBuiltin prefix name = prefix == "" and name is "True" | "False" | "~"
 
 ; The type a constructor or record builds, and the map from its parameters to unknowns.
 pub builtType : env.Ctx -> state.St -> Str -> (core.T, Map Str core.T, state.St)
@@ -234,12 +239,18 @@ others : env.Ctx -> state.St -> core.T -> Int -> Names -> Names -> [core.CPat] -
 others ctx st want pos before first found spots match
 	[] => Ok (core.CPat.Or (list.reverse found) spots, st, first)
 	alt :: more =>
-		let (c, after, got) = check ctx st alt want (Names {
-			cur = before.cur,
-			count = before.count,
-			later = True,
-			first = first.cur,
-		}) ?
+		let (c, after, got) = (check
+			ctx
+			st
+			alt
+			want
+			Names {
+				cur = before.cur,
+				count = before.count,
+				later = True,
+				first = first.cur,
+			}
+		)?
 		if got.count == first.count then
 			others ctx after want pos before first (c :: found) spots more
 		else
@@ -259,13 +270,16 @@ unpack pats ids body =
 		(p :: ps, id :: more) =>
 			match p
 				core.CPat.Bind _ | core.CPat.Any => unpack ps more body
-				_ => core.Core.Match (core.Core.Local id) [
-					core.CArm {
-						pattern = p,
-						guard = [],
-						body = unpack ps more body,
-					},
-				]
+				_ => (core.Core.Match
+					(core.Core.Local id)
+					[
+						core.CArm {
+							pattern = p,
+							guard = [],
+							body = unpack ps more body,
+						},
+					]
+				)
 		_ => body
 
 ; That every alternative of p's or-patterns can be reached, after what has been seen, and then that none of them differ in only one part. written is p as it is written.

@@ -47,7 +47,7 @@ type Scope = {
 
 ; The scope with one more variable, in the next free slot.
 slotted : Scope -> Scope
-slotted (Scope { env, next, line }) = Scope {
+slotted Scope { env, next, line } = Scope {
 	env = bind env (Bind.Slot next),
 	next = next + 1,
 	line,
@@ -95,7 +95,11 @@ freeAll depth match
 freeVars : Int -> code.Code -> [Int]
 freeVars depth match
 	code.Code.Int _ | code.Code.Nil | code.Code.Bytes _ | code.Code.Fall => []
-	code.Code.Var i => if i < depth then [] else [i - depth]
+	code.Code.Var i =>
+		if i < depth then
+			[]
+		else
+			[i - depth]
 	code.Code.Lam body => freeVars (depth + 1) body
 	code.Code.App a b => union (freeVars depth a) (freeVars depth b)
 	code.Code.If a b d => union (freeVars depth a) (union (freeVars depth b) (freeVars depth d))
@@ -111,25 +115,39 @@ freeVars depth match
 
 ; Those of the free variables that are not definitions, and so have to be passed.
 captured : Env -> [Int] -> [Int]
-captured env free =
-	list.filter (\i ->
+captured env free = (list.filter
+	(\i ->
 		match variable env i
 			Bind.Global _ => False
 			_ => True
-	) free
+	)
+	free
+)
 
 argForms : Int -> Int -> [Form]
-argForms i n = if i < n then Form.Arg i :: argForms (i + 1) n else []
+argForms i n =
+	if i < n then
+		Form.Arg i :: argForms (i + 1) n
+	else
+		[]
 
 bindForm : Bind -> Form
 bindForm match
 	Bind.Slot s => Form.Arg s
 	Bind.Global g => Form.Global g
 	Bind.Closure g forms => closure g forms
-	Bind.Self g n => if n < 1 then Form.Global g else Form.Call (Form.Global g) (argForms 0 n)
+	Bind.Self g n =>
+		if n < 1 then
+			Form.Global g
+		else
+			Form.Call (Form.Global g) (argForms 0 n)
 
 closure : Int -> [Form] -> Form
-closure d forms = if forms is [] then Form.Global d else Form.Call (Form.Global d) forms
+closure d forms =
+	if forms is [] then
+		Form.Global d
+	else
+		Form.Call (Form.Global d) forms
 
 capturedForms : Env -> [Int] -> [Form]
 capturedForms env caps = list.map (\i -> bindForm (variable env i)) caps
@@ -140,17 +158,29 @@ passed env slot match
 	[] => env
 	i :: more =>
 		let binds = map.put env.binds (env.depth - 1 - i) (Bind.Slot slot)
-		passed ({ env with
-			binds,
-		}) (slot + 1) more
+		(passed
+			{ env with
+				binds,
+			}
+			(slot + 1)
+			more
+		)
 
 ; The parameters of a function, the last innermost, in the slots after what it captures.
 parameters : Env -> Int -> Int -> Env
-parameters env slot end = if slot < end then parameters (bind env (Bind.Slot slot)) (slot + 1) end else env
+parameters env slot end =
+	if slot < end then
+		parameters (bind env (Bind.Slot slot)) (slot + 1) end
+	else
+		env
 
 ; The members of a mutual group are definitions numbered from d. Their names are bound in front of an environment, the last member innermost.
 bindGroup : Int -> Int -> Int -> (Int -> Bind) -> Env -> Env
-bindGroup k m d of env = if k < m then bindGroup (k + 1) m d of (bind env (of (d + k))) else env
+bindGroup k m d of env =
+	if k < m then
+		bindGroup (k + 1) m d of (bind env (of (d + k)))
+	else
+		env
 
 lambdas : code.Code -> Int
 lambdas match
@@ -207,18 +237,26 @@ expression c scope st =
 		code.Code.Prim op args =>
 			let forms = expressions scope @st args
 			(Form.Prim op forms, st)
-		code.Code.Mark at marked => expression marked ({ scope with
-			line = at,
-		}) st
+		code.Code.Mark at marked => (expression
+			marked
+			{ scope with
+				line = at,
+			}
+			st
+		)
 		code.Code.Mutual members body =>
 			let caps = groupCaptures members scope.env
 			let (d, _) = st
 			group members scope.env caps scope.line @st
 			let forms = capturedForms scope.env caps
 			let env = bindGroup 0 (list.length members) d (\i -> Bind.Closure i forms) scope.env
-			expression body ({ scope with
-				env,
-			}) st
+			(expression
+				body
+				{ scope with
+					env,
+				}
+				st
+			)
 		code.Code.Make items =>
 			let forms = expressions scope @st items
 			(Form.Make forms, st)
@@ -311,9 +349,13 @@ letIn body x scope st =
 	match globalOf value
 		Some g =>
 			let env = bind scope.env (Bind.Global g)
-			expression body ({ scope with
-				env,
-			}) st
+			(expression
+				body
+				{ scope with
+					env,
+				}
+				st
+			)
 		None =>
 			let form = expression body (slotted scope) @st
 			(Form.Let value form, st)
@@ -327,11 +369,15 @@ applyIt f x scope st =
 ; The expression of a definition's value: a definition of its own unless it is one already.
 asGlobal : code.Code -> Env -> St -> (Int, St)
 asGlobal c env st =
-	let form = expression c (Scope {
-		env,
-		next = 0,
-		line = 0,
-	}) @st
+	let form = (expression
+		c
+		Scope {
+			env,
+			next = 0,
+			line = 0,
+		}
+		@st
+	)
 	match globalOf form
 		Some g => (g, st)
 		None =>

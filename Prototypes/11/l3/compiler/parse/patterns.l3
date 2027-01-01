@@ -1,7 +1,7 @@
 ; Patterns, of arms, parameters and lets.
 use ast
-use list
 use check/rewrite
+use list
 use parse/braces
 use parse/stream
 use token as tok

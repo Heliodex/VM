@@ -1,17 +1,17 @@
 ; The checker of L3, the third stage of the compiler. The input is the files of a program, each after those it uses, the prelude first; the file that was compiled is last. The output is Ok of the checked program, with names resolved and types gone, or Err of the first mistake.
 use ast
 use check/builtins
-use core
 use check/cycles
 use check/definitions
 use check/env
+use check/properties
 use check/prune
+use check/ty
+use check/typedecls
+use check/unused
+use core
 use list
 use map
-use check/properties
-use check/typedecls
-use check/ty
-use check/unused
 
 ; The files that a file uses, by the prefix each is used as.
 uses : env.Ctx -> Map Str Str -> [ast.Decl] -> Result (Map Str Str) Str
@@ -25,7 +25,7 @@ uses ctx found match
 	_ :: more => uses ctx found more
 
 unit : env.Env -> ast.Unit -> Int -> Bool -> Result env.Env Str
-unit environment (ast.Unit { path, decls = ds }) file last =
+unit environment ast.Unit { path, decls = ds } file last =
 	let start = env.Ctx {
 		env = environment,
 		mod = path,
@@ -38,22 +38,31 @@ unit environment (ast.Unit { path, decls = ds }) file last =
 		report = map.empty,
 	}
 	let prefixes = uses start map.empty ds ?
-	let declared = typedecls.declare { start with
-		uses = prefixes,
-	} ds ?
+	let declared = (typedecls.declare
+		{ start with
+			uses = prefixes,
+		}
+		ds
+	)?
 	let aliased = typedecls.aliases declared ds ?
 	let typed = typedecls.types aliased ds ?
 	let built = builtins.add typed.env path
-	let fixed = definitions.constants { typed with
-		env = built,
-	} last ds ?
+	let fixed = (definitions.constants
+		{ typed with
+			env = built,
+		}
+		last
+		ds
+	)?
 	let signed = definitions.signatures fixed built.count last map.empty ds ?
 	let codes = definitions.definitions signed [] ds ?
 	let tests = properties.tests signed built.tests ds ?
 	let added = list.fold (\after (code, line) -> builtins.addCore after code line) signed.env codes
-	Ok ({ added with
-		tests,
-	})
+	(Ok
+		({ added with
+			tests,
+		})
+	)
 
 units : env.Env -> Int -> [ast.Unit] -> Result env.Env Str
 units environment file match
@@ -71,9 +80,11 @@ check all =
 	let props = list.reverse (list.map (\(_, prop) -> prop) environment.tests)
 	cycles.check files ?
 	unused.check files (list.map (\(code, _) -> code) environment.cores ++ codes) props ?
-	Ok (core.Checked {
-		cores = list.reverse environment.cores,
-		main = environment.main,
-		tests = codes,
-		props,
-	})
+	(Ok
+		core.Checked {
+			cores = list.reverse environment.cores,
+			main = environment.main,
+			tests = codes,
+			props,
+		}
+	)

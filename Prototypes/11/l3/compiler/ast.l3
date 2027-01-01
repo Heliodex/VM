@@ -1,5 +1,4 @@
 ; The syntax the parser gives, and what more than one stage asks of it. The Go code reads some of these by the places of the constructors, of their values and of the fields of records (../../fast/compile.go, boot.go). A position is line * 100000 + column.
-
 use list
 
 pub(all) type Syn =

@@ -1,14 +1,17 @@
 ; The island, what lies on it, and who is on it.
+use game/rng
 use int
 use list
 use map
 use option
-use game/rng
 use str
 
 pub const width = 12
+
 pub const height = 8
+
 pub const tidePeriod = 8
+
 pub const beaconWood = 4
 
 ; row first, so that keys sort in reading order
@@ -17,11 +20,11 @@ pub(all) type Pos = {
 	x : Int,
 }
 
-pub(all) type Tile = | Sea | Sand | Grass | Rock | Stall
+pub(all) type Tile = Sea | Sand | Grass | Rock | Stall
 
-pub(all) type Item = | Wood | Shell | Fish | Rope
+pub(all) type Item = Wood | Shell | Fish | Rope
 
-pub(all) type Kind = | Crab | Gull | Otter
+pub(all) type Kind = Crab | Gull | Otter
 
 pub(all) type Creature = {
 	name : Str,
@@ -139,10 +142,15 @@ takeOne item bag =
 
 test for items : [Int]
 	let bag = list.fold (\b i -> add (itemOf i) b) map.empty items
-	list.fold (\total e ->
-		let (_, n) = e
-		total + int.value n
-	) 0 (map.entries bag) == list.length items
+	(list.fold
+		(\total e ->
+			let (_, n) = e
+			total + int.value n
+		)
+		0
+		(map.entries bag)
+	)
+		== list.length items
 
 test for items : [Int], i : Int
 	let bag = list.fold (\b j -> add (itemOf j) b) map.empty items
@@ -172,7 +180,7 @@ setPile p items world = { world with
 pub near : Pos -> Pos -> Bool
 near a b = int.abs (a.x - b.x) + int.abs (a.y - b.y) <= 1
 
-pub(all) type Dir = | North | South | East | West
+pub(all) type Dir = North | South | East | West
 
 pub step : Dir -> Pos -> Pos
 step dir p =

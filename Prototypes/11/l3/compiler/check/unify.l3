@@ -1,12 +1,12 @@
 ; Unification and the classes a type must have. An unknown remembers the classes asked of it, and they are asked of what it is bound to.
-use core
 use check/env
+use check/state
+use check/ty
+use core
 use list
 use map
 use option
-use check/state
 use str
-use check/ty
 
 why : Str -> Str -> Str
 why class what =
@@ -50,19 +50,26 @@ need ctx st t class seen =
 		; Sign is int.value's alone: no signature can write it.
 		core.T.Named name _
 			if class == "Sign" =>
-				if ty.isSign name then Ok st else Err `int.value takes a NonZero, a Natural or a Positive, not {state.render st t False}`
+				if ty.isSign name then
+					Ok st
+				else
+					Err `int.value takes a NonZero, a Natural or a Positive, not {state.render st t False}`
 			if ty.isNumber name or name == "Str" => Ok st
 		core.T.Named (("'" .. variable) as name) _ =>
 			let have = option.or_else [] (map.get ctx.rigid name)
-			if list.contains class have or (class == "Eq" and list.contains "Key" have) then
+			if list.contains class have or class == "Eq" and list.contains "Key" have then
 				Ok st
 			else
 				Err `this needs {class} {variable} in the signature`
 		core.T.Named name _ if class == "Ord" or name == "->" => refused st t class
 		core.T.Named ("Bool" | "~") _ => Ok st
-		core.T.Named "Map" args => if class == "Key" then refused st t class else needAll ctx st class seen args
+		core.T.Named "Map" args =>
+			if class == "Key" then
+				refused st t class
+			else
+				needAll ctx st class seen args
 		core.T.Named name args
-			if (name is "list" | "tup") or list.contains name seen => needAll ctx st class seen args
+			if name is "list" | "tup" or list.contains name seen => needAll ctx st class seen args
 			else => needAll ctx st class (name :: seen) (fieldTypes args (env.typeAt ctx name))
 
 needAll : env.Ctx -> state.St -> Str -> [Str] -> [core.T] -> Result state.St Str
@@ -99,10 +106,18 @@ unify ctx st first second =
 	let a = state.prune st first
 	let b = state.prune st second
 	match (a, b)
-		(core.T.Var x, core.T.Var y) => if x == y then Ok st else bindTo ctx st x b
+		(core.T.Var x, core.T.Var y) =>
+			if x == y then
+				Ok st
+			else
+				bindTo ctx st x b
 		(core.T.Var x, _) => bindTo ctx st x b
 		(_, core.T.Var y) => bindTo ctx st y a
-		(core.T.Named p args, core.T.Named q others) => if p == q then unifyAll ctx st args others else Err ""
+		(core.T.Named p args, core.T.Named q others) =>
+			if p == q then
+				unifyAll ctx st args others
+			else
+				Err ""
 
 unifyAll : env.Ctx -> state.St -> [core.T] -> [core.T] -> Result state.St Str
 unifyAll ctx st xs ys =
@@ -124,7 +139,11 @@ emptyList st a b =
 pub numberName : state.St -> core.T -> Str
 numberName st t =
 	match state.prune st t
-		core.T.Named name _ => if ty.isNumber name then name else ""
+		core.T.Named name _ =>
+			if ty.isNumber name then
+				name
+			else
+				""
 		core.T.Var _ => ""
 
 ; Whether t is known to be Str.
@@ -186,7 +205,11 @@ require ctx st pos t class = env.at ctx pos (need ctx st t class [])
 classesFor : Str -> [(Str, Str)] -> [Str]
 classesFor name match
 	[] => []
-	(var, class) :: more => if var == name then class :: classesFor name more else classesFor name more
+	(var, class) :: more =>
+		if var == name then
+			class :: classesFor name more
+		else
+			classesFor name more
 
 freshVars : env.Ctx -> state.St -> [(Str, Str)] -> Map Str core.T -> [Str] -> Result (Map Str core.T, state.St) Str
 freshVars ctx st constraints found match

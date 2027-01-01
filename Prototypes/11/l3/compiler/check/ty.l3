@@ -94,7 +94,10 @@ varsIn found match
 	core.T.Var _ => found
 	core.T.Named name args =>
 		if isRigid name then
-			if list.contains name found then found else name :: found
+			if list.contains name found then
+				found
+			else
+				name :: found
 		else
 			list.fold varsIn found args
 

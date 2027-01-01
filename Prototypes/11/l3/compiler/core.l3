@@ -1,5 +1,4 @@
 ; What the checker gives the lowering: the checked program, with names resolved and types gone, and, for the properties, the types their values are made from. The property runner reads the types of the properties by the places of their constructors, values and fields (../../fast/property.go).
-
 use list
 
 ; A type, as the checker has it: an unknown, or a name and what it is given.
@@ -116,6 +115,6 @@ hasTry match
 	Core.Try _ => True
 	Core.Let _ a b => hasTry a or hasTry b
 	Core.If a b c => hasTry a or hasTry b or hasTry c
-	Core.Match value branches => hasTry value or list.any (\(CArm { guard, body }) -> list.any condTries guard or hasTry body) branches
+	Core.Match value branches => hasTry value or list.any (\CArm { guard, body } -> list.any condTries guard or hasTry body) branches
 	Core.When conds yes no => list.any condTries conds or hasTry yes or hasTry no
 	e => list.any hasTry (children e)

@@ -20,13 +20,15 @@ type Side = {
 side : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> Result (Side, state.St) Str
 side infer ctx st e otherwise =
 	match e
-		ast.Expr.Int n _ => Ok (
-			Side {
-				written = Some n,
-				name = "Int",
-				code = core.Core.Int n,
-			},
-			st,
+		ast.Expr.Int n _ => (Ok
+			(
+				Side {
+					written = Some n,
+					name = "Int",
+					code = core.Core.Int n,
+				},
+				st,
+			)
 		)
 		_ =>
 			let (u, fresh) = state.fresh st
@@ -34,35 +36,45 @@ side infer ctx st e otherwise =
 			match state.prune after u
 				core.T.Var v =>
 					match unify.unify ctx after (core.T.Var v) otherwise
-						Ok bound => Ok (
-							Side {
-								written = None,
-								name = unify.numberName bound otherwise,
-								code = c,
-							},
-							bound,
+						Ok bound => (Ok
+							(
+								Side {
+									written = None,
+									name = unify.numberName bound otherwise,
+									code = c,
+								},
+								bound,
+							)
 						)
 						; What the unknown must also be is what a number is not: checking it as an Int says so where it is.
 						Err _ => asInt infer ctx st e
-				core.T.Named name _ => if ty.isNumber name then Ok (
-					Side {
-						written = None,
-						name,
-						code = c,
-					},
-					after,
-				) else asInt infer ctx st e
+				core.T.Named name _ =>
+					if ty.isNumber name then
+						(Ok
+							(
+								Side {
+									written = None,
+									name,
+									code = c,
+								},
+								after,
+							)
+						)
+					else
+						asInt infer ctx st e
 
 asInt : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> Result (Side, state.St) Str
 asInt infer ctx st e =
 	let c = infer ctx @st e ty.tInt ?
-	Ok (
-		Side {
-			written = None,
-			name = "Int",
-			code = c,
-		},
-		st,
+	(Ok
+		(
+			Side {
+				written = None,
+				name = "Int",
+				code = c,
+			},
+			st,
+		)
 	)
 
 pub arithmetic : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, ast.Expr) -> Int -> core.T -> inferred.Inferred
@@ -75,10 +87,10 @@ arithmetic infer ctx st op operands pos want =
 	let left = side infer ctx @st a ty.tInt ?
 	let right = side infer ctx @st b (if dividing then core.T.Named "NonZero" [] else ty.tInt) ?
 	; Whether a number written out may be of a sign type: a sign type is wanted, or is what the other side is. A divisor does not ask it of what it divides.
-	let called = ty.isSign wanted or (signed left and op != "neg") or (signed right and not dividing)
+	let called = ty.isSign wanted or signed left and op != "neg" or signed right and not dividing
 	divisible ctx op b right pos ?
 	let lefts = if op == "neg" then negatable left called else choices left called
-	let rights = if dividing then divisors right called else (if op == "neg" then choices right (called or signed right) else choices right called)
+	let rights = if dividing then divisors right called else if op == "neg" then choices right (called or signed right) else choices right called
 	let found = results op lefts rights
 	match found
 		[] =>
@@ -89,7 +101,7 @@ arithmetic infer ctx st op operands pos want =
 			Ok (core.Core.Prim (codeOf op) [left.code, right.code], st)
 
 signed : Side -> Bool
-signed (Side { written, name }) = written is None and ty.isSign name
+signed Side { written, name } = written is None and ty.isSign name
 
 ; The 0 that a negation is taken from is of no account.
 negatable : Side -> Bool -> [Str]
@@ -97,7 +109,7 @@ negatable _ _ = ["0"]
 
 ; The types a number written out may be taken as, the most telling first.
 choices : Side -> Bool -> [Str]
-choices (Side { written, name }) called =
+choices Side { written, name } called =
 	match written
 		None => [name]
 		Some n =>
@@ -112,13 +124,19 @@ choices (Side { written, name }) called =
 
 ; A divisor that is written out is never of type Int. Where no sign type is asked for, it is taken so that the result is an Int.
 divisors : Side -> Bool -> [Str]
-divisors (Side { written, name }) called =
+divisors Side { written, name } called =
 	match written
 		None => [name]
-		Some n => if n < 0 then ["NonZero"] else if called then ["Positive", "NonZero"] else ["NonZero", "Positive"]
+		Some n =>
+			if n < 0 then
+				["NonZero"]
+			else if called then
+				["Positive", "NonZero"]
+			else
+				["NonZero", "Positive"]
 
 divisible : env.Ctx -> Str -> ast.Expr -> Side -> Int -> Result ~ Str
-divisible ctx op e (Side { written, name }) pos =
+divisible ctx op e Side { written, name } pos =
 	if op is "/" | "%" then
 		let at =
 			match e

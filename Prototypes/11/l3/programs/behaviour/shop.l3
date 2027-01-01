@@ -1,9 +1,9 @@
 ; A program of three files: records, an opaque type, an alias and a file used under another name.
 use io
 use list
-use str
 use shop/money
 use shop/stock as st
+use str
 
 pub(all) type Line = {
 	name : Str,
@@ -17,19 +17,21 @@ read line =
 	match str.split " " line
 		[name, count, price] =>
 			match (str.parse_int count, str.parse_int price)
-				(Ok n, Ok p) => Some (Line {
-					name,
-					count = n,
-					price = money.cents p,
-				})
+				(Ok n, Ok p) => (Some
+					Line {
+						name,
+						count = n,
+						price = money.cents p,
+					}
+				)
 				_ => None
 		_ => None
 
 total : [Line] -> money.Money
-total lines = list.fold (\sum (Line { count, price }) -> money.add sum (money.times count price)) money.zero lines
+total lines = list.fold (\sum Line { count, price } -> money.add sum (money.times count price)) money.zero lines
 
 stocked : [Line] -> st.Stock
-stocked lines = list.fold (\s (Line { name, count }) -> st.add name count s) st.empty lines
+stocked lines = list.fold (\s Line { name, count } -> st.add name count s) st.empty lines
 
 report : [Line] -> Str
 report lines =
@@ -46,35 +48,56 @@ apple = Line {
 
 test read "apple 3 25" == Some apple
 test read "apple three 25" == None and read "apple" == None
-test { apple with
-	count = 4,
-}.count == 4 and apple.count == 3
-test { apple with
-	count = 1,
-	name = "pear",
-} == Line {
-	price = money.cents 25,
-	name = "pear",
-	count = 1,
-}
+
+test
+	{ apple with
+		count = 4,
+	}.count
+		== 4
+		and apple.count == 3
+
+test
+	{ apple with
+		count = 1,
+		name = "pear",
+	}
+		== Line {
+			price = money.cents 25,
+			name = "pear",
+			count = 1,
+		}
+
 test (let_punned "kiwi" 2).name == "kiwi" and (let_punned "kiwi" 2).count == 2
 test money.show (total [apple, apple]) == "1.50"
 test money.show money.zero == "0.00" and money.show (money.cents 5) == "0.05"
 test st.count "apple" (stocked [apple, apple]) == 6 and st.count "fig" st.empty == 0
-test st.origin == st.Place {
-	x = 0,
-	y = 0,
-}
-test (st.shift 2 st.origin).x == 2 and { st.origin with
-	y = 7,
-} == st.Place {
-	x = 0,
-	y = 7,
-}
-test px (st.Place {
-	x = 4,
-	y = 5,
-}) == 9
+
+test
+	st.origin
+		== st.Place {
+			x = 0,
+			y = 0,
+		}
+
+test
+	(st.shift 2 st.origin).x == 2
+		and { st.origin with
+			y = 7,
+		}
+			== st.Place {
+				x = 0,
+				y = 7,
+			}
+
+test
+	(px
+		st.Place {
+			x = 4,
+			y = 5,
+		}
+	)
+		== 9
+
 test st.Level.Full 3 != st.Level.Out and label (st.Level.Full 3) == "3" and label st.Level.Out == "-"
 
 let_punned : Str -> Int -> Line
@@ -87,7 +110,7 @@ let_punned name count =
 	}
 
 px : st.Place -> Int
-px (st.Place { x, y }) = x + y
+px st.Place { x, y } = x + y
 
 label : st.Level -> Str
 label match

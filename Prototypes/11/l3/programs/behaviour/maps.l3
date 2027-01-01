@@ -26,31 +26,45 @@ test ordered [(2, "a"), (1, "b"), (1, "a")] == [(1, "a"), (1, "b"), (2, "a")]
 test ordered [[2], [1, 2], [], [1]] == [[], [1], [1, 2], [2]]
 test ordered [Colour.Blue, Colour.Red, Colour.Green, Colour.Red] == [Colour.Red, Colour.Green, Colour.Blue]
 test ordered [~, ~] == [~]
-test ordered [
-	Id {
-		group = 2,
-		name = "a",
-	},
-	Id {
-		group = 1,
-		name = "z",
-	},
-] == [
-	Id {
-		group = 1,
-		name = "z",
-	},
-	Id {
-		group = 2,
-		name = "a",
-	},
-]
-test list.map (\(Id { group, name }) -> (group, name)) (ordered [
-	Id {
-		group = 2,
-		name = "a",
-	},
-]) == [(2, "a")]
+
+test
+	(ordered
+		[
+			Id {
+				group = 2,
+				name = "a",
+			},
+			Id {
+				group = 1,
+				name = "z",
+			},
+		]
+	)
+		== [
+			Id {
+				group = 1,
+				name = "z",
+			},
+			Id {
+				group = 2,
+				name = "a",
+			},
+		]
+
+test
+	(list.map
+		(\Id { group, name } -> (group, name))
+		(ordered
+			[
+				Id {
+					group = 2,
+					name = "a",
+				},
+			]
+		)
+	)
+		== [(2, "a")]
+
 test map.entries (map.put (map.put map.empty 1 "a") 1 "b") == [(1, "b")]
 test map.get (map.put map.empty "k" 1) "k" == Some 1 and map.get (map.put map.empty "k" 1) "K" == None
 
@@ -65,7 +79,11 @@ test persists 7 == (Some 1, Some 2)
 test from [1, 2, 3] == from [3, 2, 1] and from [1] != from [2]
 
 squares : Int -> Map Int Int -> Map Int Int
-squares n m = if n == 0 then m else squares (n - 1) (map.put m n (n * n))
+squares n m =
+	if n == 0 then
+		m
+	else
+		squares (n - 1) (map.put m n (n * n))
 
 test map.get (squares 2000 map.empty) 1999 == Some 3996001
 test list.take 3 (map.entries (squares 2000 map.empty)) == [(1, 1), (2, 4), (3, 9)]
@@ -81,6 +99,7 @@ answer text =
 
 test map.has (map.put map.empty "k" 1) "k" and not (map.has (map.put map.empty "k" 1) "K")
 test not (map.has map.empty 0)
+
 ; A key that was given no value is there all the same when its value is None.
 test map.has (map.put map.empty 1 None) 1
 

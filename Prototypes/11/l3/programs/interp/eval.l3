@@ -1,11 +1,11 @@
 ; The evaluator. What the program printed and how long it has run are passed along as St.
+use int
 use interp/ast
 use interp/builtins
-use int
+use interp/value as v
 use list
 use map
 use result
-use interp/value as v
 
 alias Env = Map Str v.Value
 
@@ -24,6 +24,7 @@ type St = {
 alias Done a = Result (a, St) ast.Error
 
 const maxDepth = 5000
+
 const maxSteps = 2000000
 
 ; What is kept from one run to the next: the top-level fns, which all see one another, and the names bound so far.
@@ -46,7 +47,7 @@ run stmts =
 
 ; Runs more statements after those of the session. With the value comes the session after them; after an error the one before them still holds.
 pub turn : Session -> [ast.Stmt] -> ([Str], Result (v.Value, Session) ast.Error)
-turn (Session { globals, names }) stmts =
+turn Session { globals, names } stmts =
 	let ctx = Ctx {
 		globals = globalsOf globals stmts,
 		depth = 0,
@@ -58,12 +59,14 @@ turn (Session { globals, names }) stmts =
 	match top ctx names (v.Value.ListOf []) start stmts
 		Ok (x, env, st) => (
 			list.reverse st.out,
-			Ok (
-				x,
-				Session {
-					globals = ctx.globals,
-					names = env,
-				},
+			(Ok
+				(
+					x,
+					Session {
+						globals = ctx.globals,
+						names = env,
+					},
+				)
 			),
 		)
 		Err e => ([], Err e)
@@ -118,7 +121,7 @@ eval ctx env st match
 	ast.Expr.Unary pos op e =>
 		let x = eval ctx env @st e ?
 		match (op, x)
-			("-", v.Value.Num n) => Ok (v.Value.Num (-n), st)
+			("-", v.Value.Num n) => Ok (v.Value.Num -n, st)
 			("not", v.Value.Flag b) => Ok (v.Value.Flag (not b), st)
 			_ => ast.failAt pos `cannot apply {op} to a {v.typeName x}`
 	ast.Expr.Binary pos (("and" | "or") as op) left right =>
@@ -223,11 +226,13 @@ bind pos env params args =
 builtin : Ctx -> ast.Pos -> Str -> [v.Value] -> St -> Done v.Value
 builtin ctx pos name args st =
 	match (name, args)
-		("print", [x]) => Ok (
-			x,
-			{ st with
-				out = v.show x :: st.out,
-			},
+		("print", [x]) => (Ok
+			(
+				x,
+				{ st with
+					out = v.show x :: st.out,
+				},
+			)
 		)
 		("map", [f, v.Value.ListOf items]) =>
 			let ys = mapValues ctx pos f [] @st items ?

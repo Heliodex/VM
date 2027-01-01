@@ -49,7 +49,11 @@ coverOf match
 	core.CPat.Tag tag siblings args => Cover.Headed (Head.Con tag) args (ctorHeads siblings)
 
 textCover : Str -> Cover
-textCover s = if s == "" then Cover.Headed (Head.Con 0) [] strHeads else prefixCover s (core.CPat.Text "")
+textCover s =
+	if s == "" then
+		Cover.Headed (Head.Con 0) [] strHeads
+	else
+		prefixCover s (core.CPat.Text "")
 
 prefixCover : Str -> core.CPat -> Cover
 prefixCover s after =
@@ -58,7 +62,11 @@ prefixCover s after =
 		c :. more => Cover.Headed (Head.Con 1) [core.CPat.Num c, if more == "" then after else core.CPat.Prefix more after] strHeads
 
 wilds : Int -> [core.CPat] -> [core.CPat]
-wilds n rest = if n < 1 then rest else core.CPat.Any :: wilds (n - 1) rest
+wilds n rest =
+	if n < 1 then
+		rest
+	else
+		core.CPat.Any :: wilds (n - 1) rest
 
 front : [core.CPat] -> core.CPat
 front match
@@ -76,7 +84,11 @@ specialRow p rest head n found =
 	match coverOf p
 		Cover.Wild => wilds n rest :: found
 		Cover.Alts alts => list.fold (\acc alt -> specialRow alt rest head n acc) found alts
-		Cover.Headed h args _ => if covers h head then (args ++ rest) :: found else found
+		Cover.Headed h args _ =>
+			if covers h head then
+				(args ++ rest) :: found
+			else
+				found
 
 ; Whether a row with this head matches what has the other.
 covers : Head -> Head -> Bool
@@ -178,13 +190,21 @@ witness name match
 			`({name} {str.join " " args})`
 
 blanks : Int -> [Str]
-blanks n = if n < 1 then [] else "_" :: blanks (n - 1)
+blanks n =
+	if n < 1 then
+		[]
+	else
+		"_" :: blanks (n - 1)
 
 ; The first head the rows do not have, or _ when they have none.
 absent : [Head] -> [(Int, Int, Str)] -> Str
 absent heads match
 	[] => "_"
-	(id, arity, name) :: more => if list.contains (Head.Con id) heads then absent heads more else witness name (blanks arity)
+	(id, arity, name) :: more =>
+		if list.contains (Head.Con id) heads then
+			absent heads more
+		else
+			witness name (blanks arity)
 
 ; A value no row matches, written as n patterns, or None when there is none.
 pub missing : [[core.CPat]] -> Int -> Option [Str]
@@ -218,7 +238,10 @@ asNumbers match
 gap : [[core.CPat]] -> Int -> Option [Str]
 gap rows n =
 	if n < 1 then
-		(if rows is [] then Some [] else None)
+		if rows is [] then
+			Some []
+		else
+			None
 	else
 		let (heads, all) = column [] [] rows
 		if list.contains Head.Succ heads then

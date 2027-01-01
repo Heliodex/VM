@@ -1,6 +1,6 @@
 ; One command per line.
-use str
 use game/world as w
+use str
 
 pub(all) type Command =
 	| Go w.Dir
@@ -44,8 +44,9 @@ test parse "drop wood" == Ok (Command.Drop w.Item.Wood)
 test parse "dance" == Err "unknown command: dance"
 
 test for n : Int
-	let item = match n % 3
-		0 => w.Item.Wood
-		1 => w.Item.Shell
-		_ => w.Item.Fish
+	let item =
+		match n % 3
+			0 => w.Item.Wood
+			1 => w.Item.Shell
+			_ => w.Item.Fish
 	parse `sell {w.itemName item}` == Ok (Command.Sell item)

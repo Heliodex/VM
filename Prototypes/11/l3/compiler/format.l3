@@ -87,13 +87,13 @@ arranged found trailing =
 		else if rest is [] then
 			first
 		else
-			first ++ ("" :: rest)
+			first ++ "" :: rest
 	if trailing is [] then
 		upper
 	else if upper is [] then
 		trailing
 	else
-		upper ++ ("" :: trailing)
+		upper ++ "" :: trailing
 
 pub format : Str -> Result Str Str
 format source =

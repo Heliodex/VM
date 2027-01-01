@@ -52,7 +52,7 @@ ops = [
 	},
 ]
 
-test list.map (\(Op { run }) -> run 3) ops == [4, -3, 9]
+test list.map (\Op { run } -> run 3) ops == [4, -3, 9]
 
 ; A lambda sees the names around it, as they were when it was made.
 captures : Int -> [Int]
@@ -87,10 +87,18 @@ offset = 7
 test total == 28
 
 isEven : Int -> Bool
-isEven n = if n == 0 then True else isOdd (n - 1)
+isEven n =
+	if n == 0 then
+		True
+	else
+		isOdd (n - 1)
 
 isOdd : Int -> Bool
-isOdd n = if n == 0 then False else isEven (n - 1)
+isOdd n =
+	if n == 0 then
+		False
+	else
+		isEven (n - 1)
 
 test isEven 100000 and not (isEven 100001)
 
@@ -120,7 +128,11 @@ test tries 200000 0 == Some 200000
 
 ; Not a tail call: the run nests as deep as the number.
 deep : Int -> Int
-deep n = if n == 0 then 0 else 1 + deep (n - 1)
+deep n =
+	if n == 0 then
+		0
+	else
+		1 + deep (n - 1)
 
 test deep 10000 == 10000
 
@@ -133,7 +145,7 @@ test not (False and forever 0) and (True or forever 0)
 answer : Str -> Str
 answer text =
 	let n = option.or_else 0 (number text)
-	str.join " " (list.map (\(Op { name, run }) -> name .. "=" .. str.show_int (run n)) ops)
+	str.join " " (list.map (\Op { name, run } -> name .. "=" .. str.show_int (run n)) ops)
 
 number : Str -> Option Int
 number s =

@@ -1,6 +1,6 @@
 ; Inline Markdown to HTML: code spans, strong, emphasis, links and backslash escapes.
-use markdown/escape as esc
 use list
+use markdown/escape as esc
 use option
 use str
 
@@ -133,4 +133,7 @@ test render "[no link] `open **open" == "[no link] `open **open"
 ; Text with nothing special in it comes through unchanged.
 test for n : Int, s : Str
 	let t = `x{str.show_int n}{s}`
-	if list.any (\c -> punct c) (str.chars t) then True else render t == t
+	if list.any (\c -> punct c) (str.chars t) then
+		True
+	else
+		render t == t

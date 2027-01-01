@@ -1,27 +1,42 @@
 ; What the creatures do at the end of each turn.
+use game/rng
+use game/world as w
 use int
 use list
 use map
 use option
-use game/rng
 use str
-use game/world as w
 
 ; The starting creatures.
 pub cast : [w.Creature]
 cast = [
-	made "Pinch" w.Kind.Crab (w.Pos {
-		x = 5,
-		y = 4,
-	}) 3,
-	made "Squall" w.Kind.Gull (w.Pos {
-		x = 8,
-		y = 2,
-	}) 2,
-	made "Moss" w.Kind.Otter (w.Pos {
-		x = 3,
-		y = 5,
-	}) 4,
+	(made
+		"Pinch"
+		w.Kind.Crab
+		w.Pos {
+			x = 5,
+			y = 4,
+		}
+		3
+	),
+	(made
+		"Squall"
+		w.Kind.Gull
+		w.Pos {
+			x = 8,
+			y = 2,
+		}
+		2
+	),
+	(made
+		"Moss"
+		w.Kind.Otter
+		w.Pos {
+			x = 3,
+			y = 5,
+		}
+		4
+	),
 ]
 
 made : Str -> w.Kind -> w.Pos -> Natural -> w.Creature
@@ -121,13 +136,17 @@ gull c world =
 					let c2 = { c with
 						at = towards c.at target,
 					}
-					if c2.at == target then snatch c2 world else (c2, world)
+					if c2.at == target then
+						snatch c2 world
+					else
+						(c2, world)
 
 ; The first of the closest piles that has a shell, which gulls like.
 nearestPile : w.Pos -> w.World -> Option w.Pos
 nearestPile from world =
-	let shiny = map.entries world.ground
-		|> list.filter_map (\(p, items) -> if list.contains w.Item.Shell items then Some p else None)
+	let shiny =
+		map.entries world.ground
+			|> list.filter_map (\(p, items) -> if list.contains w.Item.Shell items then Some p else None)
 	match list.sort_by (\a b -> distance from a < distance from b) shiny
 		[] => None
 		p :: _ => Some p
@@ -184,9 +203,12 @@ otter c world =
 	else if w.near c.at world.player.at and w.takeOne w.Item.Fish world.player.bag is Some bag then
 		(
 			c,
-			w.say `{c.name} steals a fish from your bag.` { world with
-				player.bag = bag,
-			},
+			(w.say
+				`{c.name} steals a fish from your bag.`
+				{ world with
+					player.bag = bag,
+				}
+			),
 		)
 	else
 		wander c world
@@ -203,9 +225,12 @@ fetch c world =
 		let bag = w.add w.Item.Fish world.player.bag
 		(
 			moved,
-			w.say `{c.name} brings you a fish.` { world with
-				player.bag = bag,
-			},
+			(w.say
+				`{c.name} brings you a fish.`
+				{ world with
+					player.bag = bag,
+				}
+			),
 		)
 	else
 		(moved, world)
@@ -222,4 +247,7 @@ test for a : Int, b : Int
 		y = a % 8,
 	}
 	let after = towards from to
-	if from == to then after == to else distance after to == distance from to - 1
+	if from == to then
+		after == to
+	else
+		distance after to == distance from to - 1

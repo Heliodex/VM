@@ -1,13 +1,13 @@
 ; What the player does.
 use game/command
 use game/creatures
+use game/world as w
 use int
 use list
 use option
 use str
-use game/world as w
 
-pub(all) type Outcome = | Turn | Free
+pub(all) type Outcome = Turn | Free
 
 ; Free commands do not let time pass.
 pub perform : command.Command -> w.World -> (Outcome, w.World)
@@ -36,9 +36,12 @@ walk : w.Dir -> w.World -> (Outcome, w.World)
 walk dir world =
 	let p = w.step dir world.player.at
 	if w.dry world.turn p then
-		done `You walk to {creatures.showPos p}.` { world with
-			player.at = p,
-		}
+		(done
+			`You walk to {creatures.showPos p}.`
+			{ world with
+				player.at = p,
+			}
+		)
 	else
 		refuse "You can't go that way." world
 
@@ -50,9 +53,12 @@ take world =
 		item :: rest =>
 			let bag = w.add item world.player.bag
 			w.setPile here rest @world
-			done `You pick up {w.itemName item}.` { world with
-				player.bag = bag,
-			}
+			(done
+				`You pick up {w.itemName item}.`
+				{ world with
+					player.bag = bag,
+				}
+			)
 
 discard : w.Item -> w.World -> (Outcome, w.World)
 discard item world =
@@ -61,9 +67,12 @@ discard item world =
 		Some bag =>
 			let here = world.player.at
 			w.setPile here (item :: w.pile world here) @world
-			done `You drop {w.itemName item}.` { world with
-				player.bag = bag,
-			}
+			(done
+				`You drop {w.itemName item}.`
+				{ world with
+					player.bag = bag,
+				}
+			)
 
 price : w.Item -> Positive
 price match
@@ -84,10 +93,13 @@ sell item world =
 			None => refuse `You have no {w.itemName item}.` world
 			Some bag =>
 				let coins = world.player.coins + int.as_natural (price item)
-				done `You sell {w.itemName item} for {str.show_int (int.value (price item))}.` { world with
-					player.bag = bag,
-					player.coins = coins,
-				}
+				(done
+					`You sell {w.itemName item} for {str.show_int (int.value (price item))}.`
+					{ world with
+						player.bag = bag,
+						player.coins = coins,
+					}
+				)
 
 ; The stall charges one more than it pays.
 buy : w.Item -> w.World -> (Outcome, w.World)
@@ -101,10 +113,13 @@ buy item world =
 			None => refuse "You can't afford it." world
 			Some coins =>
 				let bag = w.add item world.player.bag
-				done `You buy {w.itemName item}.` { world with
-					player.bag = bag,
-					player.coins = coins,
-				}
+				(done
+					`You buy {w.itemName item}.`
+					{ world with
+						player.bag = bag,
+						player.coins = coins,
+					}
+				)
 
 eat : w.World -> (Outcome, w.World)
 eat world =
@@ -112,10 +127,13 @@ eat world =
 		None => refuse "You have nothing to eat." world
 		Some bag =>
 			let less = w.minus world.player.hunger 6
-			done "You eat a fish." { world with
-				player.bag = bag,
-				player.hunger = less,
-			}
+			(done
+				"You eat a fish."
+				{ world with
+					player.bag = bag,
+					player.hunger = less,
+				}
+			)
 
 ; The creature beside the player that is first in the list.
 beside : w.World -> Option w.Creature
@@ -134,13 +152,19 @@ feed world =
 		(_, None) => refuse "You have no fish." world
 		(Some c, Some bag) =>
 			let tamed = c.kind is w.Kind.Otter
-			put { c with
-				friend = tamed,
-			} @world
+			(put
+				{ c with
+					friend = tamed,
+				}
+				@world
+			)
 			let line = if tamed then `{c.name} takes the fish and decides to stay.` else `{c.name} eats the fish.`
-			done line { world with
-				player.bag = bag,
-			}
+			(done
+				line
+				{ world with
+					player.bag = bag,
+				}
+			)
 
 strike : w.World -> (Outcome, w.World)
 strike world =
@@ -148,14 +172,18 @@ strike world =
 		None => refuse "There is nothing to strike." world
 		Some c =>
 			let hp = w.minus c.hp 1
-			put { c with
-				hp,
-				friend = False,
-			} @world
+			(put
+				{ c with
+					hp,
+					friend = False,
+				}
+				@world
+			)
 			if hp == 0 then
-				let loot = match c.carrying
-					Some item => [item, w.Item.Fish]
-					None => [w.Item.Fish]
+				let loot =
+					match c.carrying
+						Some item => [item, w.Item.Fish]
+						None => [w.Item.Fish]
 				w.setPile c.at (loot ++ w.pile world c.at) @world
 				done `{c.name} is beaten.` world
 			else
@@ -174,16 +202,20 @@ build world =
 	else
 		let bag = list.fold (\b _ -> option.or_else b (w.takeOne w.Item.Wood b)) world.player.bag [1, 2, 3, 4]
 		let bag2 = option.or_else bag (w.takeOne w.Item.Rope bag)
-		done "The beacon is lit! A ship turns toward you." { world with
-			beacon = True,
-			player.bag = bag2,
-		}
+		(done
+			"The beacon is lit! A ship turns toward you."
+			{ world with
+				beacon = True,
+				player.bag = bag2,
+			}
+		)
 
 look : w.World -> w.World
 look world =
 	let here = w.pile world world.player.at |> list.map (\i -> w.itemName i)
-	let around = list.filter (\c -> c.hp != 0 and w.near c.at world.player.at) world.creatures
-		|> list.map (\c -> c.name)
+	let around =
+		list.filter (\c -> c.hp != 0 and w.near c.at world.player.at) world.creatures
+			|> list.map (\c -> c.name)
 	let things = if here is [] then "nothing" else str.join ", " here
 	let who = if around is [] then "nobody" else str.join ", " around
 	w.say `Here: {things}. Nearby: {who}.` world

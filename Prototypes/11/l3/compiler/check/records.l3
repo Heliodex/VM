@@ -1,14 +1,14 @@
 ; Fields: reading one, building a record and copying one with changes.
 use ast
-use core
 use check/env
 use check/inferred
-use list
-use map
-use option
 use check/state
 use check/ty
 use check/unify
+use core
+use list
+use map
+use option
 
 ; Whether a file's own type has this key.
 ownType : env.Ctx -> Str -> Bool
@@ -21,7 +21,7 @@ fieldOf ctx rec st rt name pos want =
 		core.T.Var _ => env.errAt ctx pos ("the record whose field this reads must have a known type here: " .. name)
 		core.T.Named k args =>
 			match env.typeAt ctx k
-				Some (env.TInfo { vis, params, def = env.TDef.Rec declared }) =>
+				Some env.TInfo { vis, params, def = env.TDef.Rec declared } =>
 					match env.findField name 0 declared
 						None => env.errAt ctx pos `{ty.short k} has no field {name}`
 						Some _ if not (ownType ctx k) and vis < 2 => env.errAt ctx pos (env.closed (ty.short k))
@@ -65,7 +65,7 @@ changed infer ctx st c inits pos want =
 		core.T.Var _ => env.errAt ctx pos "the record that with copies must have a known type here"
 		core.T.Named k args =>
 			match env.typeAt ctx k
-				Some (env.TInfo { vis, params, def = env.TDef.Rec declared }) =>
+				Some env.TInfo { vis, params, def = env.TDef.Rec declared } =>
 					if not (ownType ctx k) and vis < 2 then
 						env.errAt ctx pos (env.closed (ty.short k))
 					else

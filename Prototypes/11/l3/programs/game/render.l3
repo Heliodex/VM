@@ -1,9 +1,9 @@
 ; The final state, drawn as text.
+use game/world as w
 use int
 use list
 use map
 use str
-use game/world as w
 
 glyph : w.World -> w.Pos -> Str
 glyph world p =
@@ -30,26 +30,41 @@ ground : Natural -> w.Pos -> Str
 ground turn p =
 	match w.tileAt p
 		w.Tile.Sea => "~"
-		w.Tile.Sand => if w.highTide turn then "-" else "."
+		w.Tile.Sand =>
+			if w.highTide turn then
+				"-"
+			else
+				"."
 		w.Tile.Grass => "\""
 		w.Tile.Rock => "^"
 		w.Tile.Stall => "$"
 
 row : w.World -> Int -> Str
-row world y = list.range 0 w.width |> list.map (\x -> glyph world (w.Pos {
-	x,
-	y,
-})) |> str.join ""
+row world y =
+	list.range 0 w.width
+		|> (list.map
+			(\x -> (glyph
+				world
+				w.Pos {
+					x,
+					y,
+				}
+			))
+		)
+		|> str.join ""
 
 pub draw : w.World -> Str
 draw world =
 	let rows = list.map (\y -> row world y) (list.range 0 w.height)
 	let player = world.player
-	let bag = map.entries player.bag
-		|> list.map (\e ->
-			let (item, n) = e
-			`{w.itemName item} x{str.show_int (int.value n)}`
-		)
+	let bag =
+		map.entries player.bag
+			|> (list.map
+				(\e ->
+					let (item, n) = e
+					`{w.itemName item} x{str.show_int (int.value n)}`
+				)
+			)
 	let carried = if bag is [] then "nothing" else str.join ", " bag
 	let tide = if w.highTide world.turn then "high" else "low"
 	let creatures = list.map (\c -> describe c) world.creatures
@@ -73,7 +88,8 @@ describe c =
 			"friendly"
 		else
 			`hp {num c.hp}`
-	let holds = match c.carrying
-		None => ""
-		Some i => `, holding {w.itemName i}`
+	let holds =
+		match c.carrying
+			None => ""
+			Some i => `, holding {w.itemName i}`
 	`{c.name}: {state}{holds}`

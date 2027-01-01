@@ -31,9 +31,10 @@ describe match
 
 unexpected : [lexer.Token] -> Str -> Result a ast.Error
 unexpected tokens wanted =
-	let found = match tokens
-		lexer.Token { tok } :: _ => describe tok
-		[] => "nothing"
+	let found =
+		match tokens
+			lexer.Token { tok } :: _ => describe tok
+			[] => "nothing"
 	ast.failAt (here tokens) `expected {wanted}, found {found}`
 
 ; Whether the next token is this symbol or keyword.
@@ -75,7 +76,7 @@ statement match
 		expect "=" @ts ?
 		let e = expr @ts ?
 		Ok (ast.Stmt.Let n e, ts)
-	lexer.Token { tok = lexer.Tok.Word "fn" } :: (lexer.Token { tok = lexer.Tok.Name n } :: ts) =>
+	lexer.Token { tok = lexer.Tok.Word "fn" } :: lexer.Token { tok = lexer.Tok.Name n } :: ts =>
 		expect "(" @ts ?
 		let params = names @ts ?
 		expect "=" @ts ?

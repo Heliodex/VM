@@ -728,7 +728,7 @@ func strSymbol(load Loader, path, refused string) bool {
 	return ok && strings.Contains(text, ":.") || strings.Contains(refused, ":: is for lists")
 }
 
-// strSymbolAt is whether Prototype 10 refused a line that has a :., in whichever file of the program it is.
+// strSymbolAt is whether Prototype 10 refused a line that has a :., in whichever file of the program it is. load gives the files as Prototype 10 was given them, which may not have their lines where they are now.
 func strSymbolAt(load Loader, refused string) bool {
 	m := refusalPlace.FindStringSubmatch(refused)
 	if m == nil {
@@ -773,7 +773,7 @@ func (s *sameness) compareWith(name string, load Loader, path, argument string, 
 
 		s.apart += len(stopped)
 
-		if was != is && (strSymbol(load, path, b.refused) || strSymbolAt(load, a.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused) || checksApart(b.refused) || unjoinedApart(b.refused) || irrefutableApart(b.refused) || marksApart(a.refused) || groupsApart(load, path, b.refused) || bracketsApart(b.refused) || bodyEndApart(load, path, a.refused) || mainApart(a.refused, b.refused)) {
+		if was != is && (strSymbol(load, path, b.refused) || strSymbolAt(writtenOut(load, s.earlier), a.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused) || checksApart(b.refused) || unjoinedApart(b.refused) || irrefutableApart(b.refused) || marksApart(a.refused) || groupsApart(load, path, b.refused) || bracketsApart(b.refused) || bodyEndApart(load, path, a.refused) || mainApart(a.refused, b.refused)) {
 			s.apart++
 
 			return

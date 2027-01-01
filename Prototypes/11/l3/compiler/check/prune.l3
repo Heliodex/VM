@@ -25,7 +25,7 @@ refs found match
 	ast.Expr.Record _ _ inits _ | ast.Expr.Deeper inits _ => inside found inits
 	ast.Expr.With base inits _ => inside (refs found base) inits
 	ast.Expr.If c a b _ | ast.Expr.Chain c _ a _ b _ _ => refs (refs (refs found c) a) b
-	ast.Expr.Match value arms _ => list.fold (\sofar (ast.Arm { guard, body }) -> refs (list.fold refs sofar guard) body) (refs found value) arms
+	ast.Expr.Match value arms _ => list.fold (\sofar ast.Arm { guard, body } -> refs (list.fold refs sofar guard) body) (refs found value) arms
 	ast.Expr.Int _ _ | ast.Expr.Char _ _ | ast.Expr.Str _ _ | ast.Expr.Ctor _ _ _ | ast.Expr.At _ _ | ast.Expr.End _ | ast.Expr.Pass _ => found
 
 inside : [Ref] -> [(Str, ast.Expr, Int)] -> [Ref]
@@ -34,8 +34,8 @@ inside found inits = list.fold (\sofar (_, value, _) -> refs sofar value) found 
 ; found with what a definition or a test refers to.
 declared : [Ref] -> ast.Decl -> [Ref]
 declared found match
-	ast.Decl.Def (ast.Def { body }) => refs found body
-	ast.Decl.Test (ast.TestDecl { expr }) => refs found expr
+	ast.Decl.Def ast.Def { body } => refs found body
+	ast.Decl.Test ast.TestDecl { expr } => refs found expr
 	_ => found
 
 ; The names of its own file that those in todo lead to, where graph has what each definition refers to.
@@ -51,18 +51,25 @@ reach graph seen match
 ; The declarations of a file but the definitions that neither its tests nor the names asked of it lead to.
 reached : [Ref] -> [ast.Decl] -> [ast.Decl]
 reached asked ds =
-	let graph = list.fold (\found d ->
-		match d
-			ast.Decl.Def (ast.Def { name, body }) => map.put found name (refs [] body)
-			_ => found
-	) map.empty ds
+	let graph = (list.fold
+		(\found d ->
+			match d
+				ast.Decl.Def ast.Def { name, body } => map.put found name (refs [] body)
+				_ => found
+		)
+		map.empty
+		ds
+	)
 	let tested = list.fold (\found d -> if d is ast.Decl.Test _ then declared found d else found) asked ds
 	let seen = reach graph map.empty tested
-	list.filter (\d ->
-		match d
-			ast.Decl.Def (ast.Def { name }) => map.has seen name
-			_ => True
-	) ds
+	(list.filter
+		(\d ->
+			match d
+				ast.Decl.Def ast.Def { name } => map.has seen name
+				_ => True
+		)
+		ds
+	)
 
 prefixes : Map Str Str -> [ast.Decl] -> Map Str Str
 prefixes found match
@@ -79,7 +86,7 @@ ask used wanted (prefix, n) =
 
 ; Whether all of a file is kept: one that is not of the library, the one that was compiled, and the prelude, which code refers to without naming it.
 pub whole : ast.Unit -> Bool -> Bool
-whole (ast.Unit { path, std }) root = root or not std or path == "prelude"
+whole ast.Unit { path, std } root = root or not std or path == "prelude"
 
 ; The files, the last first, each after those that use it, put ahead of done. root: whether the first of them is the file that was compiled.
 pruned : [ast.Unit] -> Bool -> Wanted -> [ast.Unit] -> [ast.Unit]
@@ -94,11 +101,18 @@ pruned done root wanted match
 				reached asked decls
 		let used = prefixes map.empty decls
 		let after = list.fold (\sofar ref -> ask used sofar ref) wanted (list.fold declared [] kept)
-		pruned (ast.Unit {
-			path,
-			std,
-			decls = kept,
-		} :: done) False after more
+		(pruned
+			(ast.Unit {
+				path,
+				std,
+				decls = kept,
+			}
+				:: done
+			)
+			False
+			after
+			more
+		)
 
 pub library : [ast.Unit] -> [ast.Unit]
 library files = pruned [] True map.empty (list.reverse files)

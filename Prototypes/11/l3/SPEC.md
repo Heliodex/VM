@@ -269,6 +269,8 @@ env.at ctx pos (bare t) ?
 
 Indentation is tabs, and no line starts with spaces. Inside `(…)`, `[…]` or `{…}`, line breaks and indentation mean nothing but for what is said below of the brackets themselves, so a long expression is wrapped in brackets. A line that starts with an operator continues the line above.
 
+What follows is what the compiler takes. Of the ways it allows, the formatter writes one: see `FORMAT.md`.
+
 ### Brackets over several lines
 
 A list, a tuple, and the braces of a record pattern's fields are written on one line, or broken with one item to a line. **A record with fields is always broken:** where it is built, `Point { … }`, where it is updated, `{ p with … }`, and where its type is declared, also when it is inside another record, which is then broken as anything is that holds it. A record with no fields, `R {}`, may be on one line. **A record pattern is written on one line.**

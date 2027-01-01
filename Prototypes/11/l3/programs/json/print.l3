@@ -13,10 +13,18 @@ text : Str -> [Int] -> [Int]
 text s rest = backOnto rest (list.reverse (str.chars s))
 
 spaces : Int -> [Int] -> [Int]
-spaces n rest = if n == 0 then rest else spaces (n - 1) (' ' :: rest)
+spaces n rest =
+	if n == 0 then
+		rest
+	else
+		spaces (n - 1) (' ' :: rest)
 
 hexChar : Int -> Int
-hexChar d = if d < 10 then '0' + d else 87 + d
+hexChar d =
+	if d < 10 then
+		'0' + d
+	else
+		87 + d
 
 hex : Int -> Int -> [Int] -> [Int]
 hex c n rest =

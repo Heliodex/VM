@@ -1,9 +1,9 @@
 ; The example of section 8 of the specification.
-use words/char
 use list
 use map
 use option
 use str
+use words/char
 
 add : [Int] -> Map Str Int -> Map Str Int
 add word counts =

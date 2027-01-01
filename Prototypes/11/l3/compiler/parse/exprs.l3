@@ -101,7 +101,7 @@ elseAfter depth match
 		if depth > 1 then
 			elseAfter (depth - 1) more
 		else
-			more is (tok.Tok { kind = tok.Kind.Sym "else" } :: _ | tok.Tok { kind = tok.Kind.NL } :: tok.Tok { kind = tok.Kind.Sym "else" } :: _)
+			more is tok.Tok { kind = tok.Kind.Sym "else" } :: _ | tok.Tok { kind = tok.Kind.NL } :: tok.Tok { kind = tok.Kind.Sym "else" } :: _
 	_ :: more => elseAfter depth more
 	[] => False
 
@@ -247,23 +247,33 @@ arms ts found =
 		tok.Tok { kind = tok.Kind.In } :: more if stream.symbol more is "if" | "else" =>
 			if condition is [] then
 				let (e, rest) = group more at ?
-				armed (ast.Arm {
-					pattern = p,
-					guard = condition,
-					body = e,
-					at,
-				} :: found) rest
+				(armed
+					(ast.Arm {
+						pattern = p,
+						guard = condition,
+						body = e,
+						at,
+					}
+						:: found
+					)
+					rest
+				)
 			else
 				stream.errorAt (stream.position more) "a pattern with a guard has no conditions below it: write the guard there too"
 		_ =>
 			let afterArrow = stream.expect afterGuard "=>" ?
 			let (e, rest) = body afterArrow ?
-			armed (ast.Arm {
-				pattern = p,
-				guard = condition,
-				body = e,
-				at,
-			} :: found) rest
+			(armed
+				(ast.Arm {
+					pattern = p,
+					guard = condition,
+					body = e,
+					at,
+				}
+					:: found
+				)
+				rest
+			)
 
 ; What follows an arm: the arms after it, if there are more.
 armed : [ast.Arm] -> [tok.Tok] -> stream.Parsed [ast.Arm]
@@ -460,10 +470,14 @@ application ts =
 		_ => Ok (e, left)
 
 startsOperand : [tok.Tok] -> Bool
-startsOperand ts =
-	(stream.kind ts is tok.Kind.Int _ | tok.Kind.Char _ | tok.Kind.Str _ | tok.Kind.Name _ | tok.Kind.Upper _
-		| tok.Kind.Sym ("(" | "[" | "{" | "neg" | "~" | "@" | "`")
-	)
+startsOperand ts = (stream.kind ts
+	is tok.Kind.Int _
+	| tok.Kind.Char _
+	| tok.Kind.Str _
+	| tok.Kind.Name _
+	| tok.Kind.Upper _
+	| tok.Kind.Sym ("(" | "[" | "{" | "neg" | "~" | "@" | "`")
+)
 
 arguments : [tok.Tok] -> [ast.Expr] -> stream.Parsed [ast.Expr]
 arguments ts found =
@@ -518,7 +532,7 @@ atom match
 	tok.Tok { kind = tok.Kind.Sym "(", at } :: more =>
 		let (items, left) = stream.commas expr ")" more ?
 		match items
-			[one] => Ok ((if marks.kept one then ast.Expr.Brackets one at else one), left)
+			[one] => Ok (if marks.kept one then ast.Expr.Brackets one at else one, left)
 			_ :: _ => Ok (ast.Expr.Tuple items at, left)
 			[] => stream.unexpected more "a value"
 	tok.Tok { kind = tok.Kind.Sym "[", at } :: more =>

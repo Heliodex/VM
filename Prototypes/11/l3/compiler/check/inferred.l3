@@ -1,9 +1,9 @@
 ; What checking an expression is, so that the parts of the checker of expressions that are in files of their own can call back into it.
 use ast
-use core
 use check/env
-use list
 use check/state
+use core
+use list
 
 ; The core of an expression and the state.
 pub alias Inferred = Result (core.Core, state.St) Str

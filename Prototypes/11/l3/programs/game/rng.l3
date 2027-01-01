@@ -1,6 +1,7 @@
 use int
+
 ; A small seeded generator. The state is opaque to the other files.
-pub type Rng = | Rng Int
+pub type Rng = Rng Int
 
 pub seeded : Int -> Rng
 seeded n = Rng.Rng (n % modulus)
@@ -12,7 +13,7 @@ pub below : Positive -> Rng -> (Natural, Rng)
 below n match
 	Rng.Rng s =>
 		let t = (s * 48271 + 12345) % modulus
-		((t / 1024) % n, Rng.Rng t)
+		(t / 1024 % n, Rng.Rng t)
 
 ; True one time in n.
 pub chance : Positive -> Rng -> (Bool, Rng)

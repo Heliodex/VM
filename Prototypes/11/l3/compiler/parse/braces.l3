@@ -60,23 +60,27 @@ change expr ts =
 	match afterPath
 		tok.Tok { kind = tok.Kind.Sym ("," | "}") } :: _ =>
 			match path
-				[_] => Ok (
-					Change {
-						path,
-						value = ast.Expr.Name name at,
-					},
-					afterPath,
+				[_] => (Ok
+					(
+						Change {
+							path,
+							value = ast.Expr.Name name at,
+						},
+						afterPath,
+					)
 				)
 				_ => stream.errorAt at "a path needs = and a value"
 		_ =>
 			let afterEquals = stream.expect afterPath "=" ?
 			let (value, left) = expr afterEquals ?
-			Ok (
-				Change {
-					path,
-					value,
-				},
-				left,
+			(Ok
+				(
+					Change {
+						path,
+						value,
+					},
+					left,
+				)
 			)
 
 ; The fields after the first of a path, each after a . with no space. found is those so far, the last first.
@@ -109,7 +113,7 @@ merged match
 					Ok ((name, ast.Expr.Deeper deeper at, at) :: after)
 
 startsWith : Str -> Change -> Bool
-startsWith name (Change { path }) =
+startsWith name Change { path } =
 	match path
 		(first, _) :: _ => first == name
 		[] => False
@@ -124,13 +128,13 @@ apart name given match
 			_ => apart name given more
 
 whole : ast.Expr -> Change -> (Str, ast.Expr, Int)
-whole other (Change { path, value }) =
+whole other Change { path, value } =
 	match path
 		(name, at) :: _ => (name, value, at)
 		[] => ("", other, 0)
 
 shorter : Change -> Change
-shorter (Change { path, value }) = Change {
+shorter Change { path, value } = Change {
 	path = list.drop 1 path,
 	value,
 }

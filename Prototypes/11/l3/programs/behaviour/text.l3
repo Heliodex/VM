@@ -30,8 +30,10 @@ test 'é' == 233 and str.chars "aé€😀" == [97, 233, 8364, 128512] and str.l
 test str.of [72, 105] == Some "Hi" and str.of [] == Some ""
 test str.of [-1] == None and str.of [55296] == None and str.of [57343] == None and str.of [1114112] == None
 test str.of [55295, 57344, 1114111] is Some _
+
 ; Order is by code points, and a prefix comes first.
 test "" < "a" and "Z" < "a" and "ab" < "b" and "a" < "aa" and "é" > "z" and not ("a" < "a")
+
 test "a" <= "a" and "b" >= "a" and "a" == "a" and "a" != "A"
 test str.join "" [] == "" and str.join ", " ["", ""] == ", " and str.join "--" ["a", "b", "c"] == "a--b--c"
 test str.split " " "" == [""] and str.split " " " " == ["", ""] and str.split "," "a," == ["a", ""]
