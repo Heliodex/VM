@@ -9,8 +9,8 @@ type Op =
 
 pick : Op -> Int -> Int -> Int
 pick match
-	Op.Add => (\a b -> a + b)
-	Op.Mul => (\a b -> a * b % 1000)
+	Op.Add => \a b -> a + b
+	Op.Mul => \a b -> a * b % 1000
 
 twice : (Int -> Int) -> Int -> Int
 twice f x = f (f x)
