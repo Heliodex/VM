@@ -227,7 +227,11 @@ func formatted(stages Stages, text string) (out string, err error) {
 		return "", err
 	}
 
-	out = textOf(v)
+	// A source that is written as the formatter writes it, which is the usual one, says the same as itself: there is nothing to compare, and no need to parse it twice more.
+	if out = textOf(v); out == text {
+		return out, nil
+	}
+
 	was, err := declsOf(stages, text)
 	if err != nil {
 		return "", err
