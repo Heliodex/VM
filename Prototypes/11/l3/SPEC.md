@@ -629,7 +629,7 @@ Some 1 | Some 2                   ; error: write Some (1 | 2)
 
 - It applies to neighbours only, so that writing what the error says tries the alternatives in the same order. `(1, 2) | (3, 4) | (1, 5)` stays as it is.
 - It applies to every kind of pattern that has parts. Alternatives in brackets among others count as of the one or-pattern.
-- The error says what to write.
+- The error says what to write, which is the simplest pattern: where one side of the differing part is `_`, or a field left out, and neither side binds a name, that part is `_`, and a field of a record that is `_` is left out. So `R { x = 1, y = 2 } | R { x = 1 }` is to be written `R { x = 1 }`, and `(1, 0) | (_, 0)` as `(_, 0)`.
 - Alternatives that differ in two or more parts, as `(1, 2) | (3, 4)`, stay as they are: merged, they would match more.
 
 **Why:** there were two ways to write the same pattern, and the longer one repeated all but one part.

@@ -370,6 +370,8 @@ Medians of 7 alternating runs, before → after the split, 4 cores with a load o
 | --- | --- | --- | --- |
 | The alternatives of an or-pattern in brackets among others count as of the one or-pattern: `((1, 2) \| (3, 4)) \| (1, 5)` is refused. | The brackets change nothing. | Only those written side by side. | `flattened` |
 | The message writes the whole or-pattern, the outermost first, with each two merged that can be, from the left. There can be other ways to merge them. | One message says all that is to be done. | Only the first two. | `unjoined` |
+| A record whose every field is `_` is written `R {}`, not `_`. A record written in any message that says what to write leaves out its `_` fields. | The fields are left out one at a time, and `R {}` still says the type. | `_`. | `within` in `rewrite.l3` |
+| A differing part with `_` is `_` also where the `_` is one of several alternatives there, as `(3, 0) \| (1 \| _, 0)`. Alternatives with `_` that no neighbour is merged with, as `Some (1 \| _)`, stand as before. | Only the merge is changed. | | `oneOf` in `joined.l3` |
 | A number and a character of the same value are alike. A list and a `::`, or a string and `:.`, are different heads. A field left out of a record pattern is `_`. | The first says what is matched; the others are other ways to write a pattern, which the spec says nothing of. | Compare what is matched. | `same`, `aligned` |
 | It is reported after "this alternative is never reached", so `(1, _) \| (1, 2)` gets that. | The merged pattern would be refused for it. | First. | `live` |
 | The comparison with Prototype 10 leaves out a program with such alternatives; `TestStrPatternsRandom` counts them. | Only Prototype 11 refuses them. | | `unjoinedApart` in `same_test.go` |

@@ -77,10 +77,17 @@ oneApart x y before =
 			if same a b then
 				oneApart more rest (a :: before)
 			else if allSame more rest then
-				Some (list.reverse before ++ alternatives (merged (distinct [] (flattened [a, b]))) :: more)
+				Some (list.reverse before ++ oneOf (distinct [] (flattened [a, b])) :: more)
 			else
 				None
 		_ => None
+
+; The part that stands for the two that differ. One that is _, which a field left out is, takes every value, so where no name is bound it is all there is to write.
+oneOf : [ast.Pat] -> ast.Pat
+oneOf all =
+	match list.find (\p -> p is ast.Pat.Any _) all
+		Some found if ast.bindersOf all is [] => found
+		_ => alternatives (merged all)
 
 ; The one pattern that two are, if they differ in only one part.
 combined : ast.Pat -> ast.Pat -> Option ast.Pat

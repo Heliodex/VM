@@ -74,8 +74,13 @@ within loose match
 		if args is [] then written else bracketed loose 2 (str.join " " (written :: list.map (\p -> within 3 p) args))
 	ast.Pat.Record prefix name fields _ =>
 		let written = if prefix == "" then name else `{prefix}.{name}`
-		let inside = str.join ", " (list.map field fields)
-		`{written} \{ {inside} \}`
+		; A field that is _ says nothing, and is left out.
+		let said = list.filter (\(_, p, _) -> p is not ast.Pat.Any _) fields
+		if said is [] then
+			`{written} \{\}`
+		else
+			let inside = str.join ", " (list.map field said)
+			`{written} \{ {inside} \}`
 
 listed : [ast.Pat] -> Str
 listed items = str.join ", " (list.map (\p -> within 0 p) items)
