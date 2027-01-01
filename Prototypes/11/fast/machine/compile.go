@@ -21,6 +21,9 @@ const (
 	// A switch is looked up in a table when its largest label is below maxTable, and below tableSpread for each case, so that the table is not far larger than the switch.
 	maxTable = 1_024
 	tableSpread = 8
+
+	// The most arguments a tail call holds on Go's stack while it has them.
+	maxHeld = 8
 )
 
 // compile makes the function of a form, whose parts have theirs already.
@@ -278,6 +281,20 @@ func compileTailCall(callee *form, args []thunk) thunk {
 				c := third(s, env)
 				frame := s.replace(env, def)
 				frame[0], frame[1], frame[2] = a, b, c
+
+				return tail
+			}
+		}
+
+		if len(args) > 3 && len(args) <= maxHeld {
+			return func(s *runState, env []Value) Value {
+				var held [maxHeld]Value
+
+				for i, arg := range args {
+					held[i] = arg(s, env)
+				}
+
+				copy(s.replace(env, def), held[:len(args)])
 
 				return tail
 			}
