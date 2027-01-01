@@ -1,0 +1,25 @@
+; Deep recursion that is not a tail call: each round builds a list and sums it 200,000 calls deep.
+use io
+use str
+
+build : Int -> [Int]
+build n =
+	if n == 0 then
+		[]
+	else
+		n :: build (n - 1)
+
+total : [Int] -> Int
+total match
+	[] => 0
+	x :: rest => x + total rest
+
+rounds : Int -> Int -> Int
+rounds k found =
+	if k == 0 then
+		found
+	else
+		rounds (k - 1) (found + total (build 200000))
+
+pub main : Str -> io.Step
+main _ = io.Step.Write (str.show_int (rounds 10 0)) io.Step.Done

@@ -1,0 +1,42 @@
+; Allocation: trees of constructors and records are built, walked and dropped.
+use io
+use str
+
+type Tree = Leaf | Node Tree Int Tree
+
+type Stats = {
+	count : Int,
+	sum : Int,
+}
+
+build : Int -> Int -> Tree
+build depth n =
+	if depth == 0 then
+		Tree.Leaf
+	else
+		Tree.Node (build (depth - 1) (2 * n)) n (build (depth - 1) (2 * n + 1))
+
+walk : Stats -> Tree -> Stats
+walk stats match
+	Tree.Leaf => stats
+	Tree.Node l n r =>
+		let here = Stats {
+			count = stats.count + 1,
+			sum = stats.sum + n,
+		}
+		walk (walk here l) r
+
+rounds : Int -> Int -> Int
+rounds k found =
+	if k == 0 then
+		found
+	else
+		let none = Stats {
+			count = 0,
+			sum = 0,
+		}
+		let s = walk none (build 14 1)
+		rounds (k - 1) (found + s.count + s.sum % 1000)
+
+pub main : Str -> io.Step
+main _ = io.Step.Write (str.show_int (rounds 40 0)) io.Step.Done

@@ -1,0 +1,64 @@
+; Switching on tags: a small stack machine is run.
+use io
+use str
+
+type Op = Push Int | Add | Mul | Sub | Dup | Swap | Drop | Mod
+
+run : [Op] -> [Int] -> Int
+run ops stack =
+	match ops
+		[] =>
+			match stack
+				x :: _ => x
+				[] => 0
+		op :: rest =>
+			match op
+				Op.Push n => run rest (n :: stack)
+				Op.Dup =>
+					match stack
+						a :: s => run rest (a :: a :: s)
+						s => run rest s
+				Op.Swap =>
+					match stack
+						a :: b :: s => run rest (b :: a :: s)
+						s => run rest s
+				Op.Drop =>
+					match stack
+						_ :: s => run rest s
+						s => run rest s
+				Op.Add =>
+					match stack
+						a :: b :: s => run rest (a + b :: s)
+						s => run rest s
+				Op.Sub =>
+					match stack
+						a :: b :: s => run rest (b - a :: s)
+						s => run rest s
+				Op.Mul =>
+					match stack
+						a :: b :: s => run rest (a * b :: s)
+						s => run rest s
+				Op.Mod =>
+					match stack
+						a :: s => run rest (a % 1009 :: s)
+						s => run rest s
+
+block : Int -> [Op] -> [Op]
+block i found = Op.Push i :: Op.Add :: Op.Dup :: Op.Mul :: Op.Mod :: Op.Push 3 :: Op.Swap :: Op.Sub :: Op.Push 0 :: Op.Drop :: found
+
+make : Int -> [Op] -> [Op]
+make i found =
+	if i == 0 then
+		Op.Push 1 :: found
+	else
+		make (i - 1) (block i found)
+
+rounds : Int -> [Op] -> Int -> Int
+rounds k ops found =
+	if k == 0 then
+		found
+	else
+		rounds (k - 1) ops (found + run ops [])
+
+pub main : Str -> io.Step
+main _ = io.Step.Write (str.show_int (rounds 100 (make 1000 []) 0)) io.Step.Done

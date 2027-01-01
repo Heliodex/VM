@@ -1,0 +1,31 @@
+; Functions as values: partial calls, lambdas that capture, compositions and calls of unknown functions.
+use io
+use list
+use str
+
+add : Int -> Int -> Int
+add a b = a + b
+
+compose : (b -> c) -> (a -> b) -> a -> c
+compose f g x = f (g x)
+
+steps : Int -> [Int -> Int] -> [Int -> Int]
+steps i found =
+	if i == 0 then
+		found
+	else
+		steps (i - 1) (compose (add i) (\x -> x % 1000 * 2) :: found)
+
+apply_all : [Int -> Int] -> Int -> Int
+apply_all fs x = list.fold (\v f -> f v) x fs
+
+rounds : Int -> [Int -> Int] -> Int -> Int
+rounds k fs found =
+	if k == 0 then
+		found
+	else
+		let mapped = list.map (add k) (list.range 0 100)
+		rounds (k - 1) fs (found + apply_all fs k + list.sum mapped)
+
+pub main : Str -> io.Step
+main _ = io.Step.Write (str.show_int (rounds 2000 (steps 100 []) 0)) io.Step.Done

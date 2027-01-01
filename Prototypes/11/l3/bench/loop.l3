@@ -1,0 +1,29 @@
+; Tail loops on integers: arithmetic and comparisons, and nothing kept.
+use io
+use str
+
+gcd : Int -> Int -> Int
+gcd a b =
+	if b == 0 then
+		a
+	else
+		gcd b (if a < b then a else a - b)
+
+collatz : Int -> Int -> Int
+collatz n steps =
+	if n == 1 then
+		steps
+	else if n % 2 == 0 then
+		collatz (n / 2) (steps + 1)
+	else
+		collatz (3 * n + 1) (steps + 1)
+
+rounds : Int -> Int -> Int
+rounds i found =
+	if i == 0 then
+		found
+	else
+		rounds (i - 1) (found + collatz i 0 + gcd i 1000000)
+
+pub main : Str -> io.Step
+main _ = io.Step.Write (str.show_int (rounds 60000 0)) io.Step.Done

@@ -1,0 +1,27 @@
+; Integers past the small ones an interface holds without allocating, and past an int64.
+use io
+use str
+
+count : Int -> Int -> Int -> Int
+count i a b =
+	if i == 0 then
+		a + b
+	else
+		count (i - 1) (a + i) ((b + i * i) % 1000003)
+
+fact : Int -> Int -> Int
+fact n found =
+	if n == 0 then
+		found
+	else
+		fact (n - 1) (found * n)
+
+digits : Int -> Int -> Int
+digits n found =
+	if n == 0 then
+		found
+	else
+		digits (n / 10) (found + n % 10)
+
+pub main : Str -> io.Step
+main _ = io.Step.Write (str.show_int (count 1500000 0 0 + digits (fact 1500 1) 0)) io.Step.Done

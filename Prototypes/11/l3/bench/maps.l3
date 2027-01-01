@@ -1,0 +1,44 @@
+; Maps: puts, lookups and removals of integer and Str keys, then the entries.
+use io
+use list
+use map
+use option
+use str
+
+fill : Int -> Map Int Int -> Map Int Int
+fill i m =
+	if i == 0 then
+		m
+	else
+		let k = i * 7919 % 10007
+		fill (i - 1) (map.put m k (1 + option.or_else 0 (map.get m k)))
+
+probe : Int -> Map Int Int -> Int -> Int
+probe i m found =
+	if i == 0 then
+		found
+	else
+		probe (i - 1) m (found + option.or_else 0 (map.get m (i % 12000)))
+
+words : Int -> Map Str Int -> Map Str Int
+words i m =
+	if i == 0 then
+		m
+	else
+		let k = `key{str.show_int (i % 3000)}`
+		words (i - 1) (map.put m k i)
+
+drop_ : Int -> Map Int Int -> Map Int Int
+drop_ i m =
+	if i == 0 then
+		m
+	else
+		drop_ (i - 2) (map.remove m i)
+
+pub main : Str -> io.Step
+main _ =
+	let m = fill 100000 map.empty
+	let found = probe 200000 m 0
+	let w = words 50000 map.empty
+	let left = drop_ 10006 m
+	io.Step.Write (str.show_int (found + list.length (map.entries w) + list.length (map.entries left))) io.Step.Done

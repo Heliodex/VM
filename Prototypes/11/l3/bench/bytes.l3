@@ -1,0 +1,38 @@
+; Bytes: a text is built, split, taken apart into code points and put together again.
+use io
+use list
+use option
+use str
+
+line : Int -> Str
+line i = `item {str.show_int i}: naïve value {str.show_int (i * i)}`
+
+spin : Int -> [Str] -> [Str]
+spin i found =
+	if i == 0 then
+		found
+	else
+		spin (i - 1) (line i :: found)
+
+shift : [Int] -> [Int] -> [Int]
+shift done match
+	[] => list.reverse done
+	c :: rest => shift ((if c == 'a' then 'b' else c) :: done) rest
+
+once : Str -> Int
+once text =
+	let chars = str.chars text
+	let back = option.or_else "" (str.of (shift [] chars))
+	str.length back + list.length (str.lines back)
+
+rounds : Int -> Str -> Int -> Int
+rounds k text found =
+	if k == 0 then
+		found
+	else
+		rounds (k - 1) text (found + once text)
+
+pub main : Str -> io.Step
+main _ =
+	let text = str.join "\n" (spin 3000 [])
+	io.Step.Write (str.show_int (rounds 8 text 0)) io.Step.Done
