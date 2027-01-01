@@ -36,6 +36,8 @@ A run that does not end has no outcome.
 
 The value or the error of a run is the same on every implementation.
 
+**Applying what a run gave.** Whoever started a run that gave a value may apply a function in that value, or one a later application gave, to values of its own, by section 4.1. Each application has an outcome of its own, as above, and is part of the same run: a top-level value computed before (section 4.3) is kept. After an outcome that is not a value the run is over. What the functions are for, and what they are given, is between the program and its host: the machine has no input or output.
+
 ## 3. Forms
 
 | Form | Parts |
