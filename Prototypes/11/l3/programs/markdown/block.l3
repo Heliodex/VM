@@ -114,8 +114,9 @@ fenced : [Str] -> [Str] -> (Str, [Str])
 fenced lines seen =
 	match lines
 		[] => (joinedLines seen, [])
-		line :: rest if closes line => (joinedLines seen, rest)
-		line :: rest => fenced rest (line :: seen)
+		line :: rest
+			if closes line => (joinedLines seen, rest)
+			else => fenced rest (line :: seen)
 
 ; Each line with its newline, from the lines the last first.
 joinedLines : [Str] -> Str
@@ -148,12 +149,13 @@ itemLines : Int -> [Str] -> [Str] -> ([Str], [Str])
 itemLines width lines seen =
 	match lines
 		[] => (list.reverse seen, [])
-		line :: rest if blank line =>
-			match skipBlank rest
-				next :: _ if deep width next => itemLines width rest ("" :: seen)
-				_ => (list.reverse seen, lines)
-		line :: rest if deep width line => itemLines width rest (outdent width line :: seen)
-		_ => (list.reverse seen, lines)
+		line :: rest
+			if blank line =>
+				match skipBlank rest
+					next :: _ if deep width next => itemLines width rest ("" :: seen)
+					_ => (list.reverse seen, lines)
+			if deep width line => itemLines width rest (outdent width line :: seen)
+			else => (list.reverse seen, lines)
 
 deep : Int -> Str -> Bool
 deep width line =
@@ -171,8 +173,9 @@ items ordered lines loose done =
 					let (more, past) = itemLines width rest [body]
 					let gap =
 						match ahead
-							_ if done == [] => False
-							_ => startsBlank lines
+							_
+								if done == [] => False
+								else => startsBlank lines
 					let inner = list.any blank more
 					items ordered past (loose or gap or inner) (parse more :: done)
 				_ => (list.reverse done, loose, lines)
@@ -187,28 +190,29 @@ blocks : [Str] -> [Block] -> [Block]
 blocks lines done =
 	match lines
 		[] => list.reverse done
-		line :: rest if blank line => blocks rest done
-		line :: rest =>
-			match fence line
-				Some lang =>
-					let (code, past) = fenced rest []
-					blocks past (Block.Code lang code :: done)
-				None =>
-					match heading line
-						Some (n, title) => blocks rest (Block.Heading n title :: done)
-						None =>
-							if quoted line is Some _ then
-								let (inner, past) = quoteLines lines []
-								blocks past (Block.Quote (parse inner) :: done)
-							else
-								match marker line
-									Some (Marker { ordered, number }) =>
-										let (found, loose, past) = items ordered lines False []
-										blocks past (Block.Items ordered number (not loose) found :: done)
-									None =>
-										let (_, first) = indent line 0
-										let (body, past) = paraLines rest [first]
-										blocks past (Block.Para body :: done)
+		line :: rest
+			if blank line => blocks rest done
+			else =>
+				match fence line
+					Some lang =>
+						let (code, past) = fenced rest []
+						blocks past (Block.Code lang code :: done)
+					None =>
+						match heading line
+							Some (n, title) => blocks rest (Block.Heading n title :: done)
+							None =>
+								if quoted line is Some _ then
+									let (inner, past) = quoteLines lines []
+									blocks past (Block.Quote (parse inner) :: done)
+								else
+									match marker line
+										Some (Marker { ordered, number }) =>
+											let (found, loose, past) = items ordered lines False []
+											blocks past (Block.Items ordered number (not loose) found :: done)
+										None =>
+											let (_, first) = indent line 0
+											let (body, past) = paraLines rest [first]
+											blocks past (Block.Para body :: done)
 
 pub parse : [Str] -> [Block]
 parse lines = blocks lines []

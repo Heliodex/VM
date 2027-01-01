@@ -67,8 +67,9 @@ url : Str -> Int -> [Int] -> Option (Str, Str)
 url s depth seen =
 	match s
 		"" => None
-		')' :. rest if depth == 0 => Some (esc.text seen, rest)
-		')' :. rest => url rest (depth - 1) (')' :: seen)
+		')' :. rest
+			if depth == 0 => Some (esc.text seen, rest)
+			else => url rest (depth - 1) (')' :: seen)
 		'(' :. rest => url rest (depth + 1) ('(' :: seen)
 		c :. rest => url rest depth (c :: seen)
 

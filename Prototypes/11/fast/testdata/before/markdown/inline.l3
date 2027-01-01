@@ -1,0 +1,138 @@
+; Inline Markdown to HTML: code spans, strong, emphasis, links and backslash escapes.
+use markdown/escape as esc
+use list
+use option
+use str
+
+blankChar : Int -> Bool
+blankChar c = c is ' ' | '\n' | '\t'
+
+wordChar : Int -> Bool
+wordChar c = 'a' <= c <= 'z' or 'A' <= c <= 'Z' or '0' <= c <= '9' or c >= 128
+
+punct : Int -> Bool
+punct c = '!' <= c <= '/' or ':' <= c <= '@' or '[' <= c <= '`' or '{' <= c <= '~'
+
+startsBlank : Str -> Bool
+startsBlank match
+	"" => True
+	c :. _ => blankChar c
+
+startsWord : Str -> Bool
+startsWord match
+	"" => False
+	c :. _ => wordChar c
+
+; The code points up to the closing backtick, the last first ahead of seen, and what follows it.
+codeSpan : Str -> [Int] -> Option ([Int], Str)
+codeSpan s seen =
+	match s
+		"" => None
+		'`' :. rest => Some (seen, rest)
+		c :. rest => codeSpan rest (c :: seen)
+
+; The text up to the mark that closes an emphasis, and what follows it. The mark may not follow a blank, and an underscore may not be followed by a letter.
+closing : Str -> Str -> [Int] -> Option (Str, Str)
+closing mark s seen =
+	let double = mark == "*" and s is "**" .. _
+	let found =
+		match seen
+			c :: _ if not (blankChar c) and not double => str.strip_prefix mark s
+			_ => None
+	match found
+		Some rest if mark != "_" or not (startsWord rest) => Some (esc.text seen, rest)
+		_ =>
+			match s
+				"" => None
+				'\\' :. c :. rest => closing mark rest (c :: '\\' :: seen)
+				'`' :. rest =>
+					match codeSpan rest ('`' :: seen)
+						None => closing mark rest ('`' :: seen)
+						Some (inside, past) => closing mark past ('`' :: inside)
+				"**" .. rest if mark == "*" => closing mark rest ('*' :: '*' :: seen)
+				c :. rest => closing mark rest (c :: seen)
+
+; The link text up to the ] that matches, counting inner brackets.
+label : Str -> Int -> [Int] -> Option (Str, Str)
+label s depth seen =
+	match s
+		"" => None
+		"](" .. rest if depth == 0 => Some (esc.text seen, rest)
+		']' :. _ if depth == 0 => None
+		']' :. rest => label rest (depth - 1) (']' :: seen)
+		'[' :. rest => label rest (depth + 1) ('[' :: seen)
+		c :. rest => label rest depth (c :: seen)
+
+url : Str -> Int -> [Int] -> Option (Str, Str)
+url s depth seen =
+	match s
+		"" => None
+		')' :. rest if depth == 0 => Some (esc.text seen, rest)
+		')' :. rest => url rest (depth - 1) (')' :: seen)
+		'(' :. rest => url rest (depth + 1) ('(' :: seen)
+		c :. rest => url rest depth (c :: seen)
+
+; A link that starts after its [: the HTML and what follows.
+link : Str -> Option (Str, Str)
+link s =
+	let (words, rest) = label s 0 [] ?
+	let (target, past) = url rest 0 [] ?
+	Some (`<a href="{esc.escape target}">{render words}</a>`, past)
+
+; An emphasis that starts after its mark.
+wrapped : Str -> Str -> Str -> Option (Str, Str)
+wrapped mark tag s =
+	if startsBlank s then
+		None
+	else
+		let (inside, past) = closing mark s [] ?
+		Some (`<{tag}>{render inside}</{tag}>`, past)
+
+; A construct that starts at s, if one does. before is the code point ahead of s.
+construct : Str -> Option Int -> Option (Str, Str)
+construct s before =
+	match s
+		'`' :. rest =>
+			let (code, past) = str.find "`" rest ?
+			Some (`<code>{esc.escape code}</code>`, past)
+		"**" .. rest => wrapped "**" "strong" rest
+		'*' :. rest => wrapped "*" "em" rest
+		'_' :. rest if not (option.or_else False (option.map wordChar before)) => wrapped "_" "em" rest
+		'[' :. rest => link rest
+		_ => None
+
+; plain: text not yet escaped, the last first. done: finished HTML, the last first.
+scan : Str -> [Int] -> Option Int -> [Str] -> Str
+scan s plain before done =
+	match s
+		"" => str.join "" (list.reverse (seal plain done))
+		'\\' :. c :. rest if punct c => scan rest (c :: plain) (Some c) done
+		c :. rest =>
+			match construct s before
+				Some (html, past) => scan past [] (Some '>') (html :: seal plain done)
+				None => scan rest (c :: plain) (Some c) done
+
+seal : [Int] -> [Str] -> [Str]
+seal plain done =
+	match plain
+		[] => done
+		_ => esc.escape (esc.text plain) :: done
+
+pub render : Str -> Str
+render s = scan s [] None []
+
+test render "a *b* c" == "a <em>b</em> c"
+test render "**bold _and_ it**" == "<strong>bold <em>and</em> it</strong>"
+test render "*a **b** c*" == "<em>a <strong>b</strong> c</em>"
+test render "`a*b <x>` *`*`*" == "<code>a*b &lt;x&gt;</code> <em><code>*</code></em>"
+test render "snake_case_name" == "snake_case_name"
+test render "2 * 3 * 4" == "2 * 3 * 4"
+test render "\\*not\\* \\\\ a\\b" == "*not* \\ a\\b"
+test render "[é *x*](/u?a=1&b=\"2\")" == "<a href=\"/u?a=1&amp;b=&quot;2&quot;\">é <em>x</em></a>"
+test render "[a [b] c](w_(x))" == "<a href=\"w_(x)\">a [b] c</a>"
+test render "[no link] `open **open" == "[no link] `open **open"
+
+; Text with nothing special in it comes through unchanged.
+test for n : Int, s : Str
+	let t = `x{str.show_int n}{s}`
+	if list.any (\c -> punct c) (str.chars t) then True else render t == t

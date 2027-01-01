@@ -95,8 +95,9 @@ divisible ctx op e (Side { written, name }) pos =
 		match written
 			Some 0 => env.errAt ctx at `{op} by 0 always fails`
 			Some _ => Ok ~
-			None if name is "NonZero" | "Positive" => Ok ~
-			None => env.errAt ctx at `the divisor of {op} must be a NonZero or a Positive, not {name}: int.non_zero and int.positive make one of an Int, as an Option`
+			None
+				if name is "NonZero" | "Positive" => Ok ~
+				else => env.errAt ctx at `the divisor of {op} must be a NonZero or a Positive, not {name}: int.non_zero and int.positive make one of an Int, as an Option`
 	else
 		Ok ~
 

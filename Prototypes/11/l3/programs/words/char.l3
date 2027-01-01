@@ -37,18 +37,19 @@ otherKind c =
 		8217 => Kind.Apostrophe
 		; byte order mark
 		65279 => Kind.Separator
-		_ if c < 192 => Kind.Separator
-		; general punctuation to the arrows and symbols
-		_ if 8192 <= c <= 11263 => Kind.Separator
-		; CJK punctuation
-		_ if 12288 <= c <= 12351 => Kind.Separator
-		; variation selectors
-		_ if 65024 <= c <= 65039 => Kind.Joiner
-		; full width punctuation
-		_ if 65280 <= c <= 65295 or 65306 <= c <= 65312 or 65339 <= c <= 65344 or 65371 <= c <= 65381 => Kind.Separator
-		; emoji
-		_ if 126976 <= c <= 129791 => Kind.Separator
-		_ => Kind.Letter
+		_
+			if c < 192 => Kind.Separator
+			; general punctuation to the arrows and symbols
+			if 8192 <= c <= 11263 => Kind.Separator
+			; CJK punctuation
+			if 12288 <= c <= 12351 => Kind.Separator
+			; variation selectors
+			if 65024 <= c <= 65039 => Kind.Joiner
+			; full width punctuation
+			if 65280 <= c <= 65295 or 65306 <= c <= 65312 or 65339 <= c <= 65344 or 65371 <= c <= 65381 => Kind.Separator
+			; emoji
+			if 126976 <= c <= 129791 => Kind.Separator
+			else => Kind.Letter
 
 pub kind : Int -> Kind
 kind c = if c < 128 then asciiKind c else otherKind c

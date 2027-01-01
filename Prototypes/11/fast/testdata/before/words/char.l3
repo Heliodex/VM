@@ -1,0 +1,67 @@
+; What a code point is to the word counter, and its lower case. There are no Unicode tables here: a code point is part of a word unless it is listed as something else.
+
+pub(all) type Kind =
+	| Letter
+	| Separator
+	; Part of a word it is inside, and nothing otherwise: joiners and variation selectors.
+	| Joiner
+	; Part of a word only between two letters.
+	| Apostrophe
+
+asciiKind : Int -> Kind
+asciiKind c =
+	if 'a' <= c <= 'z' or '0' <= c <= '9' or 'A' <= c <= 'Z' then
+		Kind.Letter
+	else if c == '\'' then
+		Kind.Apostrophe
+	else
+		Kind.Separator
+
+; Punctuation, spaces and symbols outside ASCII.
+otherKind : Int -> Kind
+otherKind c =
+	match c
+		; the feminine and masculine ordinals and the micro sign
+		170 | 181 | 186 => Kind.Letter
+		; soft hyphen
+		173 => Kind.Joiner
+		; the multiplication and division signs
+		215 | 247 => Kind.Separator
+		; Greek question mark and middle dot, Arabic punctuation, danda
+		894 | 903
+		| 1548 | 1563 | 1567 | 1748
+		| 2404 | 2405 => Kind.Separator
+		; zero width non-joiner and joiner
+		8204 | 8205 => Kind.Joiner
+		; ’
+		8217 => Kind.Apostrophe
+		; byte order mark
+		65279 => Kind.Separator
+		_ if c < 192 => Kind.Separator
+		; general punctuation to the arrows and symbols
+		_ if 8192 <= c <= 11263 => Kind.Separator
+		; CJK punctuation
+		_ if 12288 <= c <= 12351 => Kind.Separator
+		; variation selectors
+		_ if 65024 <= c <= 65039 => Kind.Joiner
+		; full width punctuation
+		_ if 65280 <= c <= 65295 or 65306 <= c <= 65312 or 65339 <= c <= 65344 or 65371 <= c <= 65381 => Kind.Separator
+		; emoji
+		_ if 126976 <= c <= 129791 => Kind.Separator
+		_ => Kind.Letter
+
+pub kind : Int -> Kind
+kind c = if c < 128 then asciiKind c else otherKind c
+
+pub lower : Int -> Int
+lower c =
+	if 'A' <= c <= 'Z' then
+		c + 32
+	else if c < 192 then
+		c
+	else if 192 <= c <= 222 and c != 215 or 913 <= c <= 939 and c != 930 or 1040 <= c <= 1071 then
+		c + 32
+	else if 1024 <= c <= 1039 then
+		c + 80
+	else
+		c

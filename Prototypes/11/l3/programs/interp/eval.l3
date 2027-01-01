@@ -109,8 +109,9 @@ lookup ctx env pos name =
 		None =>
 			match map.get ctx.globals name
 				Some x => Ok x
-				None if list.contains name builtins.all => Ok (v.Value.Builtin name)
-				None => ast.failAt pos `unknown name '{name}'`
+				None
+					if list.contains name builtins.all => Ok (v.Value.Builtin name)
+					else => ast.failAt pos `unknown name '{name}'`
 
 operate : ast.Pos -> Str -> v.Value -> v.Value -> Result v.Value ast.Error
 operate pos op a b =

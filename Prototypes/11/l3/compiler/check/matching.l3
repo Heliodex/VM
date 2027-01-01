@@ -6,6 +6,7 @@ use core
 use check/cover
 use check/env
 use check/inferred
+use check/joined
 use list
 use map
 use marks
@@ -173,9 +174,16 @@ arms infer ctx st scrutinee want seen found match
 		if cover.reached seen p then
 			binding.live ctx seen pat p ?
 			let b = infer guardedCtx @st body want ?
+			(if g is [] then Ok ~ else apart ctx pat more)?
 			arms infer ctx st scrutinee want (if g is [] then cover.covering seen p else seen) (core.CArm { pattern = p, guard = g, body = b } :: found) more
 		else
 			env.errAt ctx at "this arm is never reached"
+
+; That the arm after one with a guard has not its pattern: such arms are one pattern with their conditions below it.
+apart : env.Ctx -> ast.Pat -> [ast.Arm] -> Result ~ Str
+apart ctx pat match
+	ast.Arm { pattern = next, at } :: _ if joined.same pat next => env.errAt ctx at "this arm has the pattern of the one above, which has a guard: write the pattern once, with its conditions below it, as if condition => body lines and then else => body"
+	_ => Ok ~
 
 pub matching : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> [ast.Arm] -> Int -> core.T -> inferred.Inferred
 matching infer ctx st value written pos want =

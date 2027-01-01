@@ -149,12 +149,13 @@ defParams : [tok.Tok] -> [ast.Pat] -> stream.Parsed [ast.Pat]
 defParams ts found =
 	match ts
 		tok.Tok { kind = tok.Kind.Sym ("=" | "match") } :: _ => Ok (list.reverse found, ts)
-		_ if patterns.starts ts =>
-			let (p, rest) = patterns.atom ts ?
-			defParams rest (p :: found)
-		_ =>
-			patterns.unnamedParameter (list.reverse found) ts ?
-			stream.unexpected ts "a parameter or ="
+		_
+			if patterns.starts ts =>
+				let (p, rest) = patterns.atom ts ?
+				defParams rest (p :: found)
+			else =>
+				patterns.unnamedParameter (list.reverse found) ts ?
+				stream.unexpected ts "a parameter or ="
 
 ; The parameters and body of a definition, whose name is first.
 definition : [tok.Tok] -> Result ([ast.Pat], ast.Expr) Str

@@ -46,8 +46,9 @@ tried (core.CArm { pattern = p, guard, body = b }) t at body last next =
 	let names = pc.binds p at
 	let inside = tree.lets names (body b)
 	match guard
-		[] if last => inside
-		[] => testing t inside next
+		[]
+			if last => inside
+			else => testing t inside next
 		; A guard has no ?, and gives its value to the test, whatever is done with what the bodies give.
 		[core.CCond.Holds g] => testing (pc.both t (pc.Test.When (tree.lets names (low g)))) inside next
 		; A guard that binds names: what follows the arm is written once, as what every failure falls to.

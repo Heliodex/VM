@@ -95,8 +95,10 @@ separated item close done tokens =
 		_ =>
 			let (x, after) = item tokens ?
 			match after
-				_ :: rest if at "," after => separated item close (x :: done) rest
-				_ :: rest if at close after => Ok (list.reverse (x :: done), rest)
+				_ :: rest
+					if at "," after => separated item close (x :: done) rest
+					if at close after => Ok (list.reverse (x :: done), rest)
+					else => unexpected after `',' or '{close}'`
 				_ => unexpected after `',' or '{close}'`
 
 expr : [lexer.Token] -> Parsed ast.Expr

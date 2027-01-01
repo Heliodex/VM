@@ -24,10 +24,11 @@ each : [w.Creature] -> [w.Creature] -> w.World -> w.World
 each pending done world =
 	match pending
 		[] => { world with creatures = list.reverse done }
-		c :: rest if c.hp == 0 => each rest done world
-		c :: rest =>
-			let moved = turnOf c @world
-			each rest (moved :: done) world
+		c :: rest
+			if c.hp == 0 => each rest done world
+			else =>
+				let moved = turnOf c @world
+				each rest (moved :: done) world
 
 turnOf : w.Creature -> w.World -> (w.Creature, w.World)
 turnOf c world =
@@ -119,8 +120,9 @@ snatch c world =
 pub removeFirst : w.Item -> [w.Item] -> Option [w.Item]
 removeFirst item match
 	[] => None
-	x :: rest if x == item => Some rest
-	x :: rest => option.map (\r -> x :: r) (removeFirst item rest)
+	x :: rest
+		if x == item => Some rest
+		else => option.map (\r -> x :: r) (removeFirst item rest)
 
 ; Carries what it took for a while, then drops it somewhere.
 gullDrops : w.Creature -> w.Item -> w.World -> (w.Creature, w.World)

@@ -19,8 +19,9 @@ go : Str -> [Int] -> [Str] -> Str
 go s plain done =
 	match s
 		"" => str.join "" (list.reverse (flush plain done))
-		c :. rest if special c => go rest [] (entity c :: flush plain done)
-		c :. rest => go rest (c :: plain) done
+		c :. rest
+			if special c => go rest [] (entity c :: flush plain done)
+			else => go rest (c :: plain) done
 
 ; Puts the gathered code points, if any, ahead of the pieces.
 pub flush : [Int] -> [Str] -> [Str]

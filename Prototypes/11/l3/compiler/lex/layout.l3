@@ -50,14 +50,15 @@ lineStart kind levels indent at done =
 				tok.error at "the first declaration starts in the first column"
 			else
 				Ok (levels, done)
-		_ if continues kind and indent > 0 => Ok (levels, done)
-		_ if top levels < indent => Ok (indent :: levels, tok.layout tok.Kind.In at :: done)
-		_ =>
-			let (left, out) = dedent levels indent at done
-			if top left < indent then
-				tok.error at "this line's indentation matches no line above it"
-			else
-				Ok (left, tok.layout tok.Kind.NL at :: out)
+		_
+			if continues kind and indent > 0 => Ok (levels, done)
+			if top levels < indent => Ok (indent :: levels, tok.layout tok.Kind.In at :: done)
+			else =>
+				let (left, out) = dedent levels indent at done
+				if top left < indent then
+					tok.error at "this line's indentation matches no line above it"
+				else
+					Ok (left, tok.layout tok.Kind.NL at :: out)
 
 outermost : [Int] -> Int
 outermost match

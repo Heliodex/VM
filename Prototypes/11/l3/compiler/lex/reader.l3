@@ -25,8 +25,9 @@ word text =
 	let kind =
 		match text
 			c :: _ if chars.isUpper c => tok.Kind.Upper w
-			_ if isKeyword w => tok.Kind.Sym w
-			_ => tok.Kind.Name w
+			_
+				if isKeyword w => tok.Kind.Sym w
+				else => tok.Kind.Name w
 	Read { kind, rest, width }
 
 isKeyword : Str -> Bool
@@ -52,8 +53,9 @@ escape e quote =
 		't' => Some '\t'
 		'r' => Some '\r'
 		'0' => Some 0
-		_ if e == quote => Some quote
-		_ => None
+		_
+			if e == quote => Some quote
+			else => None
 
 ; The text of a string or character literal after its opening quote: the characters, the last first, what follows the closing quote, and the width. at is the opening quote.
 quoted : [Int] -> Int -> [Int] -> Int -> tok.Place -> Result ([Int], [Int], Int) Str
@@ -77,8 +79,9 @@ chunk text back width at =
 		'\\' :: e :: rest =>
 			match escape e '`'
 				Some c => chunk rest (c :: back) (width + 2) at
-				None if e is '{' | '}' => chunk rest (e :: back) (width + 2) at
-				None => unknownEscape width at
+				None
+					if e is '{' | '}' => chunk rest (e :: back) (width + 2) at
+					else => unknownEscape width at
 		'\\' :: [] => unknownEscape width at
 		c :: rest => chunk rest (c :: back) (width + 1) at
 
@@ -111,8 +114,6 @@ symbol match
 pub read : [Int] -> Bool -> tok.Place -> Result Read Str
 read text mayNegate at =
 	match text
-		c :: _ if chars.isLower c or chars.isUpper c => Ok (word text)
-		c :: _ if chars.isDigit c => number text 1 0 at
 		'-' :: next :: _ if mayNegate and not (chars.isGap next) and next != '>' => negation text at
 		'"' :: rest =>
 			let (back, left, width) = quoted rest '"' [] 1 at ?
@@ -122,6 +123,10 @@ read text mayNegate at =
 			match back
 				[one] => Ok (Read { kind = tok.Kind.Char one, rest = left, width })
 				_ => tok.error at "a character literal holds one character"
+		c :: _
+			if chars.isLower c or chars.isUpper c => Ok (word text)
+			if chars.isDigit c => number text 1 0 at
+			else => punctuation text at
 		_ => punctuation text at
 
 ; A - that negates: part of a number, or a token of its own.

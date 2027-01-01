@@ -18,8 +18,9 @@ find ctx prefix name pos =
 		let path = if prefix == "" then ctx.mod else env.pathOf ctx prefix
 		let key = if prefix == "" and builtin name then ty.key "prelude" name else ty.key path name
 		match env.ctorAt ctx key
-			Some c if prefix != "" and c.vis < 2 => env.errAt ctx pos (private (env.after prefix name))
-			Some c => Ok c
+			Some c
+				if prefix != "" and c.vis < 2 => env.errAt ctx pos (private (env.after prefix name))
+				else => Ok c
 			None => env.errAt ctx pos (noCtor ctx prefix path name)
 
 private : Str -> Str
@@ -34,16 +35,18 @@ noCtor ctx prefix path name =
 		[_, own] if builtin own => `{own} is built in: write it alone`
 		[own] =>
 			match writings ctx prefix own
-				[] if inaccessible ctx prefix path own => private written
-				[] => missed prefix path written own
+				[]
+					if inaccessible ctx prefix path own => private written
+					else => missed prefix path written own
 				found => `{written} is written with its type's name: write {str.join " or " found}`
 		[type_, own] =>
 			match aliased ctx path type_ own
 				Some k => `{type_} is an alias, and a constructor is written with the name of the type that declares it: write {env.after prefix (ty.short k)}`
 				None =>
 					match writings ctx prefix own
-						[] if env.typeAt ctx (ty.key path type_) is None => missed prefix path written name
-						[] => `{env.after prefix type_} has no constructor {own}`
+						[]
+							if env.typeAt ctx (ty.key path type_) is None => missed prefix path written name
+							else => `{env.after prefix type_} has no constructor {own}`
 						found => `{written} is not a constructor: write {str.join " or " found}`
 		_ => `{written} is not a constructor`
 

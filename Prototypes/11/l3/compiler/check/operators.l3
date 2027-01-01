@@ -32,13 +32,14 @@ binary infer ctx st op a b pos want =
 other : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
 other infer ctx st op a b pos want =
 	match op
-		"::" if unify.isStr st want => env.errAt ctx pos strCons
-		"::" =>
-			let u = state.fresh @st
-			unify.expect ctx @st pos (ty.listOf u) want ?
-			let ca = infer ctx @st a u ?
-			let cb = tailOf infer ctx @st b (ty.listOf u) pos ?
-			Ok (core.Core.Cell ca cb, st)
+		"::"
+			if unify.isStr st want => env.errAt ctx pos strCons
+			else =>
+				let u = state.fresh @st
+				unify.expect ctx @st pos (ty.listOf u) want ?
+				let ca = infer ctx @st a u ?
+				let cb = tailOf infer ctx @st b (ty.listOf u) pos ?
+				Ok (core.Core.Cell ca cb, st)
 		"++" =>
 			let u = state.fresh @st
 			unify.expect ctx @st pos (ty.listOf u) want ?

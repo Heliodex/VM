@@ -28,9 +28,10 @@ scan text cursor =
 				Ok (layout.finish cursor.state cursor.at)
 		'\n' :: rest => scan rest (nextLine cursor)
 		; A comment has a line of its own: no token is before it.
-		';' :: _ if not cursor.fresh => tok.error cursor.at "a comment goes on a line of its own: only indentation may be before it"
-		; A comment takes no columns: only a line break or the end follows it.
-		';' :: _ => scan (chars.toLineEnd text) ({ cursor with spaced = True })
+		';' :: _
+			if not cursor.fresh => tok.error cursor.at "a comment goes on a line of its own: only indentation may be before it"
+			; A comment takes no columns: only a line break or the end follows it.
+			else => scan (chars.toLineEnd text) ({ cursor with spaced = True })
 		'\t' :: _ if cursor.fresh => indentation text cursor 0
 		(' ' | '\r' | '\t') :: rest => blank text rest cursor
 		'`' :: rest =>
@@ -87,18 +88,23 @@ startsBlank text = text is (' ' | '\t' | '\r' | '\n') :: _
 spacing : reader.Read -> Cursor -> Result ~ Str
 spacing read cursor =
 	match read.kind
-		tok.Kind.Sym "@" if not (cursor.spaced or atStart cursor.state.done) => tok.error cursor.at "put a space before @"
-		tok.Kind.Sym "@" if not (chars.startsName read.rest) => tok.error cursor.at "@ is written against the name it marks: @st"
-		; A , that starts a line has only the indentation before it.
-		tok.Kind.Sym "," if cursor.spaced and not cursor.fresh => tok.error cursor.at "no space goes before ,"
-		tok.Kind.Sym "," if not (startsBlank read.rest) => tok.error cursor.at "put a space or a new line after ,"
+		tok.Kind.Sym "@"
+			if not (cursor.spaced or atStart cursor.state.done) => tok.error cursor.at "put a space before @"
+			if not (chars.startsName read.rest) => tok.error cursor.at "@ is written against the name it marks: @st"
+			else => Ok ~
+		tok.Kind.Sym ","
+			; A , that starts a line has only the indentation before it.
+			if cursor.spaced and not cursor.fresh => tok.error cursor.at "no space goes before ,"
+			if not (startsBlank read.rest) => tok.error cursor.at "put a space or a new line after ,"
+			else => Ok ~
 		tok.Kind.Sym s if layout.isBinary s =>
 			match cursor.state.done
 				[] => Ok ~
 				_ if cursor.spaced and startsGap read.rest => Ok ~
 				done if s == "/" and inUse done => Ok ~
-				_ if s == "-" => tok.error cursor.at "put a space on both sides of - to subtract: a - b. To negate, write it with a space or an opening bracket before it and none after it: -x"
-				_ => tok.error cursor.at ("put a space on both sides of " .. s)
+				_
+					if s == "-" => tok.error cursor.at "put a space on both sides of - to subtract: a - b. To negate, write it with a space or an opening bracket before it and none after it: -x"
+					else => tok.error cursor.at ("put a space on both sides of " .. s)
 		_ => Ok ~
 
 ; The end of the text counts as space.
@@ -112,8 +118,9 @@ before : tok.Kind -> Cursor -> Result layout.State Str
 before kind cursor =
 	match kind
 		tok.Kind.Sym s if closes s => layout.close cursor.state cursor.at
-		_ if cursor.fresh and layout.readsLayout cursor.state.frames => layout.newLine kind cursor.state cursor.indent cursor.at
-		_ => Ok cursor.state
+		_
+			if cursor.fresh and layout.readsLayout cursor.state.frames => layout.newLine kind cursor.state cursor.indent cursor.at
+			else => Ok cursor.state
 
 ; The frames after a token.
 after : tok.Kind -> [layout.Frame] -> [Int] -> Int -> [layout.Frame]

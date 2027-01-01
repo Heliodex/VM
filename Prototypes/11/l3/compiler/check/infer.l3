@@ -47,11 +47,12 @@ nameRef ctx st name pos want =
 		None =>
 			match env.valueAt ctx (ty.key ctx.mod name)
 				Some own => global ctx st own pos want
-				None if env.constAt ctx (ty.key ctx.mod name) is Some _ => infer ctx st (env.asWritten ctx (ast.Expr.Name name pos)) want
-				None =>
-					match env.valueAt ctx "prelude:not"
-						Some not_ if name == "not" => global ctx st not_ pos want
-						_ => unknownName ctx name pos
+				None
+					if env.constAt ctx (ty.key ctx.mod name) is Some _ => infer ctx st (env.asWritten ctx (ast.Expr.Name name pos)) want
+					else =>
+						match env.valueAt ctx "prelude:not"
+							Some not_ if name == "not" => global ctx st not_ pos want
+							_ => unknownName ctx name pos
 
 ; prefix.name: a field of a value, or a value of a file.
 qualified : env.Ctx -> state.St -> Str -> Str -> Int -> core.T -> inferred.Inferred
@@ -67,8 +68,9 @@ qualified ctx st prefix name pos want =
 		notDefined ctx prefix pos
 	else
 		match (env.valueAt ctx (ty.key path name), env.constAt ctx (ty.key path name))
-			(Some g, _) if g.vis < 1 => env.errAt ctx pos `{prefix}.{name} is not pub`
-			(Some g, _) => global ctx st g pos want
+			(Some g, _)
+				if g.vis < 1 => env.errAt ctx pos `{prefix}.{name} is not pub`
+				else => global ctx st g pos want
 			(None, Some (_, vis)) if vis < 1 => env.errAt ctx pos `{prefix}.{name} is not pub`
 			(None, Some (n, _)) => infer ctx st (ast.Expr.Int n pos) want
 			(None, None) => env.errAt ctx pos `{path} has no value {name}`

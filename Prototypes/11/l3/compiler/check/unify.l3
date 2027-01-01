@@ -50,7 +50,8 @@ need ctx st t class seen =
 		; Sign is int.value's alone: no signature can write it.
 		core.T.Named name _ if class == "Sign" =>
 			if ty.isSign name then Ok st else Err `int.value takes a NonZero, a Natural or a Positive, not {state.render st t False}`
-		core.T.Named name _ if ty.isNumber name or name == "Str" => Ok st
+		core.T.Named "Str" _ => Ok st
+		core.T.Named name _ if ty.isNumber name => Ok st
 		core.T.Named (("'" .. variable) as name) _ =>
 			let have = option.or_else [] (map.get ctx.rigid name)
 			if list.contains class have or (class == "Eq" and list.contains "Key" have) then
@@ -60,8 +61,9 @@ need ctx st t class seen =
 		core.T.Named name _ if class == "Ord" or name == "->" => refused st t class
 		core.T.Named ("Bool" | "~") _ => Ok st
 		core.T.Named "Map" args => if class == "Key" then refused st t class else needAll ctx st class seen args
-		core.T.Named name args if (name is "list" | "tup") or list.contains name seen => needAll ctx st class seen args
-		core.T.Named name args => needAll ctx st class (name :: seen) (fieldTypes args (env.typeAt ctx name))
+		core.T.Named name args
+			if (name is "list" | "tup") or list.contains name seen => needAll ctx st class seen args
+			else => needAll ctx st class (name :: seen) (fieldTypes args (env.typeAt ctx name))
 
 needAll : env.Ctx -> state.St -> Str -> [Str] -> [core.T] -> Result state.St Str
 needAll ctx st class seen match

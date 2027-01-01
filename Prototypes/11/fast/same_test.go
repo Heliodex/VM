@@ -34,6 +34,7 @@ type (
 		workers *workers
 		new *Cache
 		old *p10.Cache
+		earlier map[string]string
 		// compared, accepted and apart are written by the workers.
 		compared, accepted, apart int
 	}
@@ -58,6 +59,8 @@ type (
 // Two messages say more in Prototype 11, and are compared as far as Prototype 10's go: that about as, which says what to write, and that about an undefined name that a file of the library has (sameWords).
 //
 // A mark on a field is only in Prototype 11, so a program that Prototype 10 refuses for one is left out (marksApart).
+//
+// Arms that share a pattern are one pattern with its conditions below it only in Prototype 11, which refuses them as two arms: a program with either is left out (groupsApart). An example program that uses what Prototype 10 has not is given to it as it was before (testdata/before), so that the two are still compared for what they do. A change to what such a program does is to be made there too.
 //
 // The functions of the library that Prototype 10 has not, or has otherwise, it is given in L3, in a file of its own (standIn, stoodIn).
 //
@@ -189,6 +192,51 @@ func unjoinedApart(refused string) bool {
 // marksApart is whether the two differ for a mark on a field, which Prototype 10 refuses.
 func marksApart(was string) bool {
 	return strings.Contains(was, "may be marked with @: not a field")
+}
+
+// A line of a group of conditions under a pattern.
+var groupLine = regexp.MustCompile(`(?m)^\t+(if [^\n]* =>|else =>)`)
+
+// groupsApart is whether the two differ for arms that share a pattern, which Prototype 11 has as one pattern with its conditions below it, and for which it refuses two arms.
+func groupsApart(load Loader, path, refused string) bool {
+	text, ok := load(path)
+
+	return strings.Contains(refused, "write the pattern once") || ok && groupLine.MatchString(text)
+}
+
+// beforeFolder holds programs of l3Programs as they were before they used what Prototype 10 has not, by their paths there.
+const beforeFolder = "testdata/before/"
+
+// before gives, by the text of each such program as it is now, the text it had.
+func before(t *testing.T) map[string]string {
+	t.Helper()
+
+	texts := map[string]string{}
+
+	if err := filepath.WalkDir(beforeFolder, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+
+		was, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+
+		name, err := filepath.Rel(beforeFolder, path)
+		if err != nil {
+			return err
+		}
+
+		is, err := os.ReadFile(filepath.Join(l3Programs, name))
+		texts[string(is)] = string(was)
+
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	return texts
 }
 
 // standInName is the file that holds what Prototype 10's library has not.
@@ -330,14 +378,18 @@ func stoodIn(text string) string {
 	return text
 }
 
-// writtenOut loads each file with its definitions that end in match, and its constructors, written as Prototype 10 has them.
-func writtenOut(load Loader) Loader {
+// writtenOut loads each file with its definitions that end in match, and its constructors, written as Prototype 10 has them. A file that earlier has a text for is loaded as that.
+func writtenOut(load Loader, earlier map[string]string) Loader {
 	return func(path string) (string, bool) {
 		if path == standInName+".l3" {
 			return standIn, true
 		}
 
 		text, ok := load(path)
+		if was, has := earlier[text]; has {
+			text = was
+		}
+
 		lines := strings.Split(matchHeader.ReplaceAllString(text, "$1 "+outName+" = match "+outName+"$2"), "\n")
 
 		for i, line := range lines {
@@ -452,9 +504,9 @@ func (r *sameRun) add() {
 	}
 }
 
-func same10(load Loader, path string, inputs []string, cache *p10.Cache) (r sameRun) {
+func same10(load Loader, earlier map[string]string, path string, inputs []string, cache *p10.Cache) (r sameRun) {
 	r.stopped = {}
-	c, err := p10.CompileL3Cached(cache, nil, p10.Loader(writtenOut(load)), path)
+	c, err := p10.CompileL3Cached(cache, nil, p10.Loader(writtenOut(load, earlier)), path)
 
 	if err != nil {
 		r.refused = asWritten(load, sameName(l3Refusal(err)))
@@ -599,7 +651,7 @@ func strSymbolAt(load Loader, refused string) bool {
 
 func (s *sameness) compare(name string, load Loader, path string, inputs []string) {
 	s.workers.do(func() {
-		a, b := same10(load, path, inputs, s.old), same11(load, path, inputs, s.new)
+		a, b := same10(load, s.earlier, path, inputs, s.old), same11(load, path, inputs, s.new)
 		stopped := map[string]bool{}
 
 		maps.Copy(stopped, a.stopped)
@@ -623,7 +675,7 @@ func (s *sameness) compare(name string, load Loader, path string, inputs []strin
 
 		s.apart += len(stopped)
 
-		if was != is && (strSymbol(load, path, b.refused) || strSymbolAt(load, a.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused) || checksApart(b.refused) || unjoinedApart(b.refused) || marksApart(a.refused)) {
+		if was != is && (strSymbol(load, path, b.refused) || strSymbolAt(load, a.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused) || checksApart(b.refused) || unjoinedApart(b.refused) || marksApart(a.refused) || groupsApart(load, path, b.refused)) {
 			s.apart++
 
 			return
@@ -648,6 +700,7 @@ func TestSameAsPrototype10(t *testing.T) {
 	s := &sameness{
 		t: t,
 		workers: newWorkers(),
+		earlier: before(t),
 		new: {
 			Dir: t.TempDir(),
 		},
@@ -760,7 +813,7 @@ func TestSameAsPrototype10(t *testing.T) {
 	}
 
 	s.workers.wait()
-	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth the cons of a Str, a definition that ends in match, chains of comparisons, checks, alternatives that differ in one part, marks on fields or the names of constructors set apart", s.compared, s.accepted, s.apart)
+	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth the cons of a Str, a definition that ends in match, chains of comparisons, checks, alternatives that differ in one part, marks on fields, conditions under one pattern or the names of constructors set apart", s.compared, s.accepted, s.apart)
 
 	if s.accepted < generated/3 {
 		t.Errorf("only %d accepted programs are compared", s.accepted)

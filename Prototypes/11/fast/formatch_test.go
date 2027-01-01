@@ -26,7 +26,7 @@ func TestL3EndsInMatch(t *testing.T) {
 		{name: "state marks", source: "next : Int -> (Int, Int)\nnext n = (n, n + 1)\n\nf : Int -> Bool -> (Int, Int)\nf st match\n\tTrue =>\n\t\tlet a = next @st\n\t\t(a, st)\n\tFalse => (0, st)\n\ntest f 3 True == (3, 4) and f 3 False == (0, 3)\n"},
 		{name: "a mark not at the end", source: "next : Int -> (Int, Int)\nnext n = (n, n + 1)\n\nf : Int -> Bool -> Int\nf st match\n\tTrue => next @st\n\tFalse => st\n", want: "line 6, column 15: a line with @st may not be the last"},
 		{name: "the arms read the parameter", source: "f : [Int] -> [Int]\nf xs =\n\tmatch xs\n\t\t[] => []\n\t\t_ :: _ => xs\n\ntest f [] == []\n"},
-		{name: "a guard reads it", source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t_ if n > 0 => 1\n\t\t_ => 0\n\ntest f 1 == 1\n"},
+		{name: "a guard reads it", source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t_\n\t\t\tif n > 0 => 1\n\t\t\telse => 0\n\ntest f 1 == 1\n"},
 		{name: "a field reads it", source: "type R = { x : Int }\nf : R -> Int\nf r =\n\tmatch r\n\t\tR { x = 0 } => 0\n\t\t_ => r.x\n\ntest f (R { x = 1 }) == 1\n"},
 		{name: "not the last", source: "f : Int -> Int -> Int\nf a b =\n\tmatch a\n\t\t0 => b\n\t\t_ => 1\n\ntest f 0 1 == 1\n"},
 		{name: "a tuple", source: "f : Int -> Int -> Int\nf a b =\n\tmatch (a, b)\n\t\t(0, n) => n\n\t\t_ => 1\n\ntest f 0 1 == 1\n"},

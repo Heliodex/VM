@@ -71,11 +71,12 @@ addCtors ctx shared tag found match
 		let k = ty.key ctx.mod written
 		match env.ctorAt ctx k
 			Some _ => env.errAt ctx pos `the constructor {written} is declared twice`
-			None if constructors.builtin name and ctx.mod != "prelude" => env.errAt ctx pos (name .. " is a built-in constructor")
-			None =>
-				let info = env.CInfo { owner = shared.owner, tag, vis = shared.vis, fields = ts, siblings = shared.siblings }
-				let after = { ctx with env.ctors = map.put ctx.env.ctors k info }
-				addCtors after shared (tag + 1) ((written, ts) :: found) more
+			None
+				if constructors.builtin name and ctx.mod != "prelude" => env.errAt ctx pos (name .. " is a built-in constructor")
+				else =>
+					let info = env.CInfo { owner = shared.owner, tag, vis = shared.vis, fields = ts, siblings = shared.siblings }
+					let after = { ctx with env.ctors = map.put ctx.env.ctors k info }
+					addCtors after shared (tag + 1) ((written, ts) :: found) more
 
 recordFields : env.Ctx -> [Str] -> Int -> [Str] -> [(Str, ast.Syn, Int)] -> Result [(Str, core.T)] Str
 recordFields ctx vars vis seen match

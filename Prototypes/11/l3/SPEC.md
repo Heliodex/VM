@@ -393,7 +393,7 @@ which could not be written by hand, as it binds a name again.
 
 ### Conditions under one pattern
 
-**Not implemented yet.** Arms of a `match` that share a pattern write it once, with their conditions below it:
+Arms of a `match` that share a pattern write it once, with their conditions below it:
 
 ```
 match lines

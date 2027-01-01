@@ -1,0 +1,191 @@
+; Tokens to a syntax tree, by precedence climbing.
+use interp/ast
+use interp/lexer
+use list
+use str
+
+alias Parsed a = Result (a, [lexer.Token]) ast.Error
+
+; The program's statements.
+pub parse : [lexer.Token] -> Result [ast.Stmt] ast.Error
+parse tokens =
+	let (stmts, rest) = statements [] tokens ?
+	match rest
+		lexer.Token { tok = lexer.Tok.End } :: _ => Ok stmts
+		_ => unexpected rest "end of input"
+
+here : [lexer.Token] -> ast.Pos
+here match
+	lexer.Token { pos } :: _ => pos
+	[] => ast.Pos { line = 1, col = 1 }
+
+describe : lexer.Tok -> Str
+describe match
+	lexer.Tok.Num n => str.show_int n
+	lexer.Tok.Text _ => "a string"
+	lexer.Tok.Name n | lexer.Tok.Word n | lexer.Tok.Sym n => `'{n}'`
+	lexer.Tok.End => "end of input"
+
+unexpected : [lexer.Token] -> Str -> Result a ast.Error
+unexpected tokens wanted =
+	let found = match tokens
+		lexer.Token { tok } :: _ => describe tok
+		[] => "nothing"
+	ast.failAt (here tokens) `expected {wanted}, found {found}`
+
+; Whether the next token is this symbol or keyword.
+at : Str -> [lexer.Token] -> Bool
+at s match
+	lexer.Token { tok = lexer.Tok.Sym t | lexer.Tok.Word t } :: _ => t == s
+	_ => False
+
+; The tokens after the symbol or keyword, which has to be next.
+expect : Str -> [lexer.Token] -> Result [lexer.Token] ast.Error
+expect s tokens =
+	match tokens
+		_ :: rest if at s tokens => Ok rest
+		_ => unexpected tokens `'{s}'`
+
+name : [lexer.Token] -> Parsed Str
+name match
+	lexer.Token { tok = lexer.Tok.Name n } :: rest => Ok (n, rest)
+	tokens => unexpected tokens "a name"
+
+; Statements up to the end or a closing brace, each but the last followed by ;
+statements : [ast.Stmt] -> [lexer.Token] -> Parsed [ast.Stmt]
+statements done tokens =
+	if at "}" tokens or isEnd tokens then
+		Ok (list.reverse done, tokens)
+	else
+		let (s, rest) = statement tokens ?
+		match rest
+			lexer.Token { tok = lexer.Tok.Sym ";" } :: more => statements (s :: done) more
+			_ => Ok (list.reverse (s :: done), rest)
+
+isEnd : [lexer.Token] -> Bool
+isEnd tokens = tokens is lexer.Token { tok = lexer.Tok.End } :: _
+
+statement : [lexer.Token] -> Parsed ast.Stmt
+statement tokens =
+	match tokens
+		lexer.Token { tok = lexer.Tok.Word "let" } :: ts =>
+			let n = name @ts ?
+			expect "=" @ts ?
+			let e = expr @ts ?
+			Ok (ast.Stmt.Let n e, ts)
+		lexer.Token { tok = lexer.Tok.Word "fn" } :: (lexer.Token { tok = lexer.Tok.Name n } :: ts) =>
+			expect "(" @ts ?
+			let params = names @ts ?
+			expect "=" @ts ?
+			let e = expr @ts ?
+			Ok (ast.Stmt.Fun n params e, ts)
+		_ =>
+			let (e, rest) = expr tokens ?
+			Ok (ast.Stmt.Do e, rest)
+
+; Parameter names up to and including ).
+names : [lexer.Token] -> Parsed [Str]
+names tokens = separated name ")" [] tokens
+
+; Items with commas between them, then the closer.
+separated : ([lexer.Token] -> Parsed a) -> Str -> [a] -> [lexer.Token] -> Parsed [a]
+separated item close done tokens =
+	match tokens
+		_ :: rest if at close tokens => Ok (list.reverse done, rest)
+		_ =>
+			let (x, after) = item tokens ?
+			match after
+				_ :: rest if at "," after => separated item close (x :: done) rest
+				_ :: rest if at close after => Ok (list.reverse (x :: done), rest)
+				_ => unexpected after `',' or '{close}'`
+
+expr : [lexer.Token] -> Parsed ast.Expr
+expr tokens =
+	match tokens
+		lexer.Token { tok = lexer.Tok.Word "fn" } :: ts =>
+			expect "(" @ts ?
+			let params = names @ts ?
+			expect "=>" @ts ?
+			let e = expr @ts ?
+			Ok (ast.Expr.Lambda params e, ts)
+		lexer.Token { tok = lexer.Tok.Word "if", pos } :: ts =>
+			let cond = expr @ts ?
+			expect "then" @ts ?
+			let yes = expr @ts ?
+			expect "else" @ts ?
+			let no = expr @ts ?
+			Ok (ast.Expr.If pos cond yes no, ts)
+		_ => binary 1 tokens
+
+; How tightly an operator binds; higher is tighter.
+precedence : Str -> Option Int
+precedence match
+	"or" => Some 1
+	"and" => Some 2
+	"==" | "!=" | "<" | "<=" | ">" | ">=" => Some 3
+	"++" => Some 4
+	"+" | "-" => Some 5
+	"*" | "/" | "%" => Some 6
+	_ => None
+
+binary : Int -> [lexer.Token] -> Parsed ast.Expr
+binary least tokens =
+	let (left, rest) = unary tokens ?
+	climb least left rest
+
+climb : Int -> ast.Expr -> [lexer.Token] -> Parsed ast.Expr
+climb least left tokens =
+	match tokens
+		lexer.Token { tok = lexer.Tok.Sym op | lexer.Tok.Word op, pos } :: rest =>
+			match precedence op
+				Some p if p >= least =>
+					let (right, after) = binary (p + 1) rest ?
+					climb least (ast.Expr.Binary pos op left right) after
+				_ => Ok (left, tokens)
+		_ => Ok (left, tokens)
+
+unary : [lexer.Token] -> Parsed ast.Expr
+unary tokens =
+	match tokens
+		lexer.Token { tok = lexer.Tok.Sym ("-" as op) | lexer.Tok.Word ("not" as op), pos } :: rest =>
+			let (e, after) = unary rest ?
+			Ok (ast.Expr.Unary pos op e, after)
+		_ =>
+			let (e, rest) = primary tokens ?
+			calls e rest
+
+; Any number of argument lists after e.
+calls : ast.Expr -> [lexer.Token] -> Parsed ast.Expr
+calls e tokens =
+	match tokens
+		lexer.Token { tok = lexer.Tok.Sym "(", pos } :: rest =>
+			let (args, after) = separated expr ")" [] rest ?
+			calls (ast.Expr.Call pos e args) after
+		_ => Ok (e, tokens)
+
+primary : [lexer.Token] -> Parsed ast.Expr
+primary tokens =
+	match tokens
+		lexer.Token { tok = lexer.Tok.Num n } :: rest => Ok (ast.Expr.Num n, rest)
+		lexer.Token { tok = lexer.Tok.Text s } :: rest => Ok (ast.Expr.Text s, rest)
+		lexer.Token { tok = lexer.Tok.Word "true" } :: rest => Ok (ast.Expr.Flag True, rest)
+		lexer.Token { tok = lexer.Tok.Word "false" } :: rest => Ok (ast.Expr.Flag False, rest)
+		lexer.Token { tok = lexer.Tok.Name n, pos } :: rest => Ok (ast.Expr.Var pos n, rest)
+		lexer.Token { tok = lexer.Tok.Sym "(" } :: ts =>
+			let e = expr @ts ?
+			expect ")" @ts ?
+			Ok (e, ts)
+		lexer.Token { tok = lexer.Tok.Sym "[" } :: rest =>
+			let (items, after) = separated expr "]" [] rest ?
+			Ok (ast.Expr.ListOf items, after)
+		lexer.Token { tok = lexer.Tok.Sym "{" } :: ts =>
+			let stmts = statements [] @ts ?
+			expect "}" @ts ?
+			Ok (ast.Expr.Block stmts, ts)
+		_ => unexpected tokens "an expression"
+
+; Whatever the text, parsing it ends in statements or an error.
+test for s : Str
+	match lexer.lex s
+		Ok tokens => parse tokens is Ok _ | Err _
+		Err _ => True

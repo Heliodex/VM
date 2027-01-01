@@ -48,7 +48,7 @@ fields names ps at =
 		_ => []
 
 ; Whether two patterns are written alike, wherever they are.
-same : ast.Pat -> ast.Pat -> Bool
+pub same : ast.Pat -> ast.Pat -> Bool
 same a b =
 	match (a, b)
 		(ast.Pat.Any _, ast.Pat.Any _) => True

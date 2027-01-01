@@ -1,0 +1,113 @@
+; Every kind of pattern. main classifies each line of its input.
+use list
+use option
+use str
+
+type Token =
+	| Word Str
+	| Number Int
+	| Mark Int
+	| Blank
+
+type Span = { from : Int, to : Int }
+
+token : Str -> Token
+token s =
+	match str.chars s
+		[] => Token.Blank
+		[c] if c < 'a' and not ('0' <= c <= '9') => Token.Mark c
+		_ =>
+			match str.parse_int s
+				Ok n => Token.Number n
+				Err _ => Token.Word s
+
+; Literal, or, as and guard patterns, in the order they are tried.
+describe : Token -> Str
+describe match
+	Token.Blank => "blank"
+	Token.Number 0 => "zero"
+	(Token.Number (1 | 2 | 3)) as small => "small " .. show small
+	Token.Number -1 => "minus one"
+	Token.Number n if n < 0 => "negative"
+	Token.Number n if n % 2 == 0 => "even"
+	Token.Number _ => "odd"
+	Token.Mark ('!' | '?') => "loud"
+	Token.Mark '.' => "stop"
+	Token.Mark _ => "mark"
+	Token.Word ("yes" | "y") => "agreed"
+	Token.Word w => "word of " .. str.show_int (str.length w)
+
+show : Token -> Str
+show match
+	Token.Number n => str.show_int n
+	Token.Word w => w
+	Token.Mark c => option.or_else "" (str.of [c])
+	Token.Blank => ""
+
+; Lists by their fronts and by their length.
+shape : [Int] -> Str
+shape match
+	[] => "none"
+	[x] if x == 0 => "just zero"
+	[_] => "one"
+	[a, b] if a == b => "twin"
+	[_, _] => "two"
+	a :: b :: _ if a > b => "falls"
+	(_ :: rest) as whole => str.join "/" [str.show_int (list.length rest), str.show_int (list.length whole)]
+
+; A record pattern may leave fields out; a field may have a pattern of its own.
+width : Span -> Int
+width match
+	Span { from = 0, to } => to
+	Span { to = 0 } => -1
+	Span { from, to } if from > to => from - to
+	Span { from = f, to = t } => t - f
+
+nested : (Token, [(Int, Str)]) -> Str
+nested match
+	(Token.Word w, (n, v) :: _) if w == v => "match " .. str.show_int n
+	(Token.Number n, _ :: (m, _) :: _ | (m, _) :: []) => str.show_int (n * 100 + m)
+	(_, []) => "empty"
+	_ => "other"
+
+test describe (token "") == "blank"
+test describe (token "0") == "zero"
+test describe (token "2") == "small 2"
+test describe (token "-1") == "minus one"
+test describe (token "-8") == "negative"
+test describe (token "10") == "even"
+test describe (token "7") == "odd"
+test describe (token "?") == "loud"
+test describe (token ".") == "stop"
+test describe (token ",") == "mark"
+test describe (token "y") == "agreed"
+test describe (token "yess") == "word of 4"
+test list.map shape [[], [0], [5], [2, 2], [2, 3], [3, 2, 1], [1, 2, 3]] == ["none", "just zero", "one", "twin", "two", "falls", "2/3"]
+test width (Span { from = 0, to = 4 }) == 4 and width (Span { from = 3, to = 0 }) == -1
+test width (Span { from = 9, to = 4 }) == 5 and width (Span { from = 4, to = 9 }) == 5
+test nested (Token.Word "a", [(1, "a")]) == "match 1" and nested (Token.Word "a", [(1, "b")]) == "other"
+test nested (Token.Number 2, [(1, "a"), (3, "b")]) == "203" and nested (Token.Number 2, [(5, "a")]) == "205"
+test nested (Token.Number 2, []) == "empty" and nested (Token.Blank, []) == "empty"
+test 5 is 1 | 5 and token "q" is not Token.Number _ | Token.Blank and token "4" is Token.Number 4
+
+pub main : Str -> Str
+main text = str.join "" (list.map (\line -> describe (token line) .. "\n") (str.lines text))
+
+; An alternative that only a guarded arm has had can still be reached.
+again : Int -> Bool -> Int
+again n c =
+	match n
+		1 | 2 if c => 1
+		2 | 1 => 2
+		_ => 3
+
+test again 1 False == 2
+test again 2 True == 1
+
+; is not negates the whole pattern, alternatives and all, and binds as is does.
+neither : Str -> Bool
+neither s = s is not "(" | "["
+
+test neither "x" and not (neither "(") and not (neither "[")
+test 1 + 1 is not 3 and Some 2 is not None | Some 1
+test [1] |> list.reverse is not [] or False

@@ -410,6 +410,23 @@ The new compiler was compared with the one before: it compiles the old compiler'
 | The body is indented by exactly one tab. | The spec says one tab. | Any depth. | `whenever` |
 | `if c then x` on one line, and an `else if` after a body of state lines, get the messages they got before. | An `if` with `else` is as before. | Say that one may leave out `else`. | `elseless` |
 
+## Conditions under one pattern, and names bound by `is`
+
+`../l3/SPEC.md`, "Conditions under one pattern". The parser makes a group the body of its arm, an `if` with `else` for each condition (`group` in `parse/exprs.l3`). An `if` or a guard whose `is` binds names is checked operand by operand of its `and`s (`conditionsOf` in `matching.l3`), and becomes `When`, or conditions of the arm. The lowering writes what follows a failed condition once: as what a `fall` leads to, or as a function where a `?` is in the way (`steps` and `asking` in `lower.l3`).
+
+**To look at: a group needs an `else`, so arms with guards cannot fall through to a later arm.** Where two neighbouring arms of one pattern both had guards and what followed had another pattern, the later arms' work had to be written in the `else`, or the arms moved or given different patterns. That was so in the compiler's `lex.l3` (the `else` is `Ok ~`, which the last arm also gives), in `lex/reader.l3` and `interp/lexer.l3` (the arms that test single characters now come first), and in `check/unify.l3` (a `"Str"` arm now stands between the two). A group without `else`, which falls through when no condition holds, would not need that.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| The same pattern means written alike: names too, so `x :: _ if c` and `y :: _` are two patterns. A field left out is `_`, and a number and a character of one value are alike, as for alternatives. | The spec says the same pattern. It can be made stricter. | Alike but for the names. | `apart` in `matching.l3`, `same` in `joined.l3` |
+| A `?` is refused in a condition under a pattern, as in a guard, though the condition of an `if` may have one. | The spec says nothing, and refusing is easy to lift. | Allow it. | `unasked` in `matching.l3` |
+| A pattern with a guard has no conditions below it. | The spec speaks of a pattern with no `=>`. | Let the guard hold for all of them. | `arms` in `parse/exprs.l3` |
+| The lines of a group are indented by exactly one tab more than their pattern, and `else` alone is no group. | The spec says one tab, and one or more `if`. | | `group`, `conditions` |
+| An `is` that binds names may have a pattern that every value matches. | As `x is _` may. | Refuse it: that is a `let`. | `operandsOf` |
+| `value is not pattern` is a node of its own, so that it is not taken for an `if` on an `is`. | It binds nothing. | | `Denied` |
+
+A guard of a `match` that has a `?` and is followed by more code gave its value to what followed the `match`, and the run stopped with `if needs an integer condition`. This was so before these changes, and is fixed in its own commit.
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:
