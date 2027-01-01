@@ -90,7 +90,7 @@ all match
 		one("? in a binding line under a pattern", "f : Int -> Result Int Str\nf match\n\tn\n\t\tif check n ? is m => Ok m\n\t\telse => Ok 0\n", inGroup),
 		one("a mark in a condition under a pattern", "g : Int -> (Bool, Int)\ng n = (True, n)\n\nf : Int -> Int -> Int\nf k n =\n\tmatch k\n\t\t_\n\t\t\tif g @n => n\n\t\t\telse => n\n", "@n cannot be here"),
 		one("a condition that is no Bool", "f : Int -> Int\nf match\n\tn\n\t\tif n => 1\n\t\telse => 0\n", "expected Bool"),
-		one("no else", "f : Int -> Int\nf match\n\tn\n\t\tif n > 0 => 1\n\t_ => 2\n", "end in else => ..."),
+		one("one condition without else", "f : Int -> Int\nf match\n\tn\n\t\tif n > 0 => 1\n\t_ => 2\n", "line 12, column 3: one condition without else is a guard: write it on the line of the pattern, as pattern if condition => body"),
 		one("only else", "f : Int -> Int\nf match\n\tn\n\t\telse => n\n", "a pattern has an if below it before else"),
 		one("a line after else", "f : Int -> Int\nf match\n\tn\n\t\tif n > 0 => 1\n\t\telse => 2\n\t\tif n > 0 => 3\n", "else is the last of the lines under a pattern"),
 		one("another line", "f : Int -> Int\nf match\n\tn\n\t\tif n > 0 => 1\n\t\tn => 2\n", "expected if or else"),
@@ -134,5 +134,51 @@ func TestL3SamePatternGrouped(t *testing.T) {
 		{name: "not neighbours", source: "f : Int -> Int -> Int\nf m match\n\t1 if m > 0 => 1\n\t2 => 2\n\t1 => 3\n\t_ => 4\n\ntest f 1 1 == 1 and f 0 1 == 3\n"},
 		{name: "one guard", source: "f : Int -> Int\nf match\n\tn if n > 0 => 1\n\t_ => 0\n\ntest f 1 == 1 and f 0 == 0\n"},
 		{name: "no guard first", source: "f : Int -> Int\nf match\n\tn => n\n\tn if n > 0 => 1\n", want: "this arm is never reached"},
+	})
+}
+
+// Conditions with no else leave a value that meets none of them to the arms that follow.
+func TestL3ConditionsWithoutElse(t *testing.T) {
+	t.Parallel()
+
+	const (
+		// types is lines 1 to 9.
+		types string = `pub check : Int -> Result Int Str
+check n = if n > 0 then Ok n else Err "none"
+
+pub half : Int -> Option Int
+half n = if n % 2 == 0 then Some (n / 2) else None
+
+pub(all) type T = | A Int | B Int | C
+
+`
+		asElse string = "this arm has the pattern of the group above, which has no else: it belongs in that group, as else => body, or, if it has conditions, as more if lines"
+		twoLines string = "\tn\n\t\tif n > 0 => 1\n\t\tif n < 0 => 2\n"
+	)
+
+	one := func(name, body, want string) l3Source {
+		return l3Source{name: name, source: types + body, want: want}
+	}
+
+	runSources(t, []l3Source{
+		one("on to the next arm", "f : [Int] -> Int\nf match\n\tx :: _\n\t\tif x < 0 => -1\n\t\tif x == 0 => 0\n\t_ :: _ :: _ => 2\n\t_ => 3\n\ntest f [-5] == -1 and f [0, 1] == 0 and f [1, 1] == 2 and f [1] == 3 and f [] == 3\n", ""),
+		one("on to another group", "f : Int -> Int -> Int\nf n m =\n\tmatch n\n\t\t0\n\t\t\tif m > 0 => 1\n\t\t\tif m < 0 => 2\n\t\t_\n\t\t\tif m > 5 => 3\n\t\t\tif m < -5 => 4\n\t\t0 => 5\n\t\t_ => 6\n\ntest f 0 1 == 1 and f 0 -9 == 2 and f 0 0 == 5 and f 1 9 == 3 and f 1 -9 == 4 and f 1 0 == 6\n", ""),
+		one("among constructors", "f : T -> Int -> Int\nf t m =\n\tmatch t\n\t\tT.A n\n\t\t\tif n > 0 => 1\n\t\t\tif m > 0 => 2\n\t\tT.B n\n\t\t\tif n > 0 => 3\n\t\t\tif m > 0 => 4\n\t\tT.C => 5\n\t\t_ => 6\n\ntest f (T.A 1) 0 == 1 and f (T.A 0) 1 == 2 and f (T.A 0) 0 == 6 and f (T.B 1) 0 == 3 and f (T.B 0) 1 == 4 and f (T.B 0) 0 == 6 and f T.C 0 == 5\n", ""),
+		one("a group between two constructors of one tag run", "f : T -> Int\nf match\n\tT.A n\n\t\tif n > 0 => 1\n\t\tif n < 0 => 2\n\tT.B n => n\n\tT.A _ => 3\n\tT.C => 4\n\ntest f (T.A 1) == 1 and f (T.A -1) == 2 and f (T.A 0) == 3 and f (T.B 7) == 7 and f T.C == 4\n", ""),
+		one("is in the conditions", "f : Int -> Int\nf match\n\tn\n\t\tif half n is Some h and h > 1 => h\n\t\tif check n is Ok y => y * 100\n\t_ => -1\n\ntest f 8 == 4 and f 2 == 200 and f 3 == 300 and f -3 == -1\n", ""),
+		one("? in bodies, in a match that more follows", "f : Int -> Result Int Str\nf n =\n\tlet a =\n\t\tmatch n\n\t\t\tm\n\t\t\t\tif m > 5 => check (m + 100) ?\n\t\t\t\tif half m is Some h => check h ?\n\t\t\tk => k + 1000\n\tOk (a + 1)\n\ntest f 6 == Ok 107 and f 4 == Ok 3 and f 3 == Ok 1004 and f 0 == Err \"none\"\n", ""),
+		one("? in what follows", "f : Int -> Result Int Str\nf n =\n\tlet a =\n\t\tmatch n\n\t\t\tm\n\t\t\t\tif m > 5 => 1\n\t\t\t\tif half m is Some h => h\n\t\t\tk => check k ?\n\tOk (a + 1)\n\ntest f 6 == Ok 2 and f 4 == Ok 3 and f 3 == Ok 4 and f -3 == Err \"none\"\n", ""),
+		one("marks in the bodies of arms that end the function", "inc : Int -> Int\ninc n = n + 1\n\nf : Int -> Int -> Int\nf k n =\n\tmatch k\n\t\tm\n\t\t\tif m > 0 =>\n\t\t\t\tinc @n\n\t\t\t\tn\n\t\t\tif m < 0 => n - 1\n\t\t_ => n\n\ntest f 1 0 == 1 and f -1 0 == -1 and f 0 0 == 0\n", ""),
+		one("a name of the pattern in one line", "f : [Int] -> Int\nf match\n\tx :: rest\n\t\tif x > 0 => 1\n\t\tif rest == [] => 2\n\t_ => 3\n\ntest f [1] == 1 and f [0] == 2 and f [0, 0] == 3\n", ""),
+
+		one("not covering", "f : Int -> Int\nf match\n"+twoLines, "match does not cover"),
+		one("not covering, with constructors", "f : T -> Int\nf match\n\tT.A n\n\t\tif n > 0 => 1\n\t\tif n < 0 => 2\n\tT.B n => n\n\tT.C => 0\n", "match does not cover (T.A _)"),
+		one("never reached", "f : Int -> Int\nf match\n\t_ => 0\n"+twoLines, "this arm is never reached"),
+		one("the same pattern after", "f : Int -> Int\nf match\n"+twoLines+"\tn => n\n", "line 14, column 2: "+asElse),
+		one("the same pattern after, guarded", "f : Int -> Int\nf match\n"+twoLines+"\tn if n == 0 => n\n\t_ => 0\n", asElse),
+		one("the same pattern after, grouped", "f : Int -> Int\nf match\n"+twoLines+twoLines+"\t_ => 0\n", asElse),
+		one("only else after ifs is still the last", "f : Int -> Int\nf match\n\tn\n\t\tif n > 0 => 1\n\t\telse => 2\n\t\tif n < 0 => 3\n", "else is the last of the lines under a pattern"),
+		one("a name not read", "f : [Int] -> Int\nf match\n\tx :: rest\n\t\tif x > 0 => 1\n\t\tif x < 0 => 2\n\t_ => 3\n\ntest f [] == 3\n", "rest is never used"),
+		one("? in a line", "f : Int -> Result Int Str\nf match\n\tn\n\t\tif n > 0 => Ok 1\n\t\tif check n ? > 0 => Ok 2\n\t_ => Ok 3\n", "? cannot be used in a condition under a pattern"),
 	})
 }

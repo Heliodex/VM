@@ -48,11 +48,6 @@ scan pos done match
 		let (_, after) = str.span (\c -> c != '\n') rest
 		scan pos done after
 	'"' :. rest => scanString pos (advance pos 1) [] done rest
-	a :. b :. rest if list.contains (text [b, a]) ["==", "!=", "<=", ">=", "=>", "++"] =>
-		scan (advance pos 2) (Token { tok = Tok.Sym (text [b, a]), pos } :: done) rest
-	c :. rest if list.contains c (str.chars "+-*/%<>=(),;[]{}") =>
-		let op = text [c]
-		scan (advance pos 1) (Token { tok = Tok.Sym op, pos } :: done) rest
 	(c :. _) as s
 		if isDigit c =>
 			let (digits, rest) = str.span isDigit s
@@ -63,7 +58,12 @@ scan pos done match
 			let (word, rest) = str.span isRest s
 			let tok = if isKeyword word then Tok.Word word else Tok.Name word
 			scan (advance pos (str.length word)) (Token { tok, pos } :: done) rest
-		else => ast.failAt pos `unexpected character '{text [c]}'`
+	a :. b :. rest if list.contains (text [b, a]) ["==", "!=", "<=", ">=", "=>", "++"] =>
+		scan (advance pos 2) (Token { tok = Tok.Sym (text [b, a]), pos } :: done) rest
+	c :. rest if list.contains c (str.chars "+-*/%<>=(),;[]{}") =>
+		let op = text [c]
+		scan (advance pos 1) (Token { tok = Tok.Sym op, pos } :: done) rest
+	c :. _ => ast.failAt pos `unexpected character '{text [c]}'`
 
 ; open is the quote's position, pos is where the next character is.
 scanString : ast.Pos -> ast.Pos -> [Int] -> [Token] -> Str -> Result [Token] ast.Error

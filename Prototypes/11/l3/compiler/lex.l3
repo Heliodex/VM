@@ -91,12 +91,10 @@ spacing read cursor =
 		tok.Kind.Sym "@"
 			if not (cursor.spaced or atStart cursor.state.done) => tok.error cursor.at "put a space before @"
 			if not (chars.startsName read.rest) => tok.error cursor.at "@ is written against the name it marks: @st"
-			else => Ok ~
 		tok.Kind.Sym ","
 			; A , that starts a line has only the indentation before it.
 			if cursor.spaced and not cursor.fresh => tok.error cursor.at "no space goes before ,"
 			if not (startsBlank read.rest) => tok.error cursor.at "put a space or a new line after ,"
-			else => Ok ~
 		tok.Kind.Sym s if layout.isBinary s =>
 			match cursor.state.done
 				[] => Ok ~

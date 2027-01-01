@@ -405,10 +405,11 @@ match lines
 		else => paragraph line rest done
 ```
 
-- A pattern with no `=>` is followed by lines indented by one more tab: one or more `if condition => body`, then one `else => body`. A body is on the same line, or a block below.
-- The conditions are tried from the top. `else` is required, so the group takes every value its pattern matches.
+- A pattern with no `=>` is followed by lines indented by one more tab: `if condition => body` lines, then at most one `else => body`. A body is on the same line, or a block below.
+- The conditions are tried from the top. With `else`, the group takes every value its pattern matches.
+- Without `else`, a value that meets no condition goes on to the arms that follow, as after a guard. Such a group counts for nothing in the coverage of the `match`, and needs at least two conditions: one alone is a guard, `pattern if condition => body`.
 - The names the pattern binds are seen by every line of the group.
-- **It is the only way to write it:** two neighbouring arms with the same pattern, the first with a guard, are an error that says to group them. A single guard is written as before, `x :: rest if x > 0 => body`.
+- **It is the only way to write it:** two neighbouring arms with the same pattern, the first with a guard, are an error that says to group them, and so is an arm with the pattern of a group without `else` straight above it: it belongs in that group, as `else`. A single guard is written as before, `x :: rest if x > 0 => body`.
 
 **`is` binds names in a condition.** In a condition under a pattern, a guard, or the condition of an `if`, the pattern after `is` may bind names:
 

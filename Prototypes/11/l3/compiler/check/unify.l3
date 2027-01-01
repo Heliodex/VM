@@ -48,10 +48,10 @@ need ctx st t class seen =
 			let have = state.classesOf st v
 			Ok (if list.contains class have then st else state.bind st v (state.Bind.Open (class :: have)))
 		; Sign is int.value's alone: no signature can write it.
-		core.T.Named name _ if class == "Sign" =>
-			if ty.isSign name then Ok st else Err `int.value takes a NonZero, a Natural or a Positive, not {state.render st t False}`
-		core.T.Named "Str" _ => Ok st
-		core.T.Named name _ if ty.isNumber name => Ok st
+		core.T.Named name _
+			if class == "Sign" =>
+				if ty.isSign name then Ok st else Err `int.value takes a NonZero, a Natural or a Positive, not {state.render st t False}`
+			if ty.isNumber name or name == "Str" => Ok st
 		core.T.Named (("'" .. variable) as name) _ =>
 			let have = option.or_else [] (map.get ctx.rigid name)
 			if list.contains class have or (class == "Eq" and list.contains "Key" have) then

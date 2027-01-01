@@ -70,6 +70,8 @@ pub(all) type Expr =
 	| Denied Expr Int
 	; The condition of a line under a pattern, which may hold no ?.
 	| Under Expr Int
+	; In place of the else of conditions under a pattern that have none: a value that meets no condition goes on to the arms that follow. at is the pattern's.
+	| Pass Int
 
 ; An arm of a match; guard holds none or one.
 pub(all) type Arm = { pattern : Pat, guard : [Expr], body : Expr, at : Int }

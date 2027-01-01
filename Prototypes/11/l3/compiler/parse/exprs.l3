@@ -264,17 +264,18 @@ armed all rest =
 		tok.Tok { kind = tok.Kind.De } :: left => Ok (list.reverse all, left)
 		_ => stream.unexpected rest "the end of the arm"
 
-; The lines under a pattern, which is at at, to the end of their block: if after if, each with its body, and then else. They are an if for each, whose last else is that of else.
+; The lines under a pattern, which is at at, to the end of their block: if after if, each with its body, and then else or nothing. They are an if for each, whose last else is that of else, or is Pass.
 group : [tok.Tok] -> Int -> stream.Parsed ast.Expr
 group ts at =
 	indented ts at "the conditions under a pattern are indented by one tab more than it" ?
 	if stream.isSymbol ts "else" then
 		stream.errorAt (stream.position ts) "a pattern has an if below it before else: without one, write => after the pattern"
 	else
-		conditions ts
+		conditions ts at 0
 
-conditions : [tok.Tok] -> stream.Parsed ast.Expr
-conditions ts =
+; The lines from one that is after before ifs.
+conditions : [tok.Tok] -> Int -> Int -> stream.Parsed ast.Expr
+conditions ts patternAt before =
 	match ts
 		tok.Tok { kind = tok.Kind.Sym "if", at } :: more =>
 			let (condition, afterCondition) = orExpr more ?
@@ -282,9 +283,11 @@ conditions ts =
 			let (yes, rest) = body afterArrow ?
 			match rest
 				tok.Tok { kind = tok.Kind.NL } :: next =>
-					let (no, left) = conditions next ?
+					let (no, left) = conditions next patternAt (before + 1) ?
 					Ok (ast.Expr.If (ast.Expr.Under condition at) yes no at, left)
-				tok.Tok { kind = tok.Kind.De } :: _ => stream.errorAt at "the lines under a pattern end in else => ..., for when no condition holds"
+				tok.Tok { kind = tok.Kind.De } :: left
+					if before == 0 => stream.errorAt at "one condition without else is a guard: write it on the line of the pattern, as pattern if condition => body"
+					else => Ok (ast.Expr.If (ast.Expr.Under condition at) yes (ast.Expr.Pass patternAt) at, left)
 				_ => stream.unexpected rest "the end of the line"
 		tok.Tok { kind = tok.Kind.Sym "else" } :: more =>
 			let afterArrow = stream.expect more "=>" ?

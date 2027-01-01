@@ -26,7 +26,7 @@ refs found match
 	ast.Expr.With base inits _ => inside (refs found base) inits
 	ast.Expr.If c a b _ | ast.Expr.Chain c _ a _ b _ _ => refs (refs (refs found c) a) b
 	ast.Expr.Match value arms _ => list.fold (\sofar (ast.Arm { guard, body }) -> refs (list.fold refs sofar guard) body) (refs found value) arms
-	ast.Expr.Int _ _ | ast.Expr.Char _ _ | ast.Expr.Str _ _ | ast.Expr.Ctor _ _ _ | ast.Expr.At _ _ | ast.Expr.End _ => found
+	ast.Expr.Int _ _ | ast.Expr.Char _ _ | ast.Expr.Str _ _ | ast.Expr.Ctor _ _ _ | ast.Expr.At _ _ | ast.Expr.End _ | ast.Expr.Pass _ => found
 
 inside : [Ref] -> [(Str, ast.Expr, Int)] -> [Ref]
 inside found inits = list.fold (\sofar (_, value, _) -> refs sofar value) found inits

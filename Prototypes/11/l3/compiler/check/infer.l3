@@ -177,5 +177,7 @@ infer ctx st e want =
 		ast.Expr.Under inner _ => infer ctx st inner want
 		; The parser makes these only of a line's if, which is taken above.
 		ast.Expr.When _ _ pos | ast.Expr.End pos => env.errAt ctx pos "an if without else is a line of a block"
+		; The arms of a match take this off.
+		ast.Expr.Pass pos => env.errAt ctx pos "conditions without else are under a pattern"
 		ast.Expr.Match value written pos => matching.matching infer ctx st value written pos want
 		ast.Expr.Is value pat pos => matching.testing infer ctx st value pat pos want

@@ -173,17 +173,40 @@ arms infer ctx st scrutinee want seen found match
 		let (g, guardedCtx) = guarded infer inside @st at guard ?
 		if cover.reached seen p then
 			binding.live ctx seen pat p ?
-			let b = infer guardedCtx @st body want ?
-			(if g is [] then Ok ~ else apart ctx pat more)?
-			arms infer ctx st scrutinee want (if g is [] then cover.covering seen p else seen) (core.CArm { pattern = p, guard = g, body = b } :: found) more
+			if passes body then
+				ungrouped ctx pat more "this arm has the pattern of the group above, which has no else: it belongs in that group, as else => body, or, if it has conditions, as more if lines" ?
+				let split = passing infer inside @st want p found body ?
+				arms infer ctx st scrutinee want seen split more
+			else
+				let b = infer guardedCtx @st body want ?
+				(if g is [] then Ok ~ else ungrouped ctx pat more "this arm has the pattern of the one above, which has a guard: write the pattern once, with its conditions below it, as lines if condition => body, then else => body if there is one")?
+				arms infer ctx st scrutinee want (if g is [] then cover.covering seen p else seen) (core.CArm { pattern = p, guard = g, body = b } :: found) more
 		else
 			env.errAt ctx at "this arm is never reached"
 
-; That the arm after one with a guard has not its pattern: such arms are one pattern with their conditions below it.
-apart : env.Ctx -> ast.Pat -> [ast.Arm] -> Result ~ Str
-apart ctx pat match
-	ast.Arm { pattern = next, at } :: _ if joined.same pat next => env.errAt ctx at "this arm has the pattern of the one above, which has a guard: write the pattern once, with its conditions below it, as if condition => body lines and then else => body"
-	_ => Ok ~
+; That the arm after one with conditions, which some value meets none of, has not its pattern: such arms are one pattern with their conditions below it.
+ungrouped : env.Ctx -> ast.Pat -> [ast.Arm] -> Str -> Result ~ Str
+ungrouped ctx pat following why =
+	match following
+		ast.Arm { pattern = next, at } :: _ if joined.same pat next => env.errAt ctx at why
+		_ => Ok ~
+
+; Whether these are conditions under a pattern that have no else.
+passes : ast.Expr -> Bool
+passes match
+	ast.Expr.If (ast.Expr.Under _ _) _ rest _ => passes rest
+	ast.Expr.Pass _ => True
+	_ => False
+
+; Conditions under a pattern with no else are an arm with a guard for each, ahead of those in found, the last first.
+passing : inferred.Infer -> env.Ctx -> state.St -> core.T -> core.CPat -> [core.CArm] -> ast.Expr -> Result ([core.CArm], state.St) Str
+passing infer ctx st want p found match
+	ast.Expr.If c yes rest _ =>
+		let (conds, inside) = conditionsOf infer ctx @st c ?
+		unasked ctx c conds ?
+		let b = infer inside @st yes want ?
+		passing infer ctx st want p (core.CArm { pattern = p, guard = conds, body = b } :: found) rest
+	_ => Ok (found, st)
 
 pub matching : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> [ast.Arm] -> Int -> core.T -> inferred.Inferred
 matching infer ctx st value written pos want =

@@ -142,6 +142,7 @@ var (
 			"i",
 			"Expr i",
 			"Expr i",
+			"i",
 		},
 		"Pat": {
 			"i",

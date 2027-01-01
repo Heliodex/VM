@@ -31,7 +31,7 @@ describe match
 	Token.Number n
 		if n < 0 => "negative"
 		if n % 2 == 0 => "even"
-		else => "odd"
+	Token.Number _ => "odd"
 	Token.Mark ('!' | '?') => "loud"
 	Token.Mark '.' => "stop"
 	Token.Mark _ => "mark"
