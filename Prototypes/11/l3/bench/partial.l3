@@ -1,0 +1,29 @@
+; Many short-lived function values: lambdas and partial calls made in a loop and called at once, and calls with more arguments than the function takes.
+use io
+use list
+use str
+
+type Op =
+	| Add
+	| Mul
+
+pick : Op -> Int -> Int -> Int
+pick match
+	Op.Add => (\a b -> a + b)
+	Op.Mul => (\a b -> a * b % 1000)
+
+twice : (Int -> Int) -> Int -> Int
+twice f x = f (f x)
+
+go : Int -> Int -> Int
+go i found =
+	if i == 0 then
+		found
+	else
+		let add = pick Op.Add i
+		let shifted = twice add found % 100003
+		let mapped = list.fold (\sum x -> sum + x) 0 (list.map (\x -> x + shifted) [1, 2, 3])
+		go (i - 1) ((pick Op.Mul shifted 7 + mapped) % 100003)
+
+pub main : Str -> io.Step
+main _ = io.Step.Write (str.show_int (go 100000 0)) io.Step.Done

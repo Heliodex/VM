@@ -340,10 +340,12 @@ func (s *runState) called(fv Value, args []Value) (def *Def, have []Value, parti
 		return nil, nil, f
 	}
 
-	return nil, nil, &Fn{
-		Def: def,
-		Args: append(append(make([]Value, 0, len(have)+len(args)), have...), args...),
-	}
+	to := newFn(def, len(have)+len(args))
+
+	copy(to.Args, have)
+	copy(to.Args[len(have):], args)
+
+	return nil, nil, to
 }
 
 // fill writes the arguments into a frame, and keeps those that are left over, for the value of the call at depth.

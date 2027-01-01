@@ -1,0 +1,33 @@
+; Sorting: lists of integers and of Str, by their order and by a function.
+use io
+use list
+use str
+
+noise : Int -> Int -> [Int] -> [Int]
+noise i x found =
+	if i == 0 then
+		found
+	else
+		noise (i - 1) ((x * 75 + 74) % 65537) (x :: found)
+
+first : [Int] -> Int
+first match
+	[] => 0
+	x :: _ => x
+
+rounds : Int -> [Int] -> [Str] -> Int -> Int
+rounds k numbers names found =
+	if k == 0 then
+		found
+	else
+		let up = list.sort numbers
+		let down = list.sort_by (\a b -> a >= b) numbers
+		let named = list.sort names
+		let least = first up + first down
+		rounds (k - 1) numbers names (found + least + list.length named + str.length (str.join "" (list.take 3 named)))
+
+pub main : Str -> io.Step
+main _ =
+	let numbers = noise 20000 1 []
+	let names = list.map str.show_int (list.take 5000 numbers)
+	io.Step.Write (str.show_int (rounds 5 numbers names 0)) io.Step.Done

@@ -115,6 +115,35 @@ func newBlock(n int) *Block {
 	}
 }
 
+// newFn is a function of def with n arguments, for the caller to write. Like a small block, it is one allocation with one or two.
+func newFn(def *Def, n int) *Fn {
+	switch n {
+	case 1:
+		f := &struct {
+			Fn
+
+			a [1]Value
+		}{}
+		f.Def, f.Args = def, f.a[:]
+
+		return &f.Fn
+	case 2:
+		f := &struct {
+			Fn
+
+			a [2]Value
+		}{}
+		f.Def, f.Args = def, f.a[:]
+
+		return &f.Fn
+	}
+
+	return {
+		Def: def,
+		Args: make([]Value, n),
+	}
+}
+
 // BlockOf is the block of the items, which it does not keep.
 func BlockOf(items ...Value) Value {
 	switch len(items) {

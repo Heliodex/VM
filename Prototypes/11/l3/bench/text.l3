@@ -1,0 +1,35 @@
+; Work on Str: numbers written and read, texts joined, split, searched and taken apart.
+use io
+use list
+use str
+
+line : Int -> Str
+line i = `item {str.show_int i}: value={str.show_int (i * 37 % 1000)}; tag=t{str.show_int (i % 7)}`
+
+valueOf : Str -> Int
+valueOf part =
+	match str.strip_prefix " value=" part
+		None => 0
+		Some digits =>
+			match str.parse_int digits
+				Ok n => n
+				Err _ => 0
+
+scored : Str -> Int
+scored text =
+	match str.find ":" text
+		None => 0
+		Some (_, rest) => list.sum (list.map valueOf (str.split ";" rest))
+
+rounds : Int -> Int -> Int
+rounds k found =
+	if k == 0 then
+		found
+	else
+		let all = str.join "\n" (list.map line (list.range 0 2000))
+		let total = list.sum (list.map scored (str.lines all))
+		let sevens = list.length (str.split "tag=t3" all)
+		rounds (k - 1) (found + total + sevens + str.length all)
+
+pub main : Str -> io.Step
+main _ = io.Step.Write (str.show_int (rounds 5 0)) io.Step.Done

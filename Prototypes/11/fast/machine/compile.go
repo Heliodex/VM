@@ -135,13 +135,18 @@ func compileCall(f *form) thunk {
 		args[i] = p.run
 	}
 
-	if f.tail {
-		return compileTailCall(callee, args)
+	// A function that is named is known now, and so is whether it is given all it takes, or too little for a call, which is how a lambda is made.
+	if def := callee.n.Def; callee.n.Op == OpGlobal && def.Arity > 0 {
+		switch {
+		case len(args) > 0 && len(args) < def.Arity:
+			return compilePartial(def, args)
+		case len(args) == def.Arity && !f.tail:
+			return compileDirect(def, args)
+		}
 	}
 
-	// A function that is named, and given as many arguments as it takes, is known now.
-	if def := callee.n.Def; callee.n.Op == OpGlobal && def.Arity == len(args) && def.Arity > 0 {
-		return compileDirect(def, args)
+	if f.tail {
+		return compileTailCall(callee, args)
 	}
 
 	of := callee.run
@@ -187,6 +192,19 @@ func (s *runState) popArgs(base int) {
 	clear(s.args[base:])
 
 	s.args = s.args[:base]
+}
+
+// compilePartial is a call of def with fewer arguments than it takes, which gives a function holding them.
+func compilePartial(def *Def, args []thunk) thunk {
+	return func(s *runState, env []Value) Value {
+		f := newFn(def, len(args))
+
+		for i, arg := range args {
+			f.Args[i] = arg(s, env)
+		}
+
+		return f
+	}
 }
 
 // compileDirect is a call, not in tail position, of def with all its arguments.

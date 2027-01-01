@@ -57,6 +57,9 @@ var perfCases = []perfCase{
 	bench("integers", "1125001766731"),
 	bench("closures", "212196000"),
 	bench("switch", "-71000"),
+	bench("sort", "352750"),
+	bench("text", "5279780"),
+	bench("partial", "1080"),
 }
 
 func bench(name, want string) perfCase {
