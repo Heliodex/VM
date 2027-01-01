@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -66,6 +67,8 @@ type (
 const (
 	// TestLimit is the time a test may take when nothing says otherwise.
 	TestLimit = 10 * time.Second
+	// The stage that is the formatter (format.go).
+	formatStage = "format"
 	// The constructor of ast.l3's Decl for a test, by tag.
 	declTest = 4
 	// checkedFields are the fields of core.l3's Checked.
@@ -78,16 +81,21 @@ const (
 )
 
 var (
-	stageNames = []string{"lex", "parse", "check", "lower", "lift", "format"}
+	stageNames = []string{"lex", "parse", "check", "lower", "lift", formatStage}
 	//go:embed testdata/l3seed.p11
 	seed []byte
 	// SeedStages are the stages of the compiler, from the seed built into the program.
 	SeedStages = sync.OnceValues(func() (Stages, error) {
 		return decodeStages(seed)
 	})
+	// compilerStages are those of SeedStages that compile. To compile does not need the formatter, which would take a quarter of the memory of a small program's compilation.
+	compilerStages = sync.OnceValues(func() (Stages, error) {
+		return decodeStages(seed, formatStage)
+	})
 )
 
-func decodeStages(b []byte) (Stages, error) {
+// decodeStages decodes the stages of a seed, but those named in without.
+func decodeStages(b []byte, without ...string) (Stages, error) {
 	s := Stages{}
 
 	for _, name := range stageNames {
@@ -96,12 +104,16 @@ func decodeStages(b []byte) (Stages, error) {
 			return nil, errors.New("L3 stages: the file ends early")
 		}
 
-		p, err := machine.DecodeProgram(b[size : size+int(n)])
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", name, err)
+		if !slices.Contains(without, name) {
+			p, err := machine.DecodeProgram(b[size : size+int(n)])
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", name, err)
+			}
+
+			s[name] = p
 		}
 
-		s[name], b = p, b[size+int(n):]
+		b = b[size+int(n):]
 	}
 
 	return s, nil
@@ -379,7 +391,7 @@ func Compile(stages Stages, load Loader, path string) (*Compiled, error) {
 // CompileCached is Compile with the built-in stages, keeping what it compiles in cache; a nil cache keeps nothing. compiler names the program that compiles (CompilerID): nothing kept by another is read. The stages are only decoded when something has to be compiled.
 func CompileCached(cache *Cache, compiler []byte, load Loader, path string) (*Compiled, error) {
 	b := &build{
-		stages: SeedStages,
+		stages: compilerStages,
 		cache: cache,
 		compiler: compiler,
 		load: load,

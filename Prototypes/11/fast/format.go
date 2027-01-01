@@ -223,7 +223,7 @@ func formatted(stages Stages, text string) (out string, err error) {
 		return "", err
 	}
 
-	if v, err = stageResult(stages, "format", v); err != nil {
+	if v, err = stageResult(stages, formatStage, v); err != nil {
 		return "", err
 	}
 
