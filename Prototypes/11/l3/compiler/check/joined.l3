@@ -149,14 +149,13 @@ merged alts =
 
 ; The first or-pattern in p, the outermost first, with alternatives that are to be one: the second of two of them, and what to write for the or-pattern.
 pub unjoined : ast.Pat -> Option (ast.Pat, ast.Pat)
-unjoined p =
-	match p
-		ast.Pat.Alt alts _ =>
-			let all = flattened alts
-			match joinedOnce all
-				Some (next, second) => Some (second, alternatives (merged next))
-				None => foundIn all
-		_ => foundIn (ast.parts p)
+unjoined match
+	ast.Pat.Alt alts _ =>
+		let all = flattened alts
+		match joinedOnce all
+			Some (next, second) => Some (second, alternatives (merged next))
+			None => foundIn all
+	p => foundIn (ast.parts p)
 
 foundIn : [ast.Pat] -> Option (ast.Pat, ast.Pat)
 foundIn match

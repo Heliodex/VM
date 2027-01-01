@@ -6,16 +6,15 @@ use str
 
 ; A character of a string or of a character literal, inside these quotes.
 escaped : Int -> Int -> Str
-escaped quote c =
-	match c
-		'\n' => "\\n"
-		'\t' => "\\t"
-		'\r' => "\\r"
-		0 => "\\0"
-		'\\' => "\\\\"
-		_ =>
-			let written = option.or_else "" (str.of [c])
-			if c == quote then "\\" .. written else written
+escaped quote match
+	'\n' => "\\n"
+	'\t' => "\\t"
+	'\r' => "\\r"
+	0 => "\\0"
+	'\\' => "\\\\"
+	c =>
+		let written = option.or_else "" (str.of [c])
+		if c == quote then "\\" .. written else written
 
 quoted : Int -> [Int] -> Str
 quoted quote codes = str.join "" (list.map (\c -> escaped quote c) codes)

@@ -51,12 +51,11 @@ describe ts =
 
 ; The tokens from the first that is not layout.
 pub pastLayout : [tok.Tok] -> [tok.Tok]
-pastLayout ts =
-	match ts
-		tok.Tok { kind = tok.Kind.NL } :: more => pastLayout more
-		tok.Tok { kind = tok.Kind.In } :: more => pastLayout more
-		tok.Tok { kind = tok.Kind.De } :: more => pastLayout more
-		_ => ts
+pastLayout match
+	tok.Tok { kind = tok.Kind.NL } :: more => pastLayout more
+	tok.Tok { kind = tok.Kind.In } :: more => pastLayout more
+	tok.Tok { kind = tok.Kind.De } :: more => pastLayout more
+	ts => ts
 
 ; A | that no pattern takes, here or at the start of the next line, has its own message.
 pub asMessage : Str
@@ -85,10 +84,9 @@ expect ts s =
 
 ; A constructor's or a record's name as written, after any prefix, whose first word is name: a constructor's has its type's name, a . and its own, with no spaces.
 pub dotted : Str -> [tok.Tok] -> (Str, [tok.Tok])
-dotted name ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: tok.Tok { kind = tok.Kind.Upper own, spaced = False } :: more => (`{name}.{own}`, more)
-		_ => (name, ts)
+dotted name match
+	tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: tok.Tok { kind = tok.Kind.Upper own, spaced = False } :: more => (`{name}.{own}`, more)
+	ts => (name, ts)
 
 ; That the . at at, which reads a field, has no space before it or after it, where more follows it.
 pub tight : Int -> Bool -> [tok.Tok] -> Result ~ Str
@@ -99,16 +97,14 @@ tight at before more =
 		Ok ~
 
 pub lowerName : [tok.Tok] -> Parsed Str
-lowerName ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Name w } :: more => Ok (w, more)
-		_ => unexpected ts "a name"
+lowerName match
+	tok.Tok { kind = tok.Kind.Name w } :: more => Ok (w, more)
+	ts => unexpected ts "a name"
 
 pub upperName : [tok.Tok] -> Parsed Str
-upperName ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Upper w } :: more => Ok (w, more)
-		_ => unexpected ts "a capitalized name"
+upperName match
+	tok.Tok { kind = tok.Kind.Upper w } :: more => Ok (w, more)
+	ts => unexpected ts "a capitalized name"
 
 ; A list of items separated by commas, up to a closing symbol.
 pub commas : ([tok.Tok] -> Parsed a) -> Str -> [tok.Tok] -> Parsed [a]

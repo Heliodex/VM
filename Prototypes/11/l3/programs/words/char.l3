@@ -19,37 +19,36 @@ asciiKind c =
 
 ; Punctuation, spaces and symbols outside ASCII.
 otherKind : Int -> Kind
-otherKind c =
-	match c
-		; the feminine and masculine ordinals and the micro sign
-		170 | 181 | 186 => Kind.Letter
-		; soft hyphen
-		173 => Kind.Joiner
-		; the multiplication and division signs
-		215 | 247 => Kind.Separator
-		; Greek question mark and middle dot, Arabic punctuation, danda
-		894 | 903
-		| 1548 | 1563 | 1567 | 1748
-		| 2404 | 2405 => Kind.Separator
-		; zero width non-joiner and joiner
-		8204 | 8205 => Kind.Joiner
-		; ’
-		8217 => Kind.Apostrophe
-		; byte order mark
-		65279 => Kind.Separator
-		_
-			if c < 192 => Kind.Separator
-			; general punctuation to the arrows and symbols
-			if 8192 <= c <= 11263 => Kind.Separator
-			; CJK punctuation
-			if 12288 <= c <= 12351 => Kind.Separator
-			; variation selectors
-			if 65024 <= c <= 65039 => Kind.Joiner
-			; full width punctuation
-			if 65280 <= c <= 65295 or 65306 <= c <= 65312 or 65339 <= c <= 65344 or 65371 <= c <= 65381 => Kind.Separator
-			; emoji
-			if 126976 <= c <= 129791 => Kind.Separator
-			else => Kind.Letter
+otherKind match
+	; the feminine and masculine ordinals and the micro sign
+	170 | 181 | 186 => Kind.Letter
+	; soft hyphen
+	173 => Kind.Joiner
+	; the multiplication and division signs
+	215 | 247 => Kind.Separator
+	; Greek question mark and middle dot, Arabic punctuation, danda
+	894 | 903
+	| 1548 | 1563 | 1567 | 1748
+	| 2404 | 2405 => Kind.Separator
+	; zero width non-joiner and joiner
+	8204 | 8205 => Kind.Joiner
+	; ’
+	8217 => Kind.Apostrophe
+	; byte order mark
+	65279 => Kind.Separator
+	c
+		if c < 192 => Kind.Separator
+		; general punctuation to the arrows and symbols
+		if 8192 <= c <= 11263 => Kind.Separator
+		; CJK punctuation
+		if 12288 <= c <= 12351 => Kind.Separator
+		; variation selectors
+		if 65024 <= c <= 65039 => Kind.Joiner
+		; full width punctuation
+		if 65280 <= c <= 65295 or 65306 <= c <= 65312 or 65339 <= c <= 65344 or 65371 <= c <= 65381 => Kind.Separator
+		; emoji
+		if 126976 <= c <= 129791 => Kind.Separator
+		else => Kind.Letter
 
 pub kind : Int -> Kind
 kind c = if c < 128 then asciiKind c else otherKind c

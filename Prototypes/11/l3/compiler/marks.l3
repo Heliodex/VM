@@ -15,10 +15,9 @@ pub written : Mark -> Str
 written (Mark { name, path }) = str.join "." (name :: path)
 
 unbracketed : ast.Expr -> ast.Expr
-unbracketed e =
-	match e
-		ast.Expr.Brackets inner _ => unbracketed inner
-		_ => e
+unbracketed match
+	ast.Expr.Brackets inner _ => unbracketed inner
+	e => e
 
 ; The mark that an argument is, if it is one: @name, and any fields of it.
 pub markOf : ast.Expr -> [Mark]
@@ -42,11 +41,10 @@ marked match
 	one :: more => markOf one ++ marked more
 
 plain : ast.Expr -> ast.Expr
-plain e =
-	match e
-		ast.Expr.At name at => ast.Expr.Name name at
-		ast.Expr.Field inner field at => ast.Expr.Field (plain inner) field at
-		_ => e
+plain match
+	ast.Expr.At name at => ast.Expr.Name name at
+	ast.Expr.Field inner field at => ast.Expr.Field (plain inner) field at
+	e => e
 
 ; A call, if it has marks on its own arguments. A call whose function is itself a call with marks is the last step of a pipeline, since brackets would be in the way: xs |> f @st.
 called : ast.Expr -> Option Marked
@@ -194,12 +192,11 @@ firstOfEach seen match
 
 ; The operands of the ands of a condition, in order, or the condition itself: each may be an is that binds names.
 pub conjuncts : ast.Expr -> [ast.Expr]
-conjuncts e =
-	match e
-		ast.Expr.Bin "and" a b _ => conjuncts a ++ conjuncts b
-		ast.Expr.Brackets inner _ => conjuncts inner
-		ast.Expr.Under inner _ => conjuncts inner
-		_ => [e]
+conjuncts match
+	ast.Expr.Bin "and" a b _ => conjuncts a ++ conjuncts b
+	ast.Expr.Brackets inner _ => conjuncts inner
+	ast.Expr.Under inner _ => conjuncts inner
+	e => [e]
 
 ; Whether an operand is an is whose pattern binds a name.
 pub binding : ast.Expr -> Bool
@@ -209,7 +206,6 @@ binding match
 
 ; Whether brackets round this have to stay in the syntax.
 pub kept : ast.Expr -> Bool
-kept e =
-	match e
-		ast.Expr.At _ _ => True
-		_ => markOf e != [] or of e is not None
+kept match
+	ast.Expr.At _ _ => True
+	e => markOf e != [] or of e is not None

@@ -14,15 +14,14 @@ type_ ts =
 		_ => Ok (a, rest)
 
 applied : [tok.Tok] -> stream.Parsed ast.Syn
-applied ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Upper n, at } :: more =>
-			let (args, left) = arguments more [] ?
-			Ok (ast.Syn.Named "" n args at, left)
-		tok.Tok { kind = tok.Kind.Name p, at } :: tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: tok.Tok { kind = tok.Kind.Upper n, spaced = False } :: more =>
-			let (args, left) = arguments more [] ?
-			Ok (ast.Syn.Named p n args at, left)
-		_ => atom ts
+applied match
+	tok.Tok { kind = tok.Kind.Upper n, at } :: more =>
+		let (args, left) = arguments more [] ?
+		Ok (ast.Syn.Named "" n args at, left)
+	tok.Tok { kind = tok.Kind.Name p, at } :: tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: tok.Tok { kind = tok.Kind.Upper n, spaced = False } :: more =>
+		let (args, left) = arguments more [] ?
+		Ok (ast.Syn.Named p n args at, left)
+	ts => atom ts
 
 pub startsAtom : [tok.Tok] -> Bool
 startsAtom ts = stream.kind ts is tok.Kind.Name _ | tok.Kind.Upper _ | tok.Kind.Sym ("(" | "[" | "~")

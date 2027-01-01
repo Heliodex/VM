@@ -37,18 +37,17 @@ surrogate c after =
 
 ; What an escape stands for, from after its backslash.
 escaped : [Int] -> Result (Int, [Int]) ([Int], Str)
-escaped l =
-	match l
-		'u' :: digits =>
-			let (c, after) = hex 4 0 digits ?
-			surrogate c after
-		(('"' | '\\' | '/') as c) :: rest => Ok (c, rest)
-		'b' :: rest => Ok (8, rest)
-		'f' :: rest => Ok (12, rest)
-		'n' :: rest => Ok ('\n', rest)
-		'r' :: rest => Ok ('\r', rest)
-		't' :: rest => Ok ('\t', rest)
-		_ => Err (l, "unknown escape")
+escaped match
+	'u' :: digits =>
+		let (c, after) = hex 4 0 digits ?
+		surrogate c after
+	(('"' | '\\' | '/') as c) :: rest => Ok (c, rest)
+	'b' :: rest => Ok (8, rest)
+	'f' :: rest => Ok (12, rest)
+	'n' :: rest => Ok ('\n', rest)
+	'r' :: rest => Ok ('\r', rest)
+	't' :: rest => Ok ('\t', rest)
+	l => Err (l, "unknown escape")
 
 body : [Int] -> [Int] -> Result (Str, [Int]) ([Int], Str)
 body l acc =

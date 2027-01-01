@@ -117,18 +117,17 @@ prefixed p at ts =
 
 ; A constructor with its values, or else one that needs no brackets.
 applied : [tok.Tok] -> Result (ast.Pat, Bool, [tok.Tok]) Str
-applied ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Upper n, at } :: more =>
-			let (name, rest) = stream.dotted n more
-			constructed "" name rest at
-		tok.Tok { kind = tok.Kind.Name w, at } :: tok.Tok { kind = tok.Kind.Sym "+", at = plus } :: more => successor w at plus more
-		tok.Tok { kind = tok.Kind.Name m, at } :: tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: tok.Tok { kind = tok.Kind.Upper n, spaced = False } :: more =>
-			let (name, rest) = stream.dotted n more
-			constructed m name rest at
-		_ =>
-			let (p, rest) = atom ts ?
-			Ok (p, True, rest)
+applied match
+	tok.Tok { kind = tok.Kind.Upper n, at } :: more =>
+		let (name, rest) = stream.dotted n more
+		constructed "" name rest at
+	tok.Tok { kind = tok.Kind.Name w, at } :: tok.Tok { kind = tok.Kind.Sym "+", at = plus } :: more => successor w at plus more
+	tok.Tok { kind = tok.Kind.Name m, at } :: tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: tok.Tok { kind = tok.Kind.Upper n, spaced = False } :: more =>
+		let (name, rest) = stream.dotted n more
+		constructed m name rest at
+	ts =>
+		let (p, rest) = atom ts ?
+		Ok (p, True, rest)
 
 ; name + 1, after its +. It takes brackets where a constructor with values does.
 successor : Str -> Int -> Int -> [tok.Tok] -> Result (ast.Pat, Bool, [tok.Tok]) Str

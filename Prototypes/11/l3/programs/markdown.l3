@@ -24,13 +24,12 @@ render tight match
 		`<{tag}{start}>\n{body}</{tag}>\n`
 
 item : Bool -> [block.Block] -> Str
-item tight inner =
-	match inner
-		; a tight item's first paragraph sits on the line of its <li>
-		block.Block.Para body :: rest if tight =>
-			let nl = if rest == [] then "" else "\n"
-			`<li>{inline.render body}{nl}{renderAll tight rest}</li>\n`
-		_ => `<li>\n{renderAll tight inner}</li>\n`
+item tight match
+	; a tight item's first paragraph sits on the line of its <li>
+	block.Block.Para body :: rest if tight =>
+		let nl = if rest == [] then "" else "\n"
+		`<li>{inline.render body}{nl}{renderAll tight rest}</li>\n`
+	inner => `<li>\n{renderAll tight inner}</li>\n`
 
 renderAll : Bool -> [block.Block] -> Str
 renderAll tight found = str.join "" (list.map (render tight) found)

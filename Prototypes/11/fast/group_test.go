@@ -127,7 +127,7 @@ func TestL3SamePatternGrouped(t *testing.T) {
 		{name: "a guard and no guard", source: "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: _ if x > 0 => 1\n\tx :: _ => x\n", want: "line 5, column 2: this arm has the pattern of the one above"},
 		{name: "two guards", source: "f : Int -> Int\nf match\n\tn if n > 0 => 1\n\tn if n < 0 => 2\n\t_ => 0\n", want: same},
 		{name: "a guard and a group", source: "f : Int -> Int\nf match\n\tn if n > 0 => 1\n\tn\n\t\tif n < 0 => 2\n\t\telse => 0\n", want: same},
-		{name: "a wildcard", source: "f : Bool -> Int\nf b =\n\tmatch b\n\t\t_ if b => 1\n\t\t_ => 2\n", want: same},
+		{name: "a wildcard", source: "f : Bool -> Int\nf match\n\t_ if True => 1\n\t_ => 2\n", want: same},
 		{name: "alternatives", source: "f : Int -> Int -> Int\nf m match\n\t1 | 2 if m > 0 => 1\n\t1 | 2 => 2\n\t_ => 3\n", want: same},
 		{name: "a field left out is _", source: "type R = { a : Int, b : Int }\n\nf : R -> Int\nf match\n\tR { a } if a > 0 => 1\n\tR { a, b = _ } => a\n", want: same},
 		{name: "names that differ", source: "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: _ if x > 0 => 1\n\ty :: _ => y\n", want: same},

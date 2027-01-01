@@ -167,16 +167,15 @@ literal match
 
 ; A head with its parts, as written in a message.
 witness : Str -> [Str] -> Str
-witness name args =
-	match args
-		[] => name
-		_ =>
-			if name == "::" or name == ":." then
-				"(" .. str.join ` {name} ` args .. ")"
-			else if name == "()" then
-				"(" .. str.join ", " args .. ")"
-			else
-				`({name} {str.join " " args})`
+witness name match
+	[] => name
+	args =>
+		if name == "::" or name == ":." then
+			"(" .. str.join ` {name} ` args .. ")"
+		else if name == "()" then
+			"(" .. str.join ", " args .. ")"
+		else
+			`({name} {str.join " " args})`
 
 blanks : Int -> [Str]
 blanks n = if n < 1 then [] else "_" :: blanks (n - 1)
@@ -207,15 +206,14 @@ looksInto match
 
 ; The pattern with each string as a number, which is as much of one value among any number of them.
 asNumbers : core.CPat -> core.CPat
-asNumbers p =
-	match p
-		core.CPat.Text _ => core.CPat.Num 0
-		core.CPat.As inner id => core.CPat.As (asNumbers inner) id
-		core.CPat.Cons h t => core.CPat.Cons (asNumbers h) (asNumbers t)
-		core.CPat.Prod parts => core.CPat.Prod (list.map asNumbers parts)
-		core.CPat.Tag tag siblings parts => core.CPat.Tag tag siblings (list.map asNumbers parts)
-		core.CPat.Or alts written => core.CPat.Or (list.map asNumbers alts) written
-		_ => p
+asNumbers match
+	core.CPat.Text _ => core.CPat.Num 0
+	core.CPat.As inner id => core.CPat.As (asNumbers inner) id
+	core.CPat.Cons h t => core.CPat.Cons (asNumbers h) (asNumbers t)
+	core.CPat.Prod parts => core.CPat.Prod (list.map asNumbers parts)
+	core.CPat.Tag tag siblings parts => core.CPat.Tag tag siblings (list.map asNumbers parts)
+	core.CPat.Or alts written => core.CPat.Or (list.map asNumbers alts) written
+	p => p
 
 gap : [[core.CPat]] -> Int -> Option [Str]
 gap rows n =

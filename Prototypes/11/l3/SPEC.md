@@ -138,7 +138,7 @@ map f match
 - `name p1 … pn match` takes one parameter more than it names. That last one has no name, and is what the arms match.
 - The arms are those of a `match`, indented by one tab, with the same patterns, guards, coverage and state marks. What is said of the whole `match`, such as a missing case, is said at the word `match`.
 - Only a top-level definition can be written so: not a lambda, a `let` or a test.
-- **It is the only way to write such a function.** A definition whose whole body is a `match` on its last parameter, which no arm reads, is an error that says to write it so. A `match` on anything else, on a parameter that is not the last, on a tuple of them, or after any other line of the block (a `let`, a check, a marked call or an `if` without `else`) is written as before, and so is one whose arms read the parameter.
+- **It is the only way to write such a function.** A definition whose whole body is a `match` on its last parameter, which no arm reads but one whose whole pattern is `_`, is an error that says to write it so. Such an arm binds the parameter's name in place of `_`, as `other => render other` (a group under `_` likewise). A `match` on anything else, on a parameter that is not the last, on a tuple of them, or after any other line of the block (a `let`, a check, a marked call or an `if` without `else`) is written as before, and so is one with an arm of another pattern that reads the parameter.
 
 **Why:** functions that only take their last parameter apart are common, and named it just to match it.
 

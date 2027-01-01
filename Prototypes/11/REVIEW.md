@@ -315,7 +315,9 @@ Medians of 7 alternating runs, before → after the split, 4 cores with a load o
 | --- | --- | --- | --- |
 | The arms are indented by exactly one tab. The arms of an ordinary `match` may be further in. | The spec says one tab. | Any depth, as `match`. | `lastMatched` in `parse.l3` |
 | The error is only for a last parameter that is a name. `f (_ as x) = match x` is still accepted. | A pattern cannot be left out with the name: what it binds or says would be lost. | Refuse `_ as name` too. | `written` |
-| The error is for the match on the line of the `=` as well as below it, and a guard that reads the parameter counts as an arm reading it. | Both are the whole body. | | |
+| The error is for the match on the line of the `=` as well as below it, and a guard is a part of its arm, so one that reads the parameter counts as that arm reading it. | Both are the whole body. | | |
+| An arm whose whole pattern is `_` may read the parameter and the definition still has to end in `match` (decided by the user): the arm binds it. `_ as p` and alternatives with `_` are not the pattern `_`. | The name costs nothing in that arm. | | `endsInMatch` |
+| The message says to write the parameter's name in place of `_`, which is free once the parameter is gone, so no body changes. | | | |
 | It is reported once the parameters are bound and before the body is checked, so before any mistake in the arms' types or coverage. | The arms are to be rewritten anyway. | After the body. | `definition` |
 | `name p1 … match` is on one line. A `match` on the next line is "expected a parameter or =". | As the parameters are. | | `defParams` |
 | The comparison with Prototype 10 gives it `name … matched_ = match matched_`, and leaves out a program that is refused for the form. | Only Prototype 11 has it. Lines stay numbered alike. | Leave out every program that uses it, the compiler's own examples among them. | `writtenOut`, `endsInMatch` in `same_test.go` |

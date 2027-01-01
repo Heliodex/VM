@@ -138,10 +138,9 @@ lambdas match
 	_ => 0
 
 underLambdas : code.Code -> code.Code
-underLambdas c =
-	match c
-		code.Code.Lam body => underLambdas body
-		_ => c
+underLambdas match
+	code.Code.Lam body => underLambdas body
+	c => c
 
 ; The line a function says it is on, or else that of what it is in, and the function without saying it.
 unmarked : code.Code -> Int -> (code.Code, Int)

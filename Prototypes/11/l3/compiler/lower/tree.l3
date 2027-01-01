@@ -29,11 +29,10 @@ ctor tag values = I.Make (I.Int tag :: values)
 
 ; A tuple or record: the block of its fields, or the value itself when there is one.
 pub product : [I] -> I
-product l =
-	match l
-		[] => I.Nil
-		[x] => x
-		_ => I.Make l
+product match
+	[] => I.Nil
+	[x] => x
+	l => I.Make l
 
 pub eq : I -> I -> I
 eq a b = I.Prim 6 [a, b]

@@ -129,20 +129,19 @@ matched value written body = tree.held matching value (\at -> arms written at bo
 
 ; A core without a ?.
 low : core.Core -> tree.I
-low c =
-	match c
-		core.Core.Int n => tree.I.Int n
-		core.Core.Text s => tree.I.Bytes s
-		core.Core.Nil => tree.I.Nil
-		core.Core.Local i => tree.I.Var i
-		core.Core.Global g => tree.I.Global g
-		core.Core.Lam ids body line => tree.lams ids (tree.I.Mark line (whole body))
-		core.Core.Let id v b => tree.letI id (low v) (low b)
-		core.Core.If a b d => tree.branch (low a) (low b) (low d)
-		core.Core.Match value written => matched (low value) written (low)
-		core.Core.When conds yes no => falling (steps conds (low yes) tree.I.Fall) (low no)
-		core.Core.Lookup m k id found missing => tree.I.Lookup (low m) (low k) id (low found) (low missing)
-		_ => build c (list.map (low) (core.children c))
+low match
+	core.Core.Int n => tree.I.Int n
+	core.Core.Text s => tree.I.Bytes s
+	core.Core.Nil => tree.I.Nil
+	core.Core.Local i => tree.I.Var i
+	core.Core.Global g => tree.I.Global g
+	core.Core.Lam ids body line => tree.lams ids (tree.I.Mark line (whole body))
+	core.Core.Let id v b => tree.letI id (low v) (low b)
+	core.Core.If a b d => tree.branch (low a) (low b) (low d)
+	core.Core.Match value written => matched (low value) written (low)
+	core.Core.When conds yes no => falling (steps conds (low yes) tree.I.Fall) (low no)
+	core.Core.Lookup m k id found missing => tree.I.Lookup (low m) (low k) id (low found) (low missing)
+	c => build c (list.map (low) (core.children c))
 
 ; The body of a function: a ? in it leaves it.
 whole : core.Core -> tree.I

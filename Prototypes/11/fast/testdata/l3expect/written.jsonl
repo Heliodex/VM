@@ -61,7 +61,7 @@
 {"src":"f : Int -> Int\nf x =\n\tlet p = { x with y = 1 }\n\t1\n","out":"refused: a.l3: line 3, column 10: with copies a record, not Int"}
 {"src":"f : Int -> Int\nf x = { x with y = 1 }\n","out":"refused: a.l3: line 2, column 7: with copies a record, not Int"}
 {"src":"f : Int\nf =\n\tlet g = \\x -> { x with y = 1 }\n\t1\n","out":"refused: a.l3: line 3, column 16: the record that with copies must have a known type here"}
-{"src":"f : Option Int -> Option Int\nf x =\n\tmatch x\n\t\t_ if x? > 0 => x\n\t\t_ => x\n","out":"refused: a.l3: line 4, column 3: ? cannot be used in a guard"}
+{"src":"f : Option Int -> Option Int\nf x =\n\tmatch (x, 0)\n\t\t(_, _) if x? > 0 => x\n\t\t_ => x\n","out":"refused: a.l3: line 4, column 3: ? cannot be used in a guard"}
 {"src":"f : Int -> Int\nf match\n\t_ => 1\n\t0 => 2\n","out":"refused: a.l3: line 4, column 2: this arm is never reached"}
 {"src":"f : Int -> Int\nf match\n\t1 => 1\n","out":"refused: a.l3: line 2, column 3: match does not cover _"}
 {"src":"type T = A | B (Option Int) T\nf : T -> T -> Int\nf s t =\n\tmatch (s, t)\n\t\t(T.A, _) => 1\n\t\t(_, T.A) => 1\n\t\t(T.B None _, T.B _ _) => 1\n\t\t(T.B (Some _) T.A, _) => 1\n","out":"refused: a.l3: line 4, column 2: match does not cover ((T.B (Some _) (T.B _ _)), (T.B _ _))"}

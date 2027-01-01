@@ -61,10 +61,9 @@ valid match
 	c :: more => (0 <= c < 55296 or 57344 <= c <= 1114111) and valid more
 
 runs : [Int] -> [Str]
-runs codes =
-	match codes
-		[] => []
-		_ => byte_pack (encoded 255 codes) :: runs (list.drop 255 codes)
+runs match
+	[] => []
+	codes => byte_pack (encoded 255 codes) :: runs (list.drop 255 codes)
 
 test of [65, 1114111, 55295, 57344] is Some _
 test of [-1] is None and of [1114112] is None and of [65, 55296] is None and of [57343] is None
@@ -204,10 +203,9 @@ pub span : (Int -> Bool) -> Str -> (Str, Str)
 span fits s = spanned fits s s
 
 spanned : (Int -> Bool) -> Str -> Str -> (Str, Str)
-spanned fits s rest =
-	match rest
-		c :. more if fits c => spanned fits s more
-		_ => (byte_slice s 0 (byte_count s - byte_count rest), rest)
+spanned fits s match
+	c :. more if fits c => spanned fits s more
+	rest => (byte_slice s 0 (byte_count s - byte_count rest), rest)
 
 ; The same from the end: what comes before the longest end whose code points pass, and that end.
 pub span_end : (Int -> Bool) -> Str -> (Str, Str)

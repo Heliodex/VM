@@ -88,11 +88,10 @@ condTries match
 
 ; Whether a core holds a ?, outside any lambda.
 pub hasTry : Core -> Bool
-hasTry e =
-	match e
-		Core.Try _ => True
-		Core.Let _ a b => hasTry a or hasTry b
-		Core.If a b c => hasTry a or hasTry b or hasTry c
-		Core.Match value branches => hasTry value or list.any (\(CArm { guard, body }) -> list.any condTries guard or hasTry body) branches
-		Core.When conds yes no => list.any condTries conds or hasTry yes or hasTry no
-		_ => list.any hasTry (children e)
+hasTry match
+	Core.Try _ => True
+	Core.Let _ a b => hasTry a or hasTry b
+	Core.If a b c => hasTry a or hasTry b or hasTry c
+	Core.Match value branches => hasTry value or list.any (\(CArm { guard, body }) -> list.any condTries guard or hasTry body) branches
+	Core.When conds yes no => list.any condTries conds or hasTry yes or hasTry no
+	e => list.any hasTry (children e)

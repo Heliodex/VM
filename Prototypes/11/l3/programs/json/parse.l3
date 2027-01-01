@@ -10,10 +10,9 @@ pub alias Error = ([Int], Str)
 alias Read = Result (v.Json, [Int]) Error
 
 ws : [Int] -> [Int]
-ws l =
-	match l
-		(' ' | '\n' | '\t' | '\r') :: rest => ws rest
-		_ => l
+ws match
+	(' ' | '\n' | '\t' | '\r') :: rest => ws rest
+	l => l
 
 isDigit : Int -> Bool
 isDigit c = '0' <= c <= '9'

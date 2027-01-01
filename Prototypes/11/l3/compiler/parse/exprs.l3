@@ -8,25 +8,22 @@ use parse/stream
 use token as tok
 
 expr : [tok.Tok] -> stream.Parsed ast.Expr
-expr ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Sym "if", at } :: more => conditional more at
-		tok.Tok { kind = tok.Kind.Sym "match", at } :: more => matching more at
-		tok.Tok { kind = tok.Kind.Sym "\\", at } :: more => lambda more at
-		_ => orExpr ts
+expr match
+	tok.Tok { kind = tok.Kind.Sym "if", at } :: more => conditional more at
+	tok.Tok { kind = tok.Kind.Sym "match", at } :: more => matching more at
+	tok.Tok { kind = tok.Kind.Sym "\\", at } :: more => lambda more at
+	ts => orExpr ts
 
 ; What follows =, =>, then, else and a lambda's ->: an expression, or a block on the lines below.
 pub body : [tok.Tok] -> stream.Parsed ast.Expr
-body ts =
-	match ts
-		tok.Tok { kind = tok.Kind.In } :: more => block more
-		_ => expr ts
+body match
+	tok.Tok { kind = tok.Kind.In } :: more => block more
+	ts => expr ts
 
 block : [tok.Tok] -> stream.Parsed ast.Expr
-block ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Sym "let", at } :: more => letting more at
-		_ => line ts
+block match
+	tok.Tok { kind = tok.Kind.Sym "let", at } :: more => letting more at
+	ts => line ts
 
 ; The pattern and the value of a let, after the word.
 binding : [tok.Tok] -> Result (ast.Pat, ast.Expr, [tok.Tok]) Str
@@ -258,11 +255,10 @@ arms ts found =
 
 ; What follows an arm: the arms after it, if there are more.
 armed : [ast.Arm] -> [tok.Tok] -> stream.Parsed [ast.Arm]
-armed all rest =
-	match rest
-		tok.Tok { kind = tok.Kind.NL } :: next if not (stream.isSymbol next "|") => arms next all
-		tok.Tok { kind = tok.Kind.De } :: left => Ok (list.reverse all, left)
-		_ => stream.unexpected rest "the end of the arm"
+armed all match
+	tok.Tok { kind = tok.Kind.NL } :: next if not (stream.isSymbol next "|") => arms next all
+	tok.Tok { kind = tok.Kind.De } :: left => Ok (list.reverse all, left)
+	rest => stream.unexpected rest "the end of the arm"
 
 ; The lines under a pattern, which is at at, to the end of their block: if after if, each with its body, and then else or nothing. They are an if for each, whose last else is that of else, or is Pass.
 group : [tok.Tok] -> Int -> stream.Parsed ast.Expr
@@ -299,12 +295,11 @@ conditions ts patternAt before =
 		_ => stream.unexpected ts "if or else"
 
 guard : [tok.Tok] -> stream.Parsed [ast.Expr]
-guard ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Sym "if" } :: more =>
-			let (condition, rest) = orExpr more ?
-			Ok ([condition], rest)
-		_ => Ok ([], ts)
+guard match
+	tok.Tok { kind = tok.Kind.Sym "if" } :: more =>
+		let (condition, rest) = orExpr more ?
+		Ok ([condition], rest)
+	ts => Ok ([], ts)
 
 lambda : [tok.Tok] -> Int -> stream.Parsed ast.Expr
 lambda ts at =
@@ -397,15 +392,14 @@ pipe ts =
 	piped a rest
 
 piped : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
-piped a ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Sym "|>", at } :: more =>
-			match marks.markOf a
-				marks.Mark { at = marked } :: _ => stream.errorAt marked "@ goes on an argument of the last step of a pipeline, not on what goes into it"
-				[] =>
-					let (f, rest) = join more ?
-					piped (ast.Expr.App f [a] at) rest
-		_ => Ok (a, ts)
+piped a match
+	tok.Tok { kind = tok.Kind.Sym "|>", at } :: more =>
+		match marks.markOf a
+			marks.Mark { at = marked } :: _ => stream.errorAt marked "@ goes on an argument of the last step of a pipeline, not on what goes into it"
+			[] =>
+				let (f, rest) = join more ?
+				piped (ast.Expr.App f [a] at) rest
+	ts => Ok (a, ts)
 
 join : [tok.Tok] -> stream.Parsed ast.Expr
 join ts =
@@ -429,12 +423,11 @@ product ts =
 
 ; a, and each of these operators that follows with its operand, grouped from the left.
 leftward : [Str] -> ([tok.Tok] -> stream.Parsed ast.Expr) -> ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
-leftward ops side a ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Sym op, at } :: more if list.contains op ops =>
-			let (b, rest) = side more ?
-			leftward ops side (ast.Expr.Bin op a b at) rest
-		_ => Ok (a, ts)
+leftward ops side a match
+	tok.Tok { kind = tok.Kind.Sym op, at } :: more if list.contains op ops =>
+		let (b, rest) = side more ?
+		leftward ops side (ast.Expr.Bin op a b at) rest
+	ts => Ok (a, ts)
 
 application : [tok.Tok] -> stream.Parsed ast.Expr
 application ts =
@@ -469,15 +462,14 @@ arguments ts found =
 
 ; A negation takes the operand right after it, with its fields, and is 0 less that.
 operand : [tok.Tok] -> stream.Parsed ast.Expr
-operand ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Sym "@", at } :: more => mark more at
-		tok.Tok { kind = tok.Kind.Sym "neg", at } :: more =>
-			let (a, rest) = operand more ?
-			Ok (ast.Expr.Bin "neg" (ast.Expr.Int 0 at) a at, rest)
-		_ =>
-			let (a, rest) = atom ts ?
-			fields a rest
+operand match
+	tok.Tok { kind = tok.Kind.Sym "@", at } :: more => mark more at
+	tok.Tok { kind = tok.Kind.Sym "neg", at } :: more =>
+		let (a, rest) = operand more ?
+		Ok (ast.Expr.Bin "neg" (ast.Expr.Int 0 at) a at, rest)
+	ts =>
+		let (a, rest) = atom ts ?
+		fields a rest
 
 ; What follows an @: a local's name, and any fields of it.
 mark : [tok.Tok] -> Int -> stream.Parsed ast.Expr
@@ -487,45 +479,43 @@ mark ts at =
 		_ => stream.errorAt at "only a local's name, or a field of one, may be marked with @"
 
 fields : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
-fields a ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Sym ".", at, spaced = dotSpaced } :: more =>
-			stream.tight at dotSpaced more ?
-			let (name, rest) = stream.lowerName more ?
-			fields (ast.Expr.Field a name at) rest
-		_ => Ok (a, ts)
+fields a match
+	tok.Tok { kind = tok.Kind.Sym ".", at, spaced = dotSpaced } :: more =>
+		stream.tight at dotSpaced more ?
+		let (name, rest) = stream.lowerName more ?
+		fields (ast.Expr.Field a name at) rest
+	ts => Ok (a, ts)
 
 atom : [tok.Tok] -> stream.Parsed ast.Expr
-atom ts =
-	match ts
-		tok.Tok { kind = tok.Kind.Int n, at } :: more => Ok (ast.Expr.Int n at, more)
-		tok.Tok { kind = tok.Kind.Char n, at } :: more => Ok (ast.Expr.Char n at, more)
-		tok.Tok { kind = tok.Kind.Str s, at } :: more => Ok (ast.Expr.Str s at, more)
-		tok.Tok { kind = tok.Kind.Name w, at } :: tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: after if not (stream.spaced after) =>
-			match after
-				tok.Tok { kind = tok.Kind.Upper n } :: more =>
-					let (name, rest) = stream.dotted n more
-					constructor w name rest at
-				tok.Tok { kind = tok.Kind.Name n } :: more => Ok (ast.Expr.Qual w n at, more)
-				_ => stream.unexpected after "a name"
-		tok.Tok { kind = tok.Kind.Name w, at } :: more => Ok (ast.Expr.Name w at, more)
-		tok.Tok { kind = tok.Kind.Upper n, at } :: more =>
-			let (name, rest) = stream.dotted n more
-			constructor "" name rest at
-		tok.Tok { kind = tok.Kind.Sym "(", at } :: more =>
-			let (items, left) = stream.commas expr ")" more ?
-			match items
-				[one] => Ok ((if marks.kept one then ast.Expr.Brackets one at else one), left)
-				_ :: _ => Ok (ast.Expr.Tuple items at, left)
-				[] => stream.unexpected more "a value"
-		tok.Tok { kind = tok.Kind.Sym "[", at } :: more =>
-			let (items, left) = stream.commas expr "]" more ?
-			Ok (ast.Expr.List items at, left)
-		tok.Tok { kind = tok.Kind.Sym "{", at } :: more => update more at
-		tok.Tok { kind = tok.Kind.Sym "`", at } :: more => interpolated more at []
-		tok.Tok { kind = tok.Kind.Sym "~", at } :: more => Ok (ast.Expr.Ctor "" "~" at, more)
-		tok.Tok { kind = tok.Kind.Sym "-", at } :: _ => stream.errorAt at "expected a value, but found -; to negate, write it with no space after it: -x"
-		_ => stream.unexpected ts "a value"
+atom match
+	tok.Tok { kind = tok.Kind.Int n, at } :: more => Ok (ast.Expr.Int n at, more)
+	tok.Tok { kind = tok.Kind.Char n, at } :: more => Ok (ast.Expr.Char n at, more)
+	tok.Tok { kind = tok.Kind.Str s, at } :: more => Ok (ast.Expr.Str s at, more)
+	tok.Tok { kind = tok.Kind.Name w, at } :: tok.Tok { kind = tok.Kind.Sym ".", spaced = False } :: after if not (stream.spaced after) =>
+		match after
+			tok.Tok { kind = tok.Kind.Upper n } :: more =>
+				let (name, rest) = stream.dotted n more
+				constructor w name rest at
+			tok.Tok { kind = tok.Kind.Name n } :: more => Ok (ast.Expr.Qual w n at, more)
+			_ => stream.unexpected after "a name"
+	tok.Tok { kind = tok.Kind.Name w, at } :: more => Ok (ast.Expr.Name w at, more)
+	tok.Tok { kind = tok.Kind.Upper n, at } :: more =>
+		let (name, rest) = stream.dotted n more
+		constructor "" name rest at
+	tok.Tok { kind = tok.Kind.Sym "(", at } :: more =>
+		let (items, left) = stream.commas expr ")" more ?
+		match items
+			[one] => Ok ((if marks.kept one then ast.Expr.Brackets one at else one), left)
+			_ :: _ => Ok (ast.Expr.Tuple items at, left)
+			[] => stream.unexpected more "a value"
+	tok.Tok { kind = tok.Kind.Sym "[", at } :: more =>
+		let (items, left) = stream.commas expr "]" more ?
+		Ok (ast.Expr.List items at, left)
+	tok.Tok { kind = tok.Kind.Sym "{", at } :: more => update more at
+	tok.Tok { kind = tok.Kind.Sym "`", at } :: more => interpolated more at []
+	tok.Tok { kind = tok.Kind.Sym "~", at } :: more => Ok (ast.Expr.Ctor "" "~" at, more)
+	tok.Tok { kind = tok.Kind.Sym "-", at } :: _ => stream.errorAt at "expected a value, but found -; to negate, write it with no space after it: -x"
+	ts => stream.unexpected ts "a value"
 
 ; What follows a ` that starts a backtick string, from a piece of text on: the lexer gives the tokens in this order.
 interpolated : [tok.Tok] -> Int -> [ast.Expr] -> stream.Parsed ast.Expr

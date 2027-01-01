@@ -125,7 +125,7 @@
 {"src":"pub(all) type P = { x : Int }\npub f : Int -> Int\nf n = n + 10\npub r : P\nr = P { x = 3 }","out":"accepted"}
 {"src":"asf :, Int\nf= [1 )\n","out":"refused: a.l3: line 1, column 6: expected a type, but found ,"}
 {"src":"test for{ x : Map (Map <t ==I++nt) Int\n\tTrue","out":"refused: a.l3: line 1, column 24: put a space on both sides of <"}
-{"src":"f : Int -> Int\nf n =\n\tmatch n\n\t\t_ => n\n\t\t0 => 2\n","out":"refused: a.l3: line 5, column 3: this arm is never reached"}
+{"src":"f : Int -> Int\nf match\n\tn => n\n\t0 => 2\n","out":"refused: a.l3: line 4, column 2: this arm is never reached"}
 {"src":"type P = { x : f }\nf : Int\nf =\n\tlet p = P { y = 1 }\n\t1\n","out":"refused: a.l3: line 1, column 16: f is not a parameter of this type"}
 {"src":"u","out":"refused: a.l3: line 1, column 1: u has no signature directly above it"}
 {"src":"test for n : Int\nifther.box n == other.box n","out":"refused: a.l3: line 2, column 1: the body of a property goes on the line below its variables, indented"}

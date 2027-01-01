@@ -490,7 +490,7 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "guard does not cover",
-			source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t_ if n > 0 => 1\n",
+			source: "f : Int -> Int\nf match\n\tn if n > 0 => 1\n",
 			want: "match does not cover _",
 		},
 		{
@@ -600,7 +600,7 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "question in a guard",
-			source: "f : Option Int -> Option Int\nf x =\n\tmatch x\n\t\t_ if x? > 0 => x\n\t\t_ => x\n",
+			source: "f : Option Int -> Option Int\nf x =\n\tmatch (x, 0)\n\t\t(_, _) if x? > 0 => x\n\t\t_ => x\n",
 			want: "? cannot be used in a guard",
 		},
 		{

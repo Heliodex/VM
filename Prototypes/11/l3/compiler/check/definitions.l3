@@ -91,16 +91,22 @@ rigids found match
 	[] => found
 	(var, class) :: more => rigids (map.put found var (class :: option.or_else [] (map.get found var))) more
 
-; That a definition which only matches its last parameter ends in match in its place: one whose whole body is a match on that name, which no arm reads. The parameter of one that ends so is called match, which no name written is.
+; That a definition which only matches its last parameter ends in match in its place: one whose whole body is a match on that name, which no arm reads but one whose pattern is _, which can bind it. The parameter of one that ends so is called match, which no name written is.
 endsInMatch : env.Ctx -> [ast.Pat] -> ast.Expr -> Result ~ Str
 endsInMatch ctx pats body =
 	match (list.reverse pats, body)
 		(ast.Pat.Var n _ :: _, ast.Expr.Match (ast.Expr.Name m _) arms at) if n == m and n != "match" =>
-			if list.contains n (references.refersTo (ast.Expr.Match (ast.Expr.Ctor "" "~" at) arms at)) then
+			let others = list.filter (\(ast.Arm { pattern }) -> pattern is not ast.Pat.Any _) arms
+			if reads n others at then
 				Ok ~
 			else
-				env.errAt ctx at `a definition that only matches its last parameter ends in match: write match in place of {n} and of =, with the arms below`
+				let bound = if reads n arms at then `, and {n} in place of _ in the arm that reads it` else ""
+				env.errAt ctx at `a definition that only matches its last parameter ends in match: write match in place of {n} and of =, with the arms below{bound}`
 		_ => Ok ~
+
+; Whether one of the arms reads the name.
+reads : Str -> [ast.Arm] -> Int -> Bool
+reads name arms at = list.contains name (references.refersTo (ast.Expr.Match (ast.Expr.Ctor "" "~" at) arms at))
 
 ; What to say of parameters that the signature has no arrows for.
 arrows : [ast.Pat] -> Str

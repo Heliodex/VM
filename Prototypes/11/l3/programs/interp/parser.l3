@@ -66,22 +66,21 @@ isEnd : [lexer.Token] -> Bool
 isEnd tokens = tokens is lexer.Token { tok = lexer.Tok.End } :: _
 
 statement : [lexer.Token] -> Parsed ast.Stmt
-statement tokens =
-	match tokens
-		lexer.Token { tok = lexer.Tok.Word "let" } :: ts =>
-			let n = name @ts ?
-			expect "=" @ts ?
-			let e = expr @ts ?
-			Ok (ast.Stmt.Let n e, ts)
-		lexer.Token { tok = lexer.Tok.Word "fn" } :: (lexer.Token { tok = lexer.Tok.Name n } :: ts) =>
-			expect "(" @ts ?
-			let params = names @ts ?
-			expect "=" @ts ?
-			let e = expr @ts ?
-			Ok (ast.Stmt.Fun n params e, ts)
-		_ =>
-			let (e, rest) = expr tokens ?
-			Ok (ast.Stmt.Do e, rest)
+statement match
+	lexer.Token { tok = lexer.Tok.Word "let" } :: ts =>
+		let n = name @ts ?
+		expect "=" @ts ?
+		let e = expr @ts ?
+		Ok (ast.Stmt.Let n e, ts)
+	lexer.Token { tok = lexer.Tok.Word "fn" } :: (lexer.Token { tok = lexer.Tok.Name n } :: ts) =>
+		expect "(" @ts ?
+		let params = names @ts ?
+		expect "=" @ts ?
+		let e = expr @ts ?
+		Ok (ast.Stmt.Fun n params e, ts)
+	tokens =>
+		let (e, rest) = expr tokens ?
+		Ok (ast.Stmt.Do e, rest)
 
 ; Parameter names up to and including ).
 names : [lexer.Token] -> Parsed [Str]
@@ -101,22 +100,21 @@ separated item close done tokens =
 				_ => unexpected after `',' or '{close}'`
 
 expr : [lexer.Token] -> Parsed ast.Expr
-expr tokens =
-	match tokens
-		lexer.Token { tok = lexer.Tok.Word "fn" } :: ts =>
-			expect "(" @ts ?
-			let params = names @ts ?
-			expect "=>" @ts ?
-			let e = expr @ts ?
-			Ok (ast.Expr.Lambda params e, ts)
-		lexer.Token { tok = lexer.Tok.Word "if", pos } :: ts =>
-			let cond = expr @ts ?
-			expect "then" @ts ?
-			let yes = expr @ts ?
-			expect "else" @ts ?
-			let no = expr @ts ?
-			Ok (ast.Expr.If pos cond yes no, ts)
-		_ => binary 1 tokens
+expr match
+	lexer.Token { tok = lexer.Tok.Word "fn" } :: ts =>
+		expect "(" @ts ?
+		let params = names @ts ?
+		expect "=>" @ts ?
+		let e = expr @ts ?
+		Ok (ast.Expr.Lambda params e, ts)
+	lexer.Token { tok = lexer.Tok.Word "if", pos } :: ts =>
+		let cond = expr @ts ?
+		expect "then" @ts ?
+		let yes = expr @ts ?
+		expect "else" @ts ?
+		let no = expr @ts ?
+		Ok (ast.Expr.If pos cond yes no, ts)
+	tokens => binary 1 tokens
 
 ; How tightly an operator binds; higher is tighter.
 precedence : Str -> Option Int
@@ -135,52 +133,48 @@ binary least tokens =
 	climb least left rest
 
 climb : Int -> ast.Expr -> [lexer.Token] -> Parsed ast.Expr
-climb least left tokens =
-	match tokens
-		lexer.Token { tok = lexer.Tok.Sym op | lexer.Tok.Word op, pos } :: rest if precedence op is Some p and p >= least =>
-			let (right, after) = binary (p + 1) rest ?
-			climb least (ast.Expr.Binary pos op left right) after
-		_ => Ok (left, tokens)
+climb least left match
+	lexer.Token { tok = lexer.Tok.Sym op | lexer.Tok.Word op, pos } :: rest if precedence op is Some p and p >= least =>
+		let (right, after) = binary (p + 1) rest ?
+		climb least (ast.Expr.Binary pos op left right) after
+	tokens => Ok (left, tokens)
 
 unary : [lexer.Token] -> Parsed ast.Expr
-unary tokens =
-	match tokens
-		lexer.Token { tok = lexer.Tok.Sym ("-" as op) | lexer.Tok.Word ("not" as op), pos } :: rest =>
-			let (e, after) = unary rest ?
-			Ok (ast.Expr.Unary pos op e, after)
-		_ =>
-			let (e, rest) = primary tokens ?
-			calls e rest
+unary match
+	lexer.Token { tok = lexer.Tok.Sym ("-" as op) | lexer.Tok.Word ("not" as op), pos } :: rest =>
+		let (e, after) = unary rest ?
+		Ok (ast.Expr.Unary pos op e, after)
+	tokens =>
+		let (e, rest) = primary tokens ?
+		calls e rest
 
 ; Any number of argument lists after e.
 calls : ast.Expr -> [lexer.Token] -> Parsed ast.Expr
-calls e tokens =
-	match tokens
-		lexer.Token { tok = lexer.Tok.Sym "(", pos } :: rest =>
-			let (args, after) = separated expr ")" [] rest ?
-			calls (ast.Expr.Call pos e args) after
-		_ => Ok (e, tokens)
+calls e match
+	lexer.Token { tok = lexer.Tok.Sym "(", pos } :: rest =>
+		let (args, after) = separated expr ")" [] rest ?
+		calls (ast.Expr.Call pos e args) after
+	tokens => Ok (e, tokens)
 
 primary : [lexer.Token] -> Parsed ast.Expr
-primary tokens =
-	match tokens
-		lexer.Token { tok = lexer.Tok.Num n } :: rest => Ok (ast.Expr.Num n, rest)
-		lexer.Token { tok = lexer.Tok.Text s } :: rest => Ok (ast.Expr.Text s, rest)
-		lexer.Token { tok = lexer.Tok.Word "true" } :: rest => Ok (ast.Expr.Flag True, rest)
-		lexer.Token { tok = lexer.Tok.Word "false" } :: rest => Ok (ast.Expr.Flag False, rest)
-		lexer.Token { tok = lexer.Tok.Name n, pos } :: rest => Ok (ast.Expr.Var pos n, rest)
-		lexer.Token { tok = lexer.Tok.Sym "(" } :: ts =>
-			let e = expr @ts ?
-			expect ")" @ts ?
-			Ok (e, ts)
-		lexer.Token { tok = lexer.Tok.Sym "[" } :: rest =>
-			let (items, after) = separated expr "]" [] rest ?
-			Ok (ast.Expr.ListOf items, after)
-		lexer.Token { tok = lexer.Tok.Sym "{" } :: ts =>
-			let stmts = statements [] @ts ?
-			expect "}" @ts ?
-			Ok (ast.Expr.Block stmts, ts)
-		_ => unexpected tokens "an expression"
+primary match
+	lexer.Token { tok = lexer.Tok.Num n } :: rest => Ok (ast.Expr.Num n, rest)
+	lexer.Token { tok = lexer.Tok.Text s } :: rest => Ok (ast.Expr.Text s, rest)
+	lexer.Token { tok = lexer.Tok.Word "true" } :: rest => Ok (ast.Expr.Flag True, rest)
+	lexer.Token { tok = lexer.Tok.Word "false" } :: rest => Ok (ast.Expr.Flag False, rest)
+	lexer.Token { tok = lexer.Tok.Name n, pos } :: rest => Ok (ast.Expr.Var pos n, rest)
+	lexer.Token { tok = lexer.Tok.Sym "(" } :: ts =>
+		let e = expr @ts ?
+		expect ")" @ts ?
+		Ok (e, ts)
+	lexer.Token { tok = lexer.Tok.Sym "[" } :: rest =>
+		let (items, after) = separated expr "]" [] rest ?
+		Ok (ast.Expr.ListOf items, after)
+	lexer.Token { tok = lexer.Tok.Sym "{" } :: ts =>
+		let stmts = statements [] @ts ?
+		expect "}" @ts ?
+		Ok (ast.Expr.Block stmts, ts)
+	tokens => unexpected tokens "an expression"
 
 ; Whatever the text, parsing it ends in statements or an error.
 test for s : Str

@@ -61,13 +61,12 @@ number infer ctx st op written pos u =
 
 ; The operator that says the same with its sides the other way round.
 mirrored : Str -> Str
-mirrored op =
-	match op
-		"<" => ">"
-		">" => "<"
-		"<=" => ">="
-		">=" => "<="
-		_ => op
+mirrored match
+	"<" => ">"
+	">" => "<"
+	"<=" => ">="
+	">=" => "<="
+	op => op
 
 ; The answer of x op n for every x of a sign type, if there is just one. Nothing is known of x but its type.
 settled : Str -> Str -> Int -> Option Bool
@@ -164,16 +163,14 @@ both3 first second a b c = core.Core.If (compared first a b) (compared second b 
 
 ; The last of the conditions that an and joins, and the first.
 pub lastAnd : ast.Expr -> ast.Expr
-lastAnd e =
-	match e
-		ast.Expr.Bin "and" _ b _ => lastAnd b
-		_ => e
+lastAnd match
+	ast.Expr.Bin "and" _ b _ => lastAnd b
+	e => e
 
 pub firstAnd : ast.Expr -> ast.Expr
-firstAnd e =
-	match e
-		ast.Expr.Bin "and" a _ _ => firstAnd a
-		_ => e
+firstAnd match
+	ast.Expr.Bin "and" a _ _ => firstAnd a
+	e => e
 
 ; A comparison by < or <=, with its sides so that the first is the lower, and where it is.
 type Bound = { low : ast.Expr, op : Str, high : ast.Expr, at : Int }

@@ -175,15 +175,14 @@ binds p at =
 
 ; The code points that a pattern says a Str begins with, one after another, and the pattern of what follows them.
 lead : core.CPat -> ([Int], core.CPat)
-lead p =
-	match p
-		core.CPat.StrCons (core.CPat.Num c) t =>
-			let (more, end) = lead t
-			(c :: more, end)
-		core.CPat.Prefix codes t =>
-			let (more, end) = lead t
-			(str.chars codes ++ more, end)
-		_ => ([], p)
+lead match
+	core.CPat.StrCons (core.CPat.Num c) t =>
+		let (more, end) = lead t
+		(c :: more, end)
+	core.CPat.Prefix codes t =>
+		let (more, end) = lead t
+		(str.chars codes ++ more, end)
+	p => ([], p)
 
 ; The test that the Str at at begins with these code points and goes on as end says, or is them when end is a string.
 prefixed : [Int] -> core.CPat -> tree.I -> Test

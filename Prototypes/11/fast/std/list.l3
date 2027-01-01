@@ -110,10 +110,9 @@ pub take : Int -> [a] -> [a]
 take n xs = takeOnto n xs []
 
 pub drop : Int -> [a] -> [a]
-drop n xs =
-	match xs
-		_ :: rest if n > 0 => drop (n - 1) rest
-		_ => xs
+drop n match
+	_ :: rest if n > 0 => drop (n - 1) rest
+	xs => xs
 
 ; Counts from 0.
 pub nth : Int -> [a] -> Option a
@@ -143,11 +142,10 @@ mergePairs before runs done =
 		[] => reverse done
 
 mergeAll : (a -> a -> Bool) -> [[a]] -> [a]
-mergeAll before runs =
-	match runs
-		[] => []
-		[one] => one
-		_ => mergeAll before (mergePairs before runs [])
+mergeAll before match
+	[] => []
+	[one] => one
+	runs => mergeAll before (mergePairs before runs [])
 
 ; Stable. before says whether its first item goes ahead of its second.
 pub sort_by : (a -> a -> Bool) -> [a] -> [a]
