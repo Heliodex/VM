@@ -420,7 +420,9 @@ The new compiler was compared with the one before: it compiles the old compiler'
 
 | Decision | Why | Other option | To change |
 | --- | --- | --- | --- |
-| The same pattern means written alike: names too, so `x :: _ if c` and `y :: _` are two patterns. A field left out is `_`, and a number and a character of one value are alike, as for alternatives. | The spec says the same pattern. It can be made stricter. | Alike but for the names. | `apart` in `matching.l3`, `same` in `joined.l3` |
+| The same pattern means the same shape (decided by the user): a name is `_`, and `p as name` is `p`. A field left out is `_`, and a number and a character of one value are alike. Alternatives are compared in order, so `1 \| 2` and `2 \| 1` are two patterns, and so are `R {}` and `_`. | Neighbouring arms of one shape match the same values. | Compare what is matched. | `bare` and `same` in `joined.l3` |
+| So after a guard on a name or `_`, a catch-all is not an arm of its own: the two are a group with `else`. A guard stays on the line of its pattern only before an arm of another shape. | It follows from the rule. | | |
+| The error says to use one set of names, and does not write the group out. | Which names to keep is the writer's choice, and the bodies would have to be rewritten. | Write the pattern. | `arms` in `matching.l3` |
 | A `?` is refused in a condition under a pattern, as in a guard, though the condition of an `if` may have one. | The spec says nothing, and refusing is easy to lift. | Allow it. | `unasked` in `matching.l3` |
 | A pattern with a guard has no conditions below it. | The spec speaks of a pattern with no `=>`. | Let the guard hold for all of them. | `arms` in `parse/exprs.l3` |
 | The lines of a group are indented by exactly one tab more than their pattern, and `else` alone is no group. | The spec says one tab, and one or more `if`. | | `group`, `conditions` |

@@ -98,9 +98,9 @@ spacing read cursor =
 		tok.Kind.Sym s if layout.isBinary s =>
 			match cursor.state.done
 				[] => Ok ~
-				_ if cursor.spaced and startsGap read.rest => Ok ~
-				done if s == "/" and inUse done => Ok ~
-				_
+				done
+					if cursor.spaced and startsGap read.rest => Ok ~
+					if s == "/" and inUse done => Ok ~
 					if s == "-" => tok.error cursor.at "put a space on both sides of - to subtract: a - b. To negate, write it with a space or an opening bracket before it and none after it: -x"
 					else => tok.error cursor.at ("put a space on both sides of " .. s)
 		_ => Ok ~

@@ -6,7 +6,7 @@ import "testing"
 func TestL3GuardBesideTry(t *testing.T) {
 	t.Parallel()
 
-	const source = "g : Int -> Result Int Str\ng n = Ok n\n\nf : Int -> Result Int Str\nf n =\n\tlet k =\n\t\tmatch n\n\t\t\tm if m > 5 => g (m + 90) ?\n\t\t\t_ => g 7 ?\n\tOk (k + 1)\n\ntest f 10 == Ok 101 and f 1 == Ok 8\n"
+	const source = "g : Int -> Result Int Str\ng n = Ok n\n\nf : Int -> Result Int Str\nf n =\n\tlet k =\n\t\tmatch (n, 0)\n\t\t\t(m, _) if m > 5 => g (m + 90) ?\n\t\t\t_ => g 7 ?\n\tOk (k + 1)\n\ntest f 10 == Ok 101 and f 1 == Ok 8\n"
 
 	runSources(t, []l3Source{{name: "guarded", source: source}})
 }

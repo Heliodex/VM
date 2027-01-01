@@ -84,11 +84,12 @@ reach ctx st seen defs match
 		else
 			match env.typeAt ctx name
 				None => Ok defs
-				Some info if ty.key ctx.mod (ty.short name) != name and info.vis < 2 => Err `a property cannot make up values of {ty.short name}, which is not pub(all): take other values, and build one with the pub functions of its file`
-				Some _ if list.contains name seen => reachAll ctx st seen defs args
-				Some info =>
-					let with_ = if list.any (\(core.PDef { key }) -> key == name) defs then defs else definitionOf ctx name info :: defs
-					reachAll ctx st (name :: seen) with_ (unify.fieldTypes args (Some info))
+				Some info
+					if ty.key ctx.mod (ty.short name) != name and info.vis < 2 => Err `a property cannot make up values of {ty.short name}, which is not pub(all): take other values, and build one with the pub functions of its file`
+					if list.contains name seen => reachAll ctx st seen defs args
+					else =>
+						let with_ = if list.any (\(core.PDef { key }) -> key == name) defs then defs else definitionOf ctx name info :: defs
+						reachAll ctx st (name :: seen) with_ (unify.fieldTypes args (Some info))
 
 ; The type as far as it is known, to write a value by: what nothing gives is "?", which no value holds, and so is all beyond so many names, since a type can be far larger than what it was written from.
 known : state.St -> core.T -> Int -> (core.T, Int)

@@ -71,8 +71,9 @@ qualified ctx st prefix name pos want =
 			(Some g, _)
 				if g.vis < 1 => env.errAt ctx pos `{prefix}.{name} is not pub`
 				else => global ctx st g pos want
-			(None, Some (_, vis)) if vis < 1 => env.errAt ctx pos `{prefix}.{name} is not pub`
-			(None, Some (n, _)) => infer ctx st (ast.Expr.Int n pos) want
+			(None, Some (n, vis))
+				if vis < 1 => env.errAt ctx pos `{prefix}.{name} is not pub`
+				else => infer ctx st (ast.Expr.Int n pos) want
 			(None, None) => env.errAt ctx pos `{path} has no value {name}`
 
 elements : env.Ctx -> state.St -> core.T -> [ast.Expr] -> inferred.Inferred

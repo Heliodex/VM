@@ -108,8 +108,9 @@ test list.map (Shape.Rect 2) [3] == [Shape.Rect 2 3]
 side : Shape -> Int
 side match
 	Shape.Square s | Shape.Circle s => s
-	Shape.Rect s _ if s > 10 => s
-	Shape.Rect _ s => s
+	Shape.Rect s t
+		if s > 10 => s
+		else => t
 	Shape.Dot => 0
 
 test list.map side [Shape.Square 1, Shape.Circle 2, Shape.Rect 11 3, Shape.Rect 4 5, Shape.Dot] == [1, 2, 11, 5, 0]
@@ -197,8 +198,9 @@ alias Parsed a = Result (a, [Int]) Error
 
 number : [Int] -> Parsed Int
 number match
-	c :: rest if '0' <= c <= '9' => Ok (c - '0', rest)
-	c :: _ => Err (c, "not a digit")
+	c :: rest
+		if '0' <= c <= '9' => Ok (c - '0', rest)
+		else => Err (c, "not a digit")
 	[] => Err (0, "the end")
 
 both : (Int, [Int]) -> (Int, [Int]) -> Parsed Int

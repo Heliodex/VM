@@ -86,24 +86,26 @@ check ctx st p want names =
 			unify.expect ctx @st pos (ty.listOf u) want ?
 			let parts = checkEach ctx @st items (list.map (\_ -> u) items) @names [] ?
 			Ok (list.fold (\more one -> core.CPat.Cons one more) core.CPat.Nil (list.reverse parts), st, names)
-		ast.Pat.StrCons _ _ pos if unify.isList st want => env.errAt ctx pos ":. is for a Str: the head and tail of a list are h :: t"
-		ast.Pat.StrCons h t pos =>
-			unify.expect ctx @st pos ty.tStr want ?
-			let a = check ctx @st h ty.tInt @names ?
-			someCode ctx (noCode a) (ast.position h) ?
-			let b = check ctx @st t ty.tStr @names ?
-			Ok (core.CPat.StrCons a b, st, names)
+		ast.Pat.StrCons h t pos
+			if unify.isList st want => env.errAt ctx pos ":. is for a Str: the head and tail of a list are h :: t"
+			else =>
+				unify.expect ctx @st pos ty.tStr want ?
+				let a = check ctx @st h ty.tInt @names ?
+				someCode ctx (noCode a) (ast.position h) ?
+				let b = check ctx @st t ty.tStr @names ?
+				Ok (core.CPat.StrCons a b, st, names)
 		ast.Pat.Prefix s after pos =>
 			unify.expect ctx @st pos ty.tStr want ?
 			let c = check ctx @st after ty.tStr @names ?
 			Ok (core.CPat.Prefix s c, st, names)
-		ast.Pat.Cons _ _ pos if unify.isStr st want => env.errAt ctx pos ":: is for lists: the first code point of a Str and what follows it are c :. rest"
-		ast.Pat.Cons h t pos =>
-			let u = state.fresh @st
-			unify.expect ctx @st pos (ty.listOf u) want ?
-			let a = check ctx @st h u @names ?
-			let b = check ctx @st t (ty.listOf u) @names ?
-			Ok (core.CPat.Cons a b, st, names)
+		ast.Pat.Cons h t pos
+			if unify.isStr st want => env.errAt ctx pos ":: is for lists: the first code point of a Str and what follows it are c :. rest"
+			else =>
+				let u = state.fresh @st
+				unify.expect ctx @st pos (ty.listOf u) want ?
+				let a = check ctx @st h u @names ?
+				let b = check ctx @st t (ty.listOf u) @names ?
+				Ok (core.CPat.Cons a b, st, names)
 		ast.Pat.Ctor prefix name args pos => constructed ctx st prefix name args pos want names
 		ast.Pat.Record prefix name fields pos => record ctx st prefix name fields pos want names
 		ast.Pat.As inner name pos =>

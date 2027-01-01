@@ -235,8 +235,9 @@ varType ts =
 ; The position of the first type variable given to a named type. It is what a body on the same line looks like after a type such as Color, and no property may have one.
 argumentVar : Bool -> ast.Syn -> Option Int
 argumentVar given match
-	ast.Syn.Var _ at if given => Some at
-	ast.Syn.Var _ _ => None
+	ast.Syn.Var _ at
+		if given => Some at
+		else => None
 	ast.Syn.Named _ _ args _ => firstVar True args
 	ast.Syn.List a _ => argumentVar False a
 	ast.Syn.Tuple items _ => firstVar False items

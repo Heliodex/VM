@@ -448,8 +448,9 @@ application ts =
 	let negated = stream.isSymbol ts "neg"
 	match left
 		_ if negated and args != [] => stream.errorAt (stream.position ts) "- negates only what is right after it: to negate a call, put it in brackets, -(f x)"
-		tok.Tok { kind = tok.Kind.Sym "?", at } :: _ if negated => stream.errorAt at "- binds before ?: write -(x?)"
-		tok.Tok { kind = tok.Kind.Sym "?", at } :: more => Ok (ast.Expr.Try e at, more)
+		tok.Tok { kind = tok.Kind.Sym "?", at } :: more
+			if negated => stream.errorAt at "- binds before ?: write -(x?)"
+			else => Ok (ast.Expr.Try e at, more)
 		tok.Tok { kind = tok.Kind.Sym "\\", at } :: _ => stream.errorAt at "put brackets round a lambda that is an argument"
 		_ => Ok (e, left)
 

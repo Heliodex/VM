@@ -28,8 +28,9 @@ map f xs = mapOnto f [] xs
 filterOnto : (a -> Bool) -> [a] -> [a] -> [a]
 filterOnto keep done match
 	[] => reverse done
-	x :: rest if keep x => filterOnto keep (x :: done) rest
-	_ :: rest => filterOnto keep done rest
+	x :: rest
+		if keep x => filterOnto keep (x :: done) rest
+		else => filterOnto keep done rest
 
 pub filter : (a -> Bool) -> [a] -> [a]
 filter keep xs = filterOnto keep [] xs
@@ -118,8 +119,9 @@ drop n xs =
 pub nth : Int -> [a] -> Option a
 nth n match
 	[] => None
-	x :: _ if n == 0 => Some x
-	_ :: rest => nth (n - 1) rest
+	x :: rest
+		if n == 0 => Some x
+		else => nth (n - 1) rest
 
 pub sort : Ord a. [a] -> [a]
 sort xs = sort_by (\a b -> a < b) xs

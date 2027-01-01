@@ -31,7 +31,7 @@ describe match
 	Token.Number n
 		if n < 0 => "negative"
 		if n % 2 == 0 => "even"
-	Token.Number _ => "odd"
+		else => "odd"
 	Token.Mark ('!' | '?') => "loud"
 	Token.Mark '.' => "stop"
 	Token.Mark _ => "mark"
@@ -49,10 +49,12 @@ show match
 shape : [Int] -> Str
 shape match
 	[] => "none"
-	[x] if x == 0 => "just zero"
-	[_] => "one"
-	[a, b] if a == b => "twin"
-	[_, _] => "two"
+	[x]
+		if x == 0 => "just zero"
+		else => "one"
+	[a, b]
+		if a == b => "twin"
+		else => "two"
 	a :: b :: _ if a > b => "falls"
 	(_ :: rest) as whole => str.join "/" [str.show_int (list.length rest), str.show_int (list.length whole)]
 
@@ -61,8 +63,9 @@ width : Span -> Int
 width match
 	Span { from = 0, to } => to
 	Span { to = 0 } => -1
-	Span { from, to } if from > to => from - to
-	Span { from = f, to = t } => t - f
+	Span { from, to }
+		if from > to => from - to
+		else => to - from
 
 nested : (Token, [(Int, Str)]) -> Str
 nested match

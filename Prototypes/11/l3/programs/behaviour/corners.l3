@@ -62,8 +62,9 @@ place : Eq a. a -> [a] -> Int -> Option Int
 place wanted xs i =
 	match xs
 		[] => None
-		x :: _ if x == wanted => Some i
-		_ :: rest => place wanted rest (i + 1)
+		x :: rest
+			if x == wanted => Some i
+			else => place wanted rest (i + 1)
 
 test place (1, "a") [(2, "b"), (1, "a")] 0 == Some 1 and place [1] [] 0 == None
 

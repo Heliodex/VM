@@ -50,12 +50,12 @@ all match
 		one("? in a body", "f : [Int] -> Result Int Str\nf xs =\n\tlet a =\n\t\tmatch xs\n\t\t\t[] => 0\n\t\t\tx :: _\n\t\t\t\tif x > 5 => check (x + 100) ?\n\t\t\t\telse => check x ?\n\tOk (a + 1)\n\ntest f [] == Ok 1 and f [6] == Ok 107 and f [2] == Ok 3 and f [0] == Err \"none\"\n", ""),
 		one("marks in the bodies of arms that end the function", "inc : Int -> Int\ninc n = n + 1\n\nf : Int -> Int -> Int\nf k n =\n\tmatch k\n\t\tm\n\t\t\tif m > 0 =>\n\t\t\t\tinc @n\n\t\t\t\tn\n\t\t\telse => n\n\ntest f 1 0 == 1 and f 0 0 == 0\n", ""),
 
-		one("is in a guard", "f : Int -> Int\nf match\n\tn if half n is Some h => h\n\tk => k\n\ntest f 8 == 4 and f 7 == 7\n", ""),
+		one("is in a guard", "f : Int -> Int\nf n =\n\tmatch (n, 0)\n\t\t(m, _) if half m is Some h => h\n\t\t_ => n\n\ntest f 8 == 4 and f 7 == 7\n", ""),
 		one("is in the condition of an if", "f : Int -> Int\nf n = if half n is Some h then h else n\n\ntest f 8 == 4 and f 7 == 7\n", ""),
 		one("is in a line under a pattern", "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: rest\n\t\tif half x is Some h => h + f rest\n\t\tif check x is Ok y => y * 1000\n\t\telse => 1\n\ntest f [4, 6] == 5 and f [3] == 3000 and f [-1] == 1\n", ""),
 		one("is in an if without else", "add : Int -> Int -> Int\nadd by s = s + by\n\nf : Int -> Int\nf n =\n\tif half n is Some h then\n\t\tadd h @n\n\tn\n\ntest f 8 == 12 and f 7 == 7\n", ""),
 		one("names seen by the operands after", "f : Int -> Int\nf n = if half n is Some h and half h is Some g and g > 0 then g else -1\n\ntest f 8 == 2 and f 6 == -1 and f 7 == -1 and f 0 == -1\n", ""),
-		one("names seen in a guard after an operand that does not bind", "f : Int -> Int\nf match\n\tn if n > 0 and half n is Some h and h > 1 => h\n\tk => k\n\ntest f 8 == 4 and f 2 == 2 and f -4 == -4\n", ""),
+		one("names seen in a guard after an operand that does not bind", "f : Int -> Int\nf k =\n\tmatch (k, 0)\n\t\t(n, _) if n > 0 and half n is Some h and h > 1 => h\n\t\t_ => k\n\ntest f 8 == 4 and f 2 == 2 and f -4 == -4\n", ""),
 		one("brackets round an and", "f : Int -> Int\nf n = if (half n is Some h and h > 0) and half h is Some g then g + h else 0\n\ntest f 8 == 6 and f 0 == 0\n", ""),
 		one("an operand asked only when those before hold", "f : Int -> Int\nf n = if n > 0 and half (n - 1) is Some h and h > 2 then h else 0\n\ntest f 0 == 0 and f 9 == 4 and f 8 == 0\n", ""),
 		one("the value is computed only when it is reached", "f : Int -> Int\nf n =\n\tlet a = [n]\n\tif a is [m] and m > 0 and half m is Some h then\n\t\th\n\telse\n\t\t0\n\ntest f 4 == 2 and f -4 == 0\n", ""),
@@ -65,8 +65,8 @@ all match
 		one("a Str", "f : Str -> Str\nf s = if s is \"-\" .. rest then rest else s\n\ntest f \"-a\" == \"a\" and f \"a\" == \"a\"\n", ""),
 		one("? in the condition of an if with a binding", "f : Int -> Result Int Str\nf n =\n\tlet m =\n\t\tif check n ? is a and half a is Some h then h else 0\n\tOk (m + 1)\n\ng : Int -> Result Int Str\ng n = if half n is Some h and check h ? > 0 then Ok h else Ok 0\n\ntest f 8 == Ok 5 and f 7 == Ok 1 and f 0 == Err \"none\" and g 8 == Ok 4 and g 7 == Ok 0 and g 0 == Err \"none\"\n", ""),
 		one("? in a branch of an if that binds", "f : Int -> Result Int Str\nf n =\n\tlet m =\n\t\tif half n is Some h then\n\t\t\tcheck h ?\n\t\telse\n\t\t\tcheck n ?\n\tOk (m + 1)\n\ntest f 8 == Ok 5 and f 7 == Ok 8 and f 0 == Err \"none\" and f -7 == Err \"none\"\n", ""),
-		one("a binding guard among constructors", "f : T -> Int\nf match\n\tT.A n if half n is Some h => h\n\tT.B n _ if half n is Some h => h + 10\n\tT.A _ => -1\n\tT.B _ m if half m is Some h and h > 0 => h + 20\n\tT.B _ _ => -2\n\ntest f (T.A 4) == 2 and f (T.A 3) == -1 and f (T.B 4 0) == 12 and f (T.B 3 4) == 22 and f (T.B 3 3) == -2\n", ""),
-		one("a binding guard in a match with ? that more follows", "f : Int -> Result Int Str\nf n =\n\tlet a =\n\t\tmatch n\n\t\t\tm if half m is Some h => check h ?\n\t\t\tk => k\n\tOk (a + 1)\n\ntest f 8 == Ok 5 and f 7 == Ok 8 and f 0 == Err \"none\"\n", ""),
+		one("a binding guard among constructors", "f : T -> Int\nf match\n\tT.A n if half n is Some h => h\n\tT.B n _ if half n is Some h => h + 10\n\tT.A _ => -1\n\tT.B _ m\n\t\tif half m is Some h and h > 0 => h + 20\n\t\telse => -2\n\ntest f (T.A 4) == 2 and f (T.A 3) == -1 and f (T.B 4 0) == 12 and f (T.B 3 4) == 22 and f (T.B 3 3) == -2\n", ""),
+		one("a binding guard in a match with ? that more follows", "f : Int -> Result Int Str\nf n =\n\tlet a =\n\t\tmatch (n, 0)\n\t\t\t(m, _) if half m is Some h => check h ?\n\t\t\t_ => n\n\tOk (a + 1)\n\ntest f 8 == Ok 5 and f 7 == Ok 8 and f 0 == Err \"none\"\n", ""),
 		one("the same name in arms beside one another", "f : Int -> Int -> Int\nf n m =\n\tif half n is Some h then\n\t\th\n\telse if half m is Some h then\n\t\th\n\telse\n\t\t0\n\ntest f 2 4 == 1 and f 1 4 == 2\n", ""),
 		one("is not still binds nothing", "f : Int -> Int\nf n = if half n is not Some _ and n > 0 then 1 else 0\n\ntest f 3 == 1 and f 4 == 0\n", ""),
 
@@ -117,7 +117,7 @@ func TestL3LongGroup(t *testing.T) {
 
 	runSources(t, []l3Source{{name: "a thousand", source: b.String()}})
 }
-// Two neighbouring arms with the same pattern, the first with a guard, are to be a group.
+// Two neighbouring arms with patterns of one shape, the first with a guard, are to be a group.
 func TestL3SamePatternGrouped(t *testing.T) {
 	t.Parallel()
 
@@ -130,9 +130,16 @@ func TestL3SamePatternGrouped(t *testing.T) {
 		{name: "a wildcard", source: "f : Bool -> Int\nf b =\n\tmatch b\n\t\t_ if b => 1\n\t\t_ => 2\n", want: same},
 		{name: "alternatives", source: "f : Int -> Int -> Int\nf m match\n\t1 | 2 if m > 0 => 1\n\t1 | 2 => 2\n\t_ => 3\n", want: same},
 		{name: "a field left out is _", source: "type R = { a : Int, b : Int }\n\nf : R -> Int\nf match\n\tR { a } if a > 0 => 1\n\tR { a, b = _ } => a\n", want: same},
-		{name: "names that differ", source: "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: _ if x > 0 => 1\n\ty :: _ => y\n\ntest f [2] == 1 and f [-2] == -2 and f [] == 0\n"},
+		{name: "names that differ", source: "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: _ if x > 0 => 1\n\ty :: _ => y\n", want: same},
+		{name: "names that differ, one of them _", source: "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: rest if x > 0 => 1\n\t_ :: rest => 2\n", want: same},
+		{name: "a name and _ in a guarded arm", source: "f : Int -> Int\nf match\n\tn if n > 0 => 1\n\t_ => 0\n", want: "line 4, column 2: this arm has the pattern of the one above"},
+		{name: "as", source: "f : [Int] -> [Int]\nf match\n\t(x :: _) as whole if x > 0 => whole\n\t_ :: rest => rest\n\t[] => []\n", want: same},
+		{name: "a field with a name", source: "type R = { a : Int, b : Int }\n\nf : R -> Int\nf match\n\tR { a } if a > 0 => 1\n\tR { b } => b\n", want: same},
+		{name: "a name and _ in a constructor", source: "f : Option Int -> Int\nf match\n\tSome n if n > 0 => 1\n\tSome _ => 2\n\tNone => 3\n", want: same},
+		{name: "alternatives with other names", source: "f : Option Int -> Option Int -> Int\nf a match\n\tSome n | Ok n if n > 0 => 1\n\tSome m | Ok m => m\n", want: "expected"},
+		{name: "another shape", source: "f : [Int] -> Int\nf match\n\tx :: _ if x > 0 => 1\n\t_ :: [] => 2\n\t_ => 3\n\ntest f [1] == 1 and f [0] == 2 and f [] == 3\n"},
 		{name: "not neighbours", source: "f : Int -> Int -> Int\nf m match\n\t1 if m > 0 => 1\n\t2 => 2\n\t1 => 3\n\t_ => 4\n\ntest f 1 1 == 1 and f 0 1 == 3\n"},
-		{name: "one guard", source: "f : Int -> Int\nf match\n\tn if n > 0 => 1\n\t_ => 0\n\ntest f 1 == 1 and f 0 == 0\n"},
+		{name: "one guard", source: "f : [Int] -> Int\nf match\n\tx :: _ if x > 0 => 1\n\t_ => 0\n\ntest f [1] == 1 and f [] == 0\n"},
 		{name: "no guard first", source: "f : Int -> Int\nf match\n\tn => n\n\tn if n > 0 => 1\n", want: "this arm is never reached"},
 	})
 }
@@ -165,10 +172,10 @@ pub(all) type T = | A Int | B Int | C
 		one("on to another group", "f : Int -> Int -> Int\nf n m =\n\tmatch n\n\t\t0\n\t\t\tif m > 0 => 1\n\t\t\tif m < 0 => 2\n\t\t_\n\t\t\tif m > 5 => 3\n\t\t\tif m < -5 => 4\n\t\t0 => 5\n\t\t_ => 6\n\ntest f 0 1 == 1 and f 0 -9 == 2 and f 0 0 == 5 and f 1 9 == 3 and f 1 -9 == 4 and f 1 0 == 6\n", ""),
 		one("among constructors", "f : T -> Int -> Int\nf t m =\n\tmatch t\n\t\tT.A n\n\t\t\tif n > 0 => 1\n\t\t\tif m > 0 => 2\n\t\tT.B n\n\t\t\tif n > 0 => 3\n\t\t\tif m > 0 => 4\n\t\tT.C => 5\n\t\t_ => 6\n\ntest f (T.A 1) 0 == 1 and f (T.A 0) 1 == 2 and f (T.A 0) 0 == 6 and f (T.B 1) 0 == 3 and f (T.B 0) 1 == 4 and f (T.B 0) 0 == 6 and f T.C 0 == 5\n", ""),
 		one("a group between two constructors of one tag run", "f : T -> Int\nf match\n\tT.A n\n\t\tif n > 0 => 1\n\t\tif n < 0 => 2\n\tT.B n => n\n\tT.A _ => 3\n\tT.C => 4\n\ntest f (T.A 1) == 1 and f (T.A -1) == 2 and f (T.A 0) == 3 and f (T.B 7) == 7 and f T.C == 4\n", ""),
-		one("is in the conditions", "f : Int -> Int\nf match\n\tn\n\t\tif half n is Some h and h > 1 => h\n\t\tif check n is Ok y => y * 100\n\t_ => -1\n\ntest f 8 == 4 and f 2 == 200 and f 3 == 300 and f -3 == -1\n", ""),
-		one("? in bodies, in a match that more follows", "f : Int -> Result Int Str\nf n =\n\tlet a =\n\t\tmatch n\n\t\t\tm\n\t\t\t\tif m > 5 => check (m + 100) ?\n\t\t\t\tif half m is Some h => check h ?\n\t\t\tk => k + 1000\n\tOk (a + 1)\n\ntest f 6 == Ok 107 and f 4 == Ok 3 and f 3 == Ok 1004 and f 0 == Err \"none\"\n", ""),
-		one("? in what follows", "f : Int -> Result Int Str\nf n =\n\tlet a =\n\t\tmatch n\n\t\t\tm\n\t\t\t\tif m > 5 => 1\n\t\t\t\tif half m is Some h => h\n\t\t\tk => check k ?\n\tOk (a + 1)\n\ntest f 6 == Ok 2 and f 4 == Ok 3 and f 3 == Ok 4 and f -3 == Err \"none\"\n", ""),
-		one("marks in the bodies of arms that end the function", "inc : Int -> Int\ninc n = n + 1\n\nf : Int -> Int -> Int\nf k n =\n\tmatch k\n\t\tm\n\t\t\tif m > 0 =>\n\t\t\t\tinc @n\n\t\t\t\tn\n\t\t\tif m < 0 => n - 1\n\t\t_ => n\n\ntest f 1 0 == 1 and f -1 0 == -1 and f 0 0 == 0\n", ""),
+		one("is in the conditions", "f : Int -> Int\nf n =\n\tmatch (n, 0)\n\t\t(m, _)\n\t\t\tif half m is Some h and h > 1 => h\n\t\t\tif check m is Ok y => y * 100\n\t\t_ => -1\n\ntest f 8 == 4 and f 2 == 200 and f 3 == 300 and f -3 == -1\n", ""),
+		one("? in bodies, in a match that more follows", "f : Int -> Result Int Str\nf n =\n\tlet a =\n\t\tmatch (n, 0)\n\t\t\t(m, _)\n\t\t\t\tif m > 5 => check (m + 100) ?\n\t\t\t\tif half m is Some h => check h ?\n\t\t\t_ => n + 1000\n\tOk (a + 1)\n\ntest f 6 == Ok 107 and f 4 == Ok 3 and f 3 == Ok 1004 and f 0 == Err \"none\"\n", ""),
+		one("? in what follows", "f : Int -> Result Int Str\nf n =\n\tlet a =\n\t\tmatch (n, 0)\n\t\t\t(m, _)\n\t\t\t\tif m > 5 => 1\n\t\t\t\tif half m is Some h => h\n\t\t\t_ => check n ?\n\tOk (a + 1)\n\ntest f 6 == Ok 2 and f 4 == Ok 3 and f 3 == Ok 4 and f -3 == Err \"none\"\n", ""),
+		one("marks in the bodies of arms that end the function", "inc : Int -> Int\ninc n = n + 1\n\nf : Int -> Int -> Int\nf k n =\n\tmatch (k, 0)\n\t\t(m, _)\n\t\t\tif m > 0 =>\n\t\t\t\tinc @n\n\t\t\t\tn\n\t\t\tif m < 0 => n - 1\n\t\t_ => n\n\ntest f 1 0 == 1 and f -1 0 == -1 and f 0 0 == 0\n", ""),
 		one("a name of the pattern in one line", "f : [Int] -> Int\nf match\n\tx :: rest\n\t\tif x > 0 => 1\n\t\tif rest == [] => 2\n\t_ => 3\n\ntest f [1] == 1 and f [0] == 2 and f [0, 0] == 3\n", ""),
 
 		one("not covering", "f : Int -> Int\nf match\n"+twoLines, "match does not cover"),
@@ -179,6 +186,6 @@ pub(all) type T = | A Int | B Int | C
 		one("the same pattern after, grouped", "f : Int -> Int\nf match\n"+twoLines+twoLines+"\t_ => 0\n", asElse),
 		one("only else after ifs is still the last", "f : Int -> Int\nf match\n\tn\n\t\tif n > 0 => 1\n\t\telse => 2\n\t\tif n < 0 => 3\n", "else is the last of the lines under a pattern"),
 		one("a name not read", "f : [Int] -> Int\nf match\n\tx :: rest\n\t\tif x > 0 => 1\n\t\tif x < 0 => 2\n\t_ => 3\n\ntest f [] == 3\n", "rest is never used"),
-		one("? in a line", "f : Int -> Result Int Str\nf match\n\tn\n\t\tif n > 0 => Ok 1\n\t\tif check n ? > 0 => Ok 2\n\t_ => Ok 3\n", "? cannot be used in a condition under a pattern"),
+		one("? in a line", "f : Int -> Result Int Str\nf n =\n\tmatch (n, 0)\n\t\t(m, _)\n\t\t\tif m > 0 => Ok 1\n\t\t\tif check m ? > 0 => Ok 2\n\t\t_ => Ok 3\n", "? cannot be used in a condition under a pattern"),
 	})
 }

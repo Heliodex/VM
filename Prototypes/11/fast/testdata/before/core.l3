@@ -1,0 +1,332 @@
+; The core of the language, on one file. The order of declarations does not matter.
+use list
+use str
+use map
+use option
+use result
+use int
+
+test isEven 10 and not (isOdd 10)
+
+isEven : Int -> Bool
+isEven n = if n == 0 then True else isOdd (n - 1)
+
+isOdd : Int -> Bool
+isOdd n = if n == 0 then False else isEven (n - 1)
+
+; Operators.
+test 1 + 2 * 3 == 7
+test (1 + 2) * 3 == 9
+test 10 - 2 - 3 == 5
+test 1 :: 2 :: [] == [1, 2]
+test [1] ++ [2] ++ [3] == [1, 2, 3]
+test "a" .. "b" .. "c" == "abc"
+test 2 > 1 and 1 >= 1 and 1 <= 1 and 1 < 2 and 1 != 2
+test False and diverge 0 or True
+test True or diverge 0
+test 'a' == 97 and '\'' == 39
+test -5 + 3 == -2
+test "abc" < "abd" and "ab" < "abc"
+; |> is looser than the joins and tighter than the comparisons.
+test [1, 2] |> list.reverse |> list.sum == 3
+test 3 == [1] ++ [2] |> list.sum
+test 0 :: [1, 2] |> list.length == 3
+test "a" .. "b" |> str.length == 2 and 1 + 1 |> int.abs == 2
+test 7 / 2 == 3 and 7 % 2 == 1
+test -7 / 2 == -4
+
+diverge : Int -> Bool
+diverge n = diverge n
+
+; A value is computed once, when first used.
+answer : Int
+answer = 6 * 7
+
+test answer == 42
+
+hypotSquared : Int -> Int -> Int
+hypotSquared a b =
+	let square = \x -> x * x
+	square a + square b
+
+test hypotSquared 3 4 == 25
+
+describe : Int -> Str
+describe n =
+	let show = \x ->
+		let doubled = x * 2
+		str.show_int doubled
+	show n
+
+test describe 21 == "42"
+
+sign : Int -> Str
+sign x =
+	if x < 0 then
+		"negative"
+	else if x == 0 then
+		"zero"
+	else
+		"positive"
+
+test sign -3 == "negative" and sign 0 == "zero" and sign 3 == "positive"
+
+long : Int -> Int
+long x =
+	(x
+	+ 1 +
+		2)
+	+ 3
+		* 2
+
+test long 0 == 9
+
+count : Int -> Int -> Int
+count n total = if n == 0 then total else count (n - 1) (total + 1)
+
+; A call in tail position uses no stack, or this would nest too deep.
+test count 1000000 0 == 1000000
+
+; Data.
+pub(all) type Shape =
+	| Circle Int
+	| Rect Int Int
+	| Square Int
+	| Dot
+
+area : Shape -> Int
+area match
+	Shape.Circle r => 3 * r * r
+	Shape.Rect w h => w * h
+	Shape.Square s => s * s
+	Shape.Dot => 0
+
+test list.map area [Shape.Circle 1, Shape.Rect 2 3, Shape.Square 4, Shape.Dot] == [3, 6, 16, 0]
+test list.map Shape.Circle [1, 2] == [Shape.Circle 1, Shape.Circle 2]
+test list.map (Shape.Rect 2) [3] == [Shape.Rect 2 3]
+
+side : Shape -> Int
+side match
+	Shape.Square s | Shape.Circle s => s
+	Shape.Rect s _ if s > 10 => s
+	Shape.Rect _ s => s
+	Shape.Dot => 0
+
+test list.map side [Shape.Square 1, Shape.Circle 2, Shape.Rect 11 3, Shape.Rect 4 5, Shape.Dot] == [1, 2, 11, 5, 0]
+
+pub type Point = { x : Int, y : Int }
+
+norm : Point -> Int
+norm p = p.x * p.x + p.y * p.y
+
+test norm (Point { x = 3, y = 4 }) == 25
+test { Point { x = 1, y = 2 } with y = 5 } == Point { y = 5, x = 1 }
+test (Point { x = 1, y = 2 }).y == 2
+
+first : Point -> Int
+first match
+	Point { x = 0, y } => y
+	Point { x } => x
+
+test first (Point { x = 0, y = 7 }) == 7 and first (Point { x = 2, y = 7 }) == 2
+
+swap : (Int, Str, Bool) -> (Bool, Str, Int)
+swap (a, b, c) = (c, b, a)
+
+test swap (1, "a", True) == (True, "a", 1)
+
+pairs : [a] -> [(a, a)]
+pairs match
+	a :: b :: rest => (a, b) :: pairs rest
+	_ => []
+
+test pairs [1, 2, 3, 4, 5] == [(1, 2), (3, 4)]
+
+joiner : ([Int], Int) -> Int
+joiner match
+	([], _) => 0
+	([_, b], 0) => b
+	(_, 'a' | 'b') => 2
+	(x :: _, _) => x
+
+test joiner ([], 1) == 0
+test joiner ([1, 2], 0) == 2
+test joiner ([1, 2], 'b') == 2
+test joiner ([5], 3) == 5
+
+nested : [(Int, Shape)] -> Int
+nested match
+	(1, Shape.Circle n) :: _ | _ :: (1, Shape.Square n) :: _ => n
+	[] => 0
+	_ :: rest => nested rest
+
+test nested [(1, Shape.Circle 4)] == 4
+test nested [(2, Shape.Dot), (1, Shape.Square 8)] == 8
+test nested [(2, Shape.Dot)] == 0
+
+type Tree a =
+	| Leaf
+	| Node (Tree a) a (Tree a)
+
+insert : Ord a. a -> Tree a -> Tree a
+insert v tree =
+	match tree
+		Tree.Leaf => Tree.Node Tree.Leaf v Tree.Leaf
+		Tree.Node l x r =>
+			if v < x then
+				Tree.Node (insert v l) x r
+			else if x < v then
+				Tree.Node l x (insert v r)
+			else
+				tree
+
+toList : Tree a -> [a]
+toList match
+	Tree.Leaf => []
+	Tree.Node l x r => toList l ++ (x :: toList r)
+
+fromList : Ord a. [a] -> Tree a
+fromList xs = list.fold (\t x -> insert x t) Tree.Leaf xs
+
+test toList (fromList [3, 1, 2, 3]) == [1, 2, 3]
+test toList (fromList ["b", "a"]) == ["a", "b"]
+
+; Aliases.
+alias Error = (Int, Str)
+alias Parsed a = Result (a, [Int]) Error
+
+number : [Int] -> Parsed Int
+number match
+	c :: rest if '0' <= c <= '9' => Ok (c - '0', rest)
+	c :: _ => Err (c, "not a digit")
+	[] => Err (0, "the end")
+
+both : (Int, [Int]) -> (Int, [Int]) -> Parsed Int
+both (a, _) (b, rest) = Ok (a + b, rest)
+
+sumTwo : [Int] -> Parsed Int
+sumTwo text =
+	let first_ = number text ?
+	match first_
+		(_, rest) => both first_ (number rest ?)
+
+test sumTwo [49, 50, 7] == Ok (3, [7])
+test sumTwo [49] == Err (0, "the end")
+test sumTwo [120] == Err (120, "not a digit")
+
+; ? from a branch that is not the result, and from an argument.
+divisor : Int -> Result NonZero Str
+divisor n = option.ok_or "division by zero" (int.non_zero n)
+
+test divisor 0 == Err "division by zero"
+
+deep : Int -> Int -> Result Int Str
+deep a b =
+	let x = 1 + (if a > 0 then 100 / (divisor b)? else 0)
+	let y = match x > 50
+		True => 1
+		False => 2
+	Ok (x + y)
+
+test deep 0 0 == Ok 3
+test deep 1 1 == Ok 102
+test deep 1 0 == Err "division by zero"
+
+average : [Int] -> Result Int Str
+average xs =
+	let size = divisor (list.length xs) ?
+	Ok (list.sum xs / size)
+
+test average [1, 2, 3] == Ok 2
+test average [] == Err "division by zero"
+
+headOf : [a] -> Option a
+headOf match
+	x :: _ => Some x
+	[] => None
+
+twoHeads : [Int] -> [Int] -> Option Int
+twoHeads a b = Some (headOf a ? + headOf b ?)
+
+test twoHeads [1] [2] == Some 3
+test twoHeads [1] [] == None
+
+; ? in a lambda leaves the lambda.
+each : [Int] -> [Result Int Str]
+each xs = list.map (\x -> Ok (10 / (divisor x)? + 1)) xs
+
+test each [1, 0] == [Ok 11, Err "division by zero"]
+
+; Maps.
+tally : [Str] -> [(Str, Int)]
+tally words = map.entries (list.fold (\m w -> map.put m w (1 + option.or_else 0 (map.get m w))) map.empty words)
+
+test tally ["b", "a", "b"] == [("a", 1), ("b", 2)]
+test map.get (map.put map.empty (1, "a") 5) (1, "a") == Some 5
+test map.get (map.put map.empty True 5) False == None
+test map.put (map.put map.empty 1 2) 2 3 == map.put (map.put map.empty 2 3) 1 2
+
+; The library.
+test list.length [1, 2, 3] == 3
+test list.reverse [1, 2, 3] == [3, 2, 1]
+test list.filter (\x -> x > 1) [1, 2, 3] == [2, 3]
+test list.contains 2 [1, 2] and not (list.contains "c" ["a"])
+test list.take 2 [1, 2, 3] == [1, 2] and list.drop 2 [1, 2, 3] == [3]
+test list.nth 1 [1, 2] == Some 2 and list.nth 2 [1, 2] == None
+test list.sort [3, 1, 2, 1] == [1, 1, 2, 3]
+test list.sort_by (\a b -> a < b) [2, 1] == [1, 2]
+test list.sort_by (\(a, _) (b, _) -> a < b) [(1, "b"), (0, "c"), (1, "a")] == [(0, "c"), (1, "b"), (1, "a")]
+test str.of (str.chars "héllo") == Some "héllo" and str.length "héllo" == 5
+test str.join ", " ["a", "b", "c"] == "a, b, c" and str.join "," [] == "" and str.join "-" ["x"] == "x"
+test str.split "," "a,b,,c" == ["a", "b", "", "c"]
+test str.lines "a\nb\n" == ["a", "b"] and str.lines "" == [] and str.lines "\n" == [""]
+test str.show_int 0 == "0" and str.show_int -120 == "-120" and str.show_int 123456789012345678901 != ""
+test str.parse_int "-42" == Ok -42 and str.parse_int "x" == Err "not a number" and str.parse_int "-" == Err "not a number"
+test option.map (\x -> x + 1) (Some 1) == Some 2 and option.ok_or "no" None == Err "no"
+test result.map (\x -> x + 1) (Ok 1) == Ok 2 and result.map_err (\e -> e .. "!") (Err "a") == Err "a!"
+test int.min 1 2 == 1 and int.max 1 2 == 2 and int.abs -3 == 3
+
+; as names a whole pattern, one that needs no brackets as a constructor's value.
+split : [Int] -> ([Int], [Int])
+split match
+	(a :: _) as whole => (whole, [a])
+	[] as none => (none, none)
+
+test split [1, 2] == ([1, 2], [1]) and split [] == ([], [])
+
+kept : Shape -> Int
+kept match
+	(Shape.Square s | Shape.Circle s) as solid if solid != Shape.Circle 0 => s + area solid
+	(Shape.Rect _ (4 as h)) as r => h + area r
+	_ => 0
+
+test list.map kept [Shape.Square 1, Shape.Circle 2, Shape.Circle 0, Shape.Rect 2 4, Shape.Rect 4 5] == [2, 14, 0, 12, 0]
+
+nestedAs : Int -> (Int, (Int, Int), (Int, Int), (Int, (Int, Int)))
+nestedAs n =
+	let (a, (b, _) as c) as d = (n, (n, 1))
+	let keep = \((x, _) as z) w -> (x, z, w)
+	let (m, q, r) = keep (a, b) c
+	(m, q, r, d)
+
+test nestedAs 3 == (3, (3, 3), (3, 1), (3, (3, 1)))
+
+first_of : (Int, Int) -> (Int, (Int, Int))
+first_of ((a, _) as p) = (a, p)
+
+test first_of (1, 2) == (1, (1, 2))
+
+; value is pattern says whether the value matches. It is a comparison, and its pattern binds nothing.
+round : Shape -> Bool
+round shape = shape is Shape.Circle _ | Shape.Dot
+
+test round Shape.Dot and round (Shape.Circle 1) and not (round (Shape.Square 1))
+
+longer : [Int] -> Bool
+longer xs = xs is _ :: _ :: _ and xs is not [_, _]
+
+test longer [1, 2, 3] and not (longer [1, 2]) and not (longer [])
+test (1, -2) is (_, -2) and "a" is "a" | "b"
+test [1] is [1] or diverge 0
+test list.filter (\x -> x is 0 | 2) [0, 1, 2] == [0, 2]
+

@@ -69,6 +69,22 @@ allSame x y =
 		(a :: more, b :: rest) => same a b and allSame more rest
 		_ => False
 
+; The shape of a pattern: it with each name as _, and with nothing after as. Patterns of one shape match the same values, whatever they call them.
+pub bare : ast.Pat -> ast.Pat
+bare match
+	ast.Pat.Var _ at => ast.Pat.Any at
+	ast.Pat.As inner _ _ => bare inner
+	ast.Pat.Tuple items at => ast.Pat.Tuple (list.map bare items) at
+	ast.Pat.List items at => ast.Pat.List (list.map bare items) at
+	ast.Pat.Alt items at => ast.Pat.Alt (list.map bare items) at
+	ast.Pat.Cons h t at => ast.Pat.Cons (bare h) (bare t) at
+	ast.Pat.StrCons h t at => ast.Pat.StrCons (bare h) (bare t) at
+	ast.Pat.Ctor m n args at => ast.Pat.Ctor m n (list.map bare args) at
+	ast.Pat.Record m n inits at => ast.Pat.Record m n (list.map (\(name, p, fieldAt) -> (name, bare p, fieldAt)) inits) at
+	ast.Pat.Succ inner at => ast.Pat.Succ (bare inner) at
+	ast.Pat.Prefix s after at => ast.Pat.Prefix s (bare after) at
+	other => other
+
 ; The parts of one side, with the two that differ as alternatives, if only one differs. before is those that are alike, the last first.
 oneApart : [ast.Pat] -> [ast.Pat] -> [ast.Pat] -> Option [ast.Pat]
 oneApart x y before =

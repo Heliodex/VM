@@ -174,21 +174,21 @@ arms infer ctx st scrutinee want seen found match
 		if cover.reached seen p then
 			binding.live ctx seen pat p ?
 			if passes body then
-				ungrouped ctx pat more "this arm has the pattern of the group above, which has no else: it belongs in that group, as else => body, or, if it has conditions, as more if lines" ?
+				ungrouped ctx pat more "this arm has the pattern of the group above, which has no else: it belongs in that group, as else => body, or, if it has conditions, as more if lines; patterns that differ only in their names are one, so use the group's names in it" ?
 				let split = passing infer inside @st want p found body ?
 				arms infer ctx st scrutinee want seen split more
 			else
 				let b = infer guardedCtx @st body want ?
-				(if g is [] then Ok ~ else ungrouped ctx pat more "this arm has the pattern of the one above, which has a guard: write the pattern once, with its conditions below it, as lines if condition => body, then else => body if there is one")?
+				(if g is [] then Ok ~ else ungrouped ctx pat more "this arm has the pattern of the one above, which has a guard: write the pattern once, with its conditions below it, as lines if condition => body, then else => body if there is one; patterns that differ only in their names are one, so use the same names in every line")?
 				arms infer ctx st scrutinee want (if g is [] then cover.covering seen p else seen) (core.CArm { pattern = p, guard = g, body = b } :: found) more
 		else
 			env.errAt ctx at "this arm is never reached"
 
-; That the arm after one with conditions, which some value meets none of, has not its pattern: such arms are one pattern with their conditions below it.
+; That the arm after one with conditions, which some value meets none of, has not the shape of its pattern: such arms are one pattern with their conditions below it.
 ungrouped : env.Ctx -> ast.Pat -> [ast.Arm] -> Str -> Result ~ Str
 ungrouped ctx pat following why =
 	match following
-		ast.Arm { pattern = next, at } :: _ if joined.same pat next => env.errAt ctx at why
+		ast.Arm { pattern = next, at } :: _ if joined.same (joined.bare pat) (joined.bare next) => env.errAt ctx at why
 		_ => Ok ~
 
 ; Whether these are conditions under a pattern that have no else.

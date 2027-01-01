@@ -614,6 +614,7 @@ match lines
 - Without `else`, a value that meets no condition goes on to the arms that follow, as after a guard. Such a group counts for nothing in the coverage of the `match`, and needs at least two conditions: one alone is a guard, `pattern if condition => body`.
 - The names the pattern binds are seen by every line of the group.
 - **It is the only way to write it:** two neighbouring arms with the same pattern, the first with a guard, are an error that says to group them, and so is an arm with the pattern of a group without `else` straight above it: it belongs in that group, as `else` or as more `if` lines. A single guard is written as before, `x :: rest if x > 0 => body`.
+- Patterns are the same when they have the same **shape**, whatever they call things: a name is like `_`, and `p as name` like `p`. So `x :: rest if x > 0` above `_ :: rest` is to be one group, `x :: rest`, whose lines all use those names, and `n if n > 0 => 1` above `_ => 0` is `n` with `if n > 0 => 1` and `else => 0`.
 
 **Why:** trying one thing after another nested a `match` for each, and arms that shared a pattern repeated it.
 
