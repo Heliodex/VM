@@ -179,5 +179,7 @@ primary match
 ; Whatever the text, parsing it ends in statements or an error.
 test for s : Str
 	match lexer.lex s
-		Ok tokens => parse tokens is Ok _ | Err _
+		Ok tokens =>
+			match parse tokens
+				Ok _ | Err _ => True
 		Err _ => True

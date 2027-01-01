@@ -43,7 +43,7 @@ words ws = list.fold (\seen w -> map.put seen w ~) map.empty ws
 
 test nothing == ~
 test ~ == ~ and not (~ != ~)
-test named ~ is ~
+test named ~ == ~
 test all [1, 2] == Ok ~
 test all [1, 0] == Err "no"
 test check 1 is Ok ~
@@ -59,7 +59,7 @@ test Box.Box ~ 2 == Box.Box nothing 2
 test (R { a = ~, b = 1, c = ~ }).c == ~
 test (R { a = ~, b = 1, c = ~ }).a == ~
 test { R { a = ~, b = 1, c = ~ } with a = nothing }.b == 1
-test Both.Both ~ ~ is Both.Both ~ _
+test Both.Both ~ ~ == Both.Both ~ ~
 test for u : ~, xs : [~], p : (Int, ~), b : Box ~, m : Map ~ Int, both : Both, r : Result ~ Str
 	u == ~ and list.length xs >= 0 and both == Both.Both ~ ~ and p == p and b == b and m == m and r == r
 

@@ -130,6 +130,7 @@ operandsOf infer ctx st match
 				let names = binding.noNames
 				let p = binding.check ctx @st pat vt @names ?
 				binding.live ctx cover.nothing pat p ?
+				telling ctx pat p ?
 				let (rest, inside) = operandsOf infer (binding.withNames ctx names) @st more ?
 				Ok (core.CCond.Matches v p :: rest, inside, st)
 			_ =>
@@ -218,15 +219,47 @@ matching infer ctx st value written pos want =
 		Some (one :: _) => env.errAt ctx pos ("match does not cover " .. one)
 		Some [] => env.errAt ctx pos "match covers nothing"
 
+; As telling, for a pattern that binds names where it may not, checked with them left out. It says nothing where that cannot be checked, and drops the state.
+tellingByShape : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> ast.Pat -> Result ~ Str
+tellingByShape infer ctx st value pat =
+	match shapeOf infer ctx st value pat
+		Ok p => telling ctx pat p
+		Err _ => Ok ~
+
+shapeOf : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> ast.Pat -> Result core.CPat Str
+shapeOf infer ctx st value pat =
+	let vt = state.fresh @st
+	let _ = infer ctx @st value vt ?
+	let shape = joined.bare pat
+	let (p, _, _) = binding.check ctx st shape vt binding.noNames ?
+	Ok p
+
+; That the pattern after an is tells values apart. p is the checked pattern, and written what is written.
+telling : env.Ctx -> ast.Pat -> core.CPat -> Result ~ Str
+telling ctx written p =
+	if not (cover.irrefutable p) then
+		Ok ~
+	else
+		let instead =
+			if ast.binders written is [] then
+				"leave the test out"
+			else
+				"to compare with a value, use ==, and to name the value or its parts, use let, or write the value where a name is used"
+		env.errAt ctx (ast.position written) `every value matches the pattern after is, so it tests nothing: {instead}`
+
 ; value is pattern is a match that gives True or False. The pattern may bind nothing.
 pub testing : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> ast.Pat -> Int -> core.T -> inferred.Inferred
 testing infer ctx st value pat pos want =
 	match ast.binders pat
-		(name, at) :: _ => env.errAt ctx at `the pattern after is binds no names: write _ in place of {name}, or compare with ==`
+		(name, at) :: _ =>
+			; A pattern that every value matches is said to be so first, as _ in place of its names would be refused too.
+			tellingByShape infer ctx st value pat ?
+			env.errAt ctx at `the pattern after is binds no names: write _ in place of {name}, or compare with ==`
 		[] =>
 			unify.expect ctx @st pos ty.tBool want ?
 			let vt = state.fresh @st
 			let v = infer ctx @st value vt ?
 			let (p, after, _) = binding.check ctx st pat vt binding.noNames ?
 			binding.live ctx cover.nothing pat p ?
+			telling ctx pat p ?
 			Ok (core.Core.Match v [core.CArm { pattern = p, guard = [], body = core.Core.Int 1 }, core.CArm { pattern = core.CPat.Any, guard = [], body = core.Core.Int 0 }], after)

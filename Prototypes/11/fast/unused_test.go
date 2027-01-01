@@ -144,7 +144,7 @@ func TestL3Unused(t *testing.T) {
 		},
 		{
 			name: "a field matched with _",
-			source: "type R = { a : Int }\ntest R { a = 1 } is R { a = _ }\n",
+			source: "type R = { a : Int, b : Int }\ntest R { a = 1, b = 2 } is R { a = _, b = 2 }\n",
 			want: "line 1, column 12: the field a of R is never read",
 		},
 		{

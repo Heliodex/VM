@@ -331,6 +331,7 @@ if token is Token.Name _ | Token.Number _ then ... else ...
 - The pattern is a whole pattern, alternatives and all: `x is 1 | 2 and y` is `(x is 1 | 2) and y`. A constructor's values go with it, so `x is Some _` needs no brackets.
 - `value is not pattern` is `not (value is pattern)`. The whole pattern is negated, alternatives and all: `x is not "(" | "["` is `True` when `x` is neither. It binds nothing either, is the same comparison in precedence and in not chaining, and has space on both sides. `not` is no keyword: after `is` it can be nothing else, since no pattern is a name there.
 - The pattern **binds no names**, except in a condition (below): it may have only `_`, `~`, numbers, `_ + 1`, strings, constructors, lists, tuples, records with such parts, `"--" .. _`, and alternatives of these. A name, or `as`, is an error. To compare with a value, use `==`.
+- A pattern that **every value matches** is an error after `is` and `is not`, in a condition, a guard or anywhere else, as it tests nothing: `x is _`, `x is (_, _)`, `x is y`, `x is Point { x = _ }`, `x is True | False`. A test is left out, a value or its parts are named with `let`, and values are compared with `==`.
 - As with any comparison, application binds tighter, so `not x is None` would be `(not x) is None`, which is rarely meant. It is an **error**, and so is `not x is not None`: write `x is not None` (or `not (x is None)`) to negate the test, or `(not x) is None` to test what `not` gives.
 - `is` is a keyword, so nothing can be named `is`.
 

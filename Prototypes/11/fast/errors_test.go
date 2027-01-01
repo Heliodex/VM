@@ -366,7 +366,7 @@ func TestL3Errors(t *testing.T) {
 		{
 			name: "is binds a name",
 			source: "f : Int -> Bool\nf n = n is m\n",
-			want: "line 2, column 12: the pattern after is binds no names: write _ in place of m, or compare with ==",
+			want: "line 2, column 12: every value matches the pattern after is, so it tests nothing: to compare with a value, use ==, and to name the value or its parts, use let, or write the value where a name is used",
 		},
 		{
 			name: "is binds in a constructor",
@@ -381,12 +381,12 @@ func TestL3Errors(t *testing.T) {
 		{
 			name: "is binds in one alternative",
 			source: "f : [Int] -> Bool\nf l = l is [] | h :: _\n",
-			want: "line 2, column 17: the pattern after is binds no names: write _ in place of h, or compare with ==",
+			want: "line 2, column 12: every value matches the pattern after is, so it tests nothing: to compare with a value, use ==, and to name the value or its parts, use let, or write the value where a name is used",
 		},
 		{
 			name: "is binds a punned field",
 			source: "type P = { x : Int }\nf : P -> Bool\nf p = p is P { x }\n",
-			want: "the pattern after is binds no names: write _ in place of x, or compare with ==",
+			want: "every value matches the pattern after is, so it tests nothing: to compare with a value, use ==, and to name the value or its parts, use let, or write the value where a name is used",
 		},
 		{
 			name: "is twice",

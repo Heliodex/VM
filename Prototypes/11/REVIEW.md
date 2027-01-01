@@ -428,7 +428,8 @@ The new compiler was compared with the one before: it compiles the old compiler'
 | A `?` is refused in a condition under a pattern, as in a guard, though the condition of an `if` may have one. | The spec says nothing, and refusing is easy to lift. | Allow it. | `unasked` in `matching.l3` |
 | A pattern with a guard has no conditions below it. | The spec speaks of a pattern with no `=>`. | Let the guard hold for all of them. | `arms` in `parse/exprs.l3` |
 | The lines of a group are indented by exactly one tab more than their pattern, and `else` alone is no group. | The spec says one tab, and one or more `if`. | | `group`, `conditions` |
-| An `is` that binds names may have a pattern that every value matches. | As `x is _` may. | Refuse it: that is a `let`. | `operandsOf` |
+| A pattern after `is` that every value matches is refused, with names or without (decided by the user). `every value matches` is the checker's own irrefutability, so a constructor of a type with one constructor and alternatives that together cover count. | It tests nothing. | | `telling` in `matching.l3` |
+| With names, the message names `==`, `let` and writing the value out, and does not write the code. | The value may not be one that a `let` before can give, as in a guard. | | |
 | `value is not pattern` is a node of its own, so that it is not taken for an `if` on an `is`. | It binds nothing. | | `Denied` |
 
 A guard of a `match` that has a `?` and is followed by more code gave its value to what followed the `match`, and the run stopped with `if needs an integer condition`. This was so before these changes, and is fixed in its own commit.

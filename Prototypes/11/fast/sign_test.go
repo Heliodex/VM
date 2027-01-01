@@ -24,7 +24,7 @@ two f n = f n
 	t.Parallel()
 
 	compile := func(body string) error {
-		source := head + body + "\ntest ps == ps and two (\\n -> n) 1 == 1 and F.F (\\n -> n) 1 is F.F _ _ and (R { x = 1 }).x == 1 and int.value p == 2 and list.length [p] == 1\n"
+		source := head + body + "\ntest ps == ps and two (\\n -> n) 1 == 1 and F.F (\\n -> n) 1 is F.F _ 1 and (R { x = 1 }).x == 1 and int.value p == 2 and list.length [p] == 1\n"
 		_, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
 
 		return err
