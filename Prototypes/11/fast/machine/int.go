@@ -142,3 +142,26 @@ func floorDivMod(a, b Value) (Value, Value) {
 
 	return Integer(q), Integer(r)
 }
+
+// A Small outside 0 to 255 takes an allocation to be made a Value, and counters and positions are mostly not far outside it. Those from -boxLow to boxHigh are made once, for all runs.
+const (
+	boxLow = 256
+	boxHigh = 4096
+)
+
+var boxed = func() (t [boxLow + boxHigh]Value) {
+	for i := range t {
+		t[i] = Small(i - boxLow)
+	}
+
+	return t
+}()
+
+// box is x as a Value.
+func box(x Small) Value {
+	if i := uint64(x + boxLow); i < uint64(len(boxed)) {
+		return boxed[i]
+	}
+
+	return x
+}

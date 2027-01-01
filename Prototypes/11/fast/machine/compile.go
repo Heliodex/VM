@@ -514,7 +514,7 @@ func compileArithmetic(f *form) thunk {
 			a := env[slot]
 			if x, ok := a.(Small); ok {
 				if r, ok := small(op, x, y); ok {
-					return r
+					return box(r)
 				}
 			}
 
@@ -529,7 +529,7 @@ func compileArithmetic(f *form) thunk {
 		if x, ok := a.(Small); ok {
 			if y, ok := b.(Small); ok {
 				if r, ok := small(op, x, y); ok {
-					return r
+					return box(r)
 				}
 			}
 		}
