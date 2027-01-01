@@ -48,7 +48,7 @@ type (
 		// args holds the arguments of calls that have them all before their frame is made, the latest last.
 		args []Value
 		// extra are the arguments that calls were given beyond what their functions take, which what those give is applied to.
-		extra [][]Value
+		extra []waiting
 		// running are the definitions whose bodies are being evaluated, the outermost first.
 		running []*Def
 		// bytes is what is counted of the stack, and limit is StackLimit.
@@ -56,6 +56,12 @@ type (
 		// values are the top-level values computed so far, by their definition's number, and busy marks those being computed.
 		values []Value
 		busy []bool
+	}
+
+	// waiting are the arguments beyond what a function takes, and the depth in running of the call whose value they are for.
+	waiting struct {
+		depth int
+		args []Value
 	}
 
 	// stopRun is the panic that ends a run with an outcome other than a value.
@@ -151,6 +157,7 @@ func (s *runState) where() (out []*Def) {
 	return out
 }
 
+//go:noinline
 func (s *runState) fail(msg string) {
 	panic(stopRun{
 		o: {
@@ -162,6 +169,17 @@ func (s *runState) fail(msg string) {
 
 // enter is the entry of a function or of a top-level value: the run ends if its time is over, or if there is no room for what the body may take.
 func (s *runState) enter(def *Def) {
+	s.bytes += def.deep
+
+	if s.late != nil && s.late.Load() || s.bytes+def.reach > s.limit {
+		s.stop()
+	}
+}
+
+// stop ends a run that enter refused. It and what else ends a run are not put in place in their callers, whose frames of Go would grow by the outcome, in every call that waits.
+//
+//go:noinline
+func (s *runState) stop() {
 	if s.late != nil && s.late.Load() {
 		panic(stopRun{
 			o: {
@@ -170,16 +188,12 @@ func (s *runState) enter(def *Def) {
 		})
 	}
 
-	s.bytes += def.deep
-
-	if s.bytes+def.reach > s.limit {
-		panic(stopRun{
-			o: {
-				Status: "host_limit",
-				Message: fmt.Sprintf("the run's stack is over its limit of %d MB; -stack-mb changes the limit", s.limit>>20),
-			},
-		})
-	}
+	panic(stopRun{
+		o: {
+			Status: "host_limit",
+			Message: fmt.Sprintf("the run's stack is over its limit of %d MB; -stack-mb changes the limit", s.limit>>20),
+		},
+	})
 }
 
 // frame is a new frame for a call of def, with its arguments' slots, which the caller writes.
@@ -212,13 +226,11 @@ func (s *runState) grow(n int) {
 	s.chunk, s.used = s.chunks[s.at], 0
 }
 
-// drop takes the top frame off, which keeps no value alive.
-func (s *runState) drop(frame []Value) {
-	n := cap(frame)
-
-	clear(frame[:n])
-
-	s.used -= n
+// drop takes the top frame off, which has room for n values, and keeps no value alive.
+func (s *runState) drop(n int) {
+	end := s.used
+	s.used = end - n
+	clear(s.chunk[s.used:end])
 
 	// The first frame of a chunk was the one that went on to it.
 	if s.used == 0 && n > 0 && s.at > 0 {
@@ -230,16 +242,17 @@ func (s *runState) drop(frame []Value) {
 
 // replace is the frame of a call of def in tail position, which takes the place of the caller's frame, env, the top one. The arguments have their values by now, and the caller writes them. It is what tail stands for.
 func (s *runState) replace(env []Value, def *Def) []Value {
-	s.drop(env)
+	s.drop(cap(env))
 
 	s.next, s.env = def, s.frame(def)
 
 	return s.env
 }
 
-// invoke evaluates the body of def in its frame, which is the top one, and then the calls that it leaves. extra is how many extra arguments were waiting before this call: those that have come since are applied to what it gives.
-func (s *runState) invoke(def *Def, frame []Value, extra int) Value {
-	depth := len(s.running)
+// invoke evaluates the body of def in its frame, which is the top one, and then the calls that it leaves. The extra arguments that wait for this call are applied to what it gives.
+//
+// Every call that waits for a value has a frame of Go of this function, so it keeps nothing but s while the body runs: its depth and its definition are read again from running afterwards.
+func (s *runState) invoke(def *Def, frame []Value) Value {
 	s.running = append(s.running, def)
 
 	s.enter(def)
@@ -247,39 +260,59 @@ func (s *runState) invoke(def *Def, frame []Value, extra int) Value {
 	v := def.code(s, frame)
 
 	for {
-		if _, left := v.(*tailCall); !left {
-			if len(s.extra) == extra {
-				break
-			}
+		if _, left := v.(*tailCall); left {
+			depth := len(s.running) - 1
+			s.bytes -= s.running[depth].deep
+			def, frame = s.next, s.env
+			s.running[depth] = def
 
-			last := len(s.extra) - 1
-			args := s.extra[last]
-			s.extra[last] = nil
-			s.extra = s.extra[:last]
-			s.bytes -= int64(len(args)) * valueBytes
-			// The function that gave v is done with, so it is not where an error of this call is.
-			s.running = s.running[:depth]
-			v = s.tailApply(frame, v, args)
-			s.running = append(s.running, def)
+			s.enter(def)
+
+			v = def.code(s, frame)
 
 			continue
 		}
 
+		if n := len(s.extra); n > 0 && s.extra[n-1].depth == len(s.running)-1 {
+			v = s.applyExtra(v)
+
+			continue
+		}
+
+		depth := len(s.running) - 1
+		def = s.running[depth]
 		s.bytes -= def.deep
-		def, frame = s.next, s.env
-		s.running[depth] = def
+		s.running = s.running[:depth]
 
-		s.enter(def)
+		s.drop(def.slots)
 
-		v = def.code(s, frame)
+		return v
+	}
+}
+
+// applyExtra applies v, which the innermost call gave, to the extra arguments that wait for it. It is the call of what v is, in the place of that call.
+//
+//go:noinline
+func (s *runState) applyExtra(v Value) Value {
+	depth := len(s.running) - 1
+	def := s.running[depth]
+	last := len(s.extra) - 1
+	args := s.extra[last].args
+	s.extra[last] = {}
+	s.extra = s.extra[:last]
+	s.bytes -= int64(len(args)) * valueBytes
+
+	fn, have, partial := s.called(v, args)
+	if fn == nil {
+		return partial
 	}
 
-	s.bytes -= def.deep
-	s.running = s.running[:depth]
+	// The function that gave v is done with, so it is not where an error of this call is.
+	s.drop(def.slots)
+	s.next, s.env = fn, s.frame(fn)
+	s.fill(s.env, have, args, depth)
 
-	s.drop(frame)
-
-	return v
+	return tail
 }
 
 // called is the function that a call of fv with n arguments would enter, and the arguments it holds. It gives no definition when there are too few arguments, and then the value of the call.
@@ -304,15 +337,18 @@ func (s *runState) called(fv Value, args []Value) (def *Def, have []Value, parti
 	}
 }
 
-// fill writes the arguments into a frame, and keeps those that are left over.
-func (s *runState) fill(frame, have, args []Value) {
+// fill writes the arguments into a frame, and keeps those that are left over, for the value of the call at depth.
+func (s *runState) fill(frame, have, args []Value, depth int) {
 	from := len(frame) - len(have)
 
 	copy(frame, have)
 	copy(frame[len(have):], args[:from])
 
 	if len(args) > from {
-		s.extra = append(s.extra, append([]Value(nil), args[from:]...))
+		s.extra = append(s.extra, waiting{
+			depth: depth,
+			args: append([]Value(nil), args[from:]...),
+		})
 		s.bytes += int64(len(args)-from) * valueBytes
 	}
 }
@@ -324,12 +360,11 @@ func (s *runState) apply(fv Value, args []Value) Value {
 		return partial
 	}
 
-	extra := len(s.extra)
 	frame := s.frame(def)
 
-	s.fill(frame, have, args)
+	s.fill(frame, have, args, len(s.running))
 
-	return s.invoke(def, frame, extra)
+	return s.invoke(def, frame)
 }
 
 // tailApply is apply in tail position, where env is the caller's frame.
@@ -339,7 +374,7 @@ func (s *runState) tailApply(env []Value, fv Value, args []Value) Value {
 		return partial
 	}
 
-	s.fill(s.replace(env, def), have, args)
+	s.fill(s.replace(env, def), have, args, len(s.running)-1)
 
 	return tail
 }
@@ -351,7 +386,7 @@ func (s *runState) compute(def *Def) Value {
 	}
 
 	s.busy[def.Index] = true
-	v := s.invoke(def, s.frame(def), len(s.extra))
+	v := s.invoke(def, s.frame(def))
 	s.values[def.Index] = v
 
 	return v

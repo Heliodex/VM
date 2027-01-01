@@ -163,7 +163,7 @@ func compileCall(f *form) thunk {
 				frame[len(fn.Args)+i] = arg(s, env)
 			}
 
-			return s.invoke(fn.Def, frame, len(s.extra))
+			return s.invoke(fn.Def, frame)
 		}
 
 		base := s.push(env, args)
@@ -205,7 +205,7 @@ func compileDirect(def *Def, args []thunk) thunk {
 			frame := s.frame(def)
 			frame[0] = a
 
-			return s.invoke(def, frame, len(s.extra))
+			return s.invoke(def, frame)
 		}
 	case 2:
 		first, second := args[0], args[1]
@@ -216,7 +216,7 @@ func compileDirect(def *Def, args []thunk) thunk {
 			frame := s.frame(def)
 			frame[0], frame[1] = a, b
 
-			return s.invoke(def, frame, len(s.extra))
+			return s.invoke(def, frame)
 		}
 	}
 
@@ -227,7 +227,7 @@ func compileDirect(def *Def, args []thunk) thunk {
 			frame[i] = arg(s, env)
 		}
 
-		return s.invoke(def, frame, len(s.extra))
+		return s.invoke(def, frame)
 	}
 }
 
