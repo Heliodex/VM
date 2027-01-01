@@ -173,7 +173,7 @@ func TestL3Cache(t *testing.T) {
 func TestCacheOfAnotherShape(t *testing.T) {
 	t.Parallel()
 
-	load := files(map[string]string{"a.l3": "pub main : Str -> Str\nmain s = s\ntest for n : Int\n\tn == n\n"})
+	load := files(map[string]string{"a.l3": "use io\npub main : Str -> io.Step\nmain _ = io.filter (\\s -> s)\ntest for n : Int\n\tn == n\n"})
 
 	for _, wrong := range []machine.Value{
 		machine.Small(1),

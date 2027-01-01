@@ -1,5 +1,6 @@
 ; The sign types are Ints when run. main reads a number and shows what the checked ways in make of it.
 use int
+use io
 use map
 use str
 
@@ -47,8 +48,8 @@ test 4 < size < 6 and size == 5
 test for a : Natural, b : Positive, c : NonZero
 	int.value a >= 0 and int.value b > 0 and int.value c != 0 and int.value (b + a) > int.value a
 
-pub main : Str -> Result Str Str
-main text =
+answer : Str -> Result Str Str
+answer text =
 	let n = str.parse_int (str.join "" (str.lines text)) ?
 	Ok `{signs n} {str.show_int (int.value (wrap n))}`
 
@@ -61,3 +62,6 @@ stepped n = n % step
 
 test step + nothing == 3 and int.value (succ step) == 4
 test int.value (stepped 10) == 1 and 10 / step == 3 and int.as_natural step == step
+
+pub main : Str -> io.Step
+main _ = io.try_filter answer

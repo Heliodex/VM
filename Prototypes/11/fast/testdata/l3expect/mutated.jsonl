@@ -9,7 +9,7 @@
 {"src":"f : Int -> Int\nf n =\n\tlet a as b as c = n\n","out":"refused: a.l3: line 3, column 13: as follows a pattern that needs no brackets, and no ::, :. or | follows its name: write (a as b) as c"}
 {"src":"pub(all) type Color = Red | Green | Blue\npub Box Box = Box Int\npub box : Int -> Box\nbox n = Box n\n","out":"refused: a.l3: line 2, column 1: pub goes on a signature, a type, an alias or a const"}
 {"src":"use deep/shapes\nf : Bool\nf","out":"refused: a.l3: line 3, column 2: expected a parameter or =, but found the end of the declaration"}
-{"src":"use deep/shapes\nuse list\nuse map\ntype R a = { x : a, y : [R a] }\ntype T = L | N T Int (Option T) (R Str)\ntest for t : T, m : Map (Int, Str) [Bool], b : shapes.Tree Int, p : shapes.Pair shapes.Point, r : R (Option (Result Int Str))\n\tTrue\nf : shapes.Tree a -> Int\nf match\n\tshapes.Tree.Leaf => 0\n\tshapes.Tree.Node l _ r => f l + f r\ng : shapes.Point -> shapes.Point\ng p = { p with x = p.y }\nh : Int -> shapes.Point\nh x =\n\tlet y = x\n\tshapes.Point { x, y }\npub main : Str -> Result Str Str\nmain s = Ok s\ntest (list.map (shapes.Pair.Pair 1) [1] |> list.length) == 1\ntest map.eries (map.put map.empty 1 2) == [(1, 2)]\n","out":"refused: a.l3: line 21, column 6: map has no value eries"}
+{"src":"use deep/shapes\nuse list\nuse map\ntype R a = { x : a, y : [R a] }\ntype T = L | N T Int (Option T) (R Str)\ntest for t : T, m : Map (Int, Str) [Bool], b : shapes.Tree Int, p : shapes.Pair shapes.Point, r : R (Option (Result Int Str))\n\tTrue\nf : shapes.Tree a -> Int\nf match\n\tshapes.Tree.Leaf => 0\n\tshapes.Tree.Node l _ r => f l + f r\ng : shapes.Point -> shapes.Point\ng p = { p with x = p.y }\nh : Int -> shapes.Point\nh x =\n\tlet y = x\n\tshapes.Point { x, y }\nout : Str -> Result Str Str\nout s = Ok s\ntest (list.map (shapes.Pair.Pair 1) [1] |> list.length) == 1\ntest map.eries (map.put map.empty 1 2) == [(1, 2)]\n\nuse io\npub main : Str -> io.Step\nmain _ = io.try_filter out\n","out":"refused: a.l3: line 21, column 6: map has no value eries"}
 {"src":"f : Str -> Int\nf match\n\tm if 1 m 0 => 1\n\t(\"\") as m => 1\n\t\"a\" => 1\n\t\"\" as m => 1\n","out":"refused: a.l3: line 3, column 7: this is Int, which does not take 2 arguments"}
 {"src":"type P = { x : Int }\nf","out":"refused: a.l3: line 2, column 1: f has no signature directly above it"}
 {"src":"type T = A | B |  C | D\n T -> Bool -> t\n","out":"refused: a.l3: line 2, column 1: a line is indented with tabs, not spaces"}
@@ -87,7 +87,7 @@
 {"src":"f : Int -> Int\nf match\n\t3 as m if 1 > 0 => 1\n\t2 as m => 1\n","out":"refused: a.l3: line 2, column 3: match does not cover _"}
 {"src":"fB :  t\nf = \\x 1\n","out":"refused: a.l3: line 1, column 1: fB has a signature but no definition directly below it"}
 {"src":"f : ++t\nf = match an as y\n\t| 2 => 1\n","out":"refused: a.l3: line 1, column 5: put a space on both sides of ++"}
-{"src":"pub main : main -> Int\nmain x = main\n","out":"refused: a.l3: line 1, column 1: p11 runs only a main of type Str -> Str or Str -> Result Str Str"}
+{"src":"pub main : main -> Int\nmain x = main\n","out":"refused: a.l3: line 1, column 1: p11 runs only a main of type Str -> io.Step"}
 {"src":"f : Int -> :Int\nf :n =\n\tmatch n\n\t\t1 | 2 as m => m\n\t\t_ => 0\n","out":"refused: a.l3: line 1, column 12: expected a type, but found :"}
 {"src":"f : \\t -> Int\nf n =\n\tmatch n\n","out":"refused: a.l3: line 1, column 5: expected a type, but found \\"}
 {"src":"f : %s -% Int\nf f =\n\tmatch n\n","out":"refused: a.l3: line 1, column 5: put a space on both sides of %"}

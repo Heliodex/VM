@@ -4,6 +4,7 @@ use interp/builtins
 use int
 use list
 use map
+use result
 use interp/value as v
 
 alias Env = Map Str v.Value
@@ -19,14 +20,41 @@ alias Done a = Result (a, St) ast.Error
 const maxDepth = 5000
 const maxSteps = 2000000
 
+; What is kept from one run to the next: the top-level fns, which all see one another, and the names bound so far.
+pub type Session = { globals : Map Str v.Value, names : Map Str v.Value }
+
+pub fresh : Session
+fresh = Session { globals = map.empty, names = map.empty }
+
 ; What was printed, then the value of the last statement or the error.
 pub run : [ast.Stmt] -> ([Str], Result v.Value ast.Error)
 run stmts =
-	let ctx = Ctx { globals = globalsOf map.empty stmts, depth = 0 }
+	let (printed, outcome) = turn fresh stmts
+	(printed, result.map (\(value, _) -> value) outcome)
+
+; Runs more statements after those of the session. With the value comes the session after them; after an error the one before them still holds.
+pub turn : Session -> [ast.Stmt] -> ([Str], Result (v.Value, Session) ast.Error)
+turn (Session { globals, names }) stmts =
+	let ctx = Ctx { globals = globalsOf globals stmts, depth = 0 }
 	let start = St { out = [], steps = 0 }
-	match statements ctx map.empty (v.Value.ListOf []) start stmts
-		Ok (x, st) => (list.reverse st.out, Ok x)
+	match top ctx names (v.Value.ListOf []) start stmts
+		Ok (x, env, st) => (list.reverse st.out, Ok (x, Session { globals = ctx.globals, names = env }))
 		Err e => ([], Err e)
+
+; The statements of the top level, which leave their names behind.
+top : Ctx -> Env -> v.Value -> St -> [ast.Stmt] -> Result (v.Value, Env, St) ast.Error
+top ctx env last st match
+	[] => Ok (last, env, st)
+	stmt :: rest =>
+		let (x, after) = statements ctx env last st [stmt] ?
+		top ctx (keeping env stmt x) x after rest
+
+keeping : Env -> ast.Stmt -> v.Value -> Env
+keeping env stmt x =
+	match stmt
+		ast.Stmt.Let name _ => map.put env name x
+		ast.Stmt.Fun name _ _ => map.put env name x
+		ast.Stmt.Do _ => env
 
 globalsOf : Env -> [ast.Stmt] -> Env
 globalsOf env match

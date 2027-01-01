@@ -161,15 +161,9 @@ func TestMeasure(t *testing.T) {
 		}
 
 		measure(t, p.name, func() error {
-			o, err := c.Main(p.input)
-			if err == nil && o.Status != "value" {
-				err = fmt.Errorf("%s %s", o.Status, o.Message)
-			}
-
-			if err == nil {
-				if text, failed := Output(o.Value); failed {
-					err = fmt.Errorf("the program failed: %s", text)
-				}
+			o, _, failed, err := c.onText(string(p.input), nil)
+			if err == nil && (o.Status != "value" || failed) {
+				err = fmt.Errorf("%s %s, failed %v", o.Status, o.Message, failed)
 			}
 
 			return err

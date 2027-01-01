@@ -7,7 +7,7 @@ import (
 
 // A line may start with a comma, and strings, characters and comments are not looked at.
 func TestL3CommaStartsLine(t *testing.T) {
-	const source string = "pub main : Str -> Str\nmain _ =\n\tlet _ = [1\n\t\t, 2\n  , 3\n\t; a , comment\n\t\t, ' ', ',']\n\t\" ,\"\n"
+	const source string = "use io\npub main : Str -> io.Step\nmain _ =\n\tlet _ = [1\n\t\t, 2\n  , 3\n\t; a , comment\n\t\t, ' ', ',']\n\tio.Step.Write \" ,\" io.Step.Done\n"
 
 	t.Parallel()
 
@@ -596,7 +596,7 @@ func TestL3Errors(t *testing.T) {
 		{
 			name: "main type",
 			source: "pub main : Int -> Int\nmain x = x\n",
-			want: "p11 runs only a main of type Str -> Str",
+			want: "p11 runs only a main of type Str -> io.Step",
 		},
 		{
 			name: "question in a guard",
@@ -744,6 +744,7 @@ peek =
 `
 		good string = `use deep/shapes as sh
 use deep/private
+use io
 use list
 
 p : sh.Point
@@ -770,8 +771,8 @@ type Held list = { sh : list }
 pub shapes : Int -> Int
 shapes deep = deep + (Held { sh = 1 }).sh
 
-pub main : Str -> Str
-main text = text
+pub main : Str -> io.Step
+main _ = io.filter (\text -> text)
 `
 	)
 

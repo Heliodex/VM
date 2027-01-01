@@ -1,4 +1,3 @@
-seed 5
 s
 take
 e

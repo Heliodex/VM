@@ -6,7 +6,12 @@ import (
 )
 
 // ~, the type with one value: what it does when a program runs. That both compilers give the same for it is checked by the differential tests, which have these sources too.
-const l3UnitProgram = `use list
+const l3UnitProgram = `use io
+
+pub main : Str -> io.Step
+main _ = io.filter out
+
+use list
 use map
 use option
 use str
@@ -63,8 +68,8 @@ test Both.Both ~ ~ == Both.Both ~ ~
 test for u : ~, xs : [~], p : (Int, ~), b : Box ~, m : Map ~ Int, both : Both, r : Result ~ Str
 	u == ~ and list.length xs >= 0 and both == Both.Both ~ ~ and p == p and b == b and m == m and r == r
 
-pub main : Str -> Str
-main text =
+out : Str -> Str
+out text =
 	match all (str.chars text)
 		Ok ~ => text
 		Err e => e
@@ -101,8 +106,8 @@ func TestL3Unit(t *testing.T) {
 		}
 	}
 
-	o, err := c.Main([]byte("hi"))
-	if err != nil || o.Status != "value" || textOf(o.Value) != "hi" {
+	o, text, _, err := c.onText("hi", nil)
+	if err != nil || o.Status != "value" || text != "hi" {
 		t.Errorf("main: %v %s %s", err, o.Status, o.Message)
 	}
 }

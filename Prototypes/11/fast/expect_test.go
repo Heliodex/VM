@@ -193,13 +193,12 @@ func (c l3Case) outcome(tb testing.TB, cache *Cache) string {
 
 		defer stop()
 
-		switch o, err := compiled.mainWithin([]byte(c.In), late); {
+		switch o, text, failed, err := compiled.onText(c.In, late); {
 		case err != nil:
 			out = append(out, "main: "+err.Error())
 		case o.Status != "value":
 			out = append(out, "main stops: "+l3Stop(o))
 		default:
-			text, failed := Output(o.Value)
 			out = append(out, fmt.Sprintf("main: %q, failed %v", text, failed))
 		}
 	}

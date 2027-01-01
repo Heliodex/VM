@@ -8,7 +8,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 
 	"proto11/fast/machine"
 )
@@ -20,7 +19,7 @@ type (
 	// Stages are the stage programs of the compiler, by name.
 	Stages map[string]*machine.Program
 
-	// Compiled is an L3 program compiled and linked. Its entry takes the pair (which . input): which is -1 to run main, or the number of a test.
+	// Compiled is an L3 program compiled and linked. Its entry takes the pair (which . argument): which is -1 to run main, on the argument, or the number of a test.
 	Compiled struct {
 		Program *machine.Program
 		HasMain bool
@@ -161,32 +160,6 @@ func (c *Compiled) RunTest(i int) (o machine.Outcome, values string, clocked boo
 	}
 
 	return o, values, clocked
-}
-
-func (c *Compiled) mainWithin(input []byte, late *atomic.Bool) (machine.Outcome, error) {
-	if !c.HasMain {
-		return {}, errors.New("the file has no pub main")
-	}
-
-	if !utf8.Valid(input) {
-		return {}, errors.New("the input: the text is not valid UTF-8")
-	}
-
-	return machine.Run(c.Program, late, record(machine.Small(-1), machine.Bytes(input))), nil
-}
-
-// Main runs main on a text.
-func (c *Compiled) Main(input []byte) (machine.Outcome, error) {
-	return c.mainWithin(input, nil)
-}
-
-// Output is what main gave, a Str or a Result Str Str, as text, and whether it is an Err.
-func Output(v machine.Value) (text string, failed bool) {
-	if tag, ok := tagOf(v); ok && tag < 2 {
-		v, failed = valuesOf(v, 1)[0], tag == 1
-	}
-
-	return textOf(v), failed
 }
 
 // Passed is whether a test's outcome is a pass.

@@ -66,6 +66,8 @@ type (
 //
 // The functions of the library that Prototype 10 has not, or has otherwise, it is given in L3, in a file of its own (standIn, stoodIn).
 //
+// A main of Prototype 11 gives an io.Step, which Prototype 10 has not. It is given the library's io.l3, and a program with such a main is a file that another uses, whose main acts out the Step on a Str (shim), so that the two are compared for what is read and written. The other is a second account of how p11 does that. A program that Prototype 11 refuses for the type of its main, and Prototype 10 accepts, is left out (mainApart).
+//
 // It cannot check what only Prototype 11 has, and a mistake that both share passes.
 
 // sameFuel and sameLimit stop a main of Prototype 10 and of this one that does not end.
@@ -173,12 +175,59 @@ func checkLines(lines []string) {
 	}
 }
 
+// The main of a program whose main gives an io.Step, and the file that Prototype 10 is given to act it out: input is what has not been read, and written what has been written. Its Err is what the program wrote and the text of its Fail, as one.
+var acts = regexp.MustCompile(`(?m)^pub main : Str -> io\.Step\r?$`)
+
+const (
+	shimName = "same_shim.l3"
+	shim = `use io
+use list
+use option
+use str
+use %s as shimmed
+
+cut : [Int] -> [Int] -> ([Int], [Int])
+cut text before =
+	match text
+		[] => (list.reverse before, [])
+		c :: rest => if c == '\n' then (list.reverse before, rest) else cut rest (c :: before)
+
+made : [Int] -> Str
+made codes = option.or_else "" (str.of codes)
+
+drive : Str -> Str -> io.Step -> Result Str Str
+drive input written step =
+	match step
+		io.Done => Ok written
+		io.Fail why => Err (written .. why)
+		io.Write text next => drive input (written .. text) next
+		io.Read go =>
+			if input == "" then
+				drive "" written (go None)
+			else
+				let (line, rest) = cut (str.chars input) []
+				drive (made rest) written (go (Some (made line)))
+		io.ReadAll go => drive "" written (go input)
+
+pub main : Str -> Result Str Str
+main input = drive input "" (shimmed.main %s)
+`
+)
+
+// mainApart is whether the two differ for the type of main.
+func mainApart(was, refused string) bool {
+	return was == "" && strings.Contains(refused, "runs only a main")
+}
+
+// What each says of the type a main has.
+var mainTypes = regexp.MustCompile(`(runs only a main of type) Str -> [^\n]*`)
+
 // Where the two messages say the same and then go on each in its own way.
 var sameWording = regexp.MustCompile(`(as follows a pattern that needs no brackets)[^\n]*|(is not defined): add use [a-z]+, a file of the library`)
 
 // sameWords takes off a message what only one of the two says.
 func sameWords(s string) string {
-	return sameWording.ReplaceAllString(s, "$1$2")
+	return mainTypes.ReplaceAllString(sameWording.ReplaceAllString(s, "$1$2"), "$1")
 }
 
 // checksApart is whether the two differ for checks.
@@ -385,6 +434,8 @@ func stoodIn(text string) string {
 	return text
 }
 
+var testLine = regexp.MustCompile(`(?m)^test .*$`)
+
 // writtenOut loads each file with its definitions that end in match, and its constructors, written as Prototype 10 has them. A file that earlier has a text for is loaded as that.
 func writtenOut(load Loader, earlier map[string]string) Loader {
 	return func(path string) (string, bool) {
@@ -393,6 +444,12 @@ func writtenOut(load Loader, earlier map[string]string) Loader {
 		}
 
 		text, ok := load(path)
+		if path == "io.l3" && !ok {
+			// The library's, without its tests, which are not a program's.
+			b, err := stdFiles.ReadFile("std/io.l3")
+			text, ok = testLine.ReplaceAllString(string(b), ""), err == nil
+		}
+
 		if was, has := earlier[text]; has {
 			text = was
 		}
@@ -511,9 +568,20 @@ func (r *sameRun) add() {
 	}
 }
 
-func same10(load Loader, earlier map[string]string, path string, inputs []string, cache *p10.Cache) (r sameRun) {
+func same10(load Loader, earlier map[string]string, path, argument string, inputs []string, cache *p10.Cache) (r sameRun) {
 	r.stopped = {}
-	c, err := p10.CompileL3Cached(cache, nil, p10.Loader(writtenOut(load, earlier)), path)
+	theirs := writtenOut(load, earlier)
+	c, err := p10.CompileL3Cached(cache, nil, p10.Loader(theirs), path)
+
+	if text, ok := load(path); ok && err != nil && acts.MatchString(text) && strings.Contains(err.Error(), "runs only a main") {
+		c, err = p10.CompileL3Cached(cache, nil, func(name string) (string, bool) {
+			if name == shimName {
+				return fmt.Sprintf(shim, strings.TrimSuffix(path, ".l3"), quoted(argument)), true
+			}
+
+			return theirs(name)
+		}, shimName)
+	}
 
 	if err != nil {
 		r.refused = asWritten(load, sameName(l3Refusal(err)))
@@ -558,6 +626,10 @@ func same10(load Loader, earlier map[string]string, path string, inputs []string
 
 		for _, def := range o.At {
 			file, line := c.Place(def)
+			if file == shimName {
+				continue
+			}
+
 			at = append(at, fmt.Sprintf("%s:%d", file, line))
 		}
 
@@ -571,7 +643,7 @@ func same10(load Loader, earlier map[string]string, path string, inputs []string
 	return r
 }
 
-func same11(load Loader, path string, inputs []string, cache *Cache) (r sameRun) {
+func same11(load Loader, path, argument string, inputs []string, cache *Cache) (r sameRun) {
 	r.stopped = {}
 
 	c, err := CompileCached(cache, nil, load, path)
@@ -602,24 +674,17 @@ func same11(load Loader, path string, inputs []string, cache *Cache) (r sameRun)
 
 	for i, in := range inputs {
 		late, stop := startClock(sameLimit)
-		o, err := c.mainWithin([]byte(in), late)
+		o, output, failed, err := c.actOn(argument, in, late)
 
 		stop()
 
 		if err != nil {
-			r.mains = append(r.mains, "main: "+err.Error())
+			// Prototype 11 says which line, when a program reads by lines.
+			r.mains = append(r.mains, "main: "+badLine.ReplaceAllString(err.Error(), "the text is"))
 			continue
 		}
 
-		var (
-			output string
-			failed bool
-			at []string
-		)
-
-		if o.Status == "value" {
-			output, failed = Output(o.Value)
-		}
+		var at []string
 
 		for _, p := range c.Places(o) {
 			at = append(at, fmt.Sprintf("%s:%d", p.File, p.Line))
@@ -634,6 +699,8 @@ func same11(load Loader, path string, inputs []string, cache *Cache) (r sameRun)
 
 	return r
 }
+
+var badLine = regexp.MustCompile(`line \d+ is`)
 
 // strSymbol is whether the two differ for the symbol of a Str's cons, which Prototype 11 has and Prototype 10 has not: the source has a :., which it reads as one symbol, or it refused a :: for being given a Str.
 func strSymbol(load Loader, path, refused string) bool {
@@ -657,8 +724,13 @@ func strSymbolAt(load Loader, refused string) bool {
 }
 
 func (s *sameness) compare(name string, load Loader, path string, inputs []string) {
+	s.compareWith(name, load, path, "", inputs)
+}
+
+// compareWith is compare with this argument of main.
+func (s *sameness) compareWith(name string, load Loader, path, argument string, inputs []string) {
 	s.workers.do(func() {
-		a, b := same10(load, s.earlier, path, inputs, s.old), same11(load, path, inputs, s.new)
+		a, b := same10(load, s.earlier, path, argument, inputs, s.old), same11(load, path, argument, inputs, s.new)
 		stopped := map[string]bool{}
 
 		maps.Copy(stopped, a.stopped)
@@ -682,7 +754,7 @@ func (s *sameness) compare(name string, load Loader, path string, inputs []strin
 
 		s.apart += len(stopped)
 
-		if was != is && (strSymbol(load, path, b.refused) || strSymbolAt(load, a.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused) || checksApart(b.refused) || unjoinedApart(b.refused) || irrefutableApart(b.refused) || marksApart(a.refused) || groupsApart(load, path, b.refused)) {
+		if was != is && (strSymbol(load, path, b.refused) || strSymbolAt(load, a.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused) || checksApart(b.refused) || unjoinedApart(b.refused) || irrefutableApart(b.refused) || marksApart(a.refused) || groupsApart(load, path, b.refused) || mainApart(a.refused, b.refused)) {
 			s.apart++
 
 			return
@@ -771,19 +843,26 @@ func TestSameAsPrototype10(t *testing.T) {
 		s.compare(p.name+" on a long input", FileLoader(l3Programs), p.name+".l3", {string(p.input[:20_000]), string(p.input)})
 	}
 
-	// The game on the commands kept beside it, a game won and a game lost.
-	games := make([]string, 0, 2)
-
-	for _, name := range []string{"win.txt", "sample.txt"} {
-		b, err := os.ReadFile(l3Programs + "game/" + name)
+	// The game on the commands kept beside it, a game won and a game lost, each with its seed.
+	for _, g := range []struct {
+		name, seed string
+	}{
+		{
+			name: "win.txt",
+			seed: "5",
+		},
+		{
+			name: "sample.txt",
+			seed: "3",
+		},
+	} {
+		b, err := os.ReadFile(l3Programs + "game/" + g.name)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		games = append(games, string(b))
+		s.compareWith("game on "+g.name, FileLoader(l3Programs), "game.l3", g.seed, {string(b)})
 	}
-
-	s.compare("game on its commands", FileLoader(l3Programs), "game.l3", games)
 
 	corpus := l3Corpus(t)
 
@@ -820,7 +899,7 @@ func TestSameAsPrototype10(t *testing.T) {
 	}
 
 	s.workers.wait()
-	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth the cons of a Str, a definition that ends in match, chains of comparisons, checks, alternatives that differ in one part, is with a pattern that every value matches, marks on fields, conditions under one pattern or the names of constructors set apart", s.compared, s.accepted, s.apart)
+	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth the cons of a Str, a definition that ends in match, chains of comparisons, checks, alternatives that differ in one part, is with a pattern that every value matches, marks on fields, conditions under one pattern, the names of constructors or the type of main set apart", s.compared, s.accepted, s.apart)
 
 	if s.accepted < generated/3 {
 		t.Errorf("only %d accepted programs are compared", s.accepted)

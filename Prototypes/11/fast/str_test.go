@@ -11,11 +11,11 @@ import (
 	"unicode/utf8"
 )
 
-// runOnText is what the main of a program gives on a text, within a minute.
+// runOnText is what a program writes on a text, within a minute. The source defines out : Str -> Str (filtering).
 func runOnText(t *testing.T, source, input string) string {
 	t.Helper()
 
-	c, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
+	c, err := compileL3(t, files(map[string]string{"a.l3": filtering(source)}), "a.l3")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, source)
 	}
@@ -24,12 +24,12 @@ func runOnText(t *testing.T, source, input string) string {
 
 	defer stop()
 
-	o, err := c.mainWithin([]byte(input), late)
-	if err != nil || o.Status != "value" {
-		t.Fatal(err, o.Status, o.Message)
+	o, text, failed, err := c.onText(input, late)
+	if err != nil || o.Status != "value" || failed {
+		t.Fatal(err, o.Status, o.Message, failed)
 	}
 
-	return textOf(o.Value)
+	return text
 }
 
 // str.chars and str.of undo each other at every length about the runs that of encodes in, and of refuses a number that is no code point wherever it is.
@@ -127,7 +127,7 @@ func TestStrCoding(t *testing.T) {
 	}
 
 	c, err := Compile(stages, files({
-		"a.l3": "use list\nuse option\nuse str\npub main : Str -> Str\nmain s = `{str.show_int (str.length s)} {str.join \",\" (list.map str.show_int (str.chars s))} {option.or_else \"\" (str.of (str.chars s))}{s .. s}`\n",
+		"a.l3": filtering("use list\nuse option\nuse str\nout : Str -> Str\nout s = `{str.show_int (str.length s)} {str.join \",\" (list.map str.show_int (str.chars s))} {option.or_else \"\" (str.of (str.chars s))}{s .. s}`\n"),
 	}), "a.l3")
 	if err != nil {
 		t.Fatal(err)
@@ -139,13 +139,13 @@ func TestStrCoding(t *testing.T) {
 		codes = append(codes, strconv.Itoa(int(r)))
 	}
 
-	o, err := c.Main([]byte(text))
+	o, got, _, err := c.onText(text, nil)
 	if err != nil || o.Status != "value" {
 		t.Fatal(err, o.Status, o.Message)
 	}
 
 	want := fmt.Sprintf("%d %s %s%s%s", len(codes), strings.Join(codes, ","), text, text, text)
-	if got := textOf(o.Value); got != want {
+	if got != want {
 		t.Errorf("%q, not %q", got, want)
 	}
 }
@@ -242,8 +242,8 @@ one line =
 			str.join ";" [found mark text, str.join "|" (str.split mark text), stripped]
 		_ => "?"
 
-pub main : Str -> Str
-main input = str.join "\n" (list.map one (str.split "\n" input))
+out : Str -> Str
+out input = str.join "\n" (list.map one (str.split "\n" input))
 `, strings.Join(input, "\n"))
 
 	lines := strings.Split(got, "\n")
@@ -305,8 +305,8 @@ one line =
 			str.join "|" [a, b, d, e, f, g]
 		_ => "?"
 
-pub main : Str -> Str
-main input = str.join "\n" (list.map one (str.split "\n" input))
+out : Str -> Str
+out input = str.join "\n" (list.map one (str.split "\n" input))
 `, strings.Join(input, "\n"))
 
 	lines := strings.Split(got, "\n")
@@ -363,7 +363,7 @@ func TestStrLong(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := runOnText(t, "use list\nuse str\npub main : Str -> Str\nmain s =\n\tlet all = list.length (str.lines s)\n\tif all == 1 and "+c.body+" then \"yes\" else \"no\"\n", c.input)
+			got := runOnText(t, "use list\nuse str\nout : Str -> Str\nout s =\n\tlet all = list.length (str.lines s)\n\tif all == 1 and "+c.body+" then \"yes\" else \"no\"\n", c.input)
 			if got != "yes" {
 				t.Error(got)
 			}
@@ -388,7 +388,7 @@ func TestStrLines(t *testing.T) {
 		calls = append(calls, `one (str.lines "`+strings.ReplaceAll(text, "\n", `\n`)+`")`)
 	}
 
-	got := runOnText(t, "use list\nuse str\none : [Str] -> Str\none found = `{str.show_int (list.length found)}:{str.join \"|\" found}`\npub main : Str -> Str\nmain _ = str.join \"/\" ["+strings.Join(calls, ", ")+"]\n", "")
+	got := runOnText(t, "use list\nuse str\none : [Str] -> Str\none found = `{str.show_int (list.length found)}:{str.join \"|\" found}`\nout : Str -> Str\nout _ = str.join \"/\" ["+strings.Join(calls, ", ")+"]\n", "")
 
 	if got != strings.Join(want, "/") {
 		t.Errorf("%q, not %q", got, strings.Join(want, "/"))

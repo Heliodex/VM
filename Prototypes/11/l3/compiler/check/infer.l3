@@ -28,7 +28,7 @@ global ctx st value pos want =
 ; A name before a . that means nothing: where the library has a file of that name, it is its use that is missing.
 notDefined : env.Ctx -> Str -> Int -> Result a Str
 notDefined ctx name pos =
-	let missing = if name is "int" | "list" | "map" | "option" | "result" | "str" then `: add use {name}, a file of the library` else ""
+	let missing = if name is "int" | "io" | "list" | "map" | "option" | "result" | "str" then `: add use {name}, a file of the library` else ""
 	env.errAt ctx pos (name .. " is not defined" .. missing)
 
 unknownName : env.Ctx -> Str -> Int -> Result a Str

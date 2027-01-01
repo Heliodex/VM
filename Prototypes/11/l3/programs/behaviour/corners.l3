@@ -1,4 +1,5 @@
 ; ~, generic types and aliases, constraints, negated fields, punned updates, continued lines, and ? in places a value is read.
+use io
 use list
 use map
 use option
@@ -131,8 +132,8 @@ continued x =
 
 test continued 5 == 16
 
-pub main : Str -> Str
-main text =
+answer : Str -> Str
+answer text =
 	match result.map both (str.parse_int text)
 		Ok (Ok n) => str.show_int n
 		Ok (Err e) | Err e => e
@@ -152,3 +153,6 @@ deepened : Top -> Int -> Top
 deepened t a = { t with mid.leaf.a = a, mid.leaf.b = a + t.mid.leaf.b }
 
 test (deepened top 7).mid.leaf == Inner { a = 7, b = 9 }
+
+pub main : Str -> io.Step
+main _ = io.filter answer

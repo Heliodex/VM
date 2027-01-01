@@ -35,9 +35,9 @@ func TestLibraryPruned(t *testing.T) {
 
 		return len(c.Program.Defs)
 	}
-	without := defs("pub main : Str -> Str\nmain s = s\n")
+	without := defs("use io\npub main : Str -> io.Step\nmain _ = io.filter (\\s -> s)\n")
 	using := func(use, body string) int {
-		return defs(use + "pub main : Str -> Str\nmain s = " + body + "\n")
+		return defs("use io\n" + use + "pub main : Str -> io.Step\nmain _ = io.filter (\\s -> " + body + ")\n")
 	}
 	lines := using("use str\n", "str.join \"\" (str.lines s)")
 	one := using("use list\nuse str\n", "str.show_int (list.length [s])")
@@ -49,7 +49,7 @@ func TestLibraryPruned(t *testing.T) {
 
 	for _, source := range []string{
 		"use str\ntest str.find \"b\" \"abc\" == Some (\"a\", \"c\")\n",
-		"use list\nuse str\npub main : Str -> Str\nmain s = str.join \"\" (list.reverse (str.split \",\" s))\n",
+		"use io\nuse list\nuse str\npub main : Str -> io.Step\nmain _ = io.filter (\\s -> str.join \"\" (list.reverse (str.split \",\" s)))\n",
 	} {
 		c, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
 		if err != nil {
@@ -63,8 +63,8 @@ func TestLibraryPruned(t *testing.T) {
 		}
 
 		if c.HasMain {
-			o, err := c.Main([]byte("a,b"))
-			if err != nil || !strings.EqualFold(textOf(o.Value), "ba") {
+			o, text, _, err := c.onText("a,b", nil)
+			if err != nil || !strings.EqualFold(text, "ba") {
 				t.Error(err, o.Status, o.Message)
 			}
 		}

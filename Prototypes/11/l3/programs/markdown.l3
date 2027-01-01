@@ -1,4 +1,5 @@
 ; Markdown (a subset) to HTML.
+use io
 use markdown/block
 use markdown/escape as esc
 use markdown/inline
@@ -34,19 +35,19 @@ item tight match
 renderAll : Bool -> [block.Block] -> Str
 renderAll tight found = str.join "" (list.map (render tight) found)
 
-pub main : Str -> Str
-main source = renderAll False (block.parse (str.lines source))
+html : Str -> Str
+html source = renderAll False (block.parse (str.lines source))
 
-test main "" == ""
-test main "# Hi *there*\n" == "<h1>Hi <em>there</em></h1>\n"
-test main "one\ntwo\n\nthree" == "<p>one\ntwo</p>\n<p>three</p>\n"
-test main "```js\na < b && \"c\"\n\n  *x*\n```\n" == "<pre><code class=\"language-js\">a &lt; b &amp;&amp; &quot;c&quot;\n\n  *x*\n</code></pre>\n"
-test main "```\nopen" == "<pre><code>open\n</code></pre>\n"
-test main "- a\n- b\n  - c\n  - d\n- e" == "<ul>\n<li>a</li>\n<li>b\n<ul>\n<li>c</li>\n<li>d</li>\n</ul>\n</li>\n<li>e</li>\n</ul>\n"
-test main "3. x\n4. y" == "<ol start=\"3\">\n<li>x</li>\n<li>y</li>\n</ol>\n"
-test main "- a\n\n- b" == "<ul>\n<li>\n<p>a</p>\n</li>\n<li>\n<p>b</p>\n</li>\n</ul>\n"
-test main "> # q\n> - a\n>\n> > deep" == "<blockquote>\n<h1>q</h1>\n<ul>\n<li>a</li>\n</ul>\n<blockquote>\n<p>deep</p>\n</blockquote>\n</blockquote>\n"
-test main "Привет **мир** 😀\r\n\r\nx" == "<p>Привет <strong>мир</strong> 😀</p>\n<p>x</p>\n"
+test html "" == ""
+test html "# Hi *there*\n" == "<h1>Hi <em>there</em></h1>\n"
+test html "one\ntwo\n\nthree" == "<p>one\ntwo</p>\n<p>three</p>\n"
+test html "```js\na < b && \"c\"\n\n  *x*\n```\n" == "<pre><code class=\"language-js\">a &lt; b &amp;&amp; &quot;c&quot;\n\n  *x*\n</code></pre>\n"
+test html "```\nopen" == "<pre><code>open\n</code></pre>\n"
+test html "- a\n- b\n  - c\n  - d\n- e" == "<ul>\n<li>a</li>\n<li>b\n<ul>\n<li>c</li>\n<li>d</li>\n</ul>\n</li>\n<li>e</li>\n</ul>\n"
+test html "3. x\n4. y" == "<ol start=\"3\">\n<li>x</li>\n<li>y</li>\n</ol>\n"
+test html "- a\n\n- b" == "<ul>\n<li>\n<p>a</p>\n</li>\n<li>\n<p>b</p>\n</li>\n</ul>\n"
+test html "> # q\n> - a\n>\n> > deep" == "<blockquote>\n<h1>q</h1>\n<ul>\n<li>a</li>\n</ul>\n<blockquote>\n<p>deep</p>\n</blockquote>\n</blockquote>\n"
+test html "Привет **мир** 😀\r\n\r\nx" == "<p>Привет <strong>мир</strong> 😀</p>\n<p>x</p>\n"
 
 ; Whether a tag of the input is in s as it was written. The library has no search.
 rawTag : Str -> Bool
@@ -57,4 +58,7 @@ rawTag match
 
 ; Whatever goes in, no tag comes out that the input wrote itself.
 test for s : Str
-	not (rawTag (main `<x {s}`))
+	not (rawTag (html `<x {s}`))
+
+pub main : Str -> io.Step
+main _ = io.filter html

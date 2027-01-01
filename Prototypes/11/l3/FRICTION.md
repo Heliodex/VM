@@ -2,7 +2,7 @@
 
 The stages, the tokenizer with layout, the parser, the checker, the lowering and lift, are written in L3 (`compiler/`), and compile themselves. This lists what was awkward, the worst first. Nothing here changed the language.
 
-1. **A stage cannot be run.** A program's only entry is a `pub main : Str -> Str` (or `Result Str Str`), and a stage gives a list of tokens. Only the code that builds the compiler can name another entry (`../fast/l3boot.go`); a program that wants to hand a value of any type to another run still cannot.
+1. **A stage cannot be run.** A program's only entry is a `pub main : Str -> io.Step` (then `Str -> Str` or `Result Str Str`), and a stage gives a list of tokens. Only the code that builds the compiler can name another entry (`../fast/l3boot.go`); a program that wants to hand a value of any type to another run still cannot.
 2. ~~Sharing values with L2 rested on an unwritten fact.~~ Written down (`../SPEC.md` section 7), and no stage written in L2 is left to share with.
 3. ~~No test of a value against a pattern.~~ Added: `value is pattern`.
 4. ~~No `as` pattern.~~ Added: `pattern as name`.

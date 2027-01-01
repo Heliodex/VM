@@ -1,9 +1,10 @@
 ; Salt Hollow: gather, trade and light the beacon before hunger or the crabs get you.
-; The input is a seed line (seed N, optional) and then one command per line.
+; The argument is the seed, a whole number, or "" for 1. Each line of the input is a command, answered before the next is read.
 use game/actions
 use game/command
 use game/creatures
 use int
+use io
 use list
 use map
 use option
@@ -76,26 +77,17 @@ apply line world =
 					actions.Outcome.Free => world
 					actions.Outcome.Turn => tick world
 
-; The commands, run one at a time, each followed by what happened.
-run : [Str] -> w.World -> [Str] -> (w.World, [Str])
-run lines world out =
-	match lines
-		[] => (world, list.reverse out)
-		"" :: rest => run rest world out
-		line :: rest =>
-			let next = apply line { world with log = [] }
-			let said = list.reverse next.log
-			run rest next (list.reverse (`> {line}` :: said) ++ out)
+; One command, and what came of it, a line each.
+act : Str -> w.World -> (w.World, [Str])
+act line world =
+	let next = apply line { world with log = [] }
+	(next, list.reverse next.log)
 
-seedOf : [Str] -> Result (Int, [Str]) Str
-seedOf match
-	first :: rest =>
-		match str.split " " first
-			["seed", n] =>
-				let seed = str.parse_int n ?
-				Ok (seed, rest)
-			_ => Ok (1, first :: rest)
-	[] => Ok (1, [])
+; The world after the commands.
+play : Int -> [Str] -> w.World
+play seed lines = list.fold (\world line ->
+	let (next, _) = act line world
+	next) (start seed) lines
 
 ending : w.World -> Str
 ending world =
@@ -106,16 +98,47 @@ ending world =
 	else
 		"The island waits."
 
-play : Int -> [Str] -> (w.World, Str)
-play seed lines =
-	let (world, out) = run lines (start seed) []
-	(world, str.join "\n" (out ++ ["", render.draw world, ending world, ""]))
+; What is written when the game is left, or over.
+farewell : w.World -> Str
+farewell world = `{render.draw world}\n{ending world}\n`
 
-pub main : Str -> Result Str Str
-main input =
-	let (seed, lines) = seedOf (str.lines input) ?
-	let (_, text) = play seed lines
-	Ok text
+intro : Str
+intro = "Salt Hollow. Gather 4 wood and 1 rope, and build the beacon on grass before hunger or the crabs get you.\n"
+
+help : Str
+help = "Commands: n s e w, take, drop X, sell X, buy X, eat, feed, strike, build, wait, look, help, quit. X is wood, shell, fish or rope.\nMap: @ you, c crab, g gull, o otter, w s f r items, $ stall, \" grass, . sand, - sand under the tide, ^ rock, ~ sea.\n"
+
+; Asks for a command, until the game is left or over.
+ask : w.World -> io.Step
+ask world = io.Step.Write "> " (io.Step.Read (\line -> answer world line))
+
+answer : w.World -> Option Str -> io.Step
+answer world match
+	None => io.Step.Write ("\n" .. farewell world) io.Step.Done
+	Some "quit" => io.Step.Write (farewell world) io.Step.Done
+	Some "help" => io.Step.Write help (ask world)
+	Some "" => ask world
+	Some line =>
+		let (next, said) = act line world
+		let text = str.join "" (list.map (\one -> one .. "\n") said)
+		if over next then
+			io.Step.Write (text .. farewell next) io.Step.Done
+		else if next.turn == world.turn then
+			io.Step.Write text (ask next)
+		else
+			io.Step.Write (`{text}{render.draw next}\n`) (ask next)
+
+begin : Int -> io.Step
+begin seed =
+	let world = start seed
+	io.Step.Write (`{intro}{help}{render.draw world}\n`) (ask world)
+
+pub main : Str -> io.Step
+main argument =
+	let seed = if argument == "" then Ok 1 else str.parse_int argument
+	match seed
+		Ok n => begin n
+		Err _ => io.Step.Fail "the argument is the seed, a whole number, or \"\" for 1\n"
 
 toCommand : Int -> Str
 toCommand n =
@@ -127,26 +150,37 @@ inBounds p = 0 <= p.x < w.width and 0 <= p.y < w.height
 
 ; Whatever is typed, everyone stays on the map and hp never rises.
 test for seed : Int, picks : [Int]
-	let (world, _) = play seed (list.map (\n -> toCommand n) picks)
+	let world = play seed (list.map (\n -> toCommand n) picks)
 	inBounds world.player.at and world.player.hp <= 10 and list.fold (\ok c -> ok and inBounds c.at) True world.creatures
 
 ; The same seed and commands give the same text.
 test for picks : [Int]
 	let commands = list.map (\n -> toCommand n) picks
-	let (_, a) = play 7 commands
-	let (_, b) = play 7 commands
-	a == b
+	io.run commands (begin 7) == io.run commands (begin 7)
 
 winning : [Str]
 winning = ["s", "take", "e", "take", "take", "e", "e", "take", "w", "w", "s", "s", "take", "n", "build"]
 
-test
-	let (world, _) = play 5 winning
-	world.beacon and world.player.hp == 3 and ending world == "You are rescued."
+; Whether the last thing written has the text in it.
+ends : Str -> [Str] -> Bool
+ends text written =
+	match list.reverse written
+		last :: _ => str.find text last is Some _
+		[] => False
 
 test
-	let (world, out) = run ["dance", "look"] (start 1) []
-	world.turn == 0 and out == ["> dance", "unknown command: dance", "> look", "Here: nothing. Nearby: nobody."]
+	let world = play 5 winning
+	world.beacon and world.player.hp == 3 and ending world == "You are rescued."
+
+test ends "\nYou are rescued.\n" (io.run (winning ++ ["look"]) (main "5"))
+test ends "\nThe island waits.\n" (io.run ["quit", "look"] (main ""))
+test ends "\nThe island waits.\n" (io.run [] (main ""))
+test io.run [] (main "x") == ["fail: the argument is the seed, a whole number, or \"\" for 1\n"]
+
+; Each command is answered before the next is read. A look takes no time, so no map follows it.
+test
+	let written = io.run ["dance", "", "look"] (begin 1)
+	list.take 6 (list.drop 1 written) == ["> ", "unknown command: dance\n", "> ", "> ", "Here: nothing. Nearby: nobody.\n", "> "]
 
 ; Shells are on the ground, in the bag or in a gull, unless they are sold.
 shells : w.World -> Int
@@ -163,5 +197,5 @@ keeping n =
 	option.or_else "wait" (list.nth (n % 8) some)
 
 test for seed : Int, picks : [Int]
-	let (world, _) = play seed (list.map (\n -> keeping n) picks)
+	let world = play seed (list.map (\n -> keeping n) picks)
 	shells world == shells (start seed)

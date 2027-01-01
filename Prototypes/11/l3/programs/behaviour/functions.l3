@@ -1,4 +1,5 @@
 ; Functions as values: closures, partial application, constructors, values, and mutual and tail recursion.
+use io
 use list
 use option
 use str
@@ -113,8 +114,8 @@ forever n = forever n
 
 test not (False and forever 0) and (True or forever 0)
 
-pub main : Str -> Str
-main text =
+answer : Str -> Str
+answer text =
 	let n = option.or_else 0 (number text)
 	str.join " " (list.map (\(Op { name, run }) -> name .. "=" .. str.show_int (run n)) ops)
 
@@ -123,3 +124,6 @@ number s =
 	match str.parse_int s
 		Ok n => Some n
 		Err _ => None
+
+pub main : Str -> io.Step
+main _ = io.filter answer

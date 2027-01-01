@@ -380,15 +380,15 @@ func TestStrPatternsRandom(t *testing.T) {
 
 		// The scrutinee is a variable, or a part of one, which the patterns reach by another way.
 		wrapped := r.IntN(3) == 0
-		head, indent, open, close := "main match\n", "\t", "", ""
+		head, indent, open, close := "out match\n", "\t", "", ""
 
 		if wrapped {
-			head, indent, open, close = "main s =\n\tmatch (s, 0)\n", "\t\t", "(", ", _)"
+			head, indent, open, close = "out s =\n\tmatch (s, 0)\n", "\t\t", "(", ", _)"
 		}
 
 		var src strings.Builder
 
-		fmt.Fprintf(&src, "pub main : Str -> Str\n%s", head)
+		fmt.Fprintf(&src, "out : Str -> Str\n%s", head)
 
 		var shows bool
 
@@ -480,7 +480,7 @@ func TestStrPatternsRandom(t *testing.T) {
 			return arm < 0
 		})
 		c, err := Compile(stages, files({
-			"a.l3": text,
+			"a.l3": filtering(text),
 		}), "a.l3")
 
 		switch {
@@ -528,8 +528,8 @@ func TestStrPatternsRandom(t *testing.T) {
 			arm, got := takes(s)
 			want := strings.Join(append([]string{fmt.Sprint(arm)}, got...), "|")
 
-			if o, err := c.Main([]byte(string(s))); err != nil || o.Status != "value" || textOf(o.Value) != want {
-				t.Fatalf("trial %d on %q: %v %s %s %q, not %q\n%s", trial, string(s), err, o.Status, o.Message, textOf(o.Value), want, src.String())
+			if o, shown, _, err := c.onText(string(s), nil); err != nil || o.Status != "value" || shown != want {
+				t.Fatalf("trial %d on %q: %v %s %s %q, not %q\n%s", trial, string(s), err, o.Status, o.Message, shown, want, src.String())
 			}
 		}
 	}

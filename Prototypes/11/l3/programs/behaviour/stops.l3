@@ -1,4 +1,5 @@
 ; Runs that do not give a value.
+use io
 spin : Int -> Int
 spin n = spin n
 
@@ -7,8 +8,11 @@ test False
 test 1 == 2 or 2 == 3
 test True
 
-pub main : Str -> Str
-main text = if text == "spin" then loop text else text
+answer : Str -> Str
+answer text = if text == "spin" then loop text else text
 
 loop : Str -> Str
 loop s = loop s
+
+pub main : Str -> io.Step
+main _ = io.filter answer

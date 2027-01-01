@@ -1,4 +1,5 @@
 ; A program of three files: records, an opaque type, an alias and a file used under another name.
+use io
 use list
 use str
 use shop/money
@@ -57,8 +58,8 @@ label match
 	st.Level.Full n => str.show_int n
 	st.Level.Out => "-"
 
-pub main : Str -> Str
-main text =
+answer : Str -> Str
+answer text =
 	let lines = list.filter (\o -> o is Some _) (list.map read (str.lines text))
 	report (somes lines)
 
@@ -67,3 +68,6 @@ somes match
 	[] => []
 	Some x :: rest => x :: somes rest
 	None :: rest => somes rest
+
+pub main : Str -> io.Step
+main _ = io.filter answer

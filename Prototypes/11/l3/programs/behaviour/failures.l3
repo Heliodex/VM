@@ -1,5 +1,6 @@
 ; ? on Result and Option, and a main that writes its Err to the standard error. Each line of the input is "a op b".
 use int
+use io
 use list
 use option
 use result
@@ -78,8 +79,11 @@ test seconds [[1, 2], [], [3, 4]] == [Some 20, None, Some 40]
 test sumSeconds [[1, 2], [3, 4]] == Some 6 and sumSeconds [[1, 2], [3]] == None
 test option.ok_or (Error.Bad "") (second [5, 6]) == Ok 6
 
-pub main : Str -> Result Str Str
-main text =
+answer : Str -> Result Str Str
+answer text =
 	match evalAll 1 (str.lines text)
 		Ok xs => Ok (str.join " " (list.map str.show_int xs))
 		Err e => Err (message e)
+
+pub main : Str -> io.Step
+main _ = io.try_filter answer

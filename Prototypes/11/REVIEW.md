@@ -508,3 +508,26 @@ Asked for: `str.find`, `span`, `span_end`, `strip_prefix`, `split` at a `Str`, `
 | Commit 6891b4a has a test of `map.remove` that does not compile; the next one fixes it. | It was committed by mistake, and history is not rewritten. | | |
 
 The self-compile is about 4.6% slower (3.66 to 3.83 s, six alternating runs), the pass included, on sources that are not quite the same. words and json are within noise. Reading 2 MB of lines went from 1.4 s to 0.9 s.
+
+## Programs that read and write (`io.Step`)
+
+The design is the user's: `io.Step` with `Done`, `Fail`, `Write`, `Read` and `ReadAll`, every `main` a `Str -> io.Step` of the command's argument, `io.filter`, `io.run`, no new form or primitive. What was decided without asking:
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| `io.try_filter` is added for a filter that may fail. | `json`, `interp` and four programs of `behaviour/` would each have written the same four lines. | Only `filter`. | `std/io.l3` |
+| In `io.run`, `Fail text` adds a last item `"fail: "` and the text. | So a test can tell failing from writing. A `Write` of that text looks the same. | The text alone; or drop it. | `acted` in `std/io.l3` |
+| In `io.run`, `ReadAll` gives the lines left, each with a newline, and a line is taken as given, even with a newline in it. | It is the input that those lines would be in a file. | Join without a last newline. | the same |
+| `Fail` writes its text exactly, with no `p11:` before it and no newline added. `json` adds the newline itself. | As `Write`. | Add one. | `cmd/p11/l3.go` |
+| `p11 file.l3` still runs the tests, and `main` runs when there is an argument, which may be `""`. `-stdin` is removed. | One way to say each. | A flag that runs `main` with `""`. | `cmd/p11/main.go` |
+| A `\r` before a newline stays in the line `Read` gives. | As `str.lines`. | Take it off. | `line` in `host.go` |
+| Input that is not UTF-8, or cannot be read, ends the program with a message and status 1. | As a run's input was refused. | Give the program an error. | `host.go` |
+| A closed pipe on the standard output ends `p11` by the signal, with no message, as Go does by itself. Other write errors are reported. | What other commands do. | Report it too. | |
+| There is no time limit on a program, as before. | One that waits for a person has none to give. | A flag. | |
+| The stack limit is per application: each starts with an empty stack. | It is what waits for a value, and nothing does between two. | | `Apply` in `machine/run.go` |
+| A stage of the compiler is still a `pub` function of any type, not a `main`. | It takes and gives values that are no text. | Make each stage a program that reads and writes. | `boot.go` |
+| The interpreter's argument is `"prompt"`, or `""` to run all of the input as a program; the game's is the seed, and its command files no longer start with a `seed` line. | `main` has the one argument. | Pass the program as the argument. | `l3/programs/` |
+| At the game's end it writes the map and stops, and reads no more commands. `quit` and `help` are commands of its loop only. | It is played a line at a time. | | `l3/programs/game.l3` |
+
+
+Medians of five alternating runs, before and after (words and json now run through the host): self-compile 4.28 and 4.30 s, words 1.07 and 1.10 s, json 0.68 and 0.67 s; allocations unchanged. The game and the interpreter's prompt stay at 27 MB from 1,000 to 100,000 lines.

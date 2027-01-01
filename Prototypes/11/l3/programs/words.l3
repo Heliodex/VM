@@ -1,4 +1,5 @@
 ; Counts the words of a text, most frequent first, words of equal count in code point order. One line for each: the count, a tab, the word.
+use io
 use words/char
 use int
 use list
@@ -37,17 +38,17 @@ write rest match
 	[] => rest
 	(word, n) :: more => write (str.chars (str.show_int n) ++ ('\t' :: str.chars word ++ ('\n' :: rest))) more
 
-pub main : Str -> Str
-main text =
+report : Str -> Str
+report text =
 	let sorted = list.sort_by (\(_, a) (_, b) -> a > b) (count text)
 	option.or_else "" (str.of (write [] (list.reverse sorted)))
 
-test main "" == ""
-test main " .,\n" == ""
-test main "the cat saw The dog; the end." == "3\tthe\n1\tcat\n1\tdog\n1\tend\n1\tsaw\n"
-test main "b a ab a b a" == "3\ta\n2\tb\n1\tab\n"
-test main "ÉCOLE école Ärger ΑΒΓ αβγ МИР мир Ёж ёж" == "2\técole\n2\tαβγ\n2\tмир\n2\tёж\n1\tärger\n"
-test main "naïve—naïve… 日本語。日本語、x×y 😀hi❤️\r\n" == "2\tnaïve\n2\t日本語\n1\thi\n1\tx\n1\ty\n"
+test report "" == ""
+test report " .,\n" == ""
+test report "the cat saw The dog; the end." == "3\tthe\n1\tcat\n1\tdog\n1\tend\n1\tsaw\n"
+test report "b a ab a b a" == "3\ta\n2\tb\n1\tab\n"
+test report "ÉCOLE école Ärger ΑΒΓ αβγ МИР мир Ёж ёж" == "2\técole\n2\tαβγ\n2\tмир\n2\tёж\n1\tärger\n"
+test report "naïve—naïve… 日本語。日本語、x×y 😀hi❤️\r\n" == "2\tnaïve\n2\t日本語\n1\thi\n1\tx\n1\ty\n"
 test count "don't 'quoted' rock'n'roll dogs'" == [("dogs", 1), ("don't", 1), ("quoted", 1), ("rock'n'roll", 1)]
 test count "Don’t DON'T" == [("don't", 2)]
 
@@ -77,3 +78,8 @@ test for picks : [Int], more : [Int]
 test for picks : [Int]
 	let s = awkward picks
 	count (s .. " " .. s) == list.map (\(word, n) -> (word, 2 * n)) (count s)
+
+pub main : Str -> io.Step
+main _ = io.filter report
+
+test io.run ["b a", "a"] (main "") == ["2\ta\n1\tb\n"]

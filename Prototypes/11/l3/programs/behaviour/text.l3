@@ -1,4 +1,5 @@
 ; Strings and characters. main reverses each line and shifts its letters.
+use io
 use list
 use option
 use str
@@ -42,8 +43,8 @@ test str.parse_int "1 " == Err "not a number" and str.parse_int "+1" == Err "not
 backwards : Str -> Str
 backwards s = s |> str.chars |> list.reverse |> str.of |> option.or_else ""
 
-pub main : Str -> Str
-main text = text |> str.lines |> list.map backwards |> list.map (caesar 1) |> str.join "|"
+answer : Str -> Str
+answer text = text |> str.lines |> list.map backwards |> list.map (caesar 1) |> str.join "|"
 
 ; Backtick strings: each {…} is a Str, and the rest is as written.
 greet : Str -> Str
@@ -68,3 +69,6 @@ shouted r = Ok `{r?}!`
 
 test named "k" == Some "<kx,y>"
 test shouted (Ok "a") == Ok "a!" and shouted (Err "no") == Err "no"
+
+pub main : Str -> io.Step
+main _ = io.filter answer

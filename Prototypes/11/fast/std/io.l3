@@ -1,0 +1,50 @@
+; What a program does. Its main gives a Step, which p11 acts out: it reads and writes for the program, one Step at a time.
+use list
+use str
+
+; Done ends the program, which succeeded.
+; Fail writes the text to the standard error, and ends the program, which failed.
+; Write writes exactly the text, and goes on with the Step.
+; Read reads a line, without its newline, or None where the input has ended, and gives it to the function, whose Step comes next. Read again after None gives None.
+; ReadAll gives the function all of the input that has not been read, as it is.
+pub(all) type Step =
+	| Done
+	| Fail Str
+	| Write Str Step
+	| Read (Option Str -> Step)
+	| ReadAll (Str -> Step)
+
+; Reads all of the input and writes what the function makes of it.
+pub filter : (Str -> Str) -> Step
+filter f = Step.ReadAll (\input -> Step.Write (f input) Step.Done)
+
+; The same for a function that may fail: its Err is written to the standard error, and the program fails.
+pub try_filter : (Str -> Result Str Str) -> Step
+try_filter f = Step.ReadAll (\input -> finish (f input))
+
+finish : Result Str Str -> Step
+finish match
+	Ok output => Step.Write output Step.Done
+	Err why => Step.Fail why
+
+; Acts out a Step on these lines of input, and gives what it writes, one item for each Write, in order. So a program can be tested.
+; Read takes the next line, and gives None when none is left. ReadAll gives the lines that are left, each with a newline after it, and leaves none.
+; Done ends it. Fail ends it too, with a last item that is "fail: " and its text.
+pub run : [Str] -> Step -> [Str]
+run lines step = acted lines [] step
+
+; done is what has been written, the last first.
+acted : [Str] -> [Str] -> Step -> [Str]
+acted lines done match
+	Step.Done => list.reverse done
+	Step.Fail why => list.reverse (`fail: {why}` :: done)
+	Step.Write text next => acted lines (text :: done) next
+	Step.Read go =>
+		match lines
+			[] => acted [] done (go None)
+			line :: more => acted more done (go (Some line))
+	Step.ReadAll go => acted [] done (go (str.join "" (list.map (\line -> line .. "\n") lines)))
+
+test run ["a"] (filter (\s -> s .. s)) == ["a\na\n"]
+test run [] (Step.Read (\a -> Step.Read (\b -> if a is None and b is None then Step.Done else Step.Fail "a line"))) == []
+test run ["x", "y"] (try_filter (\s -> Err s)) == ["fail: x\ny\n"]

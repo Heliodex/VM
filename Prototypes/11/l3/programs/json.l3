@@ -1,8 +1,10 @@
 ; A JSON pretty-printer. The input is a JSON text; the output is Ok of it written indented, or Err of the line and column of the first mistake, and what it is. A column counts code points.
+use io
 use json/parse as reader
 use json/print as printer
 use json/value as v
 use list
+use result
 use str
 
 ; The line and column of the character that many in.
@@ -20,24 +22,24 @@ report source left why =
 	let (line, column) = place (list.length source - list.length left) 1 1 source
 	`line {str.show_int line}, column {str.show_int column}: {why}`
 
-pub main : Str -> Result Str Str
-main source =
+convert : Str -> Result Str Str
+convert source =
 	let chars = str.chars source
 	match reader.parse chars
 		Ok value => Ok (printer.print value)
 		Err (left, why) => Err (report chars left why)
 
-test main "{\"a\": [1, 2.5, \"x\\u00e9\"], \"b\": {}}" == Ok "{\n  \"a\": [\n    1,\n    2.5,\n    \"xé\"\n  ],\n  \"b\": {}\n}\n"
-test main "\"\\ud83d\\ude00\"" == Ok "\"😀\"\n"
-test main "  -12e3  " == Ok "-12e3\n"
-test main "" == Err "line 1, column 1: a value is missing"
-test main "[1,\n 2,\n x]" == Err "line 3, column 2: a value is missing"
-test main "{\"é\": tru}" == Err "line 1, column 7: a value is missing"
-test main "\"abc" == Err "line 1, column 5: the string is never closed"
-test main "[1]]" == Err "line 1, column 4: more text after the value"
-test main "[true, false, null, 1e9]" == Ok "[\n  true,\n  false,\n  null,\n  1e9\n]\n"
-test main "\"\\b\\f\\r\\u0000\\u001f\"" == Ok "\"\\b\\f\\r\\u0000\\u001f\"\n"
-test main "\"\\ud800\"" == Err "line 1, column 8: the string that ends here has half a surrogate pair"
+test convert "{\"a\": [1, 2.5, \"x\\u00e9\"], \"b\": {}}" == Ok "{\n  \"a\": [\n    1,\n    2.5,\n    \"xé\"\n  ],\n  \"b\": {}\n}\n"
+test convert "\"\\ud83d\\ude00\"" == Ok "\"😀\"\n"
+test convert "  -12e3  " == Ok "-12e3\n"
+test convert "" == Err "line 1, column 1: a value is missing"
+test convert "[1,\n 2,\n x]" == Err "line 3, column 2: a value is missing"
+test convert "{\"é\": tru}" == Err "line 1, column 7: a value is missing"
+test convert "\"abc" == Err "line 1, column 5: the string is never closed"
+test convert "[1]]" == Err "line 1, column 4: more text after the value"
+test convert "[true, false, null, 1e9]" == Ok "[\n  true,\n  false,\n  null,\n  1e9\n]\n"
+test convert "\"\\b\\f\\r\\u0000\\u001f\"" == Ok "\"\\b\\f\\r\\u0000\\u001f\"\n"
+test convert "\"\\ud800\"" == Err "line 1, column 8: the string that ends here has half a surrogate pair"
 
 ; The tree with every number written as a JSON number is, since any Str can be made up for one.
 numbered : v.Json -> v.Json
@@ -52,8 +54,15 @@ test for j : (v.Json)
 	let tree = numbered j
 	reader.parse (str.chars (printer.print tree)) == Ok tree
 
-; What main writes, main reads and writes again as it is.
+; What convert writes, convert reads and writes again as it is.
 test for s : Str
-	match main s
-		Ok out => main out == Ok out
+	match convert s
+		Ok out => convert out == Ok out
 		Err _ => True
+
+; The message of a mistake is written as a line.
+pub main : Str -> io.Step
+main _ = io.try_filter (\source -> result.map_err (\why -> why .. "\n") (convert source))
+
+test io.run ["[1,", "2]"] (main "") == ["[\n  1,\n  2\n]\n"]
+test io.run ["[1]]"] (main "") == ["fail: line 1, column 4: more text after the value\n"]

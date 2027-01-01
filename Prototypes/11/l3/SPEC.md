@@ -53,12 +53,37 @@ Paths are from the root folder. Cycles between files are an error. Each name sta
 
 ### A program
 
-A program is a file with a `pub main`, a function of its input. Its type is `Str -> Str`, or `Str -> Result Str Str`, whose `Err` is written to the standard error; a `pub main` of any other type is an error.
+A program is a file with a `pub main`. Its type is `Str -> io.Step`, of the file `io` of the library; a `pub main` of any other type is an error. Its argument is the text given on the command line, and the `Step` it gives says what it does:
 
 ```
-pub main : Str -> Str
-main text = text
+use io
+
+pub main : Str -> io.Step
+main _ = io.filter (\text -> text)
 ```
+
+```
+pub(all) type Step =
+	| Done
+	| Fail Str
+	| Write Str Step
+	| Read (Option Str -> Step)
+	| ReadAll (Str -> Step)
+```
+
+`p11 file.l3 argument` runs `main` on the argument and acts out its `Step`:
+
+- **`Done`** ends the program, which succeeded.
+- **`Fail text`** writes the text to the standard error and ends the program, which failed (exit status 1).
+- **`Write text next`** writes exactly the text, with no newline added, to the standard output, and goes on with `next`.
+- **`Read f`** reads a line of the standard input and goes on with `f (Some line)`, the line without its newline (a carriage return before it is part of the line, and a last line needs no newline). Where the input has ended it goes on with `f None`, as does every `Read` after that.
+- **`ReadAll f`** goes on with `f` of all of the input that has not been read, as it is; `""` if none is left.
+
+What has been written is out before more of the input is waited for, so a program can be used line by line. A `Step` holds only functions of what is not yet known, so a program may go on for any number of them, and holds no more for having done so than it keeps itself. L3 is strict: the `Write`s before the next `Read` are all made before the first of them is written, so a loop that never reads and never ends writes nothing.
+
+The argument and the input must be UTF-8, or the program stops with a message; a line is checked when it is read, and what was written before it stays written. It stops too, with status 1, when the input cannot be read or the output cannot be written; a closed pipe ends it as it ends other commands. The stack limit (`-stack-mb`) is that of each function call the `Step`s lead to, and a program has no time limit.
+
+A test cannot read or write, and acts out a program with `io.run` instead (section 9).
 
 ## 2. Every top-level definition has a type
 
@@ -425,7 +450,7 @@ let p = Point { x = 1, y = 2 }
   - The record being copied is evaluated once. Reading a field of it on the way does not count as reading the field (section 3).
 - Different records may share field names. A `.` or `with` needs the record's type to be known at that point, or it is an error.
 - `~` is the type with one value, which is also written `~`. It stands for "nothing to give", as in `Result ~ Str`, `Ok ~` or the set `Map Str ~`. As a pattern it matches every value of its type, so `let ~ = u x` is a `let` (but a `?` whose value is `~` takes no `let`: section 3). It can be compared with `==` and `!=` and be a map key; it cannot be ordered. It is not the empty list, which is `[]`.
-- `Str` is text: a sequence of Unicode code points, which are 0 to 0x10FFFF but for the surrogates, 0xD800 to 0xDFFF. When run it is the bytes of its UTF-8, which the library encodes and decodes; a program sees only code points. `str.chars` gives the list of them, `str.of` makes a `Str` of a list, or `None` if it holds any other number, and `str.length` counts them. There is no other way to a `Str` with one: a source file and the input of `main` must be UTF-8, or they are refused, and no escape writes a code point by its number. A `Str` is walked without making the list by the patterns of section 6.
+- `Str` is text: a sequence of Unicode code points, which are 0 to 0x10FFFF but for the surrogates, 0xD800 to 0xDFFF. When run it is the bytes of its UTF-8, which the library encodes and decodes; a program sees only code points. `str.chars` gives the list of them, `str.of` makes a `Str` of a list, or `None` if it holds any other number, and `str.length` counts them. There is no other way to a `Str` with one: a source file, and the argument and input of a program, must be UTF-8, or they are refused, and no escape writes a code point by its number. A `Str` is walked without making the list by the patterns of section 6.
 - `Map k v` is used through `map.empty`, `map.get m k`, which gives `Option v`, `map.has m k`, `map.put m k v`, `map.remove m k` and `map.entries`.
 - `Option a` (`Some a`, `None`) and `Result a e` (`Ok a`, `Err e`) are built in.
 
@@ -676,7 +701,7 @@ which could not be written by hand, as it binds a name again.
 
 ```
 test reverse [1, 2, 3] == [3, 2, 1]
-test main "a b a" == "2\ta\n1\tb\n"
+test io.run ["a b a"] (main "") == ["2\ta\n1\tb\n"]
 test sort_by (\a b -> a < b) [2, 1] == [1, 2]
 ```
 
@@ -801,6 +826,15 @@ show_int  : Int -> Str
 ; Err "not a number"
 parse_int : Str -> Result Int Str
 
+; io (section 1)
+; Step: Done | Fail Str | Write Str Step | Read (Option Str -> Step) | ReadAll (Str -> Step)
+; reads all of the input and writes what the function makes of it
+filter     : (Str -> Str) -> Step
+; the same; an Err is written to the standard error, and the program fails
+try_filter : (Str -> Result Str Str) -> Step
+; acts out a Step on these lines of input, and gives what it writes
+run        : [Str] -> Step -> [Str]
+
 ; map
 empty   : Map k v
 get     : Key k. Map k v -> k -> Option v
@@ -834,6 +868,8 @@ value       : NonZero, Natural or Positive -> Int
 as_natural  : Positive -> Natural
 as_non_zero : Positive -> NonZero
 ```
+
+`io.run lines step` is for tests. Its result has one item for each `Write`, in order. `Read` takes the next of the lines, and gives `None` when none is left. `ReadAll` gives the lines that are left, each with a newline after it, and leaves none. `Done` ends the run. `Fail text` ends it too, and adds a last item, `"fail: "` and the text; a `Write` of such a text looks the same.
 
 Each of `find`, `split`, `strip_prefix`, `span` and `span_end` takes time in proportion to the length of what it is given. `find ""` finds `""` at the start. To trim the end of a line:
 

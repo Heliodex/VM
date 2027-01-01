@@ -1,8 +1,7 @@
 // Command p11 compiles and runs L3 programs (../../../l3/SPEC.md) on Prototype 11.
 //
-//	p11 [-root dir] file.l3          runs the tests of the program's files
-//	p11 [-root dir] file.l3 input    runs main on the input and writes the result
-//	p11 [-root dir] -stdin file.l3   runs main on the standard input
+//	p11 [-root dir] file.l3       runs the tests of the program's files
+//	p11 [-root dir] file.l3 arg   runs main on the argument, which may be "", and does what it says on the standard input and output
 //
 // The tests are those of every file the program is made of, but the standard library's, and what a file's gave is kept until the file or one it uses changes.
 //
@@ -46,16 +45,15 @@ func userCache(off bool) *fast.Cache {
 func main() {
 	root := flag.String("root", "", "the folder files are read under (default: the file's)")
 	noCache := flag.Bool("nocache", false, "compile every file and run every test, and keep nothing")
-	stdin := flag.Bool("stdin", false, "run main on the standard input")
 	limit := flag.Duration("timeout", fast.TestLimit, "the time a test may take, such as 30s or 2m")
 	stack := flag.Int64("stack-mb", machine.StackLimit>>20, "the most megabytes the stack of a run may hold")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: p11 [-root dir] [-nocache] [-timeout d] [-stack-mb n] file.l3 [input]\n       p11 [-root dir] [-nocache] [-stack-mb n] -stdin file.l3")
+		fmt.Fprintln(os.Stderr, "usage: p11 [-root dir] [-nocache] [-timeout d] [-stack-mb n] file.l3 [argument]")
 	}
 
 	flag.Parse()
 
-	if flag.NArg() < 1 || flag.NArg() > 2 || *stdin && flag.NArg() != 1 || *limit <= 0 || *stack <= 0 || *stack > math.MaxInt64>>20 {
+	if flag.NArg() < 1 || flag.NArg() > 2 || *limit <= 0 || *stack <= 0 || *stack > math.MaxInt64>>20 {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -76,5 +74,5 @@ func main() {
 		fail(fmt.Errorf("%s does not end in .l3", path))
 	}
 
-	runL3(*root, filepath.ToSlash(name), flag.Args()[1:], *stdin, *limit, userCache(*noCache))
+	runL3(*root, filepath.ToSlash(name), flag.Args()[1:], *limit, userCache(*noCache))
 }

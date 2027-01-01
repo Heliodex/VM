@@ -25,10 +25,10 @@ classes ctx vars match
 			env.errAt ctx pos (var .. " is not in the signature")
 
 runnable : core.T -> Bool
-runnable t = t == ty.arrow ty.tStr ty.tStr or t == ty.arrow ty.tStr (ty.resultOf ty.tStr ty.tStr)
+runnable t = t == ty.arrow ty.tStr (core.T.Named (ty.key "io" "Step") [])
 
 onlyMain : Str
-onlyMain = "p11 runs only a main of type Str -> Str or Str -> Result Str Str"
+onlyMain = "p11 runs only a main of type Str -> io.Step"
 
 ; That a top-level definition or constant of this name may be declared, where twice says whether the file has declared it already.
 declarable : env.Ctx -> Str -> Bool -> Int -> Result ~ Str

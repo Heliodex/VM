@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"strings"
 	"time"
@@ -10,8 +9,8 @@ import (
 	"proto11/fast"
 )
 
-// An L3 program file: with no input the tests of its files are run, but the standard library's; with one, or with -stdin, its main is run on the text.
-func runL3(root, name string, args []string, stdin bool, limit time.Duration, cache *fast.Cache) {
+// An L3 program file: with no argument the tests of its files are run, but the standard library's; with one, its main is run on it, reading the standard input and writing the standard output.
+func runL3(root, name string, args []string, limit time.Duration, cache *fast.Cache) {
 	// Without knowing which compiler this is, nothing kept can be trusted.
 	var id []byte
 
@@ -73,36 +72,23 @@ func runL3(root, name string, args []string, stdin bool, limit time.Duration, ca
 		}
 	}
 
-	if stdin || len(args) > 0 {
-		var input []byte
-
-		if stdin {
-			if input, err = io.ReadAll(os.Stdin); err != nil {
-				fail(err)
-			}
-		} else {
-			input = []byte(args[0])
-		}
-
-		o, err := c.Main(input)
+	if len(args) > 0 {
+		a, err := c.Act([]byte(args[0]), os.Stdin, os.Stdout, nil)
 		if err != nil {
 			fail(err)
 		}
 
-		if o.Status != "value" {
+		if o := a.Outcome; o.Status != "value" {
 			fmt.Fprintln(os.Stderr, "p11:", o.Status, o.Message)
 
 			places(c.Places(o))
 			os.Exit(1)
 		}
 
-		text, failed := fast.Output(o.Value)
-		if failed {
-			fmt.Fprintln(os.Stderr, "p11: the program failed:", text)
+		if a.Failed {
+			os.Stderr.WriteString(a.Why)
 			os.Exit(1)
 		}
-
-		os.Stdout.WriteString(text)
 
 		return
 	}

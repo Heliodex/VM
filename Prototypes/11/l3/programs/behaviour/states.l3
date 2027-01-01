@@ -1,4 +1,5 @@
 ; State marks: @name passes a local and binds it again to what the call gives back, which comes after the value, in the order of the marks.
+use io
 use list
 use map
 use str
@@ -117,8 +118,8 @@ values zero =
 	let shown = c * 100 + d
 	((ab, seen, map.entries counts), (found, st.next + shown), (v, x, y), inLambda 3)
 
-pub main : Str -> Result Str Str
-main text =
+answer : Str -> Result Str Str
+answer text =
 	let st = St { next = 0, log = [] }
 	let out = threaded (str.length text - 2) @st ?
 	note "end" @st
@@ -159,3 +160,6 @@ kept x =
 	(later 0, b, st.next)
 
 test kept 5 == (5, 105, 6)
+
+pub main : Str -> io.Step
+main _ = io.try_filter answer

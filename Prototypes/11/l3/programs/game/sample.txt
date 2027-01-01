@@ -1,4 +1,3 @@
-seed 3
 look
 s
 take

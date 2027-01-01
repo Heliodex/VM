@@ -21,7 +21,7 @@ func TestL3Entry(t *testing.T) {
 	}
 
 	load := files({
-		"a.l3": "use b\nhidden : Int -> Int\nhidden n = n\ntest hidden 1 == 1\npub twice : Int -> Int\ntwice n = b.add n n\npub both : Int -> Int -> Int\nboth a _ = a\npub main : Str -> Str\nmain s = s\n",
+		"a.l3": "use b\nuse io\nhidden : Int -> Int\nhidden n = n\ntest hidden 1 == 1\npub twice : Int -> Int\ntwice n = b.add n n\npub both : Int -> Int -> Int\nboth a _ = a\npub main : Str -> io.Step\nmain s = io.filter (\\_ -> s)\n",
 		"b.l3": "pub add : Int -> Int -> Int\nadd a b = a + b\n",
 	})
 
