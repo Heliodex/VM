@@ -78,7 +78,7 @@ const (
 )
 
 var (
-	stageNames = []string{"lex", "parse", "check", "lower", "lift"}
+	stageNames = []string{"lex", "parse", "check", "lower", "lift", "format"}
 	//go:embed testdata/l3seed.p11
 	seed []byte
 	// SeedStages are the stages of the compiler, from the seed built into the program.

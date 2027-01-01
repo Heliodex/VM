@@ -1,0 +1,167 @@
+; Patterns. Their levels: alternatives (0), as (1), :: and its like (2), a constructor with values or name + 1 (3), and what is whole in itself.
+use format/doc
+use format/piece
+use format/stream
+use format/words as w
+use list
+use token as tok
+
+pub pattern : [w.Word] -> (piece.Piece, [w.Word])
+pattern ts =
+	let (p, rest) = cons ts
+	match w.symbol rest
+		"as" => named p rest
+		"|" =>
+			let (found, left) = alternatives rest [p]
+			(alternated found (doc.Doc.Line 1), left)
+		_ => (p, rest)
+
+; The pattern of an arm, whose alternatives may each start a line, indented as the first.
+pub armPattern : [w.Word] -> (piece.Piece, [w.Word])
+armPattern ts =
+	let (p, rest) = cons ts
+	if w.symbol rest == "as" then
+		named p rest
+	else
+		let (found, left) = alternatives rest [p]
+		match found
+			[one] => (one, left)
+			_ => (alternated found (doc.Doc.Line 0), left)
+
+alternatives : [w.Word] -> [piece.Piece] -> ([piece.Piece], [w.Word])
+alternatives ts found =
+	let next =
+		match ts
+			w.Word { kind = tok.Kind.NL } :: more if w.symbol more == "|" => more
+			_ => ts
+	if w.symbol next == "|" then
+		let (p, rest) = cons (w.skip next)
+		alternatives rest (p :: found)
+	else
+		(list.reverse found, ts)
+
+; Alternatives as one pattern; broken, each is on a line of its own, which starts with |.
+pub alternated : [piece.Piece] -> doc.Doc -> piece.Piece
+alternated found line =
+	let fitted = list.map (\p -> piece.fit 2 p) found
+	let broken = piece.spread fitted
+	let separator = if broken then doc.cat [line, doc.text "| "] else doc.text " | "
+	let written = doc.between separator (list.map (\p -> p.doc) fitted)
+	let all = stream.joined written 0 (piece.Shape.Alts fitted) fitted
+	{ all with
+		broken,
+	}
+
+named : piece.Piece -> [w.Word] -> (piece.Piece, [w.Word])
+named p ts =
+	let after = w.skip ts
+	let bare = piece.fit piece.whole p
+	let written = doc.cat [bare.doc, doc.text " as ", doc.text (w.textOf after)]
+	(stream.tight written 1 piece.Shape.Plain [bare, stream.at (w.lineOf after)], w.skip after)
+
+; Two patterns with an operator between them, which groups to the right.
+paired : piece.Piece -> Str -> piece.Piece -> piece.Piece
+paired a op b =
+	let left = piece.fit 3 a
+	let right = piece.fit 2 b
+	let written = doc.cat [left.doc, doc.text ` {op} `, right.doc]
+	stream.tight written 2 piece.Shape.Plain [
+		left,
+		{ right with
+			first = left.last,
+		},
+	]
+
+cons : [w.Word] -> (piece.Piece, [w.Word])
+cons ts =
+	let (p, rest) = applied ts
+	let op = w.symbol rest
+	if op is "::" | ":." | ".." then
+		let (q, left) = cons (w.skip rest)
+		(paired p op q, left)
+	else
+		(p, rest)
+
+; A constructor with its values, name + 1, or a pattern that is whole.
+applied : [w.Word] -> (piece.Piece, [w.Word])
+applied match
+	w.Word { kind = tok.Kind.Name name, line } :: w.Word { kind = tok.Kind.Sym "+" } :: more => (piece.made (doc.Doc.Text `{name} + 1` line) 3 line piece.Shape.Plain, w.skip more)
+	ts =>
+		let (head, rest) = atom ts
+		if head.shape is piece.Shape.Bare then
+			let (args, left) = arguments rest []
+			match args
+				[] => (head, left)
+				_ =>
+					let parts = head :: list.map (\a -> piece.fit piece.whole a) args
+					let written = doc.between (doc.text " ") (list.map (\p -> p.doc) parts)
+					(stream.tight written 3 piece.Shape.Plain parts, left)
+		else
+			(head, rest)
+
+starts : [w.Word] -> Bool
+starts ts =
+	w.kindOf ts is tok.Kind.Int _ | tok.Kind.Char _ | tok.Kind.Str _ | tok.Kind.Name _ | tok.Kind.Upper _ | tok.Kind.Sym ("(" | "[" | "~")
+
+pub arguments : [w.Word] -> [piece.Piece] -> ([piece.Piece], [w.Word])
+arguments ts found =
+	if starts ts then
+		let (p, rest) = atom ts
+		arguments rest (p :: found)
+	else
+		(list.reverse found, ts)
+
+; A field of a record pattern.
+field : [w.Word] -> (piece.Piece, [w.Word])
+field ts =
+	let name = w.textOf ts
+	let line = w.lineOf ts
+	let rest = w.skip ts
+	if w.symbol rest == "=" then
+		let (p, left) = pattern (w.skip rest)
+		(stream.tight (doc.cat [doc.text `{name} = `, p.doc]) 0 piece.Shape.Plain [stream.at line, p], left)
+	else
+		(piece.atom name line, rest)
+
+; A constructor's or record's name, with the names before it: head is what has been read.
+dotted : Str -> [w.Word] -> (Str, [w.Word])
+dotted head match
+	w.Word { kind = tok.Kind.Sym "." } :: w.Word { kind = tok.Kind.Upper name } :: more => dotted `{head}.{name}` more
+	ts => (head, ts)
+
+constructor : Str -> Int -> [w.Word] -> (piece.Piece, [w.Word])
+constructor name line ts =
+	if w.symbol ts == "{" then
+		let (fields, close, rest) = stream.commas field "}" (w.skip ts) []
+		let inner =
+			match fields
+				[] => doc.text "{}"
+				_ => doc.cat [doc.text "{ ", doc.between (doc.text ", ") (list.map (\p -> p.doc) fields), doc.text " }"]
+		let written = doc.cat [doc.Doc.Text `{name} ` line, inner]
+		(stream.tight written piece.whole piece.Shape.Plain [stream.at line, stream.at close], rest)
+	else
+		(piece.made (doc.Doc.Text name line) piece.whole line piece.Shape.Bare, ts)
+
+pub atom : [w.Word] -> (piece.Piece, [w.Word])
+atom ts =
+	let line = w.lineOf ts
+	let rest = w.skip ts
+	match w.kindOf ts
+		tok.Kind.Int _ | tok.Kind.Char _ | tok.Kind.Str _ => (piece.atom (w.textOf ts) line, rest)
+		tok.Kind.Upper name =>
+			let (full, left) = dotted name rest
+			constructor full line left
+		tok.Kind.Name name
+			if w.symbol rest == "." =>
+				let (full, left) = dotted name rest
+				constructor full line left
+			else => (piece.atom name line, rest)
+		tok.Kind.Sym "(" =>
+			let (found, close, left) = stream.commas pattern ")" rest []
+			match found
+				[one] => (one, left)
+				_ => (stream.bracketed "(" ")" line found close, left)
+		tok.Kind.Sym "[" =>
+			let (found, close, left) = stream.commas pattern "]" rest []
+			(stream.bracketed "[" "]" line found close, left)
+		_ => (piece.atom (w.textOf ts) line, rest)

@@ -2,6 +2,8 @@
 //
 //	p11 [-root dir] file.l3       runs the tests of the program's files
 //	p11 [-root dir] file.l3 arg   runs main on the argument, which may be "", and does what it says on the standard input and output
+//	p11 -fmt file.l3 ...          rewrites the files as L3's formatter writes them (../../../l3/FORMAT.md)
+//	p11 -fmt-check file.l3 ...    writes the names of those it would change, and fails if there are any
 //
 // The tests are those of every file the program is made of, but the standard library's, and what a file's gave is kept until the file or one it uses changes.
 //
@@ -47,11 +49,24 @@ func main() {
 	noCache := flag.Bool("nocache", false, "compile every file and run every test, and keep nothing")
 	limit := flag.Duration("timeout", fast.TestLimit, "the time a test may take, such as 30s or 2m")
 	stack := flag.Int64("stack-mb", machine.StackLimit>>20, "the most megabytes the stack of a run may hold")
+	format := flag.Bool("fmt", false, "format the files in place")
+	checkFormat := flag.Bool("fmt-check", false, "list the files that are not formatted, and change none")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: p11 [-root dir] [-nocache] [-timeout d] [-stack-mb n] file.l3 [argument]")
+		fmt.Fprintln(os.Stderr, "usage: p11 [-root dir] [-nocache] [-timeout d] [-stack-mb n] file.l3 [argument]\n       p11 -fmt|-fmt-check file.l3 ...")
 	}
 
 	flag.Parse()
+
+	if *format || *checkFormat {
+		if flag.NArg() < 1 || *format && *checkFormat {
+			flag.Usage()
+			os.Exit(2)
+		}
+
+		formatFiles(flag.Args(), *checkFormat)
+
+		return
+	}
 
 	if flag.NArg() < 1 || flag.NArg() > 2 || *limit <= 0 || *stack <= 0 || *stack > math.MaxInt64>>20 {
 		flag.Usage()

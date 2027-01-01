@@ -1,0 +1,156 @@
+; The words a file is written with: the tokens of the compiler's lexer, layout and all, each with its text as it is in the source.
+use lex/reader
+use list
+use str
+use token as tok
+
+; A token, its text, its line, and whether a comment comes between it and the token before. The layout's tokens have no text, and no comment is theirs.
+pub(all) type Word = {
+	kind : tok.Kind,
+	text : Str,
+	line : Int,
+	noted : Bool,
+}
+
+; Where the reading of the source is.
+type Source = {
+	rest : [Int],
+	line : Int,
+	col : Int,
+}
+
+; The source from the place on, which is not before where it is.
+seek : Source -> tok.Place -> Source
+seek source at =
+	match source.rest
+		c :: more if source.line < at.line or source.line == at.line and source.col < at.col => seek ({ source with
+			rest = more,
+			line = if c == '\n' then source.line + 1 else source.line,
+			col = if c == '\n' then 1 else source.col + 1,
+		}) at
+		_ => source
+
+; The text of the first n characters.
+first : Int -> [Int] -> Str
+first n codes =
+	match str.of (list.take n codes)
+		Some s => s
+		None => ""
+
+; A number, a character or a string, as written.
+literal : Source -> tok.Place -> Str
+literal source at =
+	match reader.read source.rest True at
+		Ok read => first read.width source.rest
+		Err _ => ""
+
+; A piece of the text of a backtick string, as written.
+chunk : Source -> tok.Place -> Str
+chunk source at =
+	match reader.chunk source.rest [] 0 at
+		Ok (_, _, width) => first width source.rest
+		Err _ => ""
+
+; The text of a token that is the same wherever it is.
+fixed : tok.Kind -> Str
+fixed match
+	tok.Kind.Name w | tok.Kind.Upper w => w
+	tok.Kind.Sym "neg" => "-"
+	tok.Kind.Sym s => s
+	_ => ""
+
+; Whether a piece of text follows a token inside backtick strings: after the ` that starts one, and after the } that closes braces of one. open counts the braces open in each backtick string, the innermost first.
+follow : Str -> [Int] -> (Bool, [Int])
+follow s open =
+	match (s, open)
+		("`", 0 :: outer) => (False, outer)
+		("`", _) => (True, 0 :: open)
+		("{", depth :: outer) => (False, depth + 1 :: outer)
+		("}", depth :: outer) => (depth == 1, depth - 1 :: outer)
+		_ => (False, open)
+
+; The words of the tokens. chunked is whether the next string is a piece of a backtick string, and comments are the lines of the comments that are still to come.
+collect : [tok.Tok] -> Source -> Bool -> [Int] -> [Int] -> [Word] -> [Word]
+collect tokens source chunked open comments done =
+	match tokens
+		[] => list.reverse done
+		tok.Tok { kind, at } :: more =>
+			let place = tok.place at
+			if kind is tok.Kind.In | tok.Kind.De | tok.Kind.NL | tok.Kind.Eof then
+				collect more source chunked open comments (Word {
+					kind,
+					text = "",
+					line = place.line,
+					noted = False,
+				} :: done)
+			else
+				let (commented, later) = passed place.line False comments
+				let (here, written, next, depths) = written_as kind source place chunked open
+				collect more here next depths later (Word {
+					kind,
+					text = written,
+					line = place.line,
+					noted = commented,
+				} :: done)
+
+; Whether any of the comments is before the line, and those that are not.
+passed : Int -> Bool -> [Int] -> (Bool, [Int])
+passed line found match
+	n :: more if n < line => passed line True more
+	rest => (found, rest)
+
+; Where the reading is after a token, its text, and what is known of backtick strings after it.
+written_as : tok.Kind -> Source -> tok.Place -> Bool -> [Int] -> (Source, Str, Bool, [Int])
+written_as kind source place chunked open =
+	match kind
+		tok.Kind.Int _ | tok.Kind.Char _ | tok.Kind.Str _ =>
+			let here = seek source place
+			let text = if chunked then chunk here place else literal here place
+			(here, text, False, open)
+		_ =>
+			let (next, depths) = follow (fixed kind) open
+			(source, fixed kind, next, depths)
+
+; The words of the tokens of a text, whose comments are on these lines.
+pub words : [tok.Tok] -> Str -> [Int] -> [Word]
+words tokens text comments =
+	collect tokens (Source {
+		rest = str.chars text,
+		line = 1,
+		col = 1,
+	}) False [] comments []
+
+; Whether a comment comes before the first token that is written.
+pub noted : [Word] -> Bool
+noted match
+	Word { kind = tok.Kind.In | tok.Kind.De | tok.Kind.NL } :: more => noted more
+	Word { noted = n } :: _ => n
+	[] => False
+
+pub symbol : [Word] -> Str
+symbol match
+	Word { kind = tok.Kind.Sym s } :: _ => s
+	_ => ""
+
+pub kindOf : [Word] -> tok.Kind
+kindOf match
+	Word { kind = k } :: _ => k
+	[] => tok.Kind.Eof
+
+pub lineOf : [Word] -> Int
+lineOf match
+	Word { line = n } :: _ => n
+	[] => 0
+
+pub textOf : [Word] -> Str
+textOf match
+	Word { text } :: _ => text
+	[] => ""
+
+pub skip : [Word] -> [Word]
+skip match
+	_ :: more => more
+	[] => []
+
+pub isLayout : Word -> Bool
+isLayout w = w.kind is tok.Kind.In | tok.Kind.De | tok.Kind.NL

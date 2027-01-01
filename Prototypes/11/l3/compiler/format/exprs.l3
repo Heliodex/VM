@@ -1,0 +1,637 @@
+; Expressions and blocks.
+use format/doc
+use format/patterns
+use format/piece
+use format/stream
+use format/words as w
+use list
+use str
+use token as tok
+
+; How the operators of a level group.
+type Assoc =
+	| Left
+	| Right
+	| Neither
+
+expr : [w.Word] -> (piece.Piece, [w.Word])
+expr ts =
+	let line = w.lineOf ts
+	match w.symbol ts
+		"if" =>
+			let (condition, rest) = orExpr (w.skip ts)
+			branches (w.skip rest) condition line
+		"match" => matching (w.skip ts) line
+		"\\" => lambda (w.skip ts) line
+		_ => orExpr ts
+
+; What follows =, =>, then, else and a lambda's ->: an expression, or a block on the lines below.
+pub body : [w.Word] -> (piece.Piece, [w.Word])
+body ts =
+	if w.kindOf ts is tok.Kind.In then
+		block (w.skip ts) []
+	else
+		expr ts
+
+; The lines of a block, to its end. found is those read, the last first.
+block : [w.Word] -> [piece.Piece] -> (piece.Piece, [w.Word])
+block ts found =
+	let (one, rest) = blockLine ts
+	let all = one :: found
+	match rest
+		w.Word { kind = tok.Kind.NL } :: more if w.symbol more != "|" => block more all
+		w.Word { kind = tok.Kind.De } :: more => (whole (list.reverse all), more)
+		_ => (whole (list.reverse all), rest)
+
+whole : [piece.Piece] -> piece.Piece
+whole match
+	[one] => one
+	lines =>
+		let all = stream.joined (piece.stacked lines) 0 piece.Shape.Plain lines
+		{ all with
+			broken = True,
+		}
+
+; A line of a block. An if on a line of its own is broken.
+blockLine : [w.Word] -> (piece.Piece, [w.Word])
+blockLine ts =
+	let line = w.lineOf ts
+	match w.symbol ts
+		"let" =>
+			let (p, afterPattern) = patterns.pattern (w.skip ts)
+			let (value, rest) = body (w.skip afterPattern)
+			let (written, broken) = piece.below (w.lineOf afterPattern) (w.lineOf (w.skip afterPattern)) (w.noted (w.skip afterPattern)) value
+			let parts = [stream.at line, p, value]
+			let all = stream.joined (doc.Doc.Based (doc.cat [doc.Doc.Text "let " line, p.doc, doc.text " =", written])) 0 piece.Shape.Plain parts
+			let changed = { all with
+				broken = broken or all.broken,
+			}
+			(changed, rest)
+		"if" =>
+			let (condition, afterCondition) = orExpr (w.skip ts)
+			let afterThen = w.skip afterCondition
+			if elseless afterThen then
+				let (lines, rest) = body afterThen
+				let written = doc.Doc.Based (doc.cat [doc.Doc.Text "if " line, (piece.fit 1 condition).doc, doc.text " then", piece.under lines])
+				let all = stream.joined written 0 piece.Shape.Plain [stream.at line, condition, lines]
+				let changed = { all with
+					broken = True,
+				}
+				(changed, rest)
+			else
+				let (e, rest) = branches afterThen condition line
+				(piece.lined e, rest)
+		_ =>
+			let (e, rest) = expr ts
+			(piece.lined e, rest)
+
+; Whether what follows a then is lines below, with no else after them.
+elseless : [w.Word] -> Bool
+elseless match
+	w.Word { kind = tok.Kind.In } :: more => not (elseAfter 1 more)
+	_ => False
+
+; Whether else follows the end of the block that is depth deep.
+elseAfter : Int -> [w.Word] -> Bool
+elseAfter depth match
+	w.Word { kind = tok.Kind.In } :: more => elseAfter (depth + 1) more
+	w.Word { kind = tok.Kind.De } :: more =>
+		if depth > 1 then
+			elseAfter (depth - 1) more
+		else
+			match more
+				w.Word { kind = tok.Kind.NL } :: after => w.symbol after == "else"
+				_ => w.symbol more == "else"
+	_ :: more => elseAfter depth more
+	[] => False
+
+; An if with an else, after its then. An else that is itself an if is written else if.
+branches : [w.Word] -> piece.Piece -> Int -> (piece.Piece, [w.Word])
+branches ts condition line =
+	let (yes, afterYes) = body ts
+	let atElse =
+		if w.kindOf afterYes is tok.Kind.NL then
+			w.skip afterYes
+		else
+			afterYes
+	let (no, rest) = body (w.skip atElse)
+	let parts = [stream.at line, condition, yes, stream.at (w.lineOf atElse), no]
+	let (pairs, last) =
+		match no.shape
+			piece.Shape.If more end => ((condition, yes) :: more, end)
+			_ => ([(condition, yes)], no)
+	let broken = piece.spread parts
+	let all = stream.joined (piece.ifDoc broken pairs last) 0 (piece.Shape.If pairs last) parts
+	let changed = { all with
+		broken,
+	}
+	(changed, rest)
+
+matching : [w.Word] -> Int -> (piece.Piece, [w.Word])
+matching ts line =
+	let (value, rest) = orExpr ts
+	let (found, left) = arms (w.skip rest) []
+	(matched [doc.Doc.Text "match " line, (piece.fit 1 value).doc] value line found, left)
+
+; The word match and the value, or the head of a definition that ends in it, and the arms below.
+pub matched : [doc.Doc] -> piece.Piece -> Int -> [piece.Piece] -> piece.Piece
+matched head value line found =
+	let written = list.map (\a -> doc.cat [doc.Doc.Line 1, doc.Doc.Based a.doc]) found
+	let all = stream.joined (doc.Doc.Based (doc.cat (head ++ written))) 0 piece.Shape.Plain (stream.at line :: value :: found)
+	{ all with
+		broken = True,
+	}
+
+pub arms : [w.Word] -> [piece.Piece] -> ([piece.Piece], [w.Word])
+arms ts found =
+	let (one, rest) = arm ts
+	let all = one :: found
+	match rest
+		w.Word { kind = tok.Kind.NL } :: more if w.symbol more != "|" => arms more all
+		w.Word { kind = tok.Kind.De } :: more => (list.reverse all, more)
+		_ => (list.reverse all, rest)
+
+arm : [w.Word] -> (piece.Piece, [w.Word])
+arm ts =
+	let (p, afterPattern) = patterns.armPattern ts
+	let (condition, afterGuard) = guard afterPattern
+	let grouped =
+		match afterGuard
+			w.Word { kind = tok.Kind.In } :: more => w.symbol more is "if" | "else"
+			_ => False
+	if grouped then
+		let (lines, rest) = conditions (w.skip afterGuard) []
+		let written = list.map (\one -> doc.cat [doc.Doc.Line 1, doc.Doc.Based one.doc]) lines
+		let all = stream.joined (doc.Doc.Based (doc.cat (p.doc :: written))) 0 piece.Shape.Plain (p :: lines)
+		let changed = { all with
+			broken = True,
+		}
+		(changed, rest)
+	else
+		let (e, rest) = body (w.skip afterGuard)
+		let (written, broken) = piece.below (w.lineOf afterGuard) (w.lineOf (w.skip afterGuard)) (w.noted (w.skip afterGuard)) (piece.lined e)
+		let guarded = list.map (\c -> doc.cat [doc.text " if ", (piece.fit 1 c).doc]) condition
+		let all = stream.joined (doc.Doc.Based (doc.cat [p.doc, doc.cat guarded, doc.text " =>", written])) 0 piece.Shape.Plain (p :: condition ++ [e])
+		let changed = { all with
+			broken = broken or all.broken,
+		}
+		(changed, rest)
+
+; The guard of an arm, if it has one.
+guard : [w.Word] -> ([piece.Piece], [w.Word])
+guard ts =
+	if w.symbol ts == "if" then
+		let (condition, rest) = orExpr (w.skip ts)
+		([condition], rest)
+	else
+		([], ts)
+
+; The lines of conditions under a pattern, to the end of their block.
+conditions : [w.Word] -> [piece.Piece] -> ([piece.Piece], [w.Word])
+conditions ts found =
+	let line = w.lineOf ts
+	let (head, afterHead) =
+		if w.symbol ts == "if" then
+			let (condition, rest) = orExpr (w.skip ts)
+			([doc.Doc.Text "if " line, (piece.fit 1 condition).doc], rest)
+		else
+			([doc.Doc.Text "else" line], w.skip ts)
+	let (e, rest) = body (w.skip afterHead)
+	let (written, _) = piece.below (w.lineOf afterHead) (w.lineOf (w.skip afterHead)) (w.noted (w.skip afterHead)) (piece.lined e)
+	let one = stream.joined (doc.Doc.Based (doc.cat (head ++ [doc.text " =>", written]))) 0 piece.Shape.Plain [stream.at line, e]
+	let all = one :: found
+	match rest
+		w.Word { kind = tok.Kind.NL } :: more => conditions more all
+		w.Word { kind = tok.Kind.De } :: more => (list.reverse all, more)
+		_ => (list.reverse all, rest)
+
+lambda : [w.Word] -> Int -> (piece.Piece, [w.Word])
+lambda ts line =
+	let (params, arrow) = patterns.arguments ts []
+	let (e, rest) = body (w.skip arrow)
+	let (written, broken) = piece.below (w.lineOf arrow) (w.lineOf (w.skip arrow)) (w.noted (w.skip arrow)) e
+	let head = list.map (\p -> (piece.fit piece.whole p).doc) params
+	; The block is the body's own, below, or that of a lambda that the body is and that is on this line.
+	let hugged = e.broken and piece.hugs e and not (w.noted (w.skip arrow))
+	let open = if hugged then e.shape is piece.Shape.Lambda True else broken
+	let all = stream.joined (doc.cat [
+		doc.Doc.Text "\\" line,
+		doc.between (doc.text " ") head,
+		doc.text " ->",
+		doc.Doc.Based written,
+	]) 0 (piece.Shape.Lambda open) (stream.at line :: params ++ [e])
+	let changed = { all with
+		broken = broken or all.broken,
+	}
+	(changed, rest)
+
+orExpr : [w.Word] -> (piece.Piece, [w.Word])
+orExpr ts = level 1 Assoc.Right ["or"] andExpr ts
+
+andExpr : [w.Word] -> (piece.Piece, [w.Word])
+andExpr ts = level 2 Assoc.Right ["and"] comparison ts
+
+pipe : [w.Word] -> (piece.Piece, [w.Word])
+pipe ts = level 4 Assoc.Left ["|>"] join ts
+
+join : [w.Word] -> (piece.Piece, [w.Word])
+join ts = level 5 Assoc.Right ["::", "++", ".."] sum ts
+
+sum : [w.Word] -> (piece.Piece, [w.Word])
+sum ts = level 6 Assoc.Left ["+", "-"] product ts
+
+product : [w.Word] -> (piece.Piece, [w.Word])
+product ts = level 7 Assoc.Left ["*", "/", "%"] application ts
+
+; Operands with the operators of one level between them.
+level : Int -> Assoc -> [Str] -> ([w.Word] -> (piece.Piece, [w.Word])) -> [w.Word] -> (piece.Piece, [w.Word])
+level n assoc ops operandOf ts =
+	let (first, rest) = operandOf ts
+	let (found, left) = operands ops operandOf rest []
+	match found
+		[] => (first, left)
+		_ => (chain n assoc first found, left)
+
+operands : [Str] -> ([w.Word] -> (piece.Piece, [w.Word])) -> [w.Word] -> [(Str, Int, piece.Piece)] -> ([(Str, Int, piece.Piece)], [w.Word])
+operands ops operandOf ts found =
+	let op = w.symbol ts
+	if list.contains op ops then
+		let (e, rest) = operandOf (w.skip ts)
+		operands ops operandOf rest ((op, w.lineOf ts, e) :: found)
+	else
+		(list.reverse found, ts)
+
+isComparison : Str -> Bool
+isComparison s = s is "==" | "!=" | "<" | "<=" | ">" | ">="
+
+comparison : [w.Word] -> (piece.Piece, [w.Word])
+comparison ts =
+	let (a, rest) = pipe ts
+	let op = w.symbol rest
+	if isComparison op then
+		let (found, left) = compared rest []
+		(chain 3 Assoc.Neither a found, left)
+	else if op == "is" then
+		tested a (w.skip rest) (w.lineOf rest)
+	else
+		(a, rest)
+
+; The comparisons after the first operand: two of them make a range.
+compared : [w.Word] -> [(Str, Int, piece.Piece)] -> ([(Str, Int, piece.Piece)], [w.Word])
+compared ts found =
+	let op = w.symbol ts
+	if isComparison op then
+		let (b, rest) = pipe (w.skip ts)
+		compared rest ((op, w.lineOf ts, b) :: found)
+	else
+		(list.reverse found, ts)
+
+; value is pattern, and is not. Brackets go round not x, which could else be read two ways, and round the whole when the pattern is broken, as a | starts no line outside them.
+tested : piece.Piece -> [w.Word] -> Int -> (piece.Piece, [w.Word])
+tested a ts line =
+	let denied = w.textOf ts == "not"
+	let (p, rest) = patterns.pattern (if denied then w.skip ts else ts)
+	let left =
+		match a.shape
+			piece.Shape.Call _ True _ | piece.Shape.Tried => piece.wrap a
+			_ => piece.fit 4 a
+	let word = if denied then "is not " else "is "
+	let parts = [left, stream.at line, p]
+	let broken = piece.spread parts
+	let right =
+		match p.shape
+			piece.Shape.Alts alternatives if p.broken => doc.between (doc.cat [doc.Doc.Line 1, doc.text "| "]) (list.map (\one -> one.doc) alternatives)
+			_ => p.doc
+	let separator = if broken then doc.Doc.Line 1 else doc.text " "
+	let all = stream.joined (doc.Doc.Based (doc.cat [left.doc, separator, doc.text word, right])) 3 piece.Shape.Plain parts
+	if p.broken then
+		(piece.wrap all, rest)
+	else
+		(all, rest)
+
+; A chain of the operands of one level. An operand in brackets that is a chain of the same level, on the side that groups so anyway, is part of it.
+chain : Int -> Assoc -> piece.Piece -> [(Str, Int, piece.Piece)] -> piece.Piece
+chain n assoc first others =
+	let (head, middle) =
+		match (assoc, first.shape)
+			(Assoc.Left, piece.Shape.Chain m inner more) if m == n => (inner, more ++ others)
+			_ => (first, others)
+	let all =
+		if assoc is Assoc.Right then
+			spliced n middle
+		else
+			middle
+	let fitted = piece.fit (n + 1) head
+	let rest = list.map (\(op, line, e) -> (op, line, piece.fit (n + 1) e)) all
+	let parts = fitted :: stepped rest
+	let broken = piece.spread parts
+	let separator = if broken then doc.Doc.Line 1 else doc.text " "
+	let written = list.map (\(op, line, e) -> doc.cat [separator, doc.Doc.Text `{op} ` line, doc.Doc.Based e.doc]) rest
+	let made = stream.joined (doc.Doc.Based (doc.cat (fitted.doc :: written))) n (piece.Shape.Chain n fitted rest) parts
+	if n == 4 and broken then
+		marked fitted rest made
+	else
+		made
+
+; Each operator, as where it is, and its operand.
+stepped : [(Str, Int, piece.Piece)] -> [piece.Piece]
+stepped match
+	[] => []
+	(_, line, e) :: more => stream.at line :: e :: stepped more
+
+; The last operand of a chain that groups to the right, taken apart if it is a chain of the same level.
+spliced : Int -> [(Str, Int, piece.Piece)] -> [(Str, Int, piece.Piece)]
+spliced n match
+	[] => []
+	[(op, line, e)] =>
+		match e.shape
+			piece.Shape.Chain m inner more if m == n => (op, line, inner) :: more
+			_ => [(op, line, e)]
+	one :: more => one :: spliced n more
+
+; A broken pipeline whose last step has marks: the marks stay on a call that is in no brackets of its own, so they go round the whole.
+marked : piece.Piece -> [(Str, Int, piece.Piece)] -> piece.Piece -> piece.Piece
+marked first others made =
+	match list.reverse others
+		(op, line, last) :: before =>
+			match last.shape
+				piece.Shape.Call True _ open =>
+					let relaid = list.reverse ((
+						op,
+						line,
+						{ last with
+							doc = open,
+						},
+					) :: before)
+					let written = list.map (\(o, at, e) -> doc.cat [doc.Doc.Line 1, doc.Doc.Text `{o} ` at, doc.Doc.Based e.doc]) relaid
+					piece.wrap ({ made with
+						doc = doc.Doc.Based (doc.cat (first.doc :: written)),
+					})
+				_ => made
+		[] => made
+
+application : [w.Word] -> (piece.Piece, [w.Word])
+application ts =
+	let (f, rest) = operand ts
+	let (args, left) = arguments rest []
+	let e =
+		match args
+			[] => f
+			_ => applied f args
+	if w.symbol left == "?" then
+		(tried e (w.lineOf left), w.skip left)
+	else
+		(e, left)
+
+; A call. Broken, it is in brackets, with one argument to a line.
+applied : piece.Piece -> [piece.Piece] -> piece.Piece
+applied f args =
+	let head = piece.fit piece.whole f
+	let fitted = separate head (list.map (\a -> piece.fit piece.negated a) args)
+	let parts = head :: fitted
+	let broken = piece.spread parts
+	let separator = if broken then doc.Doc.Line 1 else doc.text " "
+	let open = doc.Doc.Based (doc.cat (head.doc :: list.map (\a -> doc.cat [separator, doc.Doc.Based a.doc]) fitted))
+	let shape = piece.Shape.Call (list.any (\a -> a.shape is piece.Shape.Mark) fitted) (head.shape is piece.Shape.Not) open
+	let made = stream.joined open piece.call shape parts
+	if broken then
+		{ made with
+			doc = doc.Doc.Brackets "(" 0 open ")" 0 False,
+			level = piece.whole,
+		}
+	else
+		made
+
+; An update after a constructor with no braces takes brackets, or its braces would be the constructor's.
+separate : piece.Piece -> [piece.Piece] -> [piece.Piece]
+separate before match
+	[] => []
+	one :: more =>
+		let next =
+			if before.shape is piece.Shape.Bare and one.shape is piece.Shape.Update | piece.Shape.Braced then
+				piece.wrap one
+			else
+				one
+		next :: separate next more
+
+; e with ? after it: against what is whole in itself, and else after a space.
+tried : piece.Piece -> Int -> piece.Piece
+tried e line =
+	let inner =
+		if e.level == piece.negated then
+			piece.wrap e
+		else
+			piece.fit piece.call e
+	let sign = if inner.level == piece.whole then "?" else " ?"
+	let shape =
+		match inner.shape
+			piece.Shape.Call _ denies _
+				if inner.broken => piece.Shape.Bracketed
+				if denies => piece.Shape.Tried
+				else => piece.Shape.Plain
+			piece.Shape.Bracketed | piece.Shape.Update => piece.Shape.Bracketed
+			_ => piece.Shape.Plain
+	stream.joined (doc.cat [inner.doc, doc.Doc.Text sign line]) piece.call shape [
+		inner,
+		{ inner with
+			broken = False,
+			first = inner.last,
+		},
+	]
+
+startsOperand : [w.Word] -> Bool
+startsOperand ts =
+	(w.kindOf ts is tok.Kind.Int _ | tok.Kind.Char _ | tok.Kind.Str _ | tok.Kind.Name _ | tok.Kind.Upper _
+		| tok.Kind.Sym ("(" | "[" | "{" | "neg" | "~" | "@" | "`")
+	)
+
+arguments : [w.Word] -> [piece.Piece] -> ([piece.Piece], [w.Word])
+arguments ts found =
+	if startsOperand ts then
+		let (a, rest) = operand ts
+		arguments rest (a :: found)
+	else
+		(list.reverse found, ts)
+
+operand : [w.Word] -> (piece.Piece, [w.Word])
+operand ts =
+	let line = w.lineOf ts
+	match w.symbol ts
+		"@" =>
+			let after = w.skip ts
+			fields (piece.made (doc.Doc.Text `@{w.textOf after}` line) piece.whole line piece.Shape.Mark) (w.skip after)
+		"neg" =>
+			let (a, rest) = operand (w.skip ts)
+			(negation a line, rest)
+		_ =>
+			let (a, rest) = atom ts
+			fields a rest
+
+; A - before an operand that is whole in itself; a number written out takes brackets, or it would be one number.
+negation : piece.Piece -> Int -> piece.Piece
+negation a line =
+	let inner =
+		if a.shape is piece.Shape.Number then
+			piece.wrap a
+		else
+			piece.fit piece.whole a
+	stream.joined (doc.cat [doc.Doc.Text "-" line, inner.doc]) piece.negated piece.Shape.Plain [stream.at line, inner]
+
+fields : piece.Piece -> [w.Word] -> (piece.Piece, [w.Word])
+fields a ts =
+	if w.symbol ts == "." then
+		let after = w.skip ts
+		; (x).y is not x.y, which may be a name of another file.
+		let head = if a.shape is piece.Shape.Held then piece.wrap a else piece.fit piece.whole a
+		let shape =
+			match head.shape
+				piece.Shape.Mark => piece.Shape.Mark
+				piece.Shape.Update | piece.Shape.Braced => piece.Shape.Braced
+				_ => piece.Shape.Plain
+		let written = doc.cat [head.doc, doc.Doc.Text `.{w.textOf after}` (w.lineOf after)]
+		fields (stream.joined written piece.whole shape [head, stream.at (w.lineOf after)]) (w.skip after)
+	else
+		(a, ts)
+
+; A number as written: one that starts with - may not be a field's record or be negated without brackets.
+number : Str -> Int -> piece.Piece
+number text line =
+	if str.strip_prefix "-" text is Some _ then
+		piece.made (doc.Doc.Text text line) piece.negated line piece.Shape.Number
+	else
+		piece.made (doc.Doc.Text text line) piece.whole line piece.Shape.Number
+
+atom : [w.Word] -> (piece.Piece, [w.Word])
+atom ts =
+	let line = w.lineOf ts
+	let rest = w.skip ts
+	match w.kindOf ts
+		tok.Kind.Int _ => (number (w.textOf ts) line, rest)
+		tok.Kind.Char _ | tok.Kind.Str _ => (piece.atom (w.textOf ts) line, rest)
+		tok.Kind.Upper name =>
+			let (full, left) = dotted name rest
+			constructor full line left
+		tok.Kind.Name name => named name line rest
+		tok.Kind.Sym "(" => round rest line
+		tok.Kind.Sym "[" =>
+			let (found, close, left) = stream.commas expr "]" rest []
+			(stream.bracketed "[" "]" line found close, left)
+		tok.Kind.Sym "{" => update rest line
+		tok.Kind.Sym "`" => interpolated rest [doc.Doc.Text "`" line] line
+		_ => (piece.atom (w.textOf ts) line, rest)
+
+; After a (: a value, whose brackets are dropped here and put back where they are needed, or a tuple.
+round : [w.Word] -> Int -> (piece.Piece, [w.Word])
+round ts line =
+	let (found, close, rest) = stream.commas expr ")" ts []
+	match found
+		[one] =>
+			let inner = held one
+			(inner, rest)
+		_ => (stream.bracketed "(" ")" line found close, rest)
+
+; What was in brackets: they are gone, and it is noted that a name had them.
+held : piece.Piece -> piece.Piece
+held p =
+	if p.shape is piece.Shape.Name then
+		{ p with
+			shape = piece.Shape.Held,
+		}
+	else
+		p
+
+; A name, which may be a file's prefix before a constructor's name.
+named : Str -> Int -> [w.Word] -> (piece.Piece, [w.Word])
+named name line match
+	w.Word { kind = tok.Kind.Sym "." } :: w.Word { kind = tok.Kind.Upper own } :: more =>
+		let (full, left) = dotted `{name}.{own}` more
+		constructor full line left
+	ts =>
+		let shape = if name == "not" then piece.Shape.Not else piece.Shape.Name
+		(piece.made (doc.Doc.Text name line) piece.whole line shape, ts)
+
+dotted : Str -> [w.Word] -> (Str, [w.Word])
+dotted head match
+	w.Word { kind = tok.Kind.Sym "." } :: w.Word { kind = tok.Kind.Upper name } :: more => dotted `{head}.{name}` more
+	ts => (head, ts)
+
+constructor : Str -> Int -> [w.Word] -> (piece.Piece, [w.Word])
+constructor name line ts =
+	if w.symbol ts == "{" then
+		let (found, close, rest) = stream.commas field "}" (w.skip ts) []
+		let braced = stream.bracketed "{" "}" (w.lineOf ts) found close
+		let all = stream.joined (doc.cat [doc.Doc.Text `{name} ` line, braced.doc]) piece.whole piece.Shape.Bracketed [stream.at line, braced]
+		let changed = { all with
+			broken = braced.broken or not (found is []),
+		}
+		(changed, rest)
+	else
+		(piece.made (doc.Doc.Text name line) piece.whole line piece.Shape.Bare, ts)
+
+; name = value in a record, or the name alone.
+field : [w.Word] -> (piece.Piece, [w.Word])
+field ts =
+	let line = w.lineOf ts
+	let name = w.textOf ts
+	let rest = w.skip ts
+	if w.symbol rest == "=" then
+		valued name line (w.skip rest)
+	else
+		(piece.atom name line, rest)
+
+; A field, or a path of fields, with its value, after the =.
+valued : Str -> Int -> [w.Word] -> (piece.Piece, [w.Word])
+valued name line ts =
+	let (value, rest) = expr ts
+	let (written, broken) = piece.below value.first value.first (w.noted ts) value
+	let all = stream.joined (doc.Doc.Based (doc.cat [doc.Doc.Text `{name} =` line, written])) 0 piece.Shape.Plain [stream.at line, value]
+	let changed = { all with
+		broken = broken or all.broken,
+	}
+	(changed, rest)
+
+; A change after with: a path of fields and its value, or a field's name alone.
+change : [w.Word] -> (piece.Piece, [w.Word])
+change ts =
+	let line = w.lineOf ts
+	let (path, rest) = steps (w.textOf ts) (w.skip ts)
+	if w.symbol rest == "=" then
+		valued path line (w.skip rest)
+	else
+		(piece.atom path line, rest)
+
+steps : Str -> [w.Word] -> (Str, [w.Word])
+steps path ts =
+	if w.symbol ts == "." then
+		let after = w.skip ts
+		steps `{path}.{w.textOf after}` (w.skip after)
+	else
+		(path, ts)
+
+; { base with changes }, which is broken, with the base on the line of the {.
+update : [w.Word] -> Int -> (piece.Piece, [w.Word])
+update ts line =
+	let (base, rest) = orExpr ts
+	let (found, close, left) = stream.commas change "}" (w.skip rest) []
+	let changes = list.map (\p -> doc.cat [doc.Doc.Line 1, doc.Doc.Based p.doc, doc.text ","]) found
+	let inner = doc.cat (doc.text " " :: (piece.fit 1 base).doc :: doc.text " with" :: changes)
+	let all = stream.joined (doc.Doc.Brackets "{" line inner "}" close True) piece.whole piece.Shape.Update [stream.at line, stream.at close]
+	let changed = { all with
+		broken = True,
+	}
+	(changed, left)
+
+; What follows a ` that starts a backtick string, from a piece of text on: it is all on one line.
+interpolated : [w.Word] -> [doc.Doc] -> Int -> (piece.Piece, [w.Word])
+interpolated ts done line =
+	match ts
+		w.Word { text } :: more =>
+			let texts = doc.Doc.Text text line :: done
+			match w.symbol more
+				"{" =>
+					let (e, rest) = expr (w.skip more)
+					interpolated (w.skip rest) (doc.text "}" :: e.doc :: doc.text "{" :: texts) line
+				_ =>
+					let written = doc.cat (list.reverse (doc.text "`" :: texts))
+					(piece.made written piece.whole line piece.Shape.Plain, w.skip more)
+		[] => (piece.atom "" line, ts)

@@ -1,0 +1,108 @@
+; The formatter of L3: a source to Ok of the same written the one way that there is, or Err of why it is none. What it does is in ../FORMAT.md.
+;
+; It keeps of the source the words, the comments, and where the writer chose to break lines; everything else it decides. It does not ask whether the program is right, only that it parses.
+use format/decls
+use format/doc
+use format/words as w
+use lex
+use list
+use parse
+use str
+
+; The comments, each with its line: a comment has its line to itself, so it is a line that starts with ;.
+comments : [Str] -> Int -> [(Int, Str)] -> [(Int, Str)]
+comments lines n found =
+	match lines
+		[] => list.reverse found
+		one :: more =>
+			let (_, kept) = str.span (\c -> c is ' ' | '\t' | '\r') one
+			match kept
+				';' :. after =>
+					let (_, text) = str.span (\c -> c is ' ' | '\t' | '\r') after
+					let (said, _) = str.span_end (\c -> c is ' ' | '\t' | '\r') text
+					let written = if said == "" then ";" else `; {said}`
+					comments more (n + 1) ((n, written) :: found)
+				_ => comments more (n + 1) found
+
+; Those of the comments up to the line last, and the others.
+upTo : Int -> [(Int, Str)] -> [(Int, Str)] -> ([(Int, Str)], [(Int, Str)])
+upTo last found match
+	(line, comment) :: more if line <= last => upTo last ((line, comment) :: found) more
+	rest => (list.reverse found, rest)
+
+; The lines of each declaration with the comments above and inside it.
+rendered : [decls.Decl] -> [(Int, Str)] -> [(decls.Decl, [Str])] -> ([(decls.Decl, [Str])], [Str])
+rendered found left done =
+	match found
+		[] => (list.reverse done, list.map (\(_, comment) -> comment) left)
+		one :: more =>
+			let (mine, rest) = upTo one.last [] left
+			let lines = doc.render one.doc mine
+			rendered more rest ((one, lines) :: done)
+
+; The comments above the first line of a use that is the first in the file stay at the top.
+header : [(decls.Decl, [Str])] -> ([Str], [(decls.Decl, [Str])])
+header match
+	(one, lines) :: more if one.isUse =>
+		let (above, own) = leading lines []
+		(above, (one, own) :: more)
+	found => ([], found)
+
+; The lines of comments that the lines start with, and the others.
+leading : [Str] -> [Str] -> ([Str], [Str])
+leading lines found =
+	match lines
+		one :: more if str.strip_prefix ";" one is Some _ => leading more (one :: found)
+		_ => (list.reverse found, lines)
+
+; The declarations one after another, with an empty line between them, but not between tests that are each one line with no comment. afterShort is whether the one before is such a test.
+spaced : Bool -> [(decls.Decl, [Str])] -> [[Str]] -> [Str]
+spaced afterShort found done =
+	match found
+		[] => joined (list.reverse done) []
+		(one, lines) :: more =>
+			let short = one.isTest and lines is [_]
+			let gap = done is _ :: _ and not (afterShort and short)
+			let block = if gap then "" :: lines else lines
+			spaced short more (block :: done)
+
+joined : [[Str]] -> [Str] -> [Str]
+joined blocks done =
+	match blocks
+		[] => list.reverse done
+		block :: more => joined more (list.fold (\all line -> line :: all) done block)
+
+; The uses come first, sorted, with no lines between them.
+arranged : [(decls.Decl, [Str])] -> [Str] -> [Str]
+arranged found trailing =
+	let (top, all) = header found
+	let uses = list.filter (\(one, _) -> one.isUse) all
+	let others = list.filter (\(one, _) -> not one.isUse) all
+	let sorted = list.sort_by (\(a, _) (b, _) -> a.key < b.key) uses
+	let first = top ++ joined (list.map (\(_, lines) -> lines) sorted) []
+	let rest = spaced False others []
+	let upper =
+		if first is [] then
+			rest
+		else if rest is [] then
+			first
+		else
+			first ++ ("" :: rest)
+	if trailing is [] then
+		upper
+	else if upper is [] then
+		trailing
+	else
+		upper ++ ("" :: trailing)
+
+pub format : Str -> Result Str Str
+format source =
+	let tokens = lex.lex source ?
+	let _ = parse.parse tokens ?
+	let said = comments (str.lines source) 1 []
+	let words = w.words tokens source (list.map (\(line, _) -> line) said)
+	let made = decls.declarations (decls.pieces 0 [] [] words) []
+	let (found, trailing) = rendered made said []
+	Ok (str.join "" (list.map (\line -> line .. "\n") (arranged found trailing)))
+
+test format "" == Ok ""

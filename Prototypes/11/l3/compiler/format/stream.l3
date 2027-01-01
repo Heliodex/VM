@@ -1,0 +1,56 @@
+; Lists between commas.
+use format/doc
+use format/piece
+use format/words as w
+use list
+
+; Where a token is, as a piece that says nothing: it has a line.
+pub at : Int -> piece.Piece
+at line = piece.made doc.Doc.Empty piece.whole line piece.Shape.Plain
+
+; The items up to the closing symbol, the line that is on, and what follows it. ts follows the opening one.
+pub commas : ([w.Word] -> (piece.Piece, [w.Word])) -> Str -> [w.Word] -> [piece.Piece] -> ([piece.Piece], Int, [w.Word])
+commas item close ts found =
+	if w.symbol ts == close then
+		(list.reverse found, w.lineOf ts, w.skip ts)
+	else
+		let (one, after) = item ts
+		commas item close (if w.symbol after == "," then w.skip after else after) (one :: found)
+
+; Items between brackets as a piece, broken where they were, or where one of them is. open is the opening bracket's line.
+pub bracketed : Str -> Str -> Int -> [piece.Piece] -> Int -> piece.Piece
+bracketed opening closing open found close =
+	let broken = piece.spread (at open :: found ++ [at close])
+	piece.Piece {
+		doc = piece.items (opening, open) found (closing, close) broken,
+		level = piece.whole,
+		broken,
+		first = open,
+		last = close,
+		shape = piece.Shape.Bracketed,
+	}
+
+; A piece made of parts that follow one another: it starts where the first does, and is broken where they are.
+pub joined : doc.Doc -> Int -> piece.Shape -> [piece.Piece] -> piece.Piece
+joined written level shape parts =
+	let first =
+		match parts
+			one :: _ => one.first
+			[] => 0
+	piece.Piece {
+		doc = written,
+		level,
+		broken = piece.spread parts,
+		first,
+		last = piece.lastOf first parts,
+		shape,
+	}
+
+; A piece of parts of a pattern, which are written on one line however they were, but for those that are broken.
+pub tight : doc.Doc -> Int -> piece.Shape -> [piece.Piece] -> piece.Piece
+tight written level shape parts =
+	let all = joined written level shape parts
+	let broken = list.any (\p -> p.broken) parts
+	{ all with
+		broken,
+	}

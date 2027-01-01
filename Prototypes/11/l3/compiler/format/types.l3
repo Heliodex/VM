@@ -1,0 +1,71 @@
+; Types, which are written on one line.
+use format/doc
+use format/piece
+use format/stream
+use format/words as w
+use list
+use token as tok
+
+; The levels of types: a function (0), a name with what it is given (1), and what is whole in itself.
+applied : [w.Word] -> (piece.Piece, [w.Word])
+applied ts =
+	let (head, rest) = atom ts
+	let (args, left) = arguments rest []
+	match args
+		[] => (head, left)
+		_ => (typed (doc.between (doc.text " ") (head.doc :: list.map (\a -> (piece.fit piece.whole a).doc) args)) 1 head.first, left)
+
+typed : doc.Doc -> Int -> Int -> piece.Piece
+typed written level line = piece.made written level line piece.Shape.Plain
+
+pub type_ : [w.Word] -> (piece.Piece, [w.Word])
+type_ ts =
+	let (a, rest) = applied ts
+	if w.symbol rest == "->" then
+		let (b, left) = type_ (w.skip rest)
+		(typed (doc.cat [(piece.fit 1 a).doc, doc.text " -> ", b.doc]) 0 a.first, left)
+	else
+		(a, rest)
+
+pub startsAtom : [w.Word] -> Bool
+startsAtom ts = w.kindOf ts is tok.Kind.Name _ | tok.Kind.Upper _ | tok.Kind.Sym ("(" | "[" | "~")
+
+; The types that a named type is given.
+pub arguments : [w.Word] -> [piece.Piece] -> ([piece.Piece], [w.Word])
+arguments ts found =
+	if startsAtom ts then
+		let (a, rest) = atom ts
+		arguments rest (a :: found)
+	else
+		(list.reverse found, ts)
+
+; A name, with the prefix of its file if it has one.
+named : [w.Word] -> (piece.Piece, [w.Word])
+named ts =
+	let line = w.lineOf ts
+	let text = w.textOf ts
+	let rest = w.skip ts
+	if w.symbol rest == "." then
+		let after = w.skip rest
+		(piece.atom `{text}.{w.textOf after}` line, w.skip after)
+	else
+		(piece.atom text line, rest)
+
+pub atom : [w.Word] -> (piece.Piece, [w.Word])
+atom ts =
+	let line = w.lineOf ts
+	match w.symbol ts
+		"[" =>
+			let (a, rest) = type_ (w.skip ts)
+			(piece.atom "" line |> around "[" a "]", w.skip rest)
+		"(" =>
+			let (found, _, rest) = stream.commas type_ ")" (w.skip ts) []
+			match found
+				[one] => (one, rest)
+				_ => (typed (doc.cat [doc.text "(", doc.between (doc.text ", ") (list.map (\p -> p.doc) found), doc.text ")"]) piece.whole line, rest)
+		_ => named ts
+
+around : Str -> piece.Piece -> Str -> piece.Piece -> piece.Piece
+around opening inner closing at = { at with
+	doc = doc.cat [doc.text opening, inner.doc, doc.text closing],
+}

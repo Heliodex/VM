@@ -30,11 +30,18 @@ The machine exports the values and how to make and read blocks and lists; a `Pro
 
 Beside `words` and `json`, `../l3/programs/` holds three larger trial programs, each a file and a folder of its name: `interp` (an interpreter, `interp/example.toy`), `game` (the argument is a seed; `game/win.txt` is a game won on seed 5, and `game/sample.txt` more commands for seed 3) and `markdown` (`markdown/sample.md`). What writing them showed is in `../l3/FRICTION.md`.
 
+## Formatting
+
+    go run ./cmd/p11 -fmt ../l3/programs/words.l3            # rewrites the files
+    go run ./cmd/p11 -fmt-check ../l3/programs/*.l3          # names those it would change, and fails
+
+Every file has one layout (`../l3/FORMAT.md`), and `go test` fails while a file of the compiler, the library or the programs is not written so. The formatter is `../l3/compiler/format.l3`, a sixth program in the seed; `format.go` parses what it writes and refuses it unless it means what it was given and has its comments. After a change to it, rebuild the seed, and format its own sources with what that makes.
+
 `main` gives an `io.Step` (`../l3/SPEC.md` section 1), and `host.go` acts it out: it applies the machine's program, and then the functions in the `Step`s, and does their reading and writing. The machine knows nothing of it.
 
 ## The L3 compiler
 
-`../l3/compiler/` is written in L3, and is five programs, run one after another:
+`../l3/compiler/` is written in L3, and is five programs, run one after another (and the formatter, above):
 
 | File | From | To |
 | --- | --- | --- |

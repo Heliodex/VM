@@ -1,0 +1,162 @@
+; A part of a file as it will be written, with what decides how what is round it is written.
+use format/doc
+use list
+
+; What kind of thing a piece is, where that matters to what holds it. A level says how tightly it binds, and so where it takes brackets.
+pub(all) type Shape =
+	| Plain
+	; A number as written, which a - may not be put straight before.
+	| Number
+	; It starts with a -.
+	| Negative
+	; A constructor with no braces and no values, which would take braces that follow it as its own.
+	| Bare
+	; An update, which starts with {, and what starts with one.
+	| Update
+	| Braced
+	; The name not.
+	| Not
+	; A name of its own, and one that was in brackets.
+	| Name
+	| Held
+	; A name marked with @.
+	| Mark
+	; It starts and ends with brackets, but for what is written against them.
+	| Bracketed
+	; A lambda, and whether the block of a body ends it, which only a , or a closing bracket ends inside brackets.
+	| Lambda Bool
+	; A call: whether it has marks, whether it calls not, and its lines without the brackets round them.
+	| Call Bool Bool doc.Doc
+	; A call of not with ? after it.
+	| Tried
+	; Operands joined by operators of one level: the level, the first, and the others, each with its operator and the line of that.
+	| Chain Int Piece [(Str, Int, Piece)]
+	; An if with an else: each condition with its branch, and the last branch.
+	| If [(Piece, Piece)] Piece
+	; Alternatives of a pattern.
+	| Alts [Piece]
+
+; broken is whether it is written over several lines. first and last are the lines of the source that it starts and ends on.
+pub(all) type Piece = {
+	doc : doc.Doc,
+	level : Int,
+	broken : Bool,
+	first : Int,
+	last : Int,
+	shape : Shape,
+}
+
+; The levels, from loosest: an expression that takes all that follows (0), or, and, comparisons, |>, the joins, + and -, * / and %, calls (8), negation (9) and what is whole in itself (10).
+pub const call = 8
+
+pub const negated = 9
+
+pub const whole = 10
+
+pub made : doc.Doc -> Int -> Int -> Shape -> Piece
+made written level at shape = Piece {
+	doc = written,
+	level,
+	broken = False,
+	first = at,
+	last = at,
+	shape,
+}
+
+pub atom : Str -> Int -> Piece
+atom s at = made (doc.Doc.Text s at) whole at Shape.Plain
+
+; The piece in brackets.
+pub wrap : Piece -> Piece
+wrap p = { p with
+	doc = doc.Doc.Brackets "(" 0 (doc.Doc.Based p.doc) ")" 0 False,
+	level = whole,
+	shape = Shape.Bracketed,
+}
+
+; The piece where one of this level or tighter is wanted.
+pub fit : Int -> Piece -> Piece
+fit level p = if p.level >= level then p else wrap p
+
+; Whether pieces that follow one another are on several lines: one of them is, or the next starts on a later line than the one before ends on.
+pub spread : [Piece] -> Bool
+spread match
+	[] => False
+	[one] => one.broken
+	one :: ((next :: _) as more) => one.broken or next.first > one.last or spread more
+
+; Whether a broken piece starts on the line of what introduces it.
+pub hugs : Piece -> Bool
+hugs p = p.shape is Shape.Bracketed | Shape.Lambda _ | Shape.Call _ _ _ | Shape.Update
+
+; What follows =, => or ->, which is on the line introduced, and whose first token, a bracket or not, is on the line next: on that line, or below it, as it is where a comment comes between.
+pub below : Int -> Int -> Bool -> Piece -> (doc.Doc, Bool)
+below introduced next noted p =
+	let same = not noted and (if p.broken then hugs p else next <= introduced)
+	if same then
+		(doc.Doc.Cat (doc.text " ") p.doc, p.broken)
+	else
+		let line = lined p
+		(under line, True)
+
+; The piece on the lines below, one tab further in than the base, which is the line that what it is in starts on: a condition broken over lines does not push it further.
+pub under : Piece -> doc.Doc
+under p = doc.Doc.Cat (doc.Doc.Line 1) (doc.Doc.Based p.doc)
+
+; Lines that follow one another at one indentation.
+pub stacked : [Piece] -> doc.Doc
+stacked pieces = doc.between (doc.Doc.Line 0) (list.map (\p -> doc.Doc.Based p.doc) pieces)
+
+; Items between brackets, on one line, or one to a line with a , after each.
+pub items : (Str, Int) -> [Piece] -> (Str, Int) -> Bool -> doc.Doc
+items open pieces close broken =
+	let (opening, openSource) = open
+	let (closing, closeSource) = close
+	let inner =
+		if broken then
+			doc.cat (list.map (\p -> doc.cat [doc.Doc.Line 1, doc.Doc.Based p.doc, doc.text ","]) pieces)
+		else
+			doc.between (doc.text ", ") (list.map (\p -> p.doc) pieces)
+	doc.Doc.Brackets opening openSource inner closing closeSource broken
+
+; The first line of the pieces, or else the one given, and the last.
+pub lastOf : Int -> [Piece] -> Int
+lastOf at match
+	[] => at
+	[one] => one.last
+	_ :: more => lastOf at more
+
+; An if as a line, or as the body of a definition or an arm, is broken.
+pub lined : Piece -> Piece
+lined p =
+	match p.shape
+		Shape.If pairs last => { p with
+			broken = True,
+			doc = ifDoc True pairs last,
+		}
+		_ => p
+
+pub ifDoc : Bool -> [(Piece, Piece)] -> Piece -> doc.Doc
+ifDoc broken pairs last =
+	let written = list.map (\(condition, yes) ->
+		doc.cat [doc.text "if ", (fit 1 condition).doc, doc.text " then", branch broken yes]
+	) pairs
+	let separator = if broken then doc.Doc.Line 0 else doc.text " "
+	doc.Doc.Based (doc.cat [
+		doc.between (doc.cat [separator, doc.text "else "]) written,
+		separator,
+		doc.text "else",
+		branch broken last,
+	])
+
+branch : Bool -> Piece -> doc.Doc
+branch broken p =
+	if broken then
+		; else follows, and does not end a lambda's block inside brackets.
+		let tall =
+			match p.shape
+				Shape.Lambda True => wrap p
+				_ => lined p
+		under tall
+	else
+		doc.cat [doc.text " ", p.doc]

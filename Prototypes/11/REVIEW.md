@@ -552,3 +552,23 @@ The design is the user's: `io.Step` with `Done`, `Fail`, `Write`, `Read` and `Re
 
 
 Medians of five alternating runs, before and after (words and json now run through the host): self-compile 4.28 and 4.30 s, words 1.07 and 1.10 s, json 0.68 and 0.67 s; allocations unchanged. The game and the interpreter's prompt stay at 27 MB from 1,000 to 100,000 lines.
+
+## The formatter
+
+Asked for: a formatter of L3, written in L3, with one layout for every file, no limit on a line's width, and only the writer's choice of one line or broken kept. The rules are in `l3/FORMAT.md`. What was decided where what was asked was silent or pulled two ways, each time the strictest:
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| A call with a broken argument is broken: in brackets, one argument to a line. `list.map (\x ->` … `) xs` is no longer written, and `Ok (P {` … `})` takes `Ok` and `P {…}` on lines of their own. | "What holds something broken is broken", and "one argument per line". | Let a call whose only broken argument is the last one keep it on its line. Much shorter, and a second layout for a call. | `applied` in `format/exprs.l3` |
+| A broken body hugs `=`, `=>` or `->` only when it starts and ends with brackets, or is a lambda; operators, `match`, `if` and blocks go below. | Bodies that open a bracket read as one thing; anything else broken starts a line. | Every broken body below, records too. | `hugs` in `format/piece.l3` |
+| A one-line `if` that is the body of a definition, arm or test goes below and is broken; as a `let`'s value, a lambda's body or an argument it stays. | A body that is an `if` goes below; the others are `if`s inside expressions. | Break the `let`'s too. | `lined` |
+| Brackets stay where taking them away changes the syntax tree, even where the program would mean the same: `(f a) b`, `(x).y`. | The formatter reads no types or scopes, and what it writes is compared by tree. | Remove them, and compare after name resolution. | `format/exprs.l3` |
+| `x?` and `(…)?`, but `f x ?`. | Both were written; one had to be chosen. | Always a space. | `tried` |
+| A broken `or`-pattern has one alternative to a line, as a broken chain has one operator to a line: a long list of keywords becomes a tall one. | The same rule as for operators. | Keep the writer's lines. | `alternated` in `format/patterns.l3` |
+| Types are written on one line, patterns too but for lists, tuples and alternatives. A `type` of constructors keeps the choice, with a leading `\|` only when broken. | They were not among what may be broken. | | `format/types.l3`, `typeDecl` |
+| Tests stand together only when each is one line with no comment. | A test over several lines, or with a comment, reads as a definition. | Any neighbouring tests. | `spaced` in `format.l3` |
+| All `use` lines go to the top. A comment above a `use` moves with it; those above the first stay. | Definitions are not moved, `use` lines are sorted. | Sort each run of `use` lines where it is. | `arranged` |
+| Puns are left as written (`x` and `x = x`). | They are spelling, not layout. | Always the pun. | `field` |
+| The formatter is a stage of the seed, run by `p11 -fmt` and `-fmt-check`. It takes only what parses, and `format.go` refuses what does not parse to the same tree with the same comments. | One binary, no files to find at run time. | A program run on the standard input, which could not be checked by itself. | `format.go` |
+
+Not kept: the blank lines inside a file's header comment and between comments, and a `match` or `if` condition broken over lines is legal but reads poorly (the body is at the depth of the condition's second line), as the layout allows no deeper body.

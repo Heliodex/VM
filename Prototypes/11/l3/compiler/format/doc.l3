@@ -1,0 +1,127 @@
+; What is written: text, line breaks and brackets, and the making of lines from them. The layout is all decided before this; nothing here depends on how long a line is.
+use list
+use map
+use str
+
+pub(all) type Doc =
+	| Empty
+	; Text, and the line of the source it is from, or 0.
+	| Text Str Int
+	| Cat Doc Doc
+	; A new line, this many tabs further in than the base.
+	| Line Int
+	; What is inside has as its base the tabs of the line it starts on.
+	| Based Doc
+	; An opening bracket, what is inside, and the closing one, with the lines of the source they are from. Whether the closing one starts a line even if nothing inside does.
+	| Brackets Str Int Doc Str Int Bool
+
+; The lines made so far, the last first, and the one being made: its pieces, the last first, its tabs and its number, the last line of the source that it holds anything of, and whether it starts with a closing bracket. The comments not yet written, and for the line of an opening bracket that was closed on a later line, the line of the closing one.
+type Out = {
+	done : [Str],
+	line : [Str],
+	indent : Int,
+	number : Int,
+	source : Int,
+	closer : Bool,
+	comments : [(Int, Str)],
+	shut : Map Int Int,
+}
+
+pub cat : [Doc] -> Doc
+cat match
+	[] => Doc.Empty
+	[one] => one
+	one :: more => Doc.Cat one (cat more)
+
+pub text : Str -> Doc
+text s = Doc.Text s 0
+
+; The items with the separator between them.
+pub between : Doc -> [Doc] -> Doc
+between separator match
+	[] => Doc.Empty
+	[one] => one
+	one :: more => Doc.Cat one (Doc.Cat separator (between separator more))
+
+tabs : Int -> [Str] -> [Str]
+tabs n done = if n <= 0 then done else tabs (n - 1) ("\t" :: done)
+
+indented : Int -> Str -> Str
+indented n s = str.join "" (tabs n [s])
+
+; The comments from before the line of the source go above the line being made.
+commented : Int -> Int -> [(Int, Str)] -> [Str] -> ([(Int, Str)], [Str])
+commented before indent comments done =
+	match comments
+		(at, comment) :: more if at < before => commented before indent more (indented indent comment :: done)
+		_ => (comments, done)
+
+finished : Out -> Out
+finished out =
+	let inside = if out.closer then out.indent + 1 else out.indent
+	let (comments, above) = commented out.source inside out.comments out.done
+	let made = indented out.indent (str.join "" (list.reverse out.line))
+	{ out with
+		done = made :: above,
+		line = [],
+		comments = comments,
+	}
+
+newLine : Int -> Bool -> Out -> Out
+newLine indent closer out =
+	let ended = finished out
+	{ ended with
+		indent = indent,
+		number = ended.number + 1,
+		source = 0,
+		closer = closer,
+	}
+
+put : Str -> Int -> Out -> Out
+put s source out = { out with
+	line = s :: out.line,
+	source = if source > out.source then source else out.source,
+}
+
+walk : Doc -> Int -> Out -> Out
+walk doc base out =
+	match doc
+		Doc.Empty => out
+		Doc.Text s source => put s source out
+		Doc.Cat a b => walk b base (walk a base out)
+		Doc.Line more => newLine (base + more) False out
+		Doc.Based inner => walk inner out.indent out
+		Doc.Brackets open openSource inner close closeSource tall => bracket (open, openSource) inner (close, closeSource) tall out
+
+; Closing brackets are written together: where another bracket that opened on this one's line has just closed, this one closes there.
+bracket : (Str, Int) -> Doc -> (Str, Int) -> Bool -> Out -> Out
+bracket open inner close tall out =
+	let (opening, openSource) = open
+	let (closing, closeSource) = close
+	let opened = put opening openSource out
+	let filled = walk inner opened.indent opened
+	if filled.number == opened.number and not tall then
+		put closing closeSource filled
+	else
+		let placed = if map.get filled.shut opened.number == Some filled.number then filled else newLine opened.indent True filled
+		put closing closeSource ({ placed with
+			shut = map.put placed.shut opened.number placed.number,
+		})
+
+; The lines of a document, with the comments, each on the line above the first that holds something from after it. Those that nothing follows go above the last line.
+pub render : Doc -> [(Int, Str)] -> [Str]
+render doc comments =
+	let out = walk doc 0 (Out {
+		done = [],
+		line = [],
+		indent = 0,
+		number = 0,
+		source = 0,
+		closer = False,
+		comments = comments,
+		shut = map.empty,
+	})
+	let ended = finished ({ out with
+		source = 1000000000,
+	})
+	list.reverse ended.done

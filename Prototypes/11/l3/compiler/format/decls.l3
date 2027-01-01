@@ -1,0 +1,262 @@
+; Declarations. A file is cut into one piece for each, as the parser cuts it.
+use format/doc
+use format/exprs
+use format/patterns
+use format/piece
+use format/stream
+use format/types
+use format/words as w
+use list
+use token as tok
+
+; A declaration written out: what kind it is, what uses are sorted by, and the last line of the source it is from.
+pub(all) type Decl = {
+	isUse : Bool,
+	isTest : Bool,
+	key : Str,
+	doc : doc.Doc,
+	last : Int,
+}
+
+; The words cut at each new line in the first column. one is the declaration being read, the last word first.
+pub pieces : Int -> [w.Word] -> [[w.Word]] -> [w.Word] -> [[w.Word]]
+pieces depth one found match
+	[] => list.reverse found
+	t :: rest =>
+		match t.kind
+			tok.Kind.Eof =>
+				match one
+					[] => list.reverse found
+					_ => list.reverse (list.reverse one :: found)
+			tok.Kind.NL if depth == 0 => pieces 0 [] (list.reverse one :: found) rest
+			tok.Kind.In => pieces (depth + 1) (t :: one) found rest
+			tok.Kind.De => pieces (depth - 1) (t :: one) found rest
+			_ => pieces depth (t :: one) found rest
+
+flat : [w.Word] -> [w.Word]
+flat ts = list.filter (\t -> not (w.isLayout t)) ts
+
+lastLine : [w.Word] -> Int -> Int
+lastLine ts found =
+	match ts
+		[] => found
+		t :: rest => lastLine rest (if w.isLayout t then found else t.line)
+
+; The declarations of the pieces. A signature's definition is the piece after it.
+pub declarations : [[w.Word]] -> [Decl] -> [Decl]
+declarations found done =
+	match found
+		[] => list.reverse done
+		one :: more =>
+			let (vis, ts) = visibility one
+			match ts
+				w.Word { kind = tok.Kind.Name name, line } :: w.Word { kind = tok.Kind.Sym ":" } :: typed =>
+					match more
+						definition :: after =>
+							let made = signed vis name line (flat typed) definition
+							declarations after (made :: done)
+						[] => list.reverse done
+				_ => declarations more (declared vis ts :: done)
+
+; pub or pub(all), and what follows.
+visibility : [w.Word] -> (Str, [w.Word])
+visibility match
+	w.Word { kind = tok.Kind.Sym "pub" } :: w.Word { kind = tok.Kind.Sym "(" } :: _ :: _ :: more => ("pub(all) ", more)
+	w.Word { kind = tok.Kind.Sym "pub" } :: rest => ("pub ", rest)
+	ts => ("", ts)
+
+other : doc.Doc -> Int -> Decl
+other written last = Decl {
+	isUse = False,
+	isTest = False,
+	key = "",
+	doc = written,
+	last,
+}
+
+declared : Str -> [w.Word] -> Decl
+declared vis ts =
+	let line = w.lineOf ts
+	let last = lastLine ts 0
+	let rest = w.skip ts
+	match w.symbol ts
+		"use" => useDecl (flat rest) line last
+		"type" => other (typeDecl vis (flat rest) line) last
+		"alias" => other (aliasDecl vis (flat rest) line) last
+		"const" =>
+			match flat rest
+				name :: _ :: value :: _ => other (doc.Doc.Text `{vis}const {name.text} = {value.text}` line) last
+				_ => other doc.Doc.Empty last
+		_ =>
+			let made = testDecl rest line
+			Decl {
+				isUse = False,
+				isTest = True,
+				key = "",
+				doc = made,
+				last,
+			}
+
+useDecl : [w.Word] -> Int -> Int -> Decl
+useDecl ts line last =
+	let (path, rest) = pathParts (w.skip ts) (w.textOf ts)
+	let written =
+		match rest
+			_ :: w.Word { text } :: _ => `{path} as {text}`
+			_ => path
+	Decl {
+		isUse = True,
+		isTest = False,
+		key = written,
+		doc = doc.Doc.Text `use {written}` line,
+		last,
+	}
+
+pathParts : [w.Word] -> Str -> (Str, [w.Word])
+pathParts ts path =
+	if w.symbol ts == "/" then
+		let after = w.skip ts
+		pathParts (w.skip after) `{path}/{w.textOf after}`
+	else
+		(path, ts)
+
+; The parameters of a type or an alias, each after a space, and what follows the =.
+params : [w.Word] -> [doc.Doc] -> (doc.Doc, [w.Word])
+params ts found =
+	match ts
+		w.Word { kind = tok.Kind.Name name, line } :: more => params more (doc.Doc.Text ` {name}` line :: found)
+		_ => (doc.cat (list.reverse found), w.skip ts)
+
+head : Str -> Str -> [w.Word] -> Int -> (doc.Doc, [w.Word])
+head vis keyword ts line =
+	let (vars, rest) = params (w.skip ts) []
+	(doc.cat [doc.Doc.Text `{vis}{keyword} {w.textOf ts}` line, vars, doc.text " ="], rest)
+
+aliasDecl : Str -> [w.Word] -> Int -> doc.Doc
+aliasDecl vis ts line =
+	let (start, rest) = head vis "alias" ts line
+	let (t, _) = types.type_ rest
+	doc.cat [start, doc.text " ", t.doc]
+
+typeDecl : Str -> [w.Word] -> Int -> doc.Doc
+typeDecl vis ts line =
+	let (start, rest) = head vis "type" ts line
+	if w.symbol rest == "{" then
+		let (found, close, _) = stream.commas recordField "}" (w.skip rest) []
+		let broken =
+			match found
+				[] => w.lineOf rest != close
+				_ => True
+		doc.cat [start, doc.text " ", piece.items ("{", w.lineOf rest) found ("}", close) broken]
+	else
+		let first = if w.symbol rest == "|" then w.skip rest else rest
+		let found = constructors first []
+		let broken = piece.spread (stream.at (equalsLine ts) :: found)
+		if broken then
+			let written = list.map (\c -> doc.cat [doc.Doc.Line 1, doc.text "| ", c.doc]) found
+			doc.cat (start :: written)
+		else
+			doc.cat [start, doc.text " ", doc.between (doc.text " | ") (list.map (\c -> c.doc) found)]
+
+; The line of the = of a type's declaration.
+equalsLine : [w.Word] -> Int
+equalsLine ts =
+	if w.symbol ts == "=" then
+		w.lineOf ts
+	else
+		equalsLine (w.skip ts)
+
+constructors : [w.Word] -> [piece.Piece] -> [piece.Piece]
+constructors ts found =
+	let line = w.lineOf ts
+	let (args, rest) = types.arguments (w.skip ts) []
+	let written = doc.between (doc.text " ") (doc.Doc.Text (w.textOf ts) line :: list.map (\a -> (piece.fit piece.whole a).doc) args)
+	let one = piece.Piece {
+		doc = written,
+		level = piece.whole,
+		broken = False,
+		first = line,
+		last = line,
+		shape = piece.Shape.Plain,
+	}
+	let all = one :: found
+	if w.symbol rest == "|" then
+		constructors (w.skip rest) all
+	else
+		list.reverse all
+
+recordField : [w.Word] -> (piece.Piece, [w.Word])
+recordField ts =
+	let line = w.lineOf ts
+	let (t, rest) = types.type_ (w.skip (w.skip ts))
+	(piece.made (doc.cat [doc.Doc.Text `{w.textOf ts} : ` line, t.doc]) piece.whole line piece.Shape.Plain, rest)
+
+; The constraints before a signature's type, each Class a, and what follows the last .
+constraints : [w.Word] -> [Str] -> ([Str], [w.Word])
+constraints ts found =
+	match ts
+		w.Word { kind = tok.Kind.Upper (("Ord" | "Eq" | "Key") as class) } :: w.Word { kind = tok.Kind.Name var } :: w.Word { kind = tok.Kind.Sym (("." | ",") as after) } :: more =>
+			let all = `{class} {var}` :: found
+			if after == "," then
+				constraints more all
+			else
+				(list.reverse all, more)
+		_ => (list.reverse found, ts)
+
+; A signature and the definition below it.
+signed : Str -> Str -> Int -> [w.Word] -> [w.Word] -> Decl
+signed vis name line typed definition =
+	let (classes, rest) = constraints typed []
+	let (t, _) = types.type_ rest
+	let bounds =
+		match classes
+			[] => doc.Doc.Empty
+			_ => doc.cat [doc.between (doc.text ", ") (list.map doc.text classes), doc.text ". "]
+	let signature = doc.cat [doc.Doc.Text `{vis}{name} : ` line, bounds, t.doc]
+	let made = defined definition
+	other (doc.cat [signature, doc.Doc.Line 0, made]) (lastLine definition 0)
+
+parameters : [w.Word] -> [piece.Piece] -> ([piece.Piece], [w.Word])
+parameters ts found =
+	if w.symbol ts is "=" | "match" then
+		(list.reverse found, ts)
+	else
+		let (p, rest) = patterns.atom ts
+		parameters rest (p :: found)
+
+defined : [w.Word] -> doc.Doc
+defined ts =
+	let line = w.lineOf ts
+	let (found, rest) = parameters (w.skip ts) []
+	let names = doc.Doc.Text (w.textOf ts) line :: list.map (\p -> doc.cat [doc.text " ", (piece.fit piece.whole p).doc]) found
+	if w.symbol rest == "match" then
+		let (arms, _) = exprs.arms (w.skip (w.skip rest)) []
+		let all = exprs.matched (names ++ [doc.text " match"]) (stream.at line) line arms
+		all.doc
+	else
+		let (e, _) = exprs.body (w.skip rest)
+		let (written, _) = piece.below (w.lineOf rest) (w.lineOf (w.skip rest)) (w.noted (w.skip rest)) (piece.lined e)
+		doc.Doc.Based (doc.cat (names ++ [doc.text " =", written]))
+
+; The variables of a property.
+forVars : [w.Word] -> [doc.Doc] -> ([doc.Doc], [w.Word])
+forVars ts found =
+	let line = w.lineOf ts
+	let (t, rest) = types.type_ (w.skip (w.skip ts))
+	let all = doc.cat [doc.Doc.Text `{w.textOf ts} : ` line, t.doc] :: found
+	if w.symbol rest == "," then
+		forVars (w.skip rest) all
+	else
+		(list.reverse all, rest)
+
+testDecl : [w.Word] -> Int -> doc.Doc
+testDecl ts line =
+	if w.textOf ts == "for" then
+		let (vars, rest) = forVars (w.skip ts) []
+		let (e, _) = exprs.body rest
+		let lined = piece.lined e
+		doc.Doc.Based (doc.cat [doc.Doc.Text "test for " line, doc.between (doc.text ", ") vars, piece.under lined])
+	else
+		let (e, _) = exprs.body ts
+		let (written, _) = piece.below line (w.lineOf ts) (w.noted ts) (piece.lined e)
+		doc.Doc.Based (doc.cat [doc.Doc.Text "test" line, written])

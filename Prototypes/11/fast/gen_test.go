@@ -109,70 +109,6 @@ var (
 		"Natural",
 		"NonZero",
 	}
-	// The records of ast.l3 that are not the one value of a constructor, whose fields are read in the same way. The declarations that hold one record are among them.
-	l3Records = map[string]string{
-		"AliasDecl": "(i s [s] Syn i)",
-		"Arm": "(Pat [Expr] Expr i)",
-		"ConstDecl": "(i s i i)",
-		"Def": "(i s [(s s i)] Syn [Pat] Expr i)",
-		"TestDecl": "([(s Syn i)] Expr i)",
-		"TypeDecl": "(i s [s] TBody i)",
-	}
-	// The values of each constructor of the types of ast.l3, in order: i is an Int, s a Str, a name of a type, [x] a list and (x y) a tuple; o is an Option, which is carried as it is.
-	l3Syntax = map[string][]string{
-		"Decl": {"s s i", "TypeDecl", "AliasDecl", "Def", "TestDecl", "ConstDecl"},
-		"Expr": {
-			"i i",
-			"i i",
-			"s i",
-			"s i",
-			"s s i",
-			"s s i",
-			"[Expr] i",
-			"[Expr] i",
-			"Expr [Expr] i",
-			"s Expr Expr i",
-			"Expr i",
-			"Expr s i",
-			"s s [(s Expr i)] i",
-			"Expr [(s Expr i)] i",
-			"[Pat] Expr i",
-			"Pat Expr Expr i",
-			"Expr Expr Expr i",
-			"Expr [Arm] i",
-			"Expr Pat i",
-			"s i",
-			"Expr i",
-			"Expr Expr i",
-			"[Expr] i",
-			"[(s Expr i)] i",
-			"Expr s Expr s Expr i i",
-			"Expr Expr i",
-			"i",
-			"Expr i",
-			"Expr i",
-			"i",
-		},
-		"Pat": {
-			"i",
-			"s i",
-			"i i",
-			"i i",
-			"s i",
-			"[Pat] i",
-			"[Pat] i",
-			"Pat Pat i",
-			"s s [Pat] i",
-			"s s [(s Pat i)] i",
-			"[Pat] i",
-			"Pat s i",
-			"Pat i",
-			"s Pat i",
-			"Pat Pat i",
-		},
-		"Syn": {"s i", "s s [Syn] i", "Syn i", "[Syn] i", "Syn Syn i"},
-		"TBody": {"[(s [Syn] i)]", "[(s Syn i)]"},
-	}
 	// Pieces that the random texts are made of: what the tokenizer or the layout treats apart from other characters.
 	lexPieces = []string{
 		" ",
@@ -252,27 +188,6 @@ var (
 		"\x00",
 	}
 )
-
-// l3Fields splits a list of types at the spaces outside brackets.
-func l3Fields(s string) (out []string) {
-	var depth, start int
-
-	for i, r := range s + " " {
-		switch r {
-		case '(', '[':
-			depth++
-		case ')', ']':
-			depth--
-		case ' ':
-			if depth == 0 {
-				out = append(out, s[start:i])
-				start = i + 1
-			}
-		}
-	}
-
-	return out
-}
 
 func (g l3Generator) list(n int, f func() string) string {
 	items := make([]string, g.r.IntN(n)+1)
