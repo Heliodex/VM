@@ -665,3 +665,42 @@ Medians of five runs (`P11_BENCH=. go test -run 'Perf$' -v`, 4 cores with a load
   | closures, switch | 0.29, 0.33 → 0.22, 0.22 | 26 → 33 (50) |
 
   Through `p11`: the word counter on 2 MB 2.49 → 2.07 s and 153 → 196 MB; its tests 0.21 → 0.14 s and 26 → 28 MB; `-fmt-check` of two files 0.26 → 0.22 s and 29 → 37 MB. To reverse: `gcPercent` in `cmd/p11/main.go`.
+
+### Where it stands
+
+Before this work → after it, medians of 7 runs under `go test` (so without `p11`'s `GOGC=200`). The load was uneven between the two (7 and 2), so read differences under 15% as noise.
+
+| | time s | million allocations | peak MB |
+| --- | --- | --- | --- |
+| self-compile | 5.21 → 3.80 | 13.5 → 13.6 | 65 → 61 |
+| words | 1.10 → 0.74 | 2.65 | 39 → 40 |
+| json | 0.58 → 0.39 | 1.41 | 38 → 39 |
+| fib | 0.29 → 0.15 | 0 | 30 → 26 |
+| deep | 1.20 → 1.04 | 10.0 → 6.0 | 80 → 330 |
+| loop | 5.96 → 3.49 | 24.2 → 20.5 | 30 → 26 |
+| alloc | 1.06 → 0.71 | 4.56 | 30 → 26 |
+| maps | 0.91 → 0.63 | 3.75 → 3.64 | 30 → 26 |
+| bytes | 1.79 → 1.39 | 6.08 → 6.06 | 31 → 27 |
+| integers | 0.67 → 0.49 | 9.0 → 7.5 | 31 → 26 |
+| closures | 0.43 → 0.27 | 1.49 | 31 → 26 |
+| switch | 0.45 → 0.27 | 1.48 | 32 → 26 |
+
+`machine/` lost about 200 lines of its evaluator, and each form is now said once. The spec and the format of programs are unchanged, so no program, seed or tool changed with it. This settles "Where to go next, Simplicity 1" above, and replaces "Own stack (step 4)".
+
+A body too deeply nested for the count (about 8 million forms inside one another, at 1 GB) now ends with `host_limit` where the old loop ran it. The spec allows a resource limit, and nothing crashes.
+
+Dropped, as under 5% or not worth their code:
+
+| Tried | Measured |
+| --- | --- |
+| Blocks of 3 and 4 items as `*[3]Value` and `*[4]Value`, without a slice header | 8% fewer bytes in the self-compile, 19% in `alloc`, no change in time; a test of `fast` also failed with it, not looked into |
+| Comparing integer keys of a map without going through `compare` | about 3%, within noise |
+| Removing the shapes of calls with 1 to 3 arguments, for one general one | 6% to 20% slower (`loop`, `switch`, words, bytes), so they stay |
+
+Not tried, and what might be left:
+
+- **The collector** is still 15 to 25% of the self-compile, words and maps. Less allocation in the compiler itself, or `GOGC`, is what moves it.
+- **Integers past 255** are allocated (Go holds 0 to 255 without). A table of boxed small integers would not help the loops here, whose numbers are large; another representation of values would double the memory of every block.
+- **Calls** are a Go call of `invoke` and one of the body's function, with a few stores each. Much less would take generating code, not closures.
+- **Small functions put in place** when a program is loaded would remove calls, and change what `At` reports.
+- **More shapes** of forms with a slot as an operand: a few per cent each, and each is more code.
