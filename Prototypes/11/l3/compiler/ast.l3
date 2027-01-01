@@ -62,6 +62,10 @@ pub(all) type Expr =
 	| Deeper [(Str, Expr, Int)] Int
 	; a < b <= c, with each operator, < or <=, and where each is.
 	| Chain Expr Str Expr Str Expr Int Int
+	; if without else, only as the value of a Line: the condition, and the lines of its body, which end in End.
+	| When Expr Expr Int
+	; Where the body of an if without else ends, which has no value.
+	| End Int
 
 ; An arm of a match; guard holds none or one.
 pub(all) type Arm = { pattern : Pat, guard : [Expr], body : Expr, at : Int }

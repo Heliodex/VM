@@ -85,6 +85,11 @@ unseen (Mark { name } as mark) = `@{written mark} cannot be used here: what come
 pub placed : ast.Expr -> Bool -> Result ~ (Int, Str)
 placed e ending =
 	match e
+		; The lines of an if without else may mark where the if's own line could.
+		ast.Expr.Line (ast.Expr.When c lines _) body _ =>
+			placed c False ?
+			placed lines ending ?
+			placed body ending
 		ast.Expr.Let _ value body _ | ast.Expr.Line value body _ =>
 			valuePlaced value ending ?
 			placed body ending
@@ -148,6 +153,44 @@ parts match
 	ast.Expr.With base inits _ => base :: ast.values inits
 	ast.Expr.Deeper inits _ => ast.values inits
 	_ => []
+
+; The marks of the lines of the body of an if without else, and of the ifs in it.
+marksOf : [Mark] -> ast.Expr -> [Mark]
+marksOf found match
+	ast.Expr.Let _ value body _ => marksOf (marksIn found value) body
+	ast.Expr.Line (ast.Expr.When _ lines _) body _ => marksOf (marksOf found lines) body
+	ast.Expr.Line value body _ => marksOf (marksIn found value) body
+	_ => found
+
+marksIn : [Mark] -> ast.Expr -> [Mark]
+marksIn found value =
+	match of value
+		Some call => list.fold (\before mark -> mark :: before) found call.names
+		None => found
+
+; The names that the lines of the body of an if without else bind.
+bound : ast.Expr -> [Str]
+bound match
+	ast.Expr.Let pat _ body _ => list.map (\(name, _) -> name) (ast.binders pat) ++ bound body
+	ast.Expr.Line (ast.Expr.When _ lines _) body _ => bound lines ++ bound body
+	ast.Expr.Line _ body _ => bound body
+	_ => []
+
+; What an if without else binds again, whose body is these lines: the first mark of each local that they mark and do not bind themselves. As nothing is shadowed, such a local was bound before the if.
+pub carried : ast.Expr -> [Mark]
+carried lines =
+	let inside = bound lines
+	firstOfEach inside (list.reverse (marksOf [] lines))
+
+; The first mark of each local, in order, but of those seen.
+pub firstOfEach : [Str] -> [Mark] -> [Mark]
+firstOfEach seen match
+	[] => []
+	(Mark { name } as mark) :: more =>
+		if list.contains name seen then
+			firstOfEach seen more
+		else
+			mark :: firstOfEach (name :: seen) more
 
 ; Whether brackets round this have to stay in the syntax.
 pub kept : ast.Expr -> Bool

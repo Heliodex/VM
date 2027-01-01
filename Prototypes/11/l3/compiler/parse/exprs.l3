@@ -28,13 +28,19 @@ block ts =
 		tok.Tok { kind = tok.Kind.Sym "let", at } :: more => letting more at
 		_ => line ts
 
-; A let of a block, after the word, and the rest of the block.
-letting : [tok.Tok] -> Int -> stream.Parsed ast.Expr
-letting ts at =
+; The pattern and the value of a let, after the word.
+binding : [tok.Tok] -> Result (ast.Pat, ast.Expr, [tok.Tok]) Str
+binding ts =
 	let (p, afterPattern) = patterns.pattern ts ?
 	noMatch afterPattern ?
 	let afterEquals = stream.expect afterPattern "=" ?
 	let (value, rest) = body afterEquals ?
+	Ok (p, value, rest)
+
+; A let of a block, after the word, and the rest of the block.
+letting : [tok.Tok] -> Int -> stream.Parsed ast.Expr
+letting ts at =
+	let (p, value, rest) = binding ts ?
 	match rest
 		tok.Tok { kind = tok.Kind.NL } :: lines =>
 			let (following, left) = block lines ?
@@ -42,11 +48,31 @@ letting ts at =
 		tok.Tok { kind = tok.Kind.De } :: _ => stream.errorAt at "a block ends in an expression, not a let"
 		_ => stream.unexpected rest "a new line after the let"
 
-; A line of a block that is no let: the block's value, or a marked call or a check, which others follow.
+; A line of a block that is no let: the block's value, or a marked call, a check or an if without else, which others follow.
 line : [tok.Tok] -> stream.Parsed ast.Expr
 line ts =
 	let at = stream.position ts
-	let (e, rest) = expr ts ?
+	match ts
+		tok.Tok { kind = tok.Kind.Sym "if", at = ifAt } :: more =>
+			let (condition, afterCondition) = orExpr more ?
+			let afterThen = stream.expect afterCondition "then" ?
+			if elseless afterThen then
+				let (made, rest) = whenever afterThen condition ifAt ?
+				match rest
+					tok.Tok { kind = tok.Kind.NL } :: next if not (stream.isSymbol next "|") =>
+						let (following, left) = block next ?
+						Ok (ast.Expr.Line made following at, left)
+					_ => stream.errorAt ifAt "an if without else is not the last line of its block, which is the block's value"
+			else
+				let (e, rest) = branches afterThen condition ifAt ?
+				ended e at ts rest
+		_ =>
+			let (e, rest) = expr ts ?
+			ended e at ts rest
+
+; What follows a line that is the expression e. ts starts the line.
+ended : ast.Expr -> Int -> [tok.Tok] -> [tok.Tok] -> stream.Parsed ast.Expr
+ended e at ts rest =
 	match rest
 		tok.Tok { kind = tok.Kind.De } :: left =>
 			match marks.of e
@@ -61,6 +87,89 @@ line ts =
 			else
 				stream.errorAt (stream.position next) "a block is any number of lets and then one expression"
 		_ => stream.unexpected rest "the end of the line"
+
+; Whether what follows the then of a line's if is lines below, with no else after them.
+elseless : [tok.Tok] -> Bool
+elseless match
+	tok.Tok { kind = tok.Kind.In } :: more => not (elseAfter 1 more)
+	_ => False
+
+; Whether else follows the end of the block that is depth deep.
+elseAfter : Int -> [tok.Tok] -> Bool
+elseAfter depth match
+	tok.Tok { kind = tok.Kind.In } :: more => elseAfter (depth + 1) more
+	tok.Tok { kind = tok.Kind.De } :: more =>
+		if depth > 1 then
+			elseAfter (depth - 1) more
+		else
+			more is (tok.Tok { kind = tok.Kind.Sym "else" } :: _ | tok.Tok { kind = tok.Kind.NL } :: tok.Tok { kind = tok.Kind.Sym "else" } :: _)
+	_ :: more => elseAfter depth more
+	[] => False
+
+; The body of an if without else, after its then, and the if.
+whenever : [tok.Tok] -> ast.Expr -> Int -> stream.Parsed ast.Expr
+whenever ts condition at =
+	indented (stream.rest ts) at "the body of an if without else is indented by one tab" ?
+	let (lines, rest) = statements (stream.rest ts) at ?
+	if acts lines then
+		Ok (ast.Expr.When condition lines at, rest)
+	else
+		stream.errorAt at "an if without else is run for what it does: its body needs a line with @, or a check"
+
+; That the line that the tokens start is indented by one tab more than the one at at starts.
+indented : [tok.Tok] -> Int -> Str -> Result ~ Str
+indented ts at message =
+	let first = stream.position ts
+	if first % 100000 != at % 100000 + 1 then
+		stream.errorAt first message
+	else
+		Ok ~
+
+; Whether a line of the body of an if without else has a mark or is a check. One that is an if has its own.
+acts : ast.Expr -> Bool
+acts match
+	ast.Expr.Let _ value after _ => marks.of value is not None or acts after
+	ast.Expr.Line _ _ _ => True
+	_ => False
+
+noValue : Str
+noValue = "an if without else has no value: the lines of its body are lets, calls with @, checks and further ifs without else"
+
+; The lines of the body of an if without else, to the end of its block. at is where the if is.
+statements : [tok.Tok] -> Int -> stream.Parsed ast.Expr
+statements ts at =
+	match ts
+		tok.Tok { kind = tok.Kind.Sym "let", at = letAt } :: more =>
+			let (p, value, rest) = binding more ?
+			let (others, left) = onward rest at ?
+			Ok (ast.Expr.Let p value others letAt, left)
+		tok.Tok { kind = tok.Kind.Sym "if", at = ifAt } :: more =>
+			let (condition, afterCondition) = orExpr more ?
+			let afterThen = stream.expect afterCondition "then" ?
+			if elseless afterThen then
+				let (made, rest) = whenever afterThen condition ifAt ?
+				let (others, left) = onward rest at ?
+				Ok (ast.Expr.Line made others ifAt, left)
+			else
+				stream.errorAt ifAt noValue
+		_ =>
+			let start = stream.position ts
+			let (e, rest) = expr ts ?
+			if marks.of e is not None or e is ast.Expr.Try _ _ and asks (stream.position rest) ts then
+				let (others, left) = onward rest at ?
+				Ok (ast.Expr.Line e others start, left)
+			else if stream.isSymbol rest "else" then
+				stream.unexpected rest "the end of the line"
+			else
+				stream.errorAt start noValue
+
+; The lines that follow one of the body of an if without else.
+onward : [tok.Tok] -> Int -> stream.Parsed ast.Expr
+onward ts at =
+	match ts
+		tok.Tok { kind = tok.Kind.De } :: left => Ok (ast.Expr.End at, left)
+		tok.Tok { kind = tok.Kind.NL } :: next if not (stream.isSymbol next "|") => statements next at
+		_ => stream.unexpected ts "the end of the line"
 
 ; Whether the line that ends at the position end does so with ?, which makes a check of it.
 asks : Int -> [tok.Tok] -> Bool
@@ -91,7 +200,12 @@ conditional : [tok.Tok] -> Int -> stream.Parsed ast.Expr
 conditional ts at =
 	let (condition, afterCondition) = orExpr ts ?
 	let afterThen = stream.expect afterCondition "then" ?
-	let (yes, afterYes) = body afterThen ?
+	branches afterThen condition at
+
+; The branches of an if with an else, after its then.
+branches : [tok.Tok] -> ast.Expr -> Int -> stream.Parsed ast.Expr
+branches ts condition at =
+	let (yes, afterYes) = body ts ?
 	let atElse =
 		match afterYes
 			tok.Tok { kind = tok.Kind.NL } :: ((tok.Tok { kind = tok.Kind.Sym "else" } :: _) as fromElse) => fromElse

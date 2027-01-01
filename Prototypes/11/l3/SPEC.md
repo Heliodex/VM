@@ -358,7 +358,7 @@ Some 1 | Some 2                   ; error: write Some (1 | 2)
 
 ### An `if` without `else`
 
-**Not implemented yet.** A line of a block may be an `if` with no `else`, to update state or to leave early only when something holds:
+A line of a block may be an `if` with no `else`, to update state or to leave early only when something holds:
 
 ```
 if world.player.hunger > 12 then

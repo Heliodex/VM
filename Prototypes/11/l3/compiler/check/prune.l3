@@ -20,12 +20,13 @@ refs found match
 	ast.Expr.Bin _ a b _ | ast.Expr.Let _ a b _ | ast.Expr.Line a b _ => refs (refs found a) b
 	ast.Expr.Try inner _ | ast.Expr.Field inner _ _ | ast.Expr.Brackets inner _ => refs found inner
 	ast.Expr.Lam _ body _ => refs found body
+	ast.Expr.When c lines _ => refs (refs found c) lines
 	ast.Expr.Is value _ _ => refs found value
 	ast.Expr.Record _ _ inits _ | ast.Expr.Deeper inits _ => inside found inits
 	ast.Expr.With base inits _ => inside (refs found base) inits
 	ast.Expr.If c a b _ | ast.Expr.Chain c _ a _ b _ _ => refs (refs (refs found c) a) b
 	ast.Expr.Match value arms _ => list.fold (\sofar (ast.Arm { guard, body }) -> refs (list.fold refs sofar guard) body) (refs found value) arms
-	ast.Expr.Int _ _ | ast.Expr.Char _ _ | ast.Expr.Str _ _ | ast.Expr.Ctor _ _ _ | ast.Expr.At _ _ => found
+	ast.Expr.Int _ _ | ast.Expr.Char _ _ | ast.Expr.Str _ _ | ast.Expr.Ctor _ _ _ | ast.Expr.At _ _ | ast.Expr.End _ => found
 
 inside : [Ref] -> [(Str, ast.Expr, Int)] -> [Ref]
 inside found inits = list.fold (\sofar (_, value, _) -> refs sofar value) found inits

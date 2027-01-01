@@ -399,6 +399,17 @@ The new compiler was compared with the one before: it compiles the old compiler'
 | Each field on the way to a marked one counts as read, also for unused fields. | The call is given `w.a.b`, which reads both. | Count the last only. | `reading` |
 | The record's type must be known where the call is checked, as for reading the field. | As `.field`. | | |
 
+## An `if` without `else`
+
+`../l3/SPEC.md`, "An `if` without `else`". The parser takes a line that starts with `if` and has no `else` after the block below its `then`, and makes a `Line` of a new `When`, whose body ends in `End`. The checker checks it as an `if` that gives the locals that the body marks (`whenever` in `matching.l3`), and binds them again, so nothing after the checker is new.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| What the `if` binds again must be read after it, also where the body itself read the new value: `the new n that @n binds in this if is never used after it`. | The meaning given is `let n = if …`, whose `n` would be unused. | Count a read inside the body. | `walkWhen` in `references.l3` |
+| A `let` with `?` or one with neither is not "a mark or a check": a body needs a marked line or a check, though a marked `let` counts. | The spec names those two. | Count any `?`. | `acts` in `parse/exprs.l3` |
+| The body is indented by exactly one tab. | The spec says one tab. | Any depth. | `whenever` |
+| `if c then x` on one line, and an `else if` after a body of state lines, get the messages they got before. | An `if` with `else` is as before. | Say that one may leave out `else`. | `elseless` |
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:

@@ -6,6 +6,8 @@ use check/cover
 use check/env
 use check/inferred
 use list
+use map
+use marks
 use check/state
 use check/ty
 use check/unify
@@ -37,6 +39,53 @@ checking infer ctx st value body pos want =
 			let b = infer ctx @after body want ?
 			Ok (core.Core.Let id v b, after)
 		Err _ => env.errAt ctx pos `a line without let is a check, whose value is ~, and this one gives {state.render st vt False}: bind it with let`
+
+; The lines of the body of an if without else, with what they give where they end.
+given : ast.Expr -> ast.Expr -> ast.Expr
+given value match
+	ast.Expr.Let pat v body at => ast.Expr.Let pat v (given value body) at
+	ast.Expr.Line v body at => ast.Expr.Line v (given value body) at
+	ast.Expr.End _ => value
+	other => other
+
+; The one of these, or the tuple of them, or ~ of none, as an expression.
+together : [ast.Expr] -> Int -> ast.Expr
+together found at =
+	match found
+		[] => ast.Expr.Ctor "" "~" at
+		[one] => one
+		all => ast.Expr.Tuple all at
+
+; New variables for the locals that an if without else binds again, which have the types they had.
+renewed : env.Ctx -> state.St -> [marks.Mark] -> ([(Str, (Int, core.T))], [core.CPat], state.St)
+renewed ctx st match
+	[] => ([], [], st)
+	marks.Mark { name } :: more =>
+		match map.get ctx.locals name
+			Some (_, t) =>
+				let id = state.newId @st
+				let (found, pats) = renewed ctx @st more
+				((name, (id, t)) :: found, core.CPat.Bind id :: pats, st)
+			None => renewed ctx st more
+
+; if c then lines, with no else, and what follows it: it is checked as an if that gives the locals that its lines mark, new from the lines and as they were otherwise.
+pub whenever : inferred.Infer -> env.Ctx -> state.St -> (ast.Expr, ast.Expr, Int) -> ast.Expr -> core.T -> inferred.Inferred
+whenever infer ctx st written body want =
+	let (condition, lines, at) = written
+	let carried = list.filter (\(marks.Mark { name }) -> map.has ctx.locals name) (marks.carried lines)
+	let now = together (list.map (\(marks.Mark { name }) -> ast.Expr.Name name at) carried) at
+	let vt = state.fresh @st
+	let v = infer ctx @st (ast.Expr.If condition (given now lines) now at) vt ?
+	let (found, pats) = renewed ctx @st carried
+	let id = state.newId @st
+	let locals = list.fold (\scope (name, local) -> map.put scope name local) ctx.locals found
+	let b = infer ({ ctx with locals }) @st body want ?
+	let p =
+		match pats
+			[] => core.CPat.Any
+			[one] => one
+			all => core.CPat.Prod all
+	Ok (core.Core.Let id v (binding.unpack [p] [id] b), st)
 
 ; That a check is not written as a let that throws ~ away. A type that nothing gives is taken as ~, which a check can be.
 needsLet : env.Ctx -> state.St -> ast.Pat -> ast.Expr -> core.T -> Result ~ Str

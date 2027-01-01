@@ -157,6 +157,7 @@ infer ctx st e want =
 			match marks.of value
 				Some found => stating.stating infer ctx st (Some pat) found body want
 				None => matching.letting infer ctx st pat value body want
+		ast.Expr.Line (ast.Expr.When c lines at) body _ => matching.whenever infer ctx st (c, lines, at) body want
 		ast.Expr.Line value body pos =>
 			match marks.of value
 				Some found => stating.stating infer ctx st None found body want
@@ -170,5 +171,7 @@ infer ctx st e want =
 			let cy = infer ctx @st yes want ?
 			let cn = infer ctx @st no want ?
 			Ok (core.Core.If cc cy cn, st)
+		; The parser makes these only of a line's if, which is taken above.
+		ast.Expr.When _ _ pos | ast.Expr.End pos => env.errAt ctx pos "an if without else is a line of a block"
 		ast.Expr.Match value written pos => matching.matching infer ctx st value written pos want
 		ast.Expr.Is value pat pos => matching.testing infer ctx st value pat pos want

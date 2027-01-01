@@ -8,7 +8,6 @@ use check/inferred
 use list
 use map
 use marks
-use check/references
 use check/state
 use str
 use check/ty
@@ -207,7 +206,7 @@ stating infer ctx st left found body want =
 	if cover.irrefutable p then
 		let id = binding.holder p @st
 		let inside = binding.withNames ctx names
-		let (copies, bound) = againEach infer inside @st states (references.firstOfEach [] found.names) ?
+		let (copies, bound) = againEach infer inside @st states (marks.firstOfEach [] found.names) ?
 		let locals = list.fold (\scope (name, local) -> map.put scope name local) inside.locals bound
 		let b = infer ({ inside with locals }) @st body want ?
 		Ok (core.Core.Let id v (binding.unpack [p] [id] (bindAll copies b)), st)
