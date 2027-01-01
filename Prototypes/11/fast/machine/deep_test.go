@@ -156,6 +156,9 @@ func TestDeepProgram(t *testing.T) {
 		}
 
 		b = append(b, 1, byte(OpLocal), 0, 0)
+		// A run lets the stack grow, so it is made shallow again for each.
+		shallowStack(t)
+
 		p, err := DecodeProgram(b)
 
 		if c.name == "fall" {

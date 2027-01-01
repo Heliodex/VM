@@ -10,9 +10,11 @@ type (
 	// Def is a definition of a program's table. One with arity 1 or more is a function; one with arity 0 is a top-level value.
 	Def struct {
 		Index, Arity int
-		// body is given by SetBody, and slots is how long a frame of it grows: its arguments and the lets and lookups inside one another. It only sizes frames, so that a let does not copy its frame.
+		// body is given by SetBody, which makes the rest from it: code is the Go function that evaluates it (compile.go), slots how long its frame grows (its arguments and the lets and lookups inside one another), and deep and reach how much of the run's stack it may take (form.bytes).
 		body *Node
+		code thunk
 		slots int
+		deep, reach int64
 		// fn is the function with no arguments yet, made once so that `global` allocates nothing.
 		fn *Fn
 	}
@@ -36,20 +38,12 @@ type (
 	//	lookup:  Kids = m, k, found, missing
 	Node struct {
 		Op Op
-		// height is how tall the form is, or past maxHeight when Go's recursion may not evaluate it (check.go).
-		height uint8
-		// Lit is the constant of a lit, and of a make whose parts are all constants, the block it gives, which is made once.
+		// Lit is the constant of a lit.
 		Lit Value
 		Def *Def
 		Index, Prim int
 		Kids []*Node
 		Labels []int
-		// table is a switch's cases by their labels, when those are small and close. fall is what a fall evaluates instead, and fallSlots the slots there are there.
-		table []*Node
-		fall *Node
-		fallSlots int
-		// eval evaluates a simple node (quick.go).
-		eval thunk
 	}
 )
 

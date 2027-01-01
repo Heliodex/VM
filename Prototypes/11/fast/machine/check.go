@@ -6,20 +6,23 @@ import (
 	"slices"
 )
 
-// What is found out about a form before it runs, and what makes it no program. Both walks keep what is left in a slice, not on Go's stack, so a form of any depth can be checked.
+// What is found out about a body before it runs, and what makes it no program. The walk keeps what is left in a slice, not on Go's stack, so a body of any depth can be checked.
 
-const (
-	// maxHeight is the tallest node that is evaluated by Go's recursion.
-	maxHeight = 16
-	// A switch is looked up in a table when its largest label is below maxTable, and below tableSpread for each case, so that the table is not far larger than the switch.
-	maxTable = 1_024
-	tableSpread = 8
-)
-
-// checkWork is a node to be checked: where it is, and the default a fall there would take.
-type checkWork struct {
-	n, fall *Node
+// form is a node at one place in a body.
+type form struct {
+	n *Node
+	parts []*form
+	// fall is the default that a fall here would take, and fallSlots the slots there are there.
+	fall *form
 	slots, fallSlots int
+	// tail is whether the form is in tail position (../../SPEC.md section 4.2).
+	tail bool
+	// lit is the value of a form that is a constant, or nil.
+	lit Value
+	// run is the Go function of the form (compile.go).
+	run thunk
+	// height is how far Go's recursion goes to evaluate the form, and toCall how far of that to the furthest call that waits in it, or 0 when none does.
+	height, toCall int
 }
 
 // shape is how many parts a form has, or -1 for any number.
@@ -70,80 +73,76 @@ func shape(n *Node) (int, error) {
 	case OpLookup:
 		return 4, nil
 	case OpSwitch:
+		for i, label := range n.Labels {
+			if label < 0 || i > 0 && label <= n.Labels[i-1] {
+				return 0, errors.New("a switch's labels are whole numbers from 0 up, in increasing order")
+			}
+		}
+
 		return len(n.Labels) + 2, nil
 	}
 
 	return 0, fmt.Errorf("form %d does not exist", n.Op)
 }
 
-// prepare makes a switch's table.
-func prepare(n *Node) error {
-	for i, label := range n.Labels {
-		if label < 0 || i > 0 && label <= n.Labels[i-1] {
-			return errors.New("a switch's labels are whole numbers from 0 up, in increasing order")
-		}
-	}
-
-	n.table = nil
-
-	if last := len(n.Labels) - 1; last >= 0 && n.Labels[last] < min(maxTable, tableSpread*len(n.Labels)) {
-		n.table = make([]*Node, n.Labels[last]+1)
-
-		for i, label := range n.Labels {
-			n.table[label] = n.Kids[i+1]
-		}
-	}
-
-	return nil
-}
-
-// constant is the block that a make of these parts always gives, or nil when the parts are not all constants.
-func constant(parts []*Node) Value {
-	items := make([]Value, len(parts))
-
-	for i, p := range parts {
-		if p.Lit == nil {
-			return nil
-		}
-
-		items[i] = p.Lit
-	}
-
-	return BlockOf(items...)
-}
-
-// SetBody checks a form and gives it to the definition: each node has the parts its form has, each slot is one that is there (SPEC.md section 3.1), and each fall is at a fall point (3.3). It finds where each fall leads, which is known from the program: the default of the switch it is in, or of one further out when that default falls too. It marks the forms that may be evaluated by Go's recursion, and makes the blocks that are constants.
+// SetBody checks a body and gives it to the definition: each node has the parts its form has, each slot is one that is there (SPEC.md section 3.1), and each fall is at a fall point (3.3). It then makes the Go function that evaluates it.
 //
-// The definitions that the form names must have their arities by now.
+// The definitions that the body names must have their arities by now.
 func (d *Def) SetBody(body *Node) error {
 	order, slots, err := check(body, d.Arity)
 	if err != nil {
 		return err
 	}
 
-	mark(order)
+	// The forms are given each before its parts, and taken from the last, so that a form's parts, and the default it may fall to, are done before it is.
+	for _, f := range slices.Backward(order) {
+		f.measure()
+		f.compile()
+	}
 
-	d.body, d.slots = body, slots
+	root := order[0]
+	d.body, d.code, d.slots = body, root.run, slots
+	d.deep = callBytes + int64(root.toCall)*levelBytes + int64(slots)*valueBytes
+	d.reach = int64(root.height) * levelBytes
 
 	return nil
 }
 
-// check checks the form of a body that has arity slots at its start. It gives its nodes, each before its parts, and the most slots there are anywhere in it.
-func check(body *Node, arity int) (order []*Node, slots int, err error) {
-	var room [32]checkWork
+// measure finds how far Go's recursion goes in a form. A call in tail position returns before the function it calls runs (run.go), so it does not wait.
+func (f *form) measure() {
+	height, toCall := 0, 0
 
-	todo := append(room[:0], {
+	for _, p := range f.parts {
+		height, toCall = max(height, p.height), max(toCall, p.toCall)
+	}
+
+	if f.n.Op == OpFall {
+		height, toCall = f.fall.height, f.fall.toCall
+	}
+
+	f.height = height + 1
+
+	if toCall > 0 || f.n.Op == OpCall && !f.tail || f.n.Op == OpGlobal && f.n.Def.Arity == 0 {
+		f.toCall = toCall + 1
+	}
+}
+
+// check checks the body of a definition, which has arity slots at its start. It gives its forms, each before its parts and before the default it may fall to, and the most slots there are anywhere in it.
+func check(body *Node, arity int) (order []*form, slots int, err error) {
+	root := &form{
 		n: body,
 		slots: arity,
-	})
+		tail: true,
+	}
+	todo := []*form{root}
 	slots = arity
 
 	for len(todo) > 0 {
-		w := todo[len(todo)-1]
+		f := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
-		n := w.n
-		order = append(order, n)
-		slots = max(slots, w.slots)
+		n := f.n
+		order = append(order, f)
+		slots = max(slots, f.slots)
 
 		parts, err := shape(n)
 		if err != nil {
@@ -154,105 +153,67 @@ func check(body *Node, arity int) (order []*Node, slots int, err error) {
 			return nil, 0, fmt.Errorf("form %d has %d parts, not %d", n.Op, len(n.Kids), parts)
 		}
 
-		// Parts are pushed from the last, so that they are checked in order. push is a part that is not at a fall point, and last one that is at the same as n.
-		push := func(k *Node, slots int) {
-			todo = append(todo, {
+		f.parts = make([]*form, len(n.Kids))
+
+		for i, k := range n.Kids {
+			f.parts[i] = &form{
 				n: k,
-				slots: slots,
-			})
+				slots: f.slots,
+			}
 		}
-		last := func(k *Node, slots int) {
-			todo = append(todo, {
-				n: k,
-				slots: slots,
-				fall: w.fall,
-				fallSlots: w.fallSlots,
-			})
+
+		// last is a part that is at the same fall point and in the same position as f.
+		last := func(i int) *form {
+			p := f.parts[i]
+			p.fall, p.fallSlots, p.tail = f.fall, f.fallSlots, f.tail
+
+			return p
 		}
 
 		switch n.Op {
 		case OpLocal:
-			if n.Index < 0 || n.Index >= w.slots {
-				return nil, 0, fmt.Errorf("no slot %d where there are %d", n.Index, w.slots)
+			if n.Index < 0 || n.Index >= f.slots {
+				return nil, 0, fmt.Errorf("no slot %d where there are %d", n.Index, f.slots)
 			}
 		case OpFall:
-			if w.fall == nil {
+			if f.fall == nil {
 				return nil, 0, errors.New("a fall that is not at a fall point")
 			}
-
-			n.fall, n.fallSlots = w.fall, w.fallSlots
-		case OpSwitch:
-			if err := prepare(n); err != nil {
-				return nil, 0, err
-			}
-
-			// The cases fall to the default, or when that falls, to where it does.
-			other := n.Kids[len(n.Kids)-1]
-			target, at := other, w.slots
-
-			if other.Op == OpFall {
-				target, at = w.fall, w.fallSlots
-			}
-
-			for _, body := range slices.Backward(n.Kids[1 : len(n.Kids)-1]) {
-				todo = append(todo, {
-					n: body,
-					slots: w.slots,
-					fall: target,
-					fallSlots: at,
-				})
-			}
-			// The default first: when it may not fall, that is the mistake to report.
-			last(other, w.slots)
-			push(n.Kids[0], w.slots)
 		case OpIf:
-			last(n.Kids[2], w.slots)
-			last(n.Kids[1], w.slots)
-			push(n.Kids[0], w.slots)
+			last(1)
+			last(2)
 		case OpLet:
-			last(n.Kids[1], w.slots+1)
-			push(n.Kids[0], w.slots)
+			last(1).slots++
 		case OpLookup:
-			last(n.Kids[3], w.slots)
-			last(n.Kids[2], w.slots+1)
-			push(n.Kids[1], w.slots)
-			push(n.Kids[0], w.slots)
-		default:
-			for _, k := range slices.Backward(n.Kids) {
-				push(k, w.slots)
+			last(2).slots++
+			last(3)
+		case OpSwitch:
+			// The cases fall to the default, or when that falls, to where it does.
+			other := last(len(n.Kids) - 1)
+			target, at := other, f.slots
+
+			if other.n.Op == OpFall {
+				target, at = f.fall, f.fallSlots
 			}
+
+			for _, p := range f.parts[1 : len(n.Kids)-1] {
+				p.fall, p.fallSlots, p.tail = target, at, f.tail
+			}
+
+			// The default is taken first, so that it comes after the cases that fall to it.
+			todo = append(todo, other)
+
+			for _, p := range slices.Backward(f.parts[:len(n.Kids)-1]) {
+				todo = append(todo, p)
+			}
+
+			continue
+		}
+
+		for _, p := range slices.Backward(f.parts) {
+			todo = append(todo, p)
 		}
 	}
 
 	return order, slots, nil
-}
-
-// mark sets the height of each node, and makes the blocks that are constants. The nodes are given each before its parts, and taken from the last, so that a node's parts are done before it is.
-func mark(order []*Node) {
-	for _, n := range slices.Backward(order) {
-		height := 1
-
-		for _, k := range n.Kids {
-			height = max(height, int(k.height)+1)
-		}
-
-		switch {
-		// A fall goes to a part of the tree that is not under it, which Go's recursion does not follow.
-		case n.Op == OpCall || n.Op == OpFall || n.Op == OpGlobal && n.Def.Arity == 0:
-			height = maxHeight + 1
-		case n.Op == OpMake:
-			n.Lit = constant(n.Kids)
-		}
-
-		n.height = uint8(min(height, maxHeight+1))
-
-		if n.simple() {
-			n.eval = compile(n)
-		}
-	}
-}
-
-// simple is whether Go's recursion may evaluate the node: it calls nothing, computes no top-level value and is at most maxHeight tall.
-func (n *Node) simple() bool {
-	return n.height <= maxHeight
 }

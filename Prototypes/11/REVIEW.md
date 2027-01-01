@@ -617,3 +617,36 @@ Looked at and not tried:
 - **A higher `GOGC`.** The collector is 15 to 20% of the self-compile. It would trade memory for it.
 - **Parsing shared files once across the stages.** It would speed only the building of the seed.
 - **The text of a `Str` walk** still takes a slice at each character, as a slice is a new value of Go.
+
+## One evaluator
+
+The machine had two: Go functions made of the small forms, and a loop with its own stack for the rest (`eval.go`, `stack.go`), which said each form a second time. Now every form is a Go function (`machine/compile.go`) and a call is a Go call (`machine/run.go`). Nothing of the format or of what a program means changed.
+
+Medians of five runs (`P11_BENCH=. go test -run 'Perf$' -v`, 4 cores with a load of 3 to 6, so about ±10%). `peak` is the most memory of the process.
+
+| | time s, before → after | peak MB | |
+| --- | --- | --- | --- |
+| self-compile | 5.26 → 3.92 | 66 → 58 | |
+| words | 1.00 → 0.77 | 39 → 40 | |
+| json | 0.52 → 0.42 | 38 → 39 | |
+| fib | 0.31 → 0.15 | 33 → 26 | calls |
+| deep | 1.41 → 1.19 | **80 → 498** | recursion 200,000 deep |
+| loop | 5.48 → 4.30 | 33 → 26 | tail loops |
+| alloc | 0.95 → 0.74 | 33 → 26 | |
+| maps | 1.04 → 0.72 | 33 → 26 | |
+| bytes | 1.70 → 1.39 | 33 → 26 | |
+| integers | 0.64 → 0.61 | 33 → 26 | |
+| closures | 0.36 → 0.24 | 33 → 26 | |
+| switch | 0.44 → 0.38 | 33 → 26 | |
+
+**The costs, to be judged:**
+
+- **A level of recursion takes about 3 times the memory** (Go's frames: 420 to 700 bytes a level, where an entry of the old stack and its frame were about 170). So the usual 1 GB now holds about 1.6 million calls of a simple recursion, where it held about 6 million. `-stack-mb` raises it.
+- **Deep recursion has a higher peak**, as above. Go's stack is a power of two, is copied to grow, and counts towards when the heap is collected. A runaway recursion at the usual limit peaks at 1.68 GB of memory (1.53 GB before) and ends in the same 2 s.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| The stack is counted, not measured: 256 bytes for a call, 128 for each level of forms that waits in it, 16 for a slot. | Go does not say how much stack is in use. The counts are near what Go takes (`TestStackCounted`). | Count less, for deeper recursion within the same limit. | `callBytes`, `levelBytes` in `run.go` |
+| Go's maximum stack size is raised to 4 times the limit, for the whole process, and never lowered. | So that a count that is short of the truth cannot be a crash. | Leave it to the host. | `room` in `run.go` |
+| A call in tail position returns a mark to the call that waits for it, which goes on in the same frame. | One way for every tail call, whatever is called. | A jump for a call of itself; no gain looked for. | `invoke` in `run.go` |
+| The frames of a run are slices of chunks that are never copied. A frame is cleared when it is left. | No allocation for a call, and nothing kept alive. | A pool, as before. | `frame`, `drop` |

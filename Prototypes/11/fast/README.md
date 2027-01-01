@@ -18,7 +18,7 @@ The machine exports the values and how to make and read blocks and lists; a `Pro
 | `order.go` | keys, order and equality |
 | `prim.go` | the primitives |
 | `program.go`, `check.go` | definitions and forms, and what is checked and found out before a run |
-| `run.go`, `eval.go`, `quick.go`, `stack.go` | a run: the evaluator with its own stack, the Go functions that small forms are made into when a program is loaded, and the stacks |
+| `compile.go`, `run.go` | a run: the Go function that each form is made into when a program is loaded, and the calls, their frames and the count of the stack |
 | `number.go`, `encode.go`, `decode.go` | the binary format |
 
 ## Running
@@ -93,6 +93,7 @@ Run from this folder:
 | `P11_SAME_FULL=1 go test -run SameAs` | the comparison with Prototype 10 on every recorded case and many more generated programs |
 | `P11_STRPAT_FULL=1 go test -run StrPatternsRandom` | many more random matches on a `Str`, for some minutes |
 | `P11_MEASURE=1 go test -count=1 -run Measure -v` | time and allocations on the self-compile, words and json |
+| `P11_BENCH=. go test -count=1 -run 'Perf$' -v` | time, allocations and peak memory of each benchmark (`../l3/bench/`, the self-compile, words, json), each in its own process |
 
 Go keeps the results and runs a package again only when what it read has changed. `go.mod` is one folder up, so that `../l3/` is in the module and a change to a file there, or a file added or removed, counts. So may a change to any other file beside them, such as a document.
 
