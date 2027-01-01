@@ -26,18 +26,34 @@ uses ctx found match
 
 unit : env.Env -> ast.Unit -> Int -> Bool -> Result env.Env Str
 unit environment (ast.Unit { path, decls = ds }) file last =
-	let start = env.Ctx { env = environment, mod = path, file, uses = map.empty, locals = map.empty, rigid = map.empty, ret = ty.tInt, outer = map.empty, report = map.empty }
+	let start = env.Ctx {
+		env = environment,
+		mod = path,
+		file,
+		uses = map.empty,
+		locals = map.empty,
+		rigid = map.empty,
+		ret = ty.tInt,
+		outer = map.empty,
+		report = map.empty,
+	}
 	let prefixes = uses start map.empty ds ?
-	let declared = typedecls.declare { start with uses = prefixes } ds ?
+	let declared = typedecls.declare { start with
+		uses = prefixes,
+	} ds ?
 	let aliased = typedecls.aliases declared ds ?
 	let typed = typedecls.types aliased ds ?
 	let built = builtins.add typed.env path
-	let fixed = definitions.constants { typed with env = built } last ds ?
+	let fixed = definitions.constants { typed with
+		env = built,
+	} last ds ?
 	let signed = definitions.signatures fixed built.count last map.empty ds ?
 	let codes = definitions.definitions signed [] ds ?
 	let tests = properties.tests signed built.tests ds ?
 	let added = list.fold (\after (code, line) -> builtins.addCore after code line) signed.env codes
-	Ok ({ added with tests })
+	Ok ({ added with
+		tests,
+	})
 
 units : env.Env -> Int -> [ast.Unit] -> Result env.Env Str
 units environment file match
@@ -55,4 +71,9 @@ check all =
 	let props = list.reverse (list.map (\(_, prop) -> prop) environment.tests)
 	cycles.check files ?
 	unused.check files (list.map (\(code, _) -> code) environment.cores ++ codes) props ?
-	Ok (core.Checked { cores = list.reverse environment.cores, main = environment.main, tests = codes, props })
+	Ok (core.Checked {
+		cores = list.reverse environment.cores,
+		main = environment.main,
+		tests = codes,
+		props,
+	})

@@ -3,13 +3,24 @@ use list
 use token as tok
 
 ; What layout is read in: the file, then each open bracket, and each block a lambda opens inside a bracket. levels are the indentations open there, the innermost first; inside a bracket there are none, and layout is not read. waiting is from a lambda's \ to its ->.
-pub(all) type Frame = { levels : [Int], waiting : Bool }
+pub(all) type Frame = {
+	levels : [Int],
+	waiting : Bool,
+}
 
 ; The frames and the tokens so far, the last first.
-pub(all) type State = { frames : [Frame], done : [tok.Tok] }
+pub(all) type State = {
+	frames : [Frame],
+	done : [tok.Tok],
+}
 
 pub file : [Frame]
-file = [Frame { levels = [0], waiting = False }]
+file = [
+	Frame {
+		levels = [0],
+		waiting = False,
+	},
+]
 
 ; Whether there is anything inside the file's own frame.
 pub isNested : [Frame] -> Bool
@@ -39,7 +50,8 @@ continues match
 pub isBinary : Str -> Bool
 isBinary s =
 	(s is "*" | "/" | "%" | "+" | "-" | "::" | ":." | "++" | ".." | "=="
-		| "!=" | "<" | "<=" | ">" | ">=" | "|>" | "and" | "or" | "is")
+		| "!=" | "<" | "<=" | ">" | ">=" | "|>" | "and" | "or" | "is"
+	)
 
 ; The tokens that a line's start puts before its first token, which is kind, indented by indent tabs.
 lineStart : tok.Kind -> [Int] -> Int -> tok.Place -> [tok.Tok] -> Result ([Int], [tok.Tok]) Str
@@ -73,10 +85,15 @@ newLine kind state indent at =
 		frame :: more =>
 			; Inside a bracket the last level is that of the line with the ->.
 			if isNested state.frames and outermost frame.levels >= indent then
-				tok.error at "the lines of a lambda's body inside brackets are indented more than the line with its ->; a closing bracket ends it"
+				tok.error at "the lines of a lambda's body inside brackets are indented more than the line with its ->; a , or a closing bracket ends it"
 			else
 				let (levels, done) = lineStart kind frame.levels indent at state.done ?
-				Ok (State { frames = { frame with levels } :: more, done })
+				Ok (State {
+					frames = { frame with
+						levels,
+					} :: more,
+					done,
+				})
 		[] => Ok state
 
 ; The blocks of the levels end, all but the outermost.
@@ -85,20 +102,41 @@ ends at done match
 	_ :: (next :: outer) => ends at (tok.layout tok.Kind.De at :: done) (next :: outer)
 	_ => done
 
+; A , ends the blocks of a lambda's body inside brackets, and then the items of the bracket go on. Anywhere else it ends nothing.
+pub comma : State -> tok.Place -> Option State
+comma state at =
+	match state.frames
+		Frame { levels = (_ :: _) as levels } :: ((_ :: _) as more) => Some (State {
+			frames = more,
+			done = ends at state.done levels,
+		})
+		_ => None
+
 ; A closing bracket ends the blocks of the lambdas inside its bracket, and then the bracket.
 pub close : State -> tok.Place -> Result State Str
 close state at =
 	match state.frames
-		Frame { levels = [] } :: more => Ok (State { frames = more, done = state.done })
-		frame :: _ :: more => Ok (State { frames = more, done = ends at state.done frame.levels })
+		Frame { levels = [] } :: more => Ok (State {
+			frames = more,
+			done = state.done,
+		})
+		frame :: _ :: more => Ok (State {
+			frames = more,
+			done = ends at state.done frame.levels,
+		})
 		_ => tok.error at "a bracket closes that none opened"
 
 pub open : [Frame] -> [Frame]
-open frames = Frame { levels = [], waiting = False } :: frames
+open frames = Frame {
+	levels = [],
+	waiting = False,
+} :: frames
 
 pub setWaiting : Bool -> [Frame] -> [Frame]
 setWaiting waiting match
-	frame :: more => { frame with waiting } :: more
+	frame :: more => { frame with
+		waiting,
+	} :: more
 	[] => []
 
 ; The frames after a lambda's ->. One that ends its line inside a bracket opens a block, whose lines are indented more than that line.
@@ -106,9 +144,15 @@ pub arrow : [Frame] -> Bool -> Int -> [Frame]
 arrow frames endsLine indent =
 	match frames
 		Frame { waiting = True, levels } :: more =>
-			let done = Frame { levels, waiting = False } :: more
+			let done = Frame {
+				levels,
+				waiting = False,
+			} :: more
 			match levels
-				[] if endsLine => Frame { levels = [indent], waiting = False } :: done
+				[] if endsLine => Frame {
+					levels = [indent],
+					waiting = False,
+				} :: done
 				_ => done
 		_ => frames
 

@@ -18,10 +18,10 @@
 {"src":"f : [Int]\nf = ","out":"refused: a.l3: line 2, column 5: expected a value, but found the end of the declaration"}
 {"src":"f : Int -> Int\nf n =\n\tmatch n\n","out":"refused: a.l3: line 4, column 1: expected arms on the lines below, indented, but found the end of the block"}
 {"src":"pub fN : Int\nfN = 1\n","out":"accepted"}
-{"src":";\n;\n;\n;\n\npub(all) type Shape =\n\t| Circle Int\n\t| Rect Int Int\n\t| Named Str Shape\n\npub(all) type P a = { x : a, y : Int }\n\npub alias Items = [Int]\n\npub same : Eq a. a -> a -> Bool\nsame a b = a == b\n\npub pick : Bool -> a -> a -> a\npick c a b = if c then a else b\n\n","out":"accepted"}
+{"src":";\n;\n;\n;\n\npub(all) type Shape =\n\t| Circle Int\n\t| Rect Int Int\n\t| Named Str Shape\n\npub(all) type P a = {\n\tx : a,\n\ty : Int,\n}\n\npub alias Items = [Int]\n\npub same : Eq a. a -> a -> Bool\nsame a b = a == b\n\npub pick : Bool -> a -> a -> a\npick c a b = if c then a else b\n\n","out":"accepted"}
 {"src":"f : Int -> Bool\nf n = n is 1 as one\n","out":"refused: a.l3: line 2, column 17: the pattern after is binds no names: write _ in place of one, or compare with =="}
 {"src":"f : [Int] -> Bool\nf l = l is [] | h :: _\n","out":"refused: a.l3: line 2, column 12: every value matches the pattern after is, so it tests nothing: to compare with a value, use ==, and to name the value or its parts, use let, or write the value where a name is used"}
-{"src":"type P = { x : Int }\nf : P -> Bool\nf p = p is P { x }\n","out":"refused: a.l3: line 3, column 12: every value matches the pattern after is, so it tests nothing: to compare with a value, use ==, and to name the value or its parts, use let, or write the value where a name is used"}
+{"src":"type P = {\n\tx : Int,\n}\nf : P -> Bool\nf p = p is P { x }\n","out":"refused: a.l3: line 5, column 12: every value matches the pattern after is, so it tests nothing: to compare with a value, use ==, and to name the value or its parts, use let, or write the value where a name is used"}
 {"src":"f : (Int,Int)\nf = (1, 2)\n","out":"refused: a.l3: line 1, column 9: put a space or a new line after ,"}
 {"src":"f : Int -> Bool\nf n = n is 1 is True\n","out":"refused: a.l3: line 2, column 14: comparisons do not chain: use and, or brackets"}
 {"src":"f : Int -> Bool\nf n = n == 1 is True\n","out":"refused: a.l3: line 2, column 14: comparisons do not chain: use and, or brackets"}
@@ -47,14 +47,14 @@
 {"src":"type F = F (Int -> Int)\nf : F -> Bool\nf x = x == x\n","out":"refused: a.l3: line 3, column 9: Int -> Int cannot be compared: it holds a function"}
 {"src":"f : Option Int -> Int\nf o =\n\tlet Some x = o\n\tx\n","out":"refused: a.l3: line 3, column 6: a let takes a pattern that every value matches: use match for one that may not"}
 {"src":"f : Int\nf =\n\tlet g x = x\n\t1\n","out":"refused: a.l3: line 3, column 8: expected =, but found x"}
-{"src":"f : [Int]\nf = list.map (\\x ->\nx) []\n","out":"refused: a.l3: line 3, column 1: the lines of a lambda's body inside brackets are indented more than the line with its ->; a closing bracket ends it"}
-{"src":"f : Int\nf =\n\tg (\\x ->\n\t\tx\n\t1)\n","out":"refused: a.l3: line 5, column 2: the lines of a lambda's body inside brackets are indented more than the line with its ->; a closing bracket ends it"}
-{"src":"f : Int\nf =\n\t(\\x ->\n\t\tx, 1)\n","out":"refused: a.l3: line 4, column 4: expected the end of the line, but found ,"}
-{"src":"f : Int\nf = (\\x ->\n  x)\n","out":"refused: a.l3: line 3, column 1: a line is indented with tabs, not spaces"}
-{"src":"f : Int\nf = (match 1\n\t_ => 1)\n","out":"refused: a.l3: line 3, column 4: expected arms on the lines below, indented, but found =>"}
-{"src":"pub(all) type Pair a = Pair a a\n\npub(all) type Point = { x : Int, y : Int }\n\npub type Counter = Counter Int\n\npub(all) type Hidden = Hidden\n\npub start : Counter\nstart = Counter.Counter 0\n\npub bump : Counter -> Counter\nbump (Counter.Counter n) = Counter.Counter (n + 1)\n\npub read : Counter -> Int\nread (Counter.Counter n) = n\n\npub swap : Pair a -> Pair a\nswap (Pair.Pair a b) = Pair.Pair b a\n\npub max : Ord a. a -> a -> a\nmax a b = if a < b then b else a\n\npub alias Both = Pair Int\n\npub secret : Int\nsecret = 1\n","out":"accepted"}
+{"src":"f : [Int]\nf = list.map (\\x ->\nx\n) []\n","out":"refused: a.l3: line 3, column 1: the lines of a lambda's body inside brackets are indented more than the line with its ->; a , or a closing bracket ends it"}
+{"src":"f : Int\nf =\n\tg (\\x ->\n\t\tx\n\t1\n\t)\n","out":"refused: a.l3: line 5, column 2: the lines of a lambda's body inside brackets are indented more than the line with its ->; a , or a closing bracket ends it"}
+{"src":"f : Int\nf =\n\t(\n\t\t\\x ->\n\t\t\tx,\n\t\t1,\n\t)\n","out":"refused: a.l3: line 3, column 2: expected Int, but this is (_, _)"}
+{"src":"f : Int\nf = (\\x ->\n  x\n)\n","out":"refused: a.l3: line 3, column 1: a line is indented with tabs, not spaces"}
+{"src":"f : Int\nf = (match 1\n\t_ => 1\n)\n","out":"refused: a.l3: line 3, column 4: expected arms on the lines below, indented, but found =>"}
+{"src":"pub(all) type Pair a = Pair a a\n\npub(all) type Point = {\n\tx : Int,\n\ty : Int,\n}\n\npub type Counter = Counter Int\n\npub(all) type Hidden = Hidden\n\npub start : Counter\nstart = Counter.Counter 0\n\npub bump : Counter -> Counter\nbump (Counter.Counter n) = Counter.Counter (n + 1)\n\npub read : Counter -> Int\nread (Counter.Counter n) = n\n\npub swap : Pair a -> Pair a\nswap (Pair.Pair a b) = Pair.Pair b a\n\npub max : Ord a. a -> a -> a\nmax a b = if a < b then b else a\n\npub alias Both = Pair Int\n\npub secret : Int\nsecret = 1\n","out":"accepted"}
 {"src":"test False\n","out":"accepted\ntest line 1: False"}
-{"src":"use deep/shapes as sh\n;\nuse list\n\np : sh.Point\np = sh.Point { x = 1, y = 2 }\n\nboth : sh.Both\nboth = sh.Pair.Pair 1 2\n\nfirst : sh.Point -> Int\nfirst match\n\tsh.Point { x } => x\n\ntest sh.swap both == sh.Pair.Pair 2 1\ntest first p + p.y == 3\ntest sh.read (sh.bump sh.start) == 1\ntest sh.bump sh.start != sh.start\ntest sh.max \"a\" \"b\" == \"b\" and sh.max 2 1 == 2\ntest (list.map sh.swap [both] |> list.length) == 1\n\nout : Str -> Str\nout text = text\n\nuse io\npub main : Str -> io.Step\nmain _ = io.filter out\n","out":"accepted\ntest line 15: pass\ntest line 16: pass\ntest line 17: pass\ntest line 18: pass\ntest line 19: pass\ntest line 20: pass\nmain: \"\", failed false"}
+{"src":"use deep/shapes as sh\n;\nuse list\n\np : sh.Point\np = sh.Point {\n\tx = 1,\n\ty = 2,\n}\n\nboth : sh.Both\nboth = sh.Pair.Pair 1 2\n\nfirst : sh.Point -> Int\nfirst match\n\tsh.Point { x } => x\n\ntest sh.swap both == sh.Pair.Pair 2 1\ntest first p + p.y == 3\ntest sh.read (sh.bump sh.start) == 1\ntest sh.bump sh.start != sh.start\ntest sh.max \"a\" \"b\" == \"b\" and sh.max 2 1 == 2\ntest (list.map sh.swap [both] |> list.length) == 1\n\nout : Str -> Str\nout text = text\n\nuse io\npub main : Str -> io.Step\nmain _ = io.filter out\n","out":"accepted\ntest line 18: pass\ntest line 19: pass\ntest line 20: pass\ntest line 21: pass\ntest line 22: pass\ntest line 23: pass\nmain: \"\", failed false"}
 {"src":"out : Str -> Str\nout t = t\n\nuse io\npub main : Str -> io.Step\nmain _ = io.filter out\n","out":"accepted\nmain: \"\", failed false"}
 {"src":"use deep/shapes\nf : shapes.Counter -> Int\nf (shapes.Counter.Counter n) = n\n","out":"refused: a.l3: line 3, column 4: shapes.Counter.Counter belongs to a type that is not pub(all)"}
 {"src":"use deep/shapes\nf : shapes.Hidden -> Int\nf x = 1\n","out":"refused: a.l3: line 2, column 5: shapes.Hidden is not pub"}
@@ -71,7 +71,7 @@
 {"src":"f : Option Int -> Int\nf match\n\t(Some _) as s => 0\n","out":"refused: a.l3: line 2, column 3: match does not cover None"}
 {"src":"f : Option Int -> Int\nf o =\n\tlet (Some x) as s = o\n\tx\n","out":"refused: a.l3: line 3, column 18: a let takes a pattern that every value matches: use match for one that may not"}
 {"src":"f : Option Int -> Bool\nf o = o is Some x\n","out":"refused: a.l3: line 2, column 17: the pattern after is binds no names: write _ in place of x, or compare with =="}
-{"src":";\n\npub(all) type Pair a = Pair a a\n\npub(all) type Point = { x : Int, y : Int }\n\npub type Counter = Counter Int\n\npub(all) type Box a = { item : a }\n\npub(all) type Hidden = Hidden\n\npub(all) type Tree a =\n\t| Leaf\n\t| Node (Tree a) a (Tree a)\n\npub alias Both = Pair Int\n\npub start : Counter\nstart = Counter.Counter 0\n\npub bump : Counter -> Counter\nbump (Counter.Counter n) = Counter.Counter (n + 1)\n\npub read : Counter -> Int\nread (Counter.Counter n) = n\n\npub swap : Pair a -> Pair a\nswap (Pair.Pair a b) = Pair.Pair b a\n\npub max : Ord a. a -> a -> a\nmax a b = if a < b then b else a\n\npub boxed : a -> Box a\nboxed item = Box { item }\n\npub secret : Int\nsecret = 1\n","out":"accepted"}
+{"src":";\n\npub(all) type Pair a = Pair a a\n\npub(all) type Point = {\n\tx : Int,\n\ty : Int,\n}\n\npub type Counter = Counter Int\n\npub(all) type Box a = {\n\titem : a,\n}\n\npub(all) type Hidden = Hidden\n\npub(all) type Tree a =\n\t| Leaf\n\t| Node (Tree a) a (Tree a)\n\npub alias Both = Pair Int\n\npub start : Counter\nstart = Counter.Counter 0\n\npub bump : Counter -> Counter\nbump (Counter.Counter n) = Counter.Counter (n + 1)\n\npub read : Counter -> Int\nread (Counter.Counter n) = n\n\npub swap : Pair a -> Pair a\nswap (Pair.Pair a b) = Pair.Pair b a\n\npub max : Ord a. a -> a -> a\nmax a b = if a < b then b else a\n\npub boxed : a -> Box a\nboxed item = Box {\n\titem,\n}\n\npub secret : Int\nsecret = 1\n","out":"accepted"}
 {"src":"f : Str\nf = \"","out":"refused: a.l3: line 2, column 5: a string or character is never closed"}
 {"src":"use a/b as c\npub(all) type T = { x : Int } | A [a]\nf : Ord a. a -> a\nf x = if x then match x\n\t_ | 1 :: \"s\" => -x?\n\t\\y -> { y with z = m.C.d }\n\ttest for fuel 3 let and or . .. ++ :: < == |> ( ) ] }\n","out":"refused: a.l3: line 7, column 52: a bracket closes that none opened"}
 {"src":"pub f : Int\nf = 1\n","out":"accepted"}
@@ -93,7 +93,7 @@
 {"src":"test n +1 == 8","out":"refused: a.l3: line 1, column 8: put a space on both sides of +"}
 {"src":"test (n)*(n) == 49","out":"refused: a.l3: line 1, column 9: put a space on both sides of *"}
 {"src":"test [n]++ [] == [n]","out":"refused: a.l3: line 1, column 9: put a space on both sides of ++"}
-{"src":"pub(all) type P = { x : Int }\npub f : Int -> Int\nf m = m + 10\npub r : P\nr = P { x = 3 }\npub n : Int\nn = 7\n","out":"accepted"}
+{"src":"pub(all) type P = {\n\tx : Int,\n}\npub f : Int -> Int\nf m = m + 10\npub r : P\nr = P {\n\tx = 3,\n}\npub n : Int\nn = 7\n","out":"accepted"}
 {"src":"test \"a\"..\"b\" == \"ab\"","out":"refused: a.l3: line 1, column 9: put a space on both sides of .."}
 {"src":"test 1..2","out":"refused: a.l3: line 1, column 7: put a space on both sides of .."}
 {"src":"test n ==7","out":"refused: a.l3: line 1, column 8: put a space on both sides of =="}
@@ -103,7 +103,7 @@
 {"src":"test -n? == 0","out":"refused: a.l3: line 1, column 8: - binds before ?: write -(x?)"}
 {"src":"test f -n == 3","out":"refused: a.l3: line 1, column 6: f is not defined"}
 {"src":"test -r.x == -3","out":"refused: a.l3: line 1, column 7: r is not defined"}
-{"src":"use list\nuse str\nuse other\ntype Tree = Leaf | Node Tree Int Tree\ntype P = { name : Str, n : Int }\nalias Pair a = (a, a)\ntype Nest a = Stop a | Deeper (Nest [a])\ntype Rose = Rose [Rose]\n\nsize : Tree -> Int\nsize match\n\tTree.Leaf => 0\n\tTree.Node l _ r => size l + 1 + size r\n\ndown : Int -> Bool\ndown n = if n == 0 then True else down (n - 1)\n\nloop : Int\nloop = loop + 1\n\n","out":"refused: a.l3: cannot find other.l3"}
+{"src":"use list\nuse str\nuse other\ntype Tree = Leaf | Node Tree Int Tree\ntype P = {\n\tname : Str,\n\tn : Int,\n}\nalias Pair a = (a, a)\ntype Nest a = Stop a | Deeper (Nest [a])\ntype Rose = Rose [Rose]\n\nsize : Tree -> Int\nsize match\n\tTree.Leaf => 0\n\tTree.Node l _ r => size l + 1 + size r\n\ndown : Int -> Bool\ndown n = if n == 0 then True else down (n - 1)\n\nloop : Int\nloop = loop + 1\n\n","out":"refused: a.l3: cannot find other.l3"}
 {"src":"test for xs : [Int]\n\tlist.reverse (list.reverse xs) == xs","out":"refused: a.l3: line 2, column 2: list is not defined: add use list, a file of the library"}
 {"src":"test for xs : [Int], n : Int\n\tlist.take n xs ++ list.drop n xs == xs","out":"refused: a.l3: line 2, column 2: list is not defined: add use list, a file of the library"}
 {"src":"test for n : Int\n\tn < 1000000000000000000000000","out":"accepted\ntest line 1: False for n = 1000000000000000000000000"}
@@ -139,10 +139,10 @@
 {"src":"test for x : Int (x > 0)","out":"refused: a.l3: line 1, column 18: the body of a property goes on the line below its variables, indented"}
 {"src":"test for c : other.Color c != other.Red","out":"refused: a.l3: line 1, column 26: a property's types cannot hold a type variable; if the body starts here, put it on the line below, indented"}
 {"src":"type Tree = Leaf | Node Tree Int Tree\ntest for t : (Tree), m : Map Int Str\n\t((m == m) and t == Tree.Leaf)\ntest for n : Int\n\tn == n\n","out":"accepted\ntest line 2: False for t = Tree.Node Tree.Leaf 0 Tree.Leaf, m = {}\ntest line 4: pass"}
-{"src":"test (\\y -> { p with x = 3, y }) 9 == P { x = 3, y = 9 }","out":"refused: a.l3: line 1, column 15: p is not defined"}
-{"src":"test P { x, z } == p","out":"refused: a.l3: line 1, column 6: P is not a type"}
-{"src":"type Q = { z : Int }\nq : Q\nq = Q { z }","out":"refused: a.l3: line 3, column 9: z is not defined"}
-{"src":"pub(all) type Point = { x : Int, y : Int }\n","out":"accepted"}
-{"src":"use other\ntype P = { x : Int, y : Int }\nx : Int\nx = 1\ny : Int\ny = 2\np : P\np = P { x, y }\n","out":"refused: a.l3: cannot find other.l3"}
-{"src":"test p == P { x = 1, y = 2 }","out":"refused: a.l3: line 1, column 6: p is not defined"}
+{"src":"test (\\y -> { p with\n\tx = 3,\n\ty,\n}) 9 == P {\n\tx = 3,\n\ty = 9,\n}","out":"refused: a.l3: line 1, column 15: p is not defined"}
+{"src":"test P {\n\tx,\n\tz,\n} == p","out":"refused: a.l3: line 1, column 6: P is not a type"}
+{"src":"type Q = {\n\tz : Int,\n}\nq : Q\nq = Q {\n\tz,\n}","out":"refused: a.l3: line 6, column 2: z is not defined"}
+{"src":"pub(all) type Point = {\n\tx : Int,\n\ty : Int,\n}\n","out":"accepted"}
+{"src":"use other\ntype P = {\n\tx : Int,\n\ty : Int,\n}\nx : Int\nx = 1\ny : Int\ny = 2\np : P\np = P {\n\tx,\n\ty,\n}\n","out":"refused: a.l3: cannot find other.l3"}
+{"src":"test p == P {\n\tx = 1,\n\ty = 2,\n}","out":"refused: a.l3: line 1, column 6: p is not defined"}
 {"src":"f n o =\n\tlet g = \\m ->\n\t\tmatch same o ?\n\t\t\t0 => Some 0\n\t\t\tx => if m == 0 then Some x else f (m - 1) (Some x)\n\tg n\n\nsame : Option Int -> Option Int\nsame o = o\n","out":"refused: a.l3: line 1, column 1: f has no signature directly above it"}

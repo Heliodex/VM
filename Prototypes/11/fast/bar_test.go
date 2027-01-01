@@ -23,7 +23,8 @@ func TestOrPatternLines(t *testing.T) {
 		_ =>
 			match (Some t)
 				Some (T.A
-					| T.B)
+					| T.B
+				)
 				| None => 2
 				_ => 3
 
@@ -32,7 +33,8 @@ test (\t ->
 	match t
 		T.A
 		| T.B => True
-		_ => False) T.B
+		_ => False
+) T.B
 `)
 
 	for i, g := range got {

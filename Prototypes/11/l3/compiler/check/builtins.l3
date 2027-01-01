@@ -6,12 +6,22 @@ use check/ty
 
 ; A new top-level value with this code and line.
 pub addCore : env.Env -> core.Core -> Int -> env.Env
-addCore environment code line = { environment with count = environment.count + 1, cores = (code, line) :: environment.cores }
+addCore environment code line = { environment with
+	count = environment.count + 1,
+	cores = (code, line) :: environment.cores,
+}
 
 global : env.Env -> Str -> [(Str, Str)] -> core.T -> Int -> core.Core -> env.Env
 global environment k classes t vis code =
-	let value = env.GVal { number = environment.count, classes, type_ = t, vis }
-	addCore { environment with values = map.put environment.values k value } code 0
+	let value = env.GVal {
+		number = environment.count,
+		classes,
+		type_ = t,
+		vis,
+	}
+	addCore { environment with
+		values = map.put environment.values k value,
+	} code 0
 
 lambda : [Int] -> core.Core -> core.Core
 lambda ids body = core.Core.Lam ids body 0

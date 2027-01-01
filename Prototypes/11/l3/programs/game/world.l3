@@ -12,7 +12,10 @@ pub const tidePeriod = 8
 pub const beaconWood = 4
 
 ; row first, so that keys sort in reading order
-pub(all) type Pos = { y : Int, x : Int }
+pub(all) type Pos = {
+	y : Int,
+	x : Int,
+}
 
 pub(all) type Tile = | Sea | Sand | Grass | Rock | Stall
 
@@ -26,14 +29,16 @@ pub(all) type Creature = {
 	at : Pos,
 	hp : Natural,
 	carrying : Option Item,
-	friend : Bool }
+	friend : Bool,
+}
 
 pub(all) type Player = {
 	at : Pos,
 	hp : Natural,
 	hunger : Natural,
 	coins : Natural,
-	bag : Map Item Positive }
+	bag : Map Item Positive,
+}
 
 pub(all) type World = {
 	turn : Natural,
@@ -42,7 +47,8 @@ pub(all) type World = {
 	creatures : [Creature],
 	ground : Map Pos [Item],
 	beacon : Bool,
-	log : [Str] }
+	log : [Str],
+}
 
 ; The map as drawn: ~ sea, . sand, " grass, ^ rock, $ stall.
 chart : [Str]
@@ -54,7 +60,8 @@ chart = [
 	"~.\"\"\"\"\"\"\"..~",
 	"~~..\"\"^\"..~~",
 	"~~~...\"..~~~",
-	"~~~~~~~~~~~~"]
+	"~~~~~~~~~~~~",
+]
 
 tileOf : Int -> Tile
 tileOf c =
@@ -134,7 +141,8 @@ test for items : [Int]
 	let bag = list.fold (\b i -> add (itemOf i) b) map.empty items
 	list.fold (\total e ->
 		let (_, n) = e
-		total + int.value n) 0 (map.entries bag) == list.length items
+		total + int.value n
+	) 0 (map.entries bag) == list.length items
 
 test for items : [Int], i : Int
 	let bag = list.fold (\b j -> add (itemOf j) b) map.empty items
@@ -149,13 +157,17 @@ itemOf i =
 		_ => Item.Rope
 
 pub say : Str -> World -> World
-say line world = { world with log = line :: world.log }
+say line world = { world with
+	log = line :: world.log,
+}
 
 pub pile : World -> Pos -> [Item]
 pile world p = option.or_else [] (map.get world.ground p)
 
 pub setPile : Pos -> [Item] -> World -> World
-setPile p items world = { world with ground = map.put world.ground p items }
+setPile p items world = { world with
+	ground = map.put world.ground p items,
+}
 
 pub near : Pos -> Pos -> Bool
 near a b = int.abs (a.x - b.x) + int.abs (a.y - b.y) <= 1
@@ -165,7 +177,15 @@ pub(all) type Dir = | North | South | East | West
 pub step : Dir -> Pos -> Pos
 step dir p =
 	match dir
-		Dir.North => { p with y = p.y - 1 }
-		Dir.South => { p with y = p.y + 1 }
-		Dir.East => { p with x = p.x + 1 }
-		Dir.West => { p with x = p.x - 1 }
+		Dir.North => { p with
+			y = p.y - 1,
+		}
+		Dir.South => { p with
+			y = p.y + 1,
+		}
+		Dir.East => { p with
+			x = p.x + 1,
+		}
+		Dir.West => { p with
+			x = p.x - 1,
+		}

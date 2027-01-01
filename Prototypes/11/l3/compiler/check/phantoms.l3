@@ -5,13 +5,28 @@ use map
 use str
 
 ; A type or an alias of the file: where it is, its parameters and the types written in it.
-type Shape = { name : Str, at : Int, vars : [Str], parts : [ast.Syn] }
+type Shape = {
+	name : Str,
+	at : Int,
+	vars : [Str],
+	parts : [ast.Syn],
+}
 
 shapes : [ast.Decl] -> [Shape]
 shapes match
 	[] => []
-	ast.Decl.Type (ast.TypeDecl { name, vars, body, at }) :: more => Shape { name, at, vars, parts = ast.written body } :: shapes more
-	ast.Decl.Alias (ast.AliasDecl { name, vars, type_, at }) :: more => Shape { name, at, vars, parts = [type_] } :: shapes more
+	ast.Decl.Type (ast.TypeDecl { name, vars, body, at }) :: more => Shape {
+		name,
+		at,
+		vars,
+		parts = ast.written body,
+	} :: shapes more
+	ast.Decl.Alias (ast.AliasDecl { name, vars, type_, at }) :: more => Shape {
+		name,
+		at,
+		vars,
+		parts = [type_],
+	} :: shapes more
 	_ :: more => shapes more
 
 ; A parameter of a type of the file, by its place.
@@ -52,7 +67,8 @@ heldIn : [Shape] -> Map Str Bool -> Map Str Bool -> Map Str Bool
 heldIn all own held =
 	let after = list.fold (\before (Shape { name, vars, parts }) ->
 		let found = list.fold (holding own before) map.empty parts
-		marking name 0 found before vars) held all
+		marking name 0 found before vars
+	) held all
 	if list.length (map.entries after) == list.length (map.entries held) then held else heldIn all own after
 
 idleAt : Str -> Int -> Int -> Map Str Bool -> [(Int, Str)] -> [Str] -> [(Int, Str)]

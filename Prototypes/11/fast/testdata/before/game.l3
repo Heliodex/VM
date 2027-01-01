@@ -15,24 +15,72 @@ use game/world as w
 
 loot : [(w.Pos, [w.Item])]
 loot = [
-	(w.Pos { x = 3, y = 4 }, [w.Item.Wood]),
-	(w.Pos { x = 4, y = 4 }, [w.Item.Wood, w.Item.Wood]),
-	(w.Pos { x = 2, y = 3 }, [w.Item.Shell, w.Item.Shell]),
-	(w.Pos { x = 6, y = 4 }, [w.Item.Wood, w.Item.Fish]),
-	(w.Pos { x = 8, y = 4 }, [w.Item.Shell]),
-	(w.Pos { x = 4, y = 6 }, [w.Item.Rope])]
+	(
+		w.Pos {
+			x = 3,
+			y = 4,
+		},
+		[w.Item.Wood],
+	),
+	(
+		w.Pos {
+			x = 4,
+			y = 4,
+		},
+		[w.Item.Wood, w.Item.Wood],
+	),
+	(
+		w.Pos {
+			x = 2,
+			y = 3,
+		},
+		[w.Item.Shell, w.Item.Shell],
+	),
+	(
+		w.Pos {
+			x = 6,
+			y = 4,
+		},
+		[w.Item.Wood, w.Item.Fish],
+	),
+	(
+		w.Pos {
+			x = 8,
+			y = 4,
+		},
+		[w.Item.Shell],
+	),
+	(
+		w.Pos {
+			x = 4,
+			y = 6,
+		},
+		[w.Item.Rope],
+	),
+]
 
 start : Int -> w.World
 start seed = w.World {
 	turn = 0,
 	rng = random.seeded seed,
-	player = w.Player { at = w.Pos { x = 3, y = 3 }, hp = 10, hunger = 0, coins = 0, bag = map.empty },
+	player = w.Player {
+		at = w.Pos {
+			x = 3,
+			y = 3,
+		},
+		hp = 10,
+		hunger = 0,
+		coins = 0,
+		bag = map.empty,
+	},
 	creatures = creatures.cast,
 	ground = list.fold (\m e ->
 		let (p, items) = e
-		map.put m p items) map.empty loot,
+		map.put m p items
+	) map.empty loot,
 	beacon = False,
-	log = [] }
+	log = [],
+}
 
 over : w.World -> Bool
 over world = world.player.hp == 0 or world.beacon
@@ -43,7 +91,10 @@ tick world =
 	creatures.act @world
 	let hunger = int.as_natural (world.player.hunger + 1)
 	let turn = int.as_natural (world.turn + 1)
-	let fed = { world with player.hunger = hunger, turn = turn }
+	let fed = { world with
+		player.hunger = hunger,
+		turn = turn,
+	}
 	starve @fed
 	drown fed
 
@@ -80,14 +131,17 @@ apply line world =
 ; One command, and what came of it, a line each.
 act : Str -> w.World -> (w.World, [Str])
 act line world =
-	let next = apply line { world with log = [] }
+	let next = apply line { world with
+		log = [],
+	}
 	(next, list.reverse next.log)
 
 ; The world after the commands.
 play : Int -> [Str] -> w.World
 play seed lines = list.fold (\world line ->
 	let (next, _) = act line world
-	next) (start seed) lines
+	next
+) (start seed) lines
 
 ending : w.World -> Str
 ending world =
@@ -187,7 +241,8 @@ shells : w.World -> Int
 shells world =
 	let lying = map.entries world.ground |> list.fold (\total e ->
 		let (_, items) = e
-		total + list.length (list.filter (\i -> i == w.Item.Shell) items)) 0
+		total + list.length (list.filter (\i -> i == w.Item.Shell) items)
+	) 0
 	let held = list.length (list.filter (\c -> c.carrying == Some w.Item.Shell) world.creatures)
 	lying + held + int.value (w.count world.player.bag w.Item.Shell)
 

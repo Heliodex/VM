@@ -91,7 +91,8 @@ uncons h t at =
 		let filled = unless (tree.eq (utf.size v) (tree.I.Int 0))
 		let head = heldTest (utf.first v) (\c -> matches h c)
 		let tail = heldTest (utf.after v) (\r -> matches t r)
-		both filled (both head tail))
+		both filled (both head tail)
+	)
 
 ; The test of a constructor's values, which are after its tag.
 values : [core.CPat] -> tree.I -> Test
@@ -196,7 +197,8 @@ prefixed codes end at =
 				; A few bytes are read one by one, which builds nothing.
 				let equal = if n > 8 then tree.eq (tree.I.Prim 12 [v, tree.I.Int 0, tree.I.Int n]) (tree.I.Bytes (chars.str_of codes)) else bytesAt v 0 bytes
 				let long = Test.When (tree.I.If (utf.below (utf.size v) n) (tree.I.Int 0) equal)
-				both long (heldTest (utf.dropped v n) (\r -> matches end r)))
+				both long (heldTest (utf.dropped v n) (\r -> matches end r))
+			)
 
 bytesAt : tree.I -> Int -> [Int] -> tree.I
 bytesAt v i match

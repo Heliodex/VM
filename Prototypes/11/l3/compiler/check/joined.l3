@@ -4,21 +4,53 @@ use list
 use option
 
 ; Two patterns with the same head: the parts of each, in the same order, and what makes a pattern of the head with other parts.
-type Aligned = { left : [ast.Pat], right : [ast.Pat], made : [ast.Pat] -> ast.Pat }
+type Aligned = {
+	left : [ast.Pat],
+	right : [ast.Pat],
+	made : [ast.Pat] -> ast.Pat,
+}
 
 aligned : ast.Pat -> ast.Pat -> Option Aligned
 aligned a b =
 	match (a, b)
-		(ast.Pat.Tuple x at, ast.Pat.Tuple y _) => Some (Aligned { left = x, right = y, made = \ps -> ast.Pat.Tuple ps at })
-		(ast.Pat.List x at, ast.Pat.List y _) if list.length x == list.length y => Some (Aligned { left = x, right = y, made = \ps -> ast.Pat.List ps at })
-		(ast.Pat.Cons h t at, ast.Pat.Cons i u _) => Some (Aligned { left = [h, t], right = [i, u], made = \ps -> paired (\head tail -> ast.Pat.Cons head tail at) a ps })
-		(ast.Pat.StrCons h t at, ast.Pat.StrCons i u _) => Some (Aligned { left = [h, t], right = [i, u], made = \ps -> paired (\head tail -> ast.Pat.StrCons head tail at) a ps })
-		(ast.Pat.Ctor m n x at, ast.Pat.Ctor o p y _) if m == o and n == p => Some (Aligned { left = x, right = y, made = \ps -> ast.Pat.Ctor m n ps at })
+		(ast.Pat.Tuple x at, ast.Pat.Tuple y _) => Some (Aligned {
+			left = x,
+			right = y,
+			made = \ps -> ast.Pat.Tuple ps at,
+		})
+		(ast.Pat.List x at, ast.Pat.List y _) if list.length x == list.length y => Some (Aligned {
+			left = x,
+			right = y,
+			made = \ps -> ast.Pat.List ps at,
+		})
+		(ast.Pat.Cons h t at, ast.Pat.Cons i u _) => Some (Aligned {
+			left = [h, t],
+			right = [i, u],
+			made = \ps -> paired (\head tail -> ast.Pat.Cons head tail at) a ps,
+		})
+		(ast.Pat.StrCons h t at, ast.Pat.StrCons i u _) => Some (Aligned {
+			left = [h, t],
+			right = [i, u],
+			made = \ps -> paired (\head tail -> ast.Pat.StrCons head tail at) a ps,
+		})
+		(ast.Pat.Ctor m n x at, ast.Pat.Ctor o p y _) if m == o and n == p => Some (Aligned {
+			left = x,
+			right = y,
+			made = \ps -> ast.Pat.Ctor m n ps at,
+		})
 		(ast.Pat.Record m n x at, ast.Pat.Record o p y _) if m == o and n == p =>
 			; A field that one leaves out is _ there.
 			let names = fieldNames x ++ list.filter (\name -> not (list.contains name (fieldNames x))) (fieldNames y)
-			Some (Aligned { left = fieldsAs names x at, right = fieldsAs names y at, made = \ps -> ast.Pat.Record m n (fields names ps at) at })
-		(ast.Pat.As x n at, ast.Pat.As y o _) if n == o => Some (Aligned { left = [x], right = [y], made = \ps -> wrapped (\inner -> ast.Pat.As inner n at) a ps })
+			Some (Aligned {
+				left = fieldsAs names x at,
+				right = fieldsAs names y at,
+				made = \ps -> ast.Pat.Record m n (fields names ps at) at,
+			})
+		(ast.Pat.As x n at, ast.Pat.As y o _) if n == o => Some (Aligned {
+			left = [x],
+			right = [y],
+			made = \ps -> wrapped (\inner -> ast.Pat.As inner n at) a ps,
+		})
 		_ => None
 
 paired : (ast.Pat -> ast.Pat -> ast.Pat) -> ast.Pat -> [ast.Pat] -> ast.Pat
@@ -39,7 +71,8 @@ fieldsAs names fs at =
 	list.map (\name ->
 		match list.find (\(field, _, _) -> field == name) fs
 			Some (_, p, _) => p
-			None => ast.Pat.Any at) names
+			None => ast.Pat.Any at
+	) names
 
 fields : [Str] -> [ast.Pat] -> Int -> [(Str, ast.Pat, Int)]
 fields names ps at =

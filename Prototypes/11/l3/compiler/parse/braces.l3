@@ -4,6 +4,35 @@ use list
 use parse/stream
 use token as tok
 
+; Whether the } that matches a { is on its line. ts follows the {, which is at at.
+oneLine : [tok.Tok] -> Int -> Int -> Bool
+oneLine ts at depth =
+	match ts
+		tok.Tok { kind = tok.Kind.Sym "{" } :: more => oneLine more at (depth + 1)
+		tok.Tok { kind = tok.Kind.Sym "}", at = close } :: more =>
+			if depth == 0 then
+				(tok.place close).line == (tok.place at).line
+			else
+				oneLine more at (depth - 1)
+		_ :: more => oneLine more at depth
+		[] => False
+
+; A record value or type that has fields is broken, one field to a line. ts follows its {, which is at at.
+pub broken : [tok.Tok] -> Int -> Result ~ Str
+broken ts at =
+	if not (stream.isSymbol ts "}") and oneLine ts at 0 then
+		stream.errorAt at "a record with fields is written over several lines: put each field on a line of its own after the {, one tab further in and ending with , and the } on a line of its own; where that cannot be, as in a backtick string, name the record with let first"
+	else
+		Ok ~
+
+; A record pattern is on one line.
+pub unbroken : [tok.Tok] -> Int -> Result ~ Str
+unbroken ts at =
+	if oneLine ts at 0 then
+		Ok ~
+	else
+		stream.errorAt at "a record pattern is written on one line"
+
 ; A field's name alone stands for name = name.
 pub field : ([tok.Tok] -> stream.Parsed ast.Expr) -> [tok.Tok] -> stream.Parsed (Str, ast.Expr, Int)
 field expr ts =
@@ -18,7 +47,10 @@ field expr ts =
 			Ok ((name, value, at), left)
 
 ; What is changed after with: a path of fields, each with where it is, and the value. A path of one field may stand for field = field.
-pub type Change = { path : [(Str, Int)], value : ast.Expr }
+pub type Change = {
+	path : [(Str, Int)],
+	value : ast.Expr,
+}
 
 pub change : ([tok.Tok] -> stream.Parsed ast.Expr) -> [tok.Tok] -> stream.Parsed Change
 change expr ts =
@@ -28,12 +60,24 @@ change expr ts =
 	match afterPath
 		tok.Tok { kind = tok.Kind.Sym ("," | "}") } :: _ =>
 			match path
-				[_] => Ok (Change { path, value = ast.Expr.Name name at }, afterPath)
+				[_] => Ok (
+					Change {
+						path,
+						value = ast.Expr.Name name at,
+					},
+					afterPath,
+				)
 				_ => stream.errorAt at "a path needs = and a value"
 		_ =>
 			let afterEquals = stream.expect afterPath "=" ?
 			let (value, left) = expr afterEquals ?
-			Ok (Change { path, value }, left)
+			Ok (
+				Change {
+					path,
+					value,
+				},
+				left,
+			)
 
 ; The fields after the first of a path, each after a . with no space. found is those so far, the last first.
 steps : [tok.Tok] -> [(Str, Int)] -> stream.Parsed [(Str, Int)]
@@ -86,4 +130,7 @@ whole other (Change { path, value }) =
 		[] => ("", other, 0)
 
 shorter : Change -> Change
-shorter (Change { path, value }) = Change { path = list.drop 1 path, value }
+shorter (Change { path, value }) = Change {
+	path = list.drop 1 path,
+	value,
+}

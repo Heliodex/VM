@@ -6,7 +6,10 @@ use str
 
 type Box = Box Int Int
 
-type Op = { name : Str, run : Int -> Int }
+type Op = {
+	name : Str,
+	run : Int -> Int,
+}
 
 adder : Int -> Int -> Int
 adder n = \x -> x + n
@@ -34,7 +37,20 @@ test list.map (\f -> f 5) (list.map adder [1, 2, 3]) == [6, 7, 8]
 test list.fold (flip (\x xs -> x :: xs)) [] [1, 2, 3] == [3, 2, 1]
 
 ops : [Op]
-ops = [Op { name = "inc", run = adder 1 }, Op { name = "neg", run = \x -> -x }, Op { name = "sq", run = \x -> x * x }]
+ops = [
+	Op {
+		name = "inc",
+		run = adder 1,
+	},
+	Op {
+		name = "neg",
+		run = \x -> -x,
+	},
+	Op {
+		name = "sq",
+		run = \x -> x * x,
+	},
+]
 
 test list.map (\(Op { run }) -> run 3) ops == [4, -3, 9]
 

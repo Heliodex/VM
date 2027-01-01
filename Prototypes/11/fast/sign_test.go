@@ -12,7 +12,9 @@ func TestL3LambdasLast(t *testing.T) {
 use list
 pub type F a =
 	| F (a -> a) a
-type R = { x : Int }
+type R = {
+	x : Int,
+}
 pub p : Positive
 p = 2
 ps : [Positive]
@@ -24,7 +26,7 @@ two f n = f n
 	t.Parallel()
 
 	compile := func(body string) error {
-		source := head + body + "\ntest ps == ps and two (\\n -> n) 1 == 1 and F.F (\\n -> n) 1 is F.F _ 1 and (R { x = 1 }).x == 1 and int.value p == 2 and list.length [p] == 1\n"
+		source := head + body + "\ntest ps == ps and two (\\n -> n) 1 == 1 and F.F (\\n -> n) 1 is F.F _ 1 and (R {\n\tx = 1,\n}).x == 1 and int.value p == 2 and list.length [p] == 1\n"
 		_, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
 
 		return err
@@ -38,7 +40,7 @@ two f n = f n
 		"pub g : [Positive]\ng =\n\tlet a = list.map ((\\x -> x * 2)) ps\n\ta",
 		"pub g : F Positive\ng =\n\tlet a = F.F (\\x -> x * 2) p\n\ta",
 		"pub g : F Positive\ng =\n\tlet a = p |> F.F (\\x -> x * 2)\n\ta",
-		"pub a : [Int]\na = [R { x = 1 }] |> list.map (\\r -> r.x)",
+		"pub a : [Int]\na = [\n\tR {\n\t\tx = 1,\n\t},\n] |> list.map (\\r -> r.x)",
 		// What is expected of the whole call still comes first.
 		"pub a : Natural\na = list.fold (\\n x -> int.as_natural x + n) 0 ps",
 	} {

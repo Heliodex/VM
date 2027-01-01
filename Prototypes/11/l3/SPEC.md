@@ -267,11 +267,11 @@ env.at ctx pos (bare t) ?
 
 ### Lines and brackets
 
-Indentation is tabs. Inside `(…)`, `[…]` or `{…}`, line breaks and indentation mean nothing, so a long expression is wrapped in brackets. A line that starts with an operator continues the line above.
+Indentation is tabs, and no line starts with spaces. Inside `(…)`, `[…]` or `{…}`, line breaks and indentation mean nothing but for what is said below of the brackets themselves, so a long expression is wrapped in brackets. A line that starts with an operator continues the line above.
 
 ### Brackets over several lines
 
-**Not implemented yet.** A list, a tuple, a record, and the braces of a type or a pattern are written on one line, or broken with one item to a line:
+A list, a tuple, and the braces of a record pattern's fields are written on one line, or broken with one item to a line. **A record with fields is always broken:** where it is built, `Point { … }`, where it is updated, `{ p with … }`, and where its type is declared, also when it is inside another record, which is then broken as anything is that holds it. A record with no fields, `R {}`, may be on one line. **A record pattern is written on one line.**
 
 ```
 [1, 2, 3]
@@ -284,28 +284,43 @@ Vars {
 { world with
 	turn = turn,
 }
+
+Marker {
+	ordered = False,
+	body = Text {
+		line = 1,
+	},
+}
 ```
 
 - On one line there is no trailing `,`.
-- Over several lines, nothing follows the opening bracket on its line, but for the `x with` of a record update. Each item starts a line, indented one tab more than the line of the opening bracket, and ends with a `,`. The closing bracket has its own line, indented like the line of the opening bracket. Lines of comments may stand between.
-- Brackets with no items to separate, as `(…)` round a call, may have their first content on the opening line. If the content spans lines, the closing bracket has its own line, indented like the line of the opening bracket.
+- Over several lines, nothing follows the opening bracket on its line, but for the `x with` of a record update, which is all on that line. Each item starts a line, indented one tab more than the line of the opening bracket, and ends with a `,`, which is on the line where the item ends. The closing bracket starts a line, indented like the line of the opening bracket, and more may follow it there. Lines of comments may stand between.
+- Brackets with no items to separate, as `(…)` round a call, may have their first content on the opening line. If the content spans lines, the closing bracket starts a line in the same way. A `(…)` with one thing and a `,` after it is an error.
+- A `[…]` or a `{…}` has items however few it holds, and so does the `[…]` of a type.
+- **Closing brackets are written together.** Where two brackets open on one line and close on later lines, and nothing between their closing brackets takes a line, the outer one closes on the line of the inner one: `})`, and `) more)`.
+- Within an item, or within brackets that have no items, line breaks and indentation mean nothing.
 - Anything else is an error.
 - A `,` ends a lambda's body that has its lines below, so any item may be such a lambda.
 
-**Why:** a broken list could be written many ways. Now adding an item touches one line.
+In the running text of this document, a record is written on one line for short, as `Point { x = 1, y = 2 }`; in a program it takes lines.
 
-There is one exception, for a lambda's body. **When a lambda's `->` is the last thing on its line, inside brackets**, layout counts again, for the body below:
+A record cannot be written where a line cannot be broken: in the braces of a backtick string, which is named with `let` before the string. What is updated is written on the line of the `{`, so it is a name or a short expression, not a record written out there.
+
+**Why:** a broken list could be written many ways. Now adding an item touches one line, and every record reads the same way.
+
+There is one exception to what line breaks mean inside brackets, for a lambda's body. **When a lambda's `->` is the last thing on its line, inside brackets**, layout counts again, for the body below:
 
 ```
 list.map (\x ->
 	match x
 		0 => 1
-		_ => x) xs
+		_ => x
+) xs
 ```
 
 - The body's lines are indented with more tabs than the line the `->` is on, however that line came to be there. Inside the body every layout rule holds as it does outside brackets: blocks, `let`, `match`, `if`, and lines that start with an operator.
-- The body ends at the closing bracket of the innermost bracket around the lambda. It may end the body's last line, as above, or start a line of its own, indented as you like. What follows it is read as before, inside whatever brackets are still open.
-- Nothing else ends the body: a line indented no more than the `->` line is an error, and so is a `,` after the body. So in a list, a tuple or a record, only the last item can be a lambda with its body below; put brackets round one that is not.
+- The body ends at a `,` between the items of the innermost bracket around the lambda, or at that bracket's closing bracket, which starts a line as above.
+- Nothing else ends the body: a line indented no more than the `->` line is an error.
 - Brackets inside the body switch layout off again, and a lambda inside them can switch it on again, in the same way.
 - A lambda whose body starts on the line of its `->` follows the rule for brackets. So does the `->` of a type.
 
@@ -396,7 +411,7 @@ if token is Token.Name _ | Token.Number _ then ... else ...
 
 The **binary operators** are `*` `/` `%` `+` `-` `::` `:.` `++` `..` `|>` `==` `!=` `<` `<=` `>` `>=` `and` `or` `is`. Each must have space on both sides. A line break counts, so a line may start `+ x`. `(a)+(b)`, `a-b`, `1..2` and `s..t` are errors. The `/` in the path of a `use` is not an operator. Nothing here applies to `.`, `?`, `,`, `->`, `=>`, `=`, `:`, `|` or `\`.
 
-A `,` must have no space before it, and a space or a line break after it, wherever it is written: in a list, a tuple, a record, the constraints of a signature, the variables of a property. A `,` in a string, a character literal or a comment is not a `,` of the language. A line may start with a `,`, since what is before it is indentation.
+A `,` must have no space before it, and a space or a line break after it, wherever it is written: in a list, a tuple, a record, the constraints of a signature, the variables of a property. A `,` in a string, a character literal or a comment is not a `,` of the language.
 
 A `-` with space, an opening bracket or the start of the file before it, and no space after it, is **negation**. So `a - b` subtracts, `a -b` applies `a` to the negation of `b`, and `a-b` and `a- b` are errors. A line that starts `-x` is a new expression, not a continuation.
 
@@ -437,7 +452,7 @@ A string between backticks holds expressions in braces. It is the text with each
 - It is on one line, and so are its braces.
 - The escapes are those of a string, and `` \` ``, `\{` and `\}`. A `}` in the text is written `\}`; alone it is an error.
 - `{}` is an error.
-- Braces may hold any expression that fits on one line, with records and ordinary strings, but no backtick string and no comment. `?` returns from the function around the string. An `@` there is inside another expression, so it is refused (section 3).
+- Braces may hold any expression that fits on one line, with record patterns and ordinary strings, but no record with fields (which takes lines: name it with `let` before the string), no backtick string and no comment. `?` returns from the function around the string. An `@` there is inside another expression, so it is refused (section 3).
 - A backtick string is not a pattern.
 
 **Why:** messages made with `str.join "" [..]` hide their words among brackets and commas.
@@ -457,9 +472,15 @@ type Shape =
 	| Circle Int
 	| Rect Int Int
 
-type Point = { x : Int, y : Int }
+type Point = {
+	x : Int,
+	y : Int,
+}
 
-let p = Point { x = 1, y = 2 }
+let p = Point {
+	x = 1,
+	y = 2,
+}
 ```
 
 - A constructor takes any number of values.
@@ -734,7 +755,7 @@ A test is any expression of type `Bool`, type checked, in the scope of its file,
 
 A test may take 10 seconds, and `p11 -timeout` changes that. One that runs out of time fails with a message that says so. The number of steps is not limited. So whether a test passes can depend on the machine it runs on and on what else that machine is doing.
 
-**A comparison that is False is told with its two sides.** Where a test's value is that of a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=` or a chain), or of comparisons joined by `and`, after any `let`s and in the branches of `if` and `match`, the failure gives what each side of the failed one was, written as source writes values, a property's too. Of a chain it is the two sides of the comparison of it that failed. A value of another file is written whether or not that file lets others build it, a map as `{key: value}`, which source cannot write, and a long value is cut, with where the two first differ. Each side is still computed once, in the order it is otherwise. Nothing more is told of `or`, `not`, `is` or a function's result.
+**A comparison that is False is told with its two sides.** Where a test's value is that of a comparison (`==`, `!=`, `<`, `<=`, `>`, `>=` or a chain), or of comparisons joined by `and`, after any `let`s and in the branches of `if` and `match`, the failure gives what each side of the failed one was, written as source writes values, but on one line, records too, a property's too. Of a chain it is the two sides of the comparison of it that failed. A value of another file is written whether or not that file lets others build it, a map as `{key: value}`, which source cannot write, and a long value is cut, with where the two first differ. Each side is still computed once, in the order it is otherwise. Nothing more is told of `or`, `not`, `is` or a function's result.
 
 `p11 file.l3` runs the tests of every file of the program, the given one and those it uses however indirectly, but not the standard library's. A failure says which file it is in. The files used come first.
 

@@ -1,5 +1,6 @@
 ; The parser of L3, the second stage of the compiler: the tokens to Ok of the declarations, in the order of the file, or Err of a message. The tokens are first cut into one piece for each declaration.
 use ast
+use parse/braces
 use parse/exprs
 use list
 use marks
@@ -31,7 +32,11 @@ pieces depth piece found match
 				match piece
 					[] => list.reverse found
 					_ => list.reverse (list.reverse (t :: piece) :: found)
-			tok.Tok { kind = tok.Kind.NL, at } if depth == 0 => pieces 0 [] (list.reverse (tok.Tok { kind = tok.Kind.Eof, at, spaced = True } :: piece) :: found) rest
+			tok.Tok { kind = tok.Kind.NL, at } if depth == 0 => pieces 0 [] (list.reverse (tok.Tok {
+				kind = tok.Kind.Eof,
+				at,
+				spaced = True,
+			} :: piece) :: found) rest
 			tok.Tok { kind = tok.Kind.In } => pieces (depth + 1) (t :: piece) found rest
 			tok.Tok { kind = tok.Kind.De } => pieces (depth - 1) (t :: piece) found rest
 			_ => pieces depth (t :: piece) found rest
@@ -85,7 +90,8 @@ recordField ts =
 
 typeBody : [tok.Tok] -> Result ast.TBody Str
 typeBody match
-	tok.Tok { kind = tok.Kind.Sym "{" } :: more =>
+	tok.Tok { kind = tok.Kind.Sym "{", at } :: more =>
+		braces.broken more at ?
 		let (fields, left) = stream.commas recordField "}" more ?
 		done left (ast.TBody.Rec fields)
 	tok.Tok { kind = tok.Kind.Sym "|" } :: more => constructors more []
@@ -97,7 +103,13 @@ typeDecl vis ts at =
 	let (vars, afterVars) = params rest [] ?
 	let afterEquals = stream.expect afterVars "=" ?
 	let b = typeBody afterEquals ?
-	Ok (ast.Decl.Type (ast.TypeDecl { vis, name, vars, body = b, at }))
+	Ok (ast.Decl.Type (ast.TypeDecl {
+		vis,
+		name,
+		vars,
+		body = b,
+		at,
+	}))
 
 ; A constant is one integer literal, nothing made of one.
 constDecl : Int -> [tok.Tok] -> Int -> Result ast.Decl Str
@@ -105,7 +117,12 @@ constDecl vis ts at =
 	let (name, rest) = stream.lowerName ts ?
 	let afterEquals = stream.expect rest "=" ?
 	match afterEquals
-		tok.Tok { kind = tok.Kind.Int value } :: left if stream.kind left is tok.Kind.Eof => Ok (ast.Decl.Const (ast.ConstDecl { vis, name, value, at }))
+		tok.Tok { kind = tok.Kind.Int value } :: left if stream.kind left is tok.Kind.Eof => Ok (ast.Decl.Const (ast.ConstDecl {
+			vis,
+			name,
+			value,
+			at,
+		}))
 		_ => stream.errorAt (stream.position afterEquals) "a const is one integer literal, such as 100 or -1"
 
 aliasDecl : Int -> [tok.Tok] -> Int -> Result ast.Decl Str
@@ -114,7 +131,13 @@ aliasDecl vis ts at =
 	let (vars, afterVars) = params rest [] ?
 	let afterEquals = stream.expect afterVars "=" ?
 	let (t, left) = types.type_ afterEquals ?
-	done left (ast.Decl.Alias (ast.AliasDecl { vis, name, vars, type_ = t, at }))
+	done left (ast.Decl.Alias (ast.AliasDecl {
+		vis,
+		name,
+		vars,
+		type_ = t,
+		at,
+	}))
 
 isClass : [tok.Tok] -> Bool
 isClass ts = stream.kind ts is tok.Kind.Upper ("Ord" | "Eq" | "Key")
@@ -202,7 +225,11 @@ testBody vars ts at =
 	marked ts e ?
 	match left
 		tok.Tok { kind = tok.Kind.Sym "match", at = written } :: _ => stream.errorAt written "only a top-level definition can end in match, not a test"
-		_ => done left (ast.Decl.Test (ast.TestDecl { vars, expr = e, at }))
+		_ => done left (ast.Decl.Test (ast.TestDecl {
+			vars,
+			expr = e,
+			at,
+		}))
 
 ; At most n types that take none, for a named type of as many parameters.
 typesUpTo : [tok.Tok] -> Int -> [ast.Syn] -> stream.Parsed [ast.Syn]
@@ -283,7 +310,15 @@ definitionOf : Int -> Str -> Int -> ([(Str, Str, Int)], ast.Syn) -> [[tok.Tok]] 
 definitionOf vis name at (found, t) match
 	ts :: _ if not (isSignature ts) and definesName name ts =>
 		let (ps, e) = definition ts ?
-		Ok (ast.Decl.Def (ast.Def { vis, name, constraints = found, signature = t, params = ps, body = e, at }))
+		Ok (ast.Decl.Def (ast.Def {
+			vis,
+			name,
+			constraints = found,
+			signature = t,
+			params = ps,
+			body = e,
+			at,
+		}))
 	_ => stream.errorAt at (name .. " has a signature but no definition directly below it")
 
 definesName : Str -> [tok.Tok] -> Bool
@@ -331,5 +366,22 @@ declarations found match
 pub parse : [tok.Tok] -> Result [ast.Decl] Str
 parse ts = declarations [] (pieces 0 [] [] ts)
 
-test parse [tok.Tok { kind = tok.Kind.Eof, at = 100001, spaced = True }] == Ok []
-test parse [tok.Tok { kind = tok.Kind.Name "f", at = 100001, spaced = True }, tok.Tok { kind = tok.Kind.Eof, at = 100002, spaced = True }] == Err "line 1, column 1: f has no signature directly above it"
+test parse [
+	tok.Tok {
+		kind = tok.Kind.Eof,
+		at = 100001,
+		spaced = True,
+	},
+] == Ok []
+test parse [
+	tok.Tok {
+		kind = tok.Kind.Name "f",
+		at = 100001,
+		spaced = True,
+	},
+	tok.Tok {
+		kind = tok.Kind.Eof,
+		at = 100002,
+		spaced = True,
+	},
+] == Err "line 1, column 1: f has no signature directly above it"

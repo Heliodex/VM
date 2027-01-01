@@ -2,6 +2,7 @@
 use ast
 use list
 use check/rewrite
+use parse/braces
 use parse/stream
 use token as tok
 
@@ -138,7 +139,8 @@ successor name at plus match
 constructed : Str -> Str -> [tok.Tok] -> Int -> Result (ast.Pat, Bool, [tok.Tok]) Str
 constructed m n ts at =
 	match ts
-		tok.Tok { kind = tok.Kind.Sym "{" } :: more =>
+		tok.Tok { kind = tok.Kind.Sym "{", at = brace } :: more =>
+			braces.unbroken more brace ?
 			let (p, left) = record m n more at ?
 			Ok (p, True, left)
 		_ =>
@@ -164,7 +166,9 @@ field ts =
 valueless : Str -> Str -> [tok.Tok] -> Int -> stream.Parsed ast.Pat
 valueless m n ts at =
 	match ts
-		tok.Tok { kind = tok.Kind.Sym "{" } :: more => record m n more at
+		tok.Tok { kind = tok.Kind.Sym "{", at = brace } :: more =>
+			braces.unbroken more brace ?
+			record m n more at
 		_ => Ok (ast.Pat.Ctor m n [] at, ts)
 
 pub starts : [tok.Tok] -> Bool

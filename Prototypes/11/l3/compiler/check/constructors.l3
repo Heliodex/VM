@@ -76,7 +76,8 @@ inFile ctx prefix path own vis =
 		let written = ty.short k
 		match str.split "." written
 			[_, last] if last == own and c.vis >= vis and k == ty.key path written => found ++ [env.after prefix written]
-			_ => found) [] (map.entries ctx.env.ctors)
+			_ => found
+	) [] (map.entries ctx.env.ctors)
 
 ; Whether the file with this prefix has a constructor called own that only it can see.
 inaccessible : env.Ctx -> Str -> Str -> Str -> Bool

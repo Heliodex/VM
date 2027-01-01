@@ -10,7 +10,10 @@ func TestL3Shadowing(t *testing.T) {
 	const (
 		top = "x : Int\nx = 1\n\n"
 		// Scopes beside one another may use a name again, a name is not in scope in the value it is bound to, and fields are apart from values.
-		accepted string = `pub(all) type P = { f : Int, g : Int }
+		accepted string = `pub(all) type P = {
+	f : Int,
+	g : Int,
+}
 
 f : Option Int -> Option Int -> Int
 f a b =
@@ -112,13 +115,13 @@ test h == 2
 		},
 		{
 			name: "a punned field over a local",
-			source: "type P = { n : Int }\n\nf : P -> Int -> Int\nf p n =\n\tlet P { n } = p\n\tn\n",
-			want: "line 5, column 10: n is already a local",
+			source: "type P = {\n\tn : Int,\n}\n\nf : P -> Int -> Int\nf p n =\n\tlet P { n } = p\n\tn\n",
+			want: "line 7, column 10: n is already a local",
 		},
 		{
 			name: "a punned field over a definition",
-			source: "type P = { x : Int }\n\n" + top + "f : P -> Int\nf (P { x }) = x\n",
-			want: "line 7, column 8: x is already a top-level definition",
+			source: "type P = {\n\tx : Int,\n}\n\n" + top + "f : P -> Int\nf (P { x }) = x\n",
+			want: "line 9, column 8: x is already a top-level definition",
 		},
 		{
 			name: "a test's variable",

@@ -103,7 +103,12 @@ follows : Str -> Str -> Int -> Int -> Int -> Bool
 follows s mark i j end = j == end or byte_at s (i + j) == byte_at mark j and follows s mark i (j + 1) end
 
 ; A mark is searched for by the two-way matching of Crochemore and Perrin, which takes time in proportion to the text and the mark, however they repeat, and needs no table. It reads the bytes of the mark after the one at cut forwards, then the others backwards. period is how far the mark moves on when the second part fails, and repeats says whether the bytes up to cut come again that far on, so that those known to match are not read again.
-type Plan = { mark : Str, cut : Int, period : Int, repeats : Bool }
+type Plan = {
+	mark : Str,
+	cut : Int,
+	period : Int,
+	repeats : Bool,
+}
 
 ; Where the greatest suffix of mark starts, less one, and its period: greatest by the order of the bytes, or by the reverse of it. ms is the best start so far, less one, and the suffix after j is being compared with it at its k'th byte.
 suffix : Str -> Bool -> Int -> Int -> Int -> Int -> (Int, Int)
@@ -128,9 +133,19 @@ plan mark =
 	let (cut, period) = if i > j then (i, p) else (j, q)
 	let rest = byte_count mark - cut - 1
 	if follows mark mark period 0 (cut + 1) then
-		Plan { mark, cut, period, repeats = True }
+		Plan {
+			mark,
+			cut,
+			period,
+			repeats = True,
+		}
 	else
-		Plan { mark, cut, period = (if cut + 1 > rest then cut + 1 else rest) + 1, repeats = False }
+		Plan {
+			mark,
+			cut,
+			period = (if cut + 1 > rest then cut + 1 else rest) + 1,
+			repeats = False,
+		}
 
 ; The first byte of mark from i on that is not that of s when the mark is at at, or the mark's length.
 ahead : Str -> Str -> Int -> Int -> Int

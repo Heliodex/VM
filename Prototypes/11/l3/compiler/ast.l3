@@ -74,7 +74,12 @@ pub(all) type Expr =
 	| Pass Int
 
 ; An arm of a match; guard holds none or one.
-pub(all) type Arm = { pattern : Pat, guard : [Expr], body : Expr, at : Int }
+pub(all) type Arm = {
+	pattern : Pat,
+	guard : [Expr],
+	body : Expr,
+	at : Int,
+}
 
 pub(all) type TBody =
 	| Sum [(Str, [Syn], Int)]
@@ -88,16 +93,38 @@ pub(all) type Def = {
 	signature : Syn,
 	params : [Pat],
 	body : Expr,
-	at : Int }
+	at : Int,
+}
 
-pub(all) type TypeDecl = { vis : Int, name : Str, vars : [Str], body : TBody, at : Int }
+pub(all) type TypeDecl = {
+	vis : Int,
+	name : Str,
+	vars : [Str],
+	body : TBody,
+	at : Int,
+}
 
-pub(all) type AliasDecl = { vis : Int, name : Str, vars : [Str], type_ : Syn, at : Int }
+pub(all) type AliasDecl = {
+	vis : Int,
+	name : Str,
+	vars : [Str],
+	type_ : Syn,
+	at : Int,
+}
 
-pub(all) type TestDecl = { vars : [(Str, Syn, Int)], expr : Expr, at : Int }
+pub(all) type TestDecl = {
+	vars : [(Str, Syn, Int)],
+	expr : Expr,
+	at : Int,
+}
 
 ; const name = value: value is the number written.
-pub(all) type ConstDecl = { vis : Int, name : Str, value : Int, at : Int }
+pub(all) type ConstDecl = {
+	vis : Int,
+	name : Str,
+	value : Int,
+	at : Int,
+}
 
 pub(all) type Decl =
 	| Use Str Str Int
@@ -108,7 +135,11 @@ pub(all) type Decl =
 	| Const ConstDecl
 
 ; A file to check; std is whether it is part of the standard library.
-pub(all) type Unit = { path : Str, std : Bool, decls : [Decl] }
+pub(all) type Unit = {
+	path : Str,
+	std : Bool,
+	decls : [Decl],
+}
 
 ; How many types a built-in type that is written by name takes.
 pub builtinArity : Str -> Option Int

@@ -10,7 +10,10 @@ type Token =
 	| Mark Int
 	| Blank
 
-type Span = { from : Int, to : Int }
+type Span = {
+	from : Int,
+	to : Int,
+}
 
 token : Str -> Token
 token s =
@@ -88,8 +91,20 @@ test describe (token ",") == "mark"
 test describe (token "y") == "agreed"
 test describe (token "yess") == "word of 4"
 test list.map shape [[], [0], [5], [2, 2], [2, 3], [3, 2, 1], [1, 2, 3]] == ["none", "just zero", "one", "twin", "two", "falls", "2/3"]
-test width (Span { from = 0, to = 4 }) == 4 and width (Span { from = 3, to = 0 }) == -1
-test width (Span { from = 9, to = 4 }) == 5 and width (Span { from = 4, to = 9 }) == 5
+test width (Span {
+	from = 0,
+	to = 4,
+}) == 4 and width (Span {
+	from = 3,
+	to = 0,
+}) == -1
+test width (Span {
+	from = 9,
+	to = 4,
+}) == 5 and width (Span {
+	from = 4,
+	to = 9,
+}) == 5
 test nested (Token.Word "a", [(1, "a")]) == "match 1" and nested (Token.Word "a", [(1, "b")]) == "other"
 test nested (Token.Number 2, [(1, "a"), (3, "b")]) == "203" and nested (Token.Number 2, [(5, "a")]) == "205"
 test nested (Token.Number 2, []) == "empty" and nested (Token.Blank, []) == "empty"

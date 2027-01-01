@@ -6,7 +6,10 @@ use option
 use result
 use str
 
-type Pair a b = { left : a, right : b }
+type Pair a b = {
+	left : a,
+	right : b,
+}
 
 type Tree a =
 	| Leaf
@@ -40,19 +43,39 @@ matched match
 test matched (Ok ~) == "ok" and matched (Err "x") == "x"
 
 swapped : Pair a b -> Pair b a
-swapped (Pair { left, right }) = Pair { left = right, right = left }
+swapped (Pair { left, right }) = Pair {
+	left = right,
+	right = left,
+}
 
-test swapped (Pair { left = 1, right = "a" }) == Pair { left = "a", right = 1 }
+test swapped (Pair {
+	left = 1,
+	right = "a",
+}) == Pair {
+	left = "a",
+	right = 1,
+}
 
 mirrored : Both Int -> Int
 mirrored p = -p.left + -(p.right * 2)
 
-test mirrored (Pair { left = 1, right = 2 }) == -5
+test mirrored (Pair {
+	left = 1,
+	right = 2,
+}) == -5
 
 replaced : Both Int -> Int -> Both Int
-replaced p left = { p with left }
+replaced p left = { p with
+	left,
+}
 
-test replaced (Pair { left = 1, right = 2 }) 9 == Pair { left = 9, right = 2 }
+test replaced (Pair {
+	left = 1,
+	right = 2,
+}) 9 == Pair {
+	left = 9,
+	right = 2,
+}
 
 largest : Ord a. a -> [a] -> a
 largest first rest = list.fold (\m x -> if x > m then x else m) first rest
@@ -137,20 +160,66 @@ answer text =
 		Ok (Err e) | Err e => e
 
 ; A path after with changes a record inside a record, to any depth.
-pub(all) type Inner = { a : Int, b : Int }
-pub(all) type Mid = { leaf : Inner, name : Str }
-pub(all) type Top = { mid : Mid, n : Int }
+pub(all) type Inner = {
+	a : Int,
+	b : Int,
+}
+pub(all) type Mid = {
+	leaf : Inner,
+	name : Str,
+}
+pub(all) type Top = {
+	mid : Mid,
+	n : Int,
+}
 
 top : Top
-top = Top { mid = Mid { leaf = Inner { a = 1, b = 2 }, name = "m" }, n = 3 }
+top = Top {
+	mid = Mid {
+		leaf = Inner {
+			a = 1,
+			b = 2,
+		},
+		name = "m",
+	},
+	n = 3,
+}
 
-test ({ top with mid.leaf.a = 10 }).mid == Mid { leaf = Inner { a = 10, b = 2 }, name = "m" }
-test { top with mid.leaf.a = 10, n = 4, mid.name = "k", mid.leaf.b = 20 } == Top { mid = Mid { leaf = Inner { a = 10, b = 20 }, name = "k" }, n = 4 }
+test ({ top with
+	mid.leaf.a = 10,
+}).mid == Mid {
+	leaf = Inner {
+		a = 10,
+		b = 2,
+	},
+	name = "m",
+}
+test { top with
+	mid.leaf.a = 10,
+	n = 4,
+	mid.name = "k",
+	mid.leaf.b = 20,
+} == Top {
+	mid = Mid {
+		leaf = Inner {
+			a = 10,
+			b = 20,
+		},
+		name = "k",
+	},
+	n = 4,
+}
 
 deepened : Top -> Int -> Top
-deepened t a = { t with mid.leaf.a = a, mid.leaf.b = a + t.mid.leaf.b }
+deepened t a = { t with
+	mid.leaf.a = a,
+	mid.leaf.b = a + t.mid.leaf.b,
+}
 
-test (deepened top 7).mid.leaf == Inner { a = 7, b = 9 }
+test (deepened top 7).mid.leaf == Inner {
+	a = 7,
+	b = 9,
+}
 
 pub main : Str -> io.Step
 main _ = io.filter answer

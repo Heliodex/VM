@@ -11,10 +11,18 @@ pub(all) type Bind =
 	| To core.T
 
 ; next numbers unknowns and locals alike. sites are the comparisons of a test that are told when it fails, the last first.
-pub(all) type St = { next : Int, sub : Map Int Bind, sites : [core.Site] }
+pub(all) type St = {
+	next : Int,
+	sub : Map Int Bind,
+	sites : [core.Site],
+}
 
 pub start : St
-start = St { next = 1, sub = map.empty, sites = [] }
+start = St {
+	next = 1,
+	sub = map.empty,
+	sites = [],
+}
 
 pub prune : St -> core.T -> core.T
 prune st t =
@@ -27,7 +35,12 @@ prune st t =
 
 ; A number not used before, for a local or an unknown.
 pub newId : St -> (Int, St)
-newId st = (st.next, { st with next = st.next + 1 })
+newId st = (
+	st.next,
+	{ st with
+		next = st.next + 1,
+	},
+)
 
 pub fresh : St -> (core.T, St)
 fresh st =
@@ -46,7 +59,9 @@ pub freshN : St -> Int -> ([core.T], St)
 freshN st n = freshFrom st n []
 
 pub bind : St -> Int -> Bind -> St
-bind st v b = { st with sub = map.put st.sub v b }
+bind st v b = { st with
+	sub = map.put st.sub v b,
+}
 
 pub classesOf : St -> Int -> [Str]
 classesOf st v =

@@ -54,13 +54,15 @@ reached asked ds =
 	let graph = list.fold (\found d ->
 		match d
 			ast.Decl.Def (ast.Def { name, body }) => map.put found name (refs [] body)
-			_ => found) map.empty ds
+			_ => found
+	) map.empty ds
 	let tested = list.fold (\found d -> if d is ast.Decl.Test _ then declared found d else found) asked ds
 	let seen = reach graph map.empty tested
 	list.filter (\d ->
 		match d
 			ast.Decl.Def (ast.Def { name }) => map.has seen name
-			_ => True) ds
+			_ => True
+	) ds
 
 prefixes : Map Str Str -> [ast.Decl] -> Map Str Str
 prefixes found match
@@ -92,7 +94,11 @@ pruned done root wanted match
 				reached asked decls
 		let used = prefixes map.empty decls
 		let after = list.fold (\sofar ref -> ask used sofar ref) wanted (list.fold declared [] kept)
-		pruned (ast.Unit { path, std, decls = kept } :: done) False after more
+		pruned (ast.Unit {
+			path,
+			std,
+			decls = kept,
+		} :: done) False after more
 
 pub library : [ast.Unit] -> [ast.Unit]
 library files = pruned [] True map.empty (list.reverse files)

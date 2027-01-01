@@ -9,12 +9,29 @@ use game/world as w
 ; The starting creatures.
 pub cast : [w.Creature]
 cast = [
-	made "Pinch" w.Kind.Crab (w.Pos { x = 5, y = 4 }) 3,
-	made "Squall" w.Kind.Gull (w.Pos { x = 8, y = 2 }) 2,
-	made "Moss" w.Kind.Otter (w.Pos { x = 3, y = 5 }) 4]
+	made "Pinch" w.Kind.Crab (w.Pos {
+		x = 5,
+		y = 4,
+	}) 3,
+	made "Squall" w.Kind.Gull (w.Pos {
+		x = 8,
+		y = 2,
+	}) 2,
+	made "Moss" w.Kind.Otter (w.Pos {
+		x = 3,
+		y = 5,
+	}) 4,
+]
 
 made : Str -> w.Kind -> w.Pos -> Natural -> w.Creature
-made name kind at hp = w.Creature { name, kind, at, hp, carrying = None, friend = False }
+made name kind at hp = w.Creature {
+	name,
+	kind,
+	at,
+	hp,
+	carrying = None,
+	friend = False,
+}
 
 ; Every creature still alive acts, in order; the list is rebuilt as they go.
 pub act : w.World -> w.World
@@ -23,7 +40,9 @@ act world = each world.creatures [] world
 each : [w.Creature] -> [w.Creature] -> w.World -> w.World
 each pending done world =
 	match pending
-		[] => { world with creatures = list.reverse done }
+		[] => { world with
+			creatures = list.reverse done,
+		}
 		c :: rest if c.hp == 0 => each rest done world
 		c :: rest =>
 			let moved = turnOf c @world
@@ -53,7 +72,9 @@ pinched c world =
 		world
 
 pub hurt : Int -> w.World -> w.World
-hurt n world = { world with player.hp = w.minus world.player.hp n }
+hurt n world = { world with
+	player.hp = w.minus world.player.hp n,
+}
 
 directions : [w.Dir]
 directions = [w.Dir.North, w.Dir.South, w.Dir.East, w.Dir.West]
@@ -65,7 +86,12 @@ wander c world =
 	let dir = option.or_else w.Dir.North (list.nth (int.value i) directions)
 	let p = w.step dir c.at
 	if w.dry world.turn p and p != world.player.at then
-		({ c with at = p }, world)
+		(
+			{ c with
+				at = p,
+			},
+			world,
+		)
 	else
 		(c, world)
 
@@ -91,7 +117,9 @@ gull c world =
 			match nearestPile c.at world
 				None => wander c world
 				Some target =>
-					let c2 = { c with at = towards c.at target }
+					let c2 = { c with
+						at = towards c.at target,
+					}
 					if c2.at == target then snatch c2 world else (c2, world)
 
 ; The first of the closest piles that has a shell, which gulls like.
@@ -114,7 +142,12 @@ snatch c world =
 		Some rest =>
 			w.setPile c.at rest @world
 			w.say `{c.name} snatches a shell.` @world
-			({ c with carrying = Some w.Item.Shell }, world)
+			(
+				{ c with
+					carrying = Some w.Item.Shell,
+				},
+				world,
+			)
 
 pub removeFirst : w.Item -> [w.Item] -> Option [w.Item]
 removeFirst item match
@@ -130,7 +163,12 @@ gullDrops c item world =
 	if drop then
 		w.setPile moved.at (item :: w.pile world moved.at) @world
 		w.say `{c.name} drops a {w.itemName item} at {showPos moved.at}.` @world
-		({ moved with carrying = None }, world)
+		(
+			{ moved with
+				carrying = None,
+			},
+			world,
+		)
 	else
 		(moved, world)
 
@@ -145,7 +183,12 @@ otter c world =
 		match w.takeOne w.Item.Fish world.player.bag
 			None => wander c world
 			Some bag =>
-				(c, w.say `{c.name} steals a fish from your bag.` { world with player.bag = bag })
+				(
+					c,
+					w.say `{c.name} steals a fish from your bag.` { world with
+						player.bag = bag,
+					},
+				)
 	else
 		wander c world
 
@@ -153,18 +196,31 @@ otter c world =
 fetch : w.Creature -> w.World -> (w.Creature, w.World)
 fetch c world =
 	let lucky = w.chance 4 @world
-	let near = { c with at = towards c.at world.player.at }
+	let near = { c with
+		at = towards c.at world.player.at,
+	}
 	let moved = if w.dry world.turn near.at then near else c
 	if lucky and w.near moved.at world.player.at then
 		let bag = w.add w.Item.Fish world.player.bag
-		(moved, w.say `{c.name} brings you a fish.` { world with player.bag = bag })
+		(
+			moved,
+			w.say `{c.name} brings you a fish.` { world with
+				player.bag = bag,
+			},
+		)
 	else
 		(moved, world)
 
 test removeFirst w.Item.Wood [w.Item.Shell, w.Item.Wood, w.Item.Wood] == Some [w.Item.Shell, w.Item.Wood]
 
 test for a : Int, b : Int
-	let from = w.Pos { x = a % 12, y = b % 8 }
-	let to = w.Pos { x = b % 12, y = a % 8 }
+	let from = w.Pos {
+		x = a % 12,
+		y = b % 8,
+	}
+	let to = w.Pos {
+		x = b % 12,
+		y = a % 8,
+	}
 	let after = towards from to
 	if from == to then after == to else distance after to == distance from to - 1

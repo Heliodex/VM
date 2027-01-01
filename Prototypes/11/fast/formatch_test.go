@@ -28,7 +28,7 @@ func TestL3EndsInMatch(t *testing.T) {
 		{name: "the arms read the parameter", source: "f : [Int] -> [Int]\nf xs =\n\tmatch xs\n\t\t[] => []\n\t\t_ :: _ => xs\n\ntest f [] == []\n"},
 		{name: "only the catch-all reads it", source: "f : [Int] -> [Int]\nf xs =\n\tmatch xs\n\t\t[] => []\n\t\t_ => xs\n", want: "line 3, column 2: " + only + "xs and of =, with the arms below, and xs in place of _ in the arm that reads it"},
 		{name: "the catch-all's conditions read it", source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t_\n\t\t\tif n > 0 => 1\n\t\t\telse => 0\n\ntest f 1 == 1\n", want: "n in place of _"},
-		{name: "a field of it in the catch-all", source: "type R = { x : Int }\nf : R -> Int\nf r =\n\tmatch r\n\t\tR { x = 0 } => 0\n\t\t_ => r.x\n\ntest f (R { x = 1 }) == 1\n", want: "r in place of _"},
+		{name: "a field of it in the catch-all", source: "type R = {\n\tx : Int,\n}\nf : R -> Int\nf r =\n\tmatch r\n\t\tR { x = 0 } => 0\n\t\t_ => r.x\n\ntest f (R {\n\tx = 1,\n}) == 1\n", want: "r in place of _"},
 		{name: "a mark of it in the catch-all", source: "next : Int -> (Int, Int)\nnext n = (n, n + 1)\n\nf : Int -> (Int, Int)\nf st =\n\tmatch st\n\t\t0 => (0, 0)\n\t\t_ =>\n\t\t\tlet a = next @st\n\t\t\t(a, st)\n", want: "st in place of _"},
 		{name: "the catch-all binds it", source: "f : [Int] -> [Int]\nf match\n\t[] => [0]\n\txs => xs\n\ntest f [] == [0] and f [1] == [1]\n"},
 		{name: "another arm reads it too", source: "f : Int -> Int\nf n =\n\tmatch n\n\t\t0 => n\n\t\t_ => n\n\ntest f 1 == 1\n"},

@@ -448,6 +448,27 @@ The new compiler was compared with the one before: it compiles the old compiler'
 
 A guard of a `match` that has a `?` and is followed by more code gave its value to what followed the `match`, and the run stopped with `if needs an integer condition`. This was so before these changes, and is fixed in its own commit.
 
+## Brackets over several lines
+
+`../l3/SPEC.md`, "Brackets over several lines". The shape of brackets is looked at in the tokens after layout (`lex/brackets.l3`); that a record with fields is broken, and a record pattern is not, in the parser (`broken` and `unbroken` in `parse/braces.l3`). The user added that a record with fields is always broken. What was decided without asking:
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| Where two brackets open on one line and close on later lines, with nothing between the closers taking a line, they close on one line: `})`. This amends "the closing bracket is on a line of its own". | `(R {` … `}` / `)` is a common shape, as `Ok (` a record `)`. | A line for each closer. | `closed` in `lex/brackets.l3` |
+| A record pattern is written on one line, however long. The user is being asked. | It is what the user said for now. | Break them as values are. | `unbroken` |
+| A record with fields in the braces of a backtick string is refused: it is named with `let` first. | The braces cannot take lines. | Allow one line there. | `broken` |
+| The `with` of an update is on the line of the `{`, with what it updates. So `{ R { … } with … }` and `{ { r with … } with … }` cannot be written: name the base first. | The spec's shape has `x with` on the first line. | Let the base take lines, with `with` on the line that closes it. | `closed` |
+| A record in a condition, a guard's condition, a `test` line or a one-line `if` is allowed, and breaks the line there. | Nothing new is needed, and it is refused nowhere. | Refuse, and ask for a `let`. | |
+| `(…)` round one thing has no items: no rule for what is on its lines, only for its closing bracket. `(x,)` is refused only when the `(` and `)` are on different lines; on one line the `,` is, as any last `,` there. | It is how a long expression is wrapped. | | `separates` |
+| A `,` ends a lambda's body that has its lines below, so any item may be one. The older text, that only the last may be, is gone. | One item to a line needs it. | | `comma` in `lex/layout.l3` |
+| No line starts with spaces, inside brackets too, and so no line starts with `,`. | Items are indented with tabs. | | |
+| What a failed test shows, and `p11`'s other output, writes records on one line. The range error writes `low` or `high` for a bound that holds one. | It is not source that is read back. | Write output broken too. | |
+| Record types are broken in `type` declarations. A signature or `alias` has no syntax for one. | | | |
+
+In the recorded cases of `fast/testdata/l3expect`, updates whose base was itself a record were given a function or a constant for it, so that they still run. Some cases that were refused before for another reason are now refused for their brackets.
+
+The self-compile takes 4.75 s where it took 4.29 (9.86 million allocations for 9.14), on compiler sources that are 10% more lines. words and json are within noise.
+
 ## Where to go next
 
 Speed, roughly by what there is to gain:

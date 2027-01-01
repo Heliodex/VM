@@ -11,7 +11,10 @@ import (
 func TestL3Compared(t *testing.T) {
 	t.Parallel()
 
-	const head = `pub(all) type P = { name : Str, at : (Int, Int) }
+	const head = `pub(all) type P = {
+	name : Str,
+	at : (Int, Int),
+}
 pub f : Int -> Int
 f n = n + 1
 pub forever : Int -> Int
@@ -27,7 +30,13 @@ forever n = forever n
 		{`test f 1 > 5`, `0: left 2, right 5`},
 		{`test f 1 >= 5`, `0: left 2, right 5`},
 		{`test f 1 <= -5`, `0: left 2, right -5`},
-		{`test P { name = "é\n", at = (-1, 2) } == P { name = "", at = (0, 0) }`, `0: left P { name = "é\n", at = (-1, 2) }, right P { name = "", at = (0, 0) }`},
+		{`test P {
+	name = "é\n",
+	at = (-1, 2),
+} == P {
+	name = "",
+	at = (0, 0),
+}`, `3: left P { name = "é\n", at = (-1, 2) }, right P { name = "", at = (0, 0) }`},
 		{`test Some [f 2] == None`, `0: left Some [3], right None`},
 		{`test Ok 'a' == Err "no"`, `0: left Ok 97, right Err "no"`},
 		{`test inner.make 1 == inner.make 2`, `0: left inner.T.Node 1, right inner.T.Node 2`},

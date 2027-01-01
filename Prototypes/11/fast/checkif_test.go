@@ -29,7 +29,7 @@ func TestL3ConditionalCheck(t *testing.T) {
 		one("then gives nothing, under is", "\t(if o is Some _ then Ok ~ else check n) ?\n", says("o is not Some _")),
 		one("then gives nothing, under is not", "\t(if o is not Some _ then Ok ~ else check n) ?\n", says("o is Some _")),
 		one("and in the condition", "\t(if n > 5 and n != 7 then check n else Ok ~) ?\n", says("n > 5 and n != 7")),
-		one("over lines", "\t(if n > 5 then\n\t\tcheck n\n\telse\n\t\tOk ~) ?\n", says("n > 5")),
+		one("over lines", "\t(if n > 5 then\n\t\tcheck n\n\telse\n\t\tOk ~\n\t) ?\n", says("n > 5")),
 		one("an error in a branch", "\t(if n > 5 then Err \"big\" else Ok ~) ?\n", says("n > 5")),
 		one("nested ifs that give nothing", "\t(if n > 5 then check n else if n < 0 then Ok ~ else Ok ~) ?\n", says("n > 5")),
 		one("nested, one within", "\t(if n > 5 then (if n > 7 then check n else Ok ~) else Ok ~) ?\n", says("n > 5")),

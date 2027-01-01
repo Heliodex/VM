@@ -51,15 +51,29 @@ func TestL3FieldMarks(t *testing.T) {
 
 	const (
 		// types is lines 1 to 11.
-		types string = `type In = { a : Int, b : Int }
+		types string = `type In = {
+	a : Int,
+	b : Int,
+}
 
-type W = { n : Int, m : Int, in : In }
+type W = {
+	n : Int,
+	m : Int,
+	in : In,
+}
 
 step : Int -> Int -> (Int, Int)
 step by s = (s, s + by)
 
 start : W
-start = W { n = 1, m = 2, in = In { a = 3, b = 4 } }
+start = W {
+	n = 1,
+	m = 2,
+	in = In {
+		a = 3,
+		b = 4,
+	},
+}
 
 `
 		// all reads every field, so that none is unused.
@@ -85,7 +99,7 @@ test step 1 1 == (1, 2) and all start == [1, 2, 3, 4]
 		one("two fields of a field", "swap : Int -> Int -> (Int, Int)\nswap x y = (y, x)\n\nf : W -> [Int]\nf w =\n\tswap @w.in.a @w.in.b\n\tall w\n\ntest f start == [1, 2, 4, 3]\n", ""),
 		one("fields at two depths", "turn : Int -> Int -> Int -> (Int, Int, Int)\nturn x y z = (y, z, x)\n\nf : W -> [Int]\nf w =\n\tturn @w.in.b @w.n @w.in.a\n\tall w\n\ntest f start == [3, 2, 4, 1]\n", ""),
 		one("a whole local and a field of another", "swap : Int -> Int -> (Int, Int)\nswap x y = (y, x)\n\nf : W -> Int -> [Int]\nf w k =\n\tswap @k @w.n\n\tk :: all w\n\ntest f start 9 == [1, 9, 2, 3, 4]\n", ""),
-		one("a whole field record", "turned : In -> In\nturned (In { a, b }) = In { a = b, b = a }\n\nf : W -> [Int]\nf w =\n\tturned @w.in\n\tall w\n\ntest f start == [1, 2, 4, 3]\n", ""),
+		one("a whole field record", "turned : In -> In\nturned (In { a, b }) = In {\n\ta = b,\n\tb = a,\n}\n\nf : W -> [Int]\nf w =\n\tturned @w.in\n\tall w\n\ntest f start == [1, 2, 4, 3]\n", ""),
 		one("a tuple on the left", "two : Int -> (Int, Int, Int)\ntwo s = (s, s * 2, s + 1)\n\nf : W -> [Int]\nf w =\n\tlet (x, y) = two @w.m\n\tx :: y :: all w\n\ntest f start == [2, 4, 1, 3, 3, 4]\n", ""),
 		one("an unread value", "f : W -> [Int]\nf w =\n\tlet _ = step 1 @w.n\n\tall w\n\ntest f start == [2, 2, 3, 4]\n", ""),
 		one("another field as an argument", "f : W -> [Int]\nf w =\n\tlet k = step w.m @w.n\n\tk :: all w\n\ntest f start == [1, 3, 2, 3, 4]\n", ""),
@@ -96,12 +110,12 @@ test step 1 1 == (1, 2) and all start == [1, 2, 3, 4]
 		one("a check line", "need : Int -> Result Int Str\nneed s = if s > 0 then Ok (s + 1) else Err \"none\"\n\nf : W -> Result [Int] Str\nf w =\n\tneed @w.n ?\n\tOk (all w)\n\ntest f start == Ok [2, 2, 3, 4]\n", ""),
 		one("a pipeline", "f : W -> [Int]\nf w =\n\tlet k = 10 |> step @w.n\n\tk :: all w\n\ng : W -> Result [Int] Str\ng w =\n\tlet k = (10 |> safe @w.n)?\n\tOk (k :: all w)\n\nsafe : Int -> Int -> Result (Int, Int) Str\nsafe by s = Ok (step by s)\n\ntest f start == [10, 11, 2, 3, 4] and g start == Ok [10, 11, 2, 3, 4]\n", ""),
 		one("in branches that end the function", "f : Bool -> W -> [Int]\nf b w =\n\tif b then\n\t\tlet _ = step 1 @w.n\n\t\tall w\n\telse\n\t\tlet _ = step 1 @w.m\n\t\tall w\n\ntest f True start == [2, 2, 3, 4] and f False start == [1, 3, 3, 4]\n", ""),
-		one("a lambda's own record", "over : (W -> [Int]) -> W -> [Int]\nover g w = g w\n\nf : W -> [Int]\nf v =\n\tover (\\w ->\n\t\tlet _ = step 1 @w.n\n\t\tall w) v\n\ntest f start == [2, 2, 3, 4]\n", ""),
+		one("a lambda's own record", "over : (W -> [Int]) -> W -> [Int]\nover g w = g w\n\nf : W -> [Int]\nf v =\n\tover (\\w ->\n\t\tlet _ = step 1 @w.n\n\t\tall w\n\t) v\n\ntest f start == [2, 2, 3, 4]\n", ""),
 		one("a test's own local", "test\n\tlet w = start\n\tlet k = step 5 @w.n\n\tk == 1 and all w == [6, 2, 3, 4]\n", ""),
-		{name: "a generic record", source: "use str\n\ntype B x = { item : x, n : Int }\n\nput : a -> a -> (Int, a)\nput x _ = (0, x)\n\nf : B Str -> Str\nf b =\n\tlet _ = put \"y\" @b.item\n\tb.item .. str.show_int b.n\n\ntest f (B { item = \"x\", n = 1 }) == \"y1\"\n"},
-		{name: "a field that only a mark reads", source: "type R = { seen : Int, kept : Int }\n\nnext : Int -> Int\nnext n = n + 1\n\nf : R -> Int\nf r =\n\tnext @r.seen\n\tg r\n\ng : R -> Int\ng (R { kept }) = kept\n\ntest f (R { seen = 1, kept = 2 }) == 2\n"},
-		{name: "a record of another file", source: "use b\n\nnext : Int -> Int\nnext n = n + 1\n\nf : b.R -> Int\nf r =\n\tnext @r.n\n\tr.n\n\ntest f b.start == 2\n", more: map[string]string{"b.l3": "pub(all) type R = { n : Int }\n\npub start : R\nstart = R { n = 1 }\n"}},
-		{name: "a closed record of another file", source: "use b\n\nnext : Int -> Int\nnext n = n + 1\n\nf : b.R -> b.R\nf r =\n\tnext @r.n\n\tr\n", more: map[string]string{"b.l3": "pub type R = { n : Int }\n\ntest (R { n = 1 }).n == 1\n"}, want: "R is not pub(all)"},
+		{name: "a generic record", source: "use str\n\ntype B x = {\n\titem : x,\n\tn : Int,\n}\n\nput : a -> a -> (Int, a)\nput x _ = (0, x)\n\nf : B Str -> Str\nf b =\n\tlet _ = put \"y\" @b.item\n\tb.item .. str.show_int b.n\n\ntest f (B {\n\titem = \"x\",\n\tn = 1,\n}) == \"y1\"\n"},
+		{name: "a field that only a mark reads", source: "type R = {\n\tseen : Int,\n\tkept : Int,\n}\n\nnext : Int -> Int\nnext n = n + 1\n\nf : R -> Int\nf r =\n\tnext @r.seen\n\tg r\n\ng : R -> Int\ng (R { kept }) = kept\n\ntest f (R {\n\tseen = 1,\n\tkept = 2,\n}) == 2\n"},
+		{name: "a record of another file", source: "use b\n\nnext : Int -> Int\nnext n = n + 1\n\nf : b.R -> Int\nf r =\n\tnext @r.n\n\tr.n\n\ntest f b.start == 2\n", more: map[string]string{"b.l3": "pub(all) type R = {\n\tn : Int,\n}\n\npub start : R\nstart = R {\n\tn = 1,\n}\n"}},
+		{name: "a closed record of another file", source: "use b\n\nnext : Int -> Int\nnext n = n + 1\n\nf : b.R -> b.R\nf r =\n\tnext @r.n\n\tr\n", more: map[string]string{"b.l3": "pub type R = {\n\tn : Int,\n}\n\ntest (R {\n\tn = 1,\n}).n == 1\n"}, want: "R is not pub(all)"},
 
 		one("the last line of a block", "bump : Int -> Int\nbump n = n + 1\n\nf : W -> Int\nf w =\n\tbump @w.n\n", "a line with @w.n may not be the last of its block: nothing would see the new w"),
 		one("the last thing a function does", "f : W -> (Int, Int)\nf w = step 1 @w.n\n", "a line with @w.n may not be the last of its block"),

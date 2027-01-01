@@ -197,7 +197,10 @@ func TestProperties(t *testing.T) {
 use str
 use other
 type Tree = Leaf | Node Tree Int Tree
-pub(all) type P = { name : Str, n : Int }
+pub(all) type P = {
+	name : Str,
+	n : Int,
+}
 alias Pair a = (a, a)
 type Nest a = Stop a | Deeper (Nest [a])
 type Rose = Rose [Rose]

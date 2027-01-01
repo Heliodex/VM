@@ -2,14 +2,18 @@
 use list
 use option
 
-pub type P = { x : Int, y : Int }
+pub type P = {
+	x : Int,
+	y : Int,
+}
 
 zeros : [Int] -> [Int]
 zeros xs =
 	list.map (\x ->
 		match x
 			0 => 1
-			_ => x) xs
+			_ => x
+	) xs
 
 test zeros [0, 2, 0] == [1, 2, 1]
 
@@ -22,7 +26,7 @@ ownLine xs =
 
 		let (a, b) = (y, 1)
 		a + b
-) xs)
+	) xs)
 
 test ownLine [1, 2] == 8
 
@@ -35,9 +39,11 @@ nested rows =
 				x
 			else
 				(0
-		- x)
+		- x
+				)
 		) row
-			|> list.filter (\x -> x != 1)) rows
+			|> list.filter (\x -> x != 1)
+	) rows
 
 test nested [[1, 2], [-3, -1]] == [[2], [3]]
 
@@ -46,31 +52,44 @@ deeper xs =
 	xs
 	|> list.map (\x ->
 		list.fold (\total y ->
-			let t = list.sum [total,
-  y]
+			let t = list.sum [
+				total,
+				y,
+			]
 			match t > 10
 				True => 10
-				False => t) x (list.map (\z ->
-					z + x) xs))
+				False => t
+		) x (list.map (\z ->
+					z + x
+		) xs)
+	)
 	|> list.filter (\n ->
-		n > 0)
+		n > 0
+	)
 
 test deeper [1, 2] == [6, 9]
 
 inRecord : Int -> Int
 inRecord n =
-	let p = P { y = 1, x = (option.or_else 0 (option.map (\v ->
-		match v
-			0 => 1
-			_ => v) (Some n))) }
+	let p = P {
+		y = 1,
+		x = (option.or_else 0 (option.map (\v ->
+			match v
+				0 => 1
+				_ => v
+		) (Some n))),
+	}
 	p.x + p.y
 
 test inRecord 0 == 2 and inRecord 5 == 6
 
 last : [Int -> Int]
-last = [\x -> x, \x ->
-	let y = x + 1
-	y]
+last = [
+	\x -> x,
+	\x ->
+		let y = x + 1
+		y,
+]
 
 applied : Int -> [Int]
 applied n = list.map (\f -> f n) last
@@ -79,8 +98,10 @@ test applied 1 == [1, 2]
 
 ; A test's lambda too.
 test list.map (\x ->
-	x + 1) [1] == [2]
+	x + 1
+) [1] == [2]
 
 pub swap : (Int -> Int) -> (Int ->
-	Int)
+	Int
+)
 swap f = f

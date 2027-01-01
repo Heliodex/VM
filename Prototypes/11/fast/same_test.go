@@ -156,7 +156,8 @@ var checkLine = regexp.MustCompile(`^(\t+)([^\t;@=|][^@=]*\?)$`)
 func checkLines(lines []string) {
 	for i, line := range lines {
 		m := checkLine.FindStringSubmatch(line)
-		if m == nil || strings.HasPrefix(m[2], "let ") {
+		// A line that starts with a closing bracket ends brackets over several lines, and is no line of a block.
+		if m == nil || strings.HasPrefix(m[2], "let ") || strings.ContainsAny(m[2][:1], ")]}") {
 			continue
 		}
 
@@ -258,6 +259,24 @@ func groupsApart(load Loader, path, refused string) bool {
 	text, ok := load(path)
 
 	return strings.Contains(refused, "write the pattern once") || ok && groupLine.MatchString(text)
+}
+
+// The , after the last item of brackets over several lines, which Prototype 10 has no use for and refuses after a lambda's body.
+var lastComma = regexp.MustCompile(`([^\s,]),(\r?\n(?:[\t ]*(?:;[^\n]*)?\n)*[\t ]*[)\]}])`)
+
+// What Prototype 11 alone says of how brackets over several lines are written.
+var bracketRefusal = regexp.MustCompile(`closed on a later line|over several lines|takes several lines|one tab more than line|at the end of the item's last line|after the last item on one line|is no tuple|with of a record update|after the closing bracket there|a line is indented with tabs`)
+
+// bracketsApart is whether the two differ for how brackets are written.
+func bracketsApart(refused string) bool {
+	return bracketRefusal.MatchString(refused)
+}
+
+// bodyEndApart is whether the two differ for a , that ends a lambda's body inside brackets, where Prototype 10 ends none.
+func bodyEndApart(load Loader, path, was string) bool {
+	text, ok := load(path)
+
+	return ok && strings.Contains(text, "->\n") && (strings.Contains(was, "but found ,") || strings.Contains(was, "a closing bracket ends it"))
 }
 
 // beforeFolder holds programs of l3Programs as they were before they used what Prototype 10 has not, by their paths there.
@@ -454,7 +473,7 @@ func writtenOut(load Loader, earlier map[string]string) Loader {
 			text = was
 		}
 
-		lines := strings.Split(matchHeader.ReplaceAllString(text, "$1 "+outName+" = match "+outName+"$2"), "\n")
+		lines := strings.Split(matchHeader.ReplaceAllString(lastComma.ReplaceAllString(text, "${1}${2}"), "$1 "+outName+" = match "+outName+"$2"), "\n")
 
 		for i, line := range lines {
 			lines[i], _ = asPrototype10(line, 0)
@@ -754,7 +773,7 @@ func (s *sameness) compareWith(name string, load Loader, path, argument string, 
 
 		s.apart += len(stopped)
 
-		if was != is && (strSymbol(load, path, b.refused) || strSymbolAt(load, a.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused) || checksApart(b.refused) || unjoinedApart(b.refused) || irrefutableApart(b.refused) || marksApart(a.refused) || groupsApart(load, path, b.refused) || mainApart(a.refused, b.refused)) {
+		if was != is && (strSymbol(load, path, b.refused) || strSymbolAt(load, a.refused) || endsInMatch(b.refused) || namesApart(a.refused, b.refused) || chainsApart(load, path, b.refused) || checksApart(b.refused) || unjoinedApart(b.refused) || irrefutableApart(b.refused) || marksApart(a.refused) || groupsApart(load, path, b.refused) || bracketsApart(b.refused) || bodyEndApart(load, path, a.refused) || mainApart(a.refused, b.refused)) {
 			s.apart++
 
 			return
@@ -899,7 +918,7 @@ func TestSameAsPrototype10(t *testing.T) {
 	}
 
 	s.workers.wait()
-	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth the cons of a Str, a definition that ends in match, chains of comparisons, checks, alternatives that differ in one part, is with a pattern that every value matches, marks on fields, conditions under one pattern, the names of constructors or the type of main set apart", s.compared, s.accepted, s.apart)
+	t.Logf("%d programs the same, %d of them accepted; %d tests or runs of main left out, which fuel, time, depth the cons of a Str, a definition that ends in match, chains of comparisons, checks, alternatives that differ in one part, is with a pattern that every value matches, marks on fields, conditions under one pattern, the names of constructors, the type of main or how brackets are written set apart", s.compared, s.accepted, s.apart)
 
 	if s.accepted < generated/3 {
 		t.Errorf("only %d accepted programs are compared", s.accepted)

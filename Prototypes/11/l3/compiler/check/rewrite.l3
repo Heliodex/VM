@@ -85,10 +85,10 @@ expression match
 		if inner is ast.Expr.Try _ _ => `({expression inner})?`
 		else => at 8 inner .. "?"
 	ast.Expr.Field inner name _ => `{at 10 inner}.{name}`
-	ast.Expr.Record prefix name inits _ =>
+	; A record with fields takes lines, and so does an update.
+	ast.Expr.Record prefix name [] _ =>
 		let written = if prefix == "" then name else `{prefix}.{name}`
-		`{written} {braced "" (list.map given inits)}`
-	ast.Expr.With base inits _ => braced `{at 1 base} with ` (changes "" inits)
+		`{written} \{\}`
 	ast.Expr.Lam params body _ => `\\{str.join " " (list.map whole params)} -> {at 0 body}`
 	ast.Expr.If c yes no _ => `if {at 0 c} then {at 0 yes} else {at 0 no}`
 	ast.Expr.Is value pat _ => `{tested value} is {pattern pat}`
@@ -130,31 +130,6 @@ binary own op a b =
 
 separated : [ast.Expr] -> Str
 separated items = str.join ", " (list.map (\e -> at 0 e) items)
-
-braced : Str -> [Str] -> Str
-braced before inside =
-	if inside is [] then
-		`\{{before}\}`
-	else
-		`\{ {before}{str.join ", " inside} \}`
-
-given : (Str, ast.Expr, Int) -> Str
-given (name, value, _) =
-	match value
-		ast.Expr.Name own _ if own == name => name
-		_ => `{name} = {at 0 value}`
-
-; What follows with, where what is changed inside a field is written as paths from it.
-changes : Str -> [(Str, ast.Expr, Int)] -> [Str]
-changes path match
-	[] => []
-	(name, value, _) :: more =>
-		let here =
-			match value
-				ast.Expr.Deeper inner _ => changes `{path}{name}.` inner
-				ast.Expr.Name own _ if own == name and path == "" => [name]
-				_ => [`{path}{name} = {at 0 value}`]
-		here ++ changes path more
 
 ; A piece of a backtick string: its text as it is, or else what is in braces.
 piece : ast.Expr -> Str

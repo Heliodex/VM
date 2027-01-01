@@ -59,7 +59,7 @@ func TestL3Chains(t *testing.T) {
 		{name: "a name bound before the first of the two", source: "f : Option Int -> Int\nf o = if o is Some n and n > 0 and n != 2 and n < 9 then n else 0\n", want: "write 0 < n < 9"},
 		{name: "the same side", source: "f : Int -> Bool\nf n = n > 0 and n > 5 and 9 >= n and 8 >= n\n\ntest f 6\n", want: "write 5 < n <= 9"},
 		{name: "only the same side", source: "f : Int -> Bool\nf n = n > 0 and n > 5 and 3 < n\n\ntest f 6\n"},
-		{name: "not a name", source: "type R = { x : Int }\n\nf : R -> [Int] -> Bool\nf r xs = 0 < r.x and r.x < 9 and 0 < len xs and len xs < 9\n\nlen : [Int] -> Int\nlen match\n\t[] => 0\n\t_ :: xs => 1 + len xs\n\ntest f (R { x = 1 }) [1]\n"},
+		{name: "not a name", source: "type R = {\n\tx : Int,\n}\n\nf : R -> [Int] -> Bool\nf r xs = 0 < r.x and r.x < 9 and 0 < len xs and len xs < 9\n\nlen : [Int] -> Int\nlen match\n\t[] => 0\n\t_ :: xs => 1 + len xs\n\ntest f (R {\n\tx = 1,\n}) [1]\n"},
 		{name: "or", source: "f : Int -> Bool\nf n = n > 9 or n < 0\n\ntest f 10\n"},
 		{name: "a chain beside a comparison", source: "f : Int -> Int -> Bool\nf n m = 0 < n < m and m < 9\n\ntest f 1 2\n"},
 	} {
@@ -91,10 +91,10 @@ func TestL3RangeWrittenInFull(t *testing.T) {
 	t.Parallel()
 
 	const (
-		head = "use str\n\npub(all) type R = { x : Int, y : R2 }\npub(all) type R2 = { z : Int }\n\npub g : Int -> Int\ng n = n\n\npub h : Int -> Int -> Int\nh a b = a + b\n\npub sum : [Int] -> Int\nsum match\n\t[] => 0\n\tx :: xs => x + sum xs\n\n" +
+		head = "use str\n\npub(all) type R = {\n\tx : Int,\n\ty : R2,\n}\npub(all) type R2 = {\n\tz : Int,\n}\n\npub g : Int -> Int\ng n = n\n\npub h : Int -> Int -> Int\nh a b = a + b\n\npub sum : [Int] -> Int\nsum match\n\t[] => 0\n\tx :: xs => x + sum xs\n\n" +
 			"pub size : R -> Int\nsize r = r.x\n\npub fst : (Int, Int) -> Int\nfst (a, _) = a\n\npub apply : (Int -> Int) -> Int -> Int\napply k n = k n\n\npub b2i : Bool -> Int\nb2i b = if b then 1 else 0\n\npub get : Option Int -> Int\nget o = if o is Some n then n else 0\n\n" +
 			"f : Int -> Int -> Int -> R -> Option Int -> Str -> Option Bool\nf n a b r o s = Some ("
-		tail = ")\n\ntest f 1 2 3 (R { x = 1, y = R2 { z = 2 } }) (Some 1) \"s\" is Some _\n"
+		tail = ")\n\nbig : R\nbig = R {\n\tx = 1,\n\ty = R2 {\n\t\tz = 2,\n\t},\n}\n\ntest f 1 2 3 big (Some 1) \"s\" is Some _\n"
 		mark = ": write "
 	)
 
@@ -116,8 +116,6 @@ func TestL3RangeWrittenInFull(t *testing.T) {
 		{"[1, a] |> sum", "sum [1, a]"},
 		{"b |> h a", "h a b"},
 		{"r.y.z", "r.y.z"},
-		{"size R { x = a, y = r.y }", "size R { x = a, y = r.y }"},
-		{"size { r with x = 2, y.z = b }", "size { r with x = 2, y.z = b }"},
 		{"fst (a, b + 1)", "fst (a, b + 1)"},
 		{"sum (a :: [b] ++ [1])", "sum (a :: [b] ++ [1])"},
 		{"apply (\\m -> m + 1) a", "apply (\\m -> m + 1) a"},
@@ -154,10 +152,19 @@ func TestL3RangeWrittenInFull(t *testing.T) {
 		})
 	}
 
-	// What takes lines cannot be put on one.
-	source := "apply : (Int -> Int) -> Int -> Int\napply k n = k n\n\nf : Int -> Int -> Bool\nf n a = apply (\\m ->\n\tmatch m\n\t\t0 => 1\n\t\t_ => 2) a < n and n < 9\n"
-	_, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
-	if want := "write low < n < 9, where a let before it names the bound that takes lines"; err == nil || !strings.HasSuffix(err.Error(), want) {
-		t.Errorf("%v, not %q", err, want)
+	// What takes lines cannot be put on one: a lambda with a block, a record and an update.
+	const types = "pub(all) type R = {\n\tx : Int,\n\ty : Int,\n}\npub apply : (Int -> Int) -> Int -> Int\napply k n = k n\n\npub size : R -> Int\nsize r = r.x + r.y\n\n"
+
+	for _, bound := range []string{
+		"apply (\\m ->\n\tmatch m\n\t\t0 => 1\n\t\t_ => 2\n) a",
+		"size (R {\n\tx = a,\n\ty = a,\n})",
+		"size { r with\n\tx = a,\n}",
+	} {
+		source := types + "pub f : Int -> R -> Bool\nf a r = " + bound + " < a and a < r.x\n"
+		_, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
+
+		if want := "write low < a < r.x, where a let before it names the bound that takes lines"; err == nil || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("%q: %v, not %q", bound, err, want)
+		}
 	}
 }

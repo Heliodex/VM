@@ -243,10 +243,16 @@ pub irrefutable : core.CPat -> Bool
 irrefutable p = missing [[p]] 1 is None
 
 ; The rows that the arms without a guard cover, and while every one is a number or a string, which they are.
-pub(all) type Seen = { rows : [[core.CPat]], literals : Option (Map Literal Bool) }
+pub(all) type Seen = {
+	rows : [[core.CPat]],
+	literals : Option (Map Literal Bool),
+}
 
 pub nothing : Seen
-nothing = Seen { rows = [], literals = Some map.empty }
+nothing = Seen {
+	rows = [],
+	literals = Some map.empty,
+}
 
 ; Whether a value that none of the rows matches is matched by this pattern. A number or a string after others of the kind is when it is none of them, which needs no look at each row.
 pub reached : Seen -> core.CPat -> Bool
@@ -261,7 +267,10 @@ covering seen p =
 		match (seen.literals, literal p)
 			(Some found, Some one) => Some (map.put found one True)
 			_ => None
-	Seen { rows = [p] :: seen.rows, literals }
+	Seen {
+		rows = [p] :: seen.rows,
+		literals,
+	}
 
 ; Where the first alternative of an or-pattern in p is that no value reaches, after what has been seen.
 pub dead : Seen -> core.CPat -> Option Int

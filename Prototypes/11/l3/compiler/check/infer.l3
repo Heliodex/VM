@@ -92,7 +92,10 @@ lambda ctx st pats body pos want =
 	let names = binding.noNames
 	let (cs, ids) = binding.params ctx @st pats ts @names ?
 	let inside = binding.withNames ctx names
-	let b = infer { inside with ret = ret, outer = ctx.locals } @st body ret ?
+	let b = infer { inside with
+		ret = ret,
+		outer = ctx.locals,
+	} @st body ret ?
 	Ok (core.Core.Lam ids (binding.unpack cs ids b) (env.lineCode ctx pos), st)
 
 ; The list of what these give.

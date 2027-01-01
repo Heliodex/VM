@@ -6,11 +6,11 @@ import (
 )
 
 func TestOperatorSpacing(t *testing.T) {
-	const header = "pub(all) type P = { x : Int }\npub f : Int -> Int\nf m = m + 10\npub r : P\nr = P { x = 3 }\npub n : Int\nn = 7\n"
+	const header = "pub(all) type P = {\n\tx : Int,\n}\npub f : Int -> Int\nf m = m + 10\npub r : P\nr = P {\n\tx = 3,\n}\npub n : Int\nn = 7\n"
 
 	t.Parallel()
 
-	// Each is a test on line 8 that passes, or a part of the error.
+	// Each is a test on line 12 that passes, or a part of the error.
 	passes := []string{
 		"test n - 1 == 6",
 		"test -n == 0 - 7",
@@ -23,7 +23,7 @@ func TestOperatorSpacing(t *testing.T) {
 		"test -(f n) == -17",
 		"test n - -n == 14",
 		"test n == 7\n\t+ 0",
-		"test (n\n- n) == 0",
+		"test (n\n- n\n) == 0",
 		"test match -5\n\t-5 => True\n\t_ => False",
 		`test "a" .. "b" == "ab"`,
 		`test (\y -> -y) n == -7`,
@@ -33,67 +33,67 @@ func TestOperatorSpacing(t *testing.T) {
 	}{
 		{
 			test: "test n-1 == 6",
-			want: "line 8, column 7: put a space on both sides of - to subtract",
+			want: "line 12, column 7: put a space on both sides of - to subtract",
 		},
 		{
 			test: "test n- 1 == 6",
-			want: "line 8, column 7: put a space on both sides of - to subtract",
+			want: "line 12, column 7: put a space on both sides of - to subtract",
 		},
 		{
 			test: "test n+ 1 == 8",
-			want: "line 8, column 7: put a space on both sides of +",
+			want: "line 12, column 7: put a space on both sides of +",
 		},
 		{
 			test: "test n +1 == 8",
-			want: "line 8, column 8: put a space on both sides of +",
+			want: "line 12, column 8: put a space on both sides of +",
 		},
 		{
 			test: "test (n)*(n) == 49",
-			want: "line 8, column 9: put a space on both sides of *",
+			want: "line 12, column 9: put a space on both sides of *",
 		},
 		{
 			test: "test [n]++ [] == [n]",
-			want: "line 8, column 9: put a space on both sides of ++",
+			want: "line 12, column 9: put a space on both sides of ++",
 		},
 		{
 			test: `test "a".."b" == "ab"`,
-			want: "line 8, column 9: put a space on both sides of ..",
+			want: "line 12, column 9: put a space on both sides of ..",
 		},
 		{
 			test: "test 1..2",
-			want: "line 8, column 7: put a space on both sides of ..",
+			want: "line 12, column 7: put a space on both sides of ..",
 		},
 		{
 			test: "test n..n",
-			want: "line 8, column 7: put a space on both sides of ..",
+			want: "line 12, column 7: put a space on both sides of ..",
 		},
 		{
 			test: "test n ==7",
-			want: "line 8, column 8: put a space on both sides of ==",
+			want: "line 12, column 8: put a space on both sides of ==",
 		},
 		{
 			test: "test True and(True)",
-			want: "line 8, column 11: put a space on both sides of and",
+			want: "line 12, column 11: put a space on both sides of and",
 		},
 		{
 			test: "test [1,-2] == []",
-			want: "line 8, column 8: put a space or a new line after ,",
+			want: "line 12, column 8: put a space or a new line after ,",
 		},
 		{
 			test: "test - n == -7",
-			want: "line 8, column 6: expected a value, but found -",
+			want: "line 12, column 6: expected a value, but found -",
 		},
 		{
 			test: "test -f n == 0",
-			want: "line 8, column 6: - negates only what is right after it",
+			want: "line 12, column 6: - negates only what is right after it",
 		},
 		{
 			test: "test -n? == 0",
-			want: "line 8, column 8: - binds before ?",
+			want: "line 12, column 8: - binds before ?",
 		},
 		{
 			test: `test -"a" == 0`,
-			want: "line 8, column 7: expected Int, but this is Str",
+			want: "line 12, column 7: expected Int, but this is Str",
 		},
 		{
 			test: "test -[n] == 0",

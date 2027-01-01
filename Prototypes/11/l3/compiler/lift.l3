@@ -33,20 +33,37 @@ type Bind =
 	| Self Int Int
 
 ; The variables in scope, each by the number of those bound before it.
-type Env = { binds : Map Int Bind, depth : Int }
+type Env = {
+	binds : Map Int Bind,
+	depth : Int,
+}
 
 ; What is the same all through an expression: the variables, the next free slot, and the line.
-type Scope = { env : Env, next : Int, line : Int }
+type Scope = {
+	env : Env,
+	next : Int,
+	line : Int,
+}
 
 ; The scope with one more variable, in the next free slot.
 slotted : Scope -> Scope
-slotted (Scope { env, next, line }) = Scope { env = bind env (Bind.Slot next), next = next + 1, line }
+slotted (Scope { env, next, line }) = Scope {
+	env = bind env (Bind.Slot next),
+	next = next + 1,
+	line,
+}
 
 noEnv : Env
-noEnv = Env { binds = map.empty, depth = 0 }
+noEnv = Env {
+	binds = map.empty,
+	depth = 0,
+}
 
 bind : Env -> Bind -> Env
-bind env b = Env { binds = map.put env.binds env.depth b, depth = env.depth + 1 }
+bind env b = Env {
+	binds = map.put env.binds env.depth b,
+	depth = env.depth + 1,
+}
 
 ; The variable of an index. An index past the outermost is in no code that the lowering gives.
 variable : Env -> Int -> Bind
@@ -98,7 +115,8 @@ captured env free =
 	list.filter (\i ->
 		match variable env i
 			Bind.Global _ => False
-			_ => True) free
+			_ => True
+	) free
 
 argForms : Int -> Int -> [Form]
 argForms i n = if i < n then Form.Arg i :: argForms (i + 1) n else []
@@ -122,7 +140,9 @@ passed env slot match
 	[] => env
 	i :: more =>
 		let binds = map.put env.binds (env.depth - 1 - i) (Bind.Slot slot)
-		passed ({ env with binds }) (slot + 1) more
+		passed ({ env with
+			binds,
+		}) (slot + 1) more
 
 ; The parameters of a function, the last innermost, in the slots after what it captures.
 parameters : Env -> Int -> Int -> Env
@@ -187,14 +207,18 @@ expression c scope st =
 		code.Code.Prim op args =>
 			let forms = expressions scope @st args
 			(Form.Prim op forms, st)
-		code.Code.Mark at marked => expression marked ({ scope with line = at }) st
+		code.Code.Mark at marked => expression marked ({ scope with
+			line = at,
+		}) st
 		code.Code.Mutual members body =>
 			let caps = groupCaptures members scope.env
 			let (d, _) = st
 			group members scope.env caps scope.line @st
 			let forms = capturedForms scope.env caps
 			let env = bindGroup 0 (list.length members) d (\i -> Bind.Closure i forms) scope.env
-			expression body ({ scope with env }) st
+			expression body ({ scope with
+				env,
+			}) st
 		code.Code.Make items =>
 			let forms = expressions scope @st items
 			(Form.Make forms, st)
@@ -248,7 +272,11 @@ groupMembers below c d line st match
 	one :: more =>
 		let n = lambdas one
 		let (body, at) = unmarked (underLambdas one) line
-		let scope = Scope { env = parameters below c (c + n), next = c + n, line = at }
+		let scope = Scope {
+			env = parameters below c (c + n),
+			next = c + n,
+			line = at,
+		}
 		let form = expression body scope @st
 		groupMembers below c (d + 1) line (define st d (c + n) at form) more
 
@@ -260,7 +288,11 @@ function lambda scope st =
 	let c = list.length caps
 	let (d, _) = st
 	let below = passed scope.env 0 caps
-	let inside = Scope { env = parameters below c (c + n), next = c + n, line = at }
+	let inside = Scope {
+		env = parameters below c (c + n),
+		next = c + n,
+		line = at,
+	}
 	reserve @st
 	let form = expression body inside @st
 	(closure d (capturedForms scope.env caps), define st d (c + n) at form)
@@ -279,7 +311,9 @@ letIn body x scope st =
 	match globalOf value
 		Some g =>
 			let env = bind scope.env (Bind.Global g)
-			expression body ({ scope with env }) st
+			expression body ({ scope with
+				env,
+			}) st
 		None =>
 			let form = expression body (slotted scope) @st
 			(Form.Let value form, st)
@@ -293,7 +327,11 @@ applyIt f x scope st =
 ; The expression of a definition's value: a definition of its own unless it is one already.
 asGlobal : code.Code -> Env -> St -> (Int, St)
 asGlobal c env st =
-	let form = expression c (Scope { env, next = 0, line = 0 }) @st
+	let form = expression c (Scope {
+		env,
+		next = 0,
+		line = 0,
+	}) @st
 	match globalOf form
 		Some g => (g, st)
 		None =>

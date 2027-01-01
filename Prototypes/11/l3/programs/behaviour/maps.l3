@@ -7,7 +7,10 @@ use str
 
 type Colour = Red | Green | Blue
 
-type Id = { group : Int, name : Str }
+type Id = {
+	group : Int,
+	name : Str,
+}
 
 from : Key k. [k] -> Map k ~
 from keys = list.fold (\m k -> map.put m k ~) map.empty keys
@@ -23,8 +26,31 @@ test ordered [(2, "a"), (1, "b"), (1, "a")] == [(1, "a"), (1, "b"), (2, "a")]
 test ordered [[2], [1, 2], [], [1]] == [[], [1], [1, 2], [2]]
 test ordered [Colour.Blue, Colour.Red, Colour.Green, Colour.Red] == [Colour.Red, Colour.Green, Colour.Blue]
 test ordered [~, ~] == [~]
-test ordered [Id { group = 2, name = "a" }, Id { group = 1, name = "z" }] == [Id { group = 1, name = "z" }, Id { group = 2, name = "a" }]
-test list.map (\(Id { group, name }) -> (group, name)) (ordered [Id { group = 2, name = "a" }]) == [(2, "a")]
+test ordered [
+	Id {
+		group = 2,
+		name = "a",
+	},
+	Id {
+		group = 1,
+		name = "z",
+	},
+] == [
+	Id {
+		group = 1,
+		name = "z",
+	},
+	Id {
+		group = 2,
+		name = "a",
+	},
+]
+test list.map (\(Id { group, name }) -> (group, name)) (ordered [
+	Id {
+		group = 2,
+		name = "a",
+	},
+]) == [(2, "a")]
 test map.entries (map.put (map.put map.empty 1 "a") 1 "b") == [(1, "b")]
 test map.get (map.put map.empty "k" 1) "k" == Some 1 and map.get (map.put map.empty "k" 1) "K" == None
 

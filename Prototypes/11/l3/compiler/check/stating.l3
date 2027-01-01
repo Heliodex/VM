@@ -145,7 +145,9 @@ again infer ctx st states (marks.Mark { name, at }) =
 					let hiding = list.fold (\locals (_, (id, u)) -> map.put locals (hidden id) (id, u)) ctx.locals own
 					let paths = list.map (\(marks.Mark { path = fields }, (id, _)) -> (fields, id)) own
 					let copy = ast.Expr.With (ast.Expr.Name name at) (changes paths at) at
-					let c = infer ({ ctx with locals = hiding }) @st copy t ?
+					let c = infer ({ ctx with
+						locals = hiding,
+					}) @st copy t ?
 					let id = state.newId @st
 					Ok ([(id, c)], (name, (id, t)), st)
 				None => env.errAt ctx at (name .. " is not defined")
@@ -208,7 +210,9 @@ stating infer ctx st left found body want =
 		let inside = binding.withNames ctx names
 		let (copies, bound) = againEach infer inside @st states (marks.firstOfEach [] found.names) ?
 		let locals = list.fold (\scope (name, local) -> map.put scope name local) inside.locals bound
-		let b = infer ({ inside with locals }) @st body want ?
+		let b = infer ({ inside with
+			locals,
+		}) @st body want ?
 		Ok (core.Core.Let id v (binding.unpack [p] [id] (bindAll copies b)), st)
 	else
 		match left

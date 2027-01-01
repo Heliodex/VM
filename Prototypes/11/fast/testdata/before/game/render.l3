@@ -37,7 +37,10 @@ ground turn p =
 		w.Tile.Stall => "$"
 
 row : w.World -> Int -> Str
-row world y = list.range 0 w.width |> list.map (\x -> glyph world (w.Pos { x, y })) |> str.join ""
+row world y = list.range 0 w.width |> list.map (\x -> glyph world (w.Pos {
+	x,
+	y,
+})) |> str.join ""
 
 pub draw : w.World -> Str
 draw world =
@@ -46,7 +49,8 @@ draw world =
 	let bag = map.entries player.bag
 		|> list.map (\e ->
 			let (item, n) = e
-			`{w.itemName item} x{str.show_int (int.value n)}`)
+			`{w.itemName item} x{str.show_int (int.value n)}`
+		)
 	let carried = if bag is [] then "nothing" else str.join ", " bag
 	let tide = if w.highTide world.turn then "high" else "low"
 	let creatures = list.map (\c -> describe c) world.creatures
@@ -54,7 +58,8 @@ draw world =
 		`turn {num world.turn}, tide {tide}`,
 		`hp {num player.hp}  hunger {num player.hunger}  coins {num player.coins}`,
 		`bag: {carried}`,
-		if world.beacon then "beacon: lit" else "beacon: dark"]
+		if world.beacon then "beacon: lit" else "beacon: dark",
+	]
 	str.join "\n" (rows ++ status ++ creatures)
 
 num : Natural -> Str

@@ -33,11 +33,16 @@ var l3CheckFiles = map[string]string{
 	"deep/private.l3": "test False\n",
 	"deep/shapes.l3": `pub(all) type Pair a = Pair a a
 
-pub(all) type Point = { x : Int, y : Int }
+pub(all) type Point = {
+	x : Int,
+	y : Int,
+}
 
 pub type Counter = Counter Int
 
-pub type Box a = { item : a }
+pub type Box a = {
+	item : a,
+}
 
 type Hidden = Hidden
 
@@ -63,7 +68,9 @@ pub max : Ord a. a -> a -> a
 max a b = if a < b then b else a
 
 pub boxed : a -> Box a
-boxed item = Box { item }
+boxed item = Box {
+	item,
+}
 
 secret : Int
 secret = 1

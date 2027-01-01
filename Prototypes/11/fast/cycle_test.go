@@ -79,7 +79,7 @@ func TestL3ValueCycles(t *testing.T) {
 		"pub f : Int -> Int\nf n = if n == 0 then 0 else g (n - 1)\ng : Int -> Int\ng n = f n\n",
 		"even : Int -> Bool\neven n = n == 0 or odd (n - 1)\nodd : Int -> Bool\nodd n = n != 0 and even (n - 1)\npub a : Bool\na = even 4\npub b : Bool\nb = a\n",
 		"const two = 2\nf : Int -> Int\nf n = if n < two then n else f (n - two)\npub a : Int\na = f 9 + two\n",
-		"pub type R = { a : Int }\npub r : R\nr = R { a = 1 }\npub a : Int\na = r.a\n",
+		"pub type R = {\n\ta : Int,\n}\npub r : R\nr = R {\n\ta = 1,\n}\npub a : Int\na = r.a\n",
 	} {
 		if _, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3"); err != nil {
 			t.Errorf("%q: %v", source, err)

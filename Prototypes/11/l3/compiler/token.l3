@@ -15,20 +15,34 @@ pub(all) type Kind =
 	| Eof
 
 ; A token: what it is, its position (line * 100000 + column) and whether space came before it.
-pub(all) type Tok = { kind : Kind, at : Int, spaced : Bool }
+pub(all) type Tok = {
+	kind : Kind,
+	at : Int,
+	spaced : Bool,
+}
 
-pub(all) type Place = { line : Int, col : Int }
+pub(all) type Place = {
+	line : Int,
+	col : Int,
+}
 
 pub position : Place -> Int
 position at = at.line * 100000 + at.col
 
 ; A token that the layout makes, which is written nowhere in the source.
 pub layout : Kind -> Place -> Tok
-layout kind at = Tok { kind, at = position at, spaced = True }
+layout kind at = Tok {
+	kind,
+	at = position at,
+	spaced = True,
+}
 
 ; The place of a position.
 pub place : Int -> Place
-place pos = Place { line = pos / 100000, col = pos % 100000 }
+place pos = Place {
+	line = pos / 100000,
+	col = pos % 100000,
+}
 
 ; A message about a place.
 pub located : Place -> Str -> Str
@@ -37,4 +51,10 @@ located at message = `line {str.show_int at.line}, column {str.show_int at.col}:
 pub error : Place -> Str -> Result a Str
 error at message = Err (located at message)
 
-test position (Place { line = 2, col = 7 }) == 200007 and place 200007 == Place { line = 2, col = 7 }
+test position (Place {
+	line = 2,
+	col = 7,
+}) == 200007 and place 200007 == Place {
+	line = 2,
+	col = 7,
+}

@@ -75,7 +75,8 @@ long : Int -> Int
 long x =
 	(x
 	+ 1 +
-		2)
+		2
+	)
 	+ 3
 		* 2
 
@@ -114,21 +115,47 @@ side match
 
 test list.map side [Shape.Square 1, Shape.Circle 2, Shape.Rect 11 3, Shape.Rect 4 5, Shape.Dot] == [1, 2, 11, 5, 0]
 
-pub type Point = { x : Int, y : Int }
+pub type Point = {
+	x : Int,
+	y : Int,
+}
 
 norm : Point -> Int
 norm p = p.x * p.x + p.y * p.y
 
-test norm (Point { x = 3, y = 4 }) == 25
-test { Point { x = 1, y = 2 } with y = 5 } == Point { y = 5, x = 1 }
-test (Point { x = 1, y = 2 }).y == 2
+test norm (Point {
+	x = 3,
+	y = 4,
+}) == 25
+origin : Point
+origin = Point {
+	x = 1,
+	y = 2,
+}
+
+test { origin with
+	y = 5,
+} == Point {
+	y = 5,
+	x = 1,
+}
+test (Point {
+	x = 1,
+	y = 2,
+}).y == 2
 
 first : Point -> Int
 first match
 	Point { x = 0, y } => y
 	Point { x } => x
 
-test first (Point { x = 0, y = 7 }) == 7 and first (Point { x = 2, y = 7 }) == 2
+test first (Point {
+	x = 0,
+	y = 7,
+}) == 7 and first (Point {
+	x = 2,
+	y = 7,
+}) == 2
 
 swap : (Int, Str, Bool) -> (Bool, Str, Int)
 swap (a, b, c) = (c, b, a)

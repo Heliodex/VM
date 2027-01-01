@@ -12,16 +12,29 @@ pub(all) type Refs = {
 	built : Map Str Bool,
 	prefixes : Map Str Bool,
 	reads : Map Str Bool,
-	found : [(Int, Str)] }
+	found : [(Int, Str)],
+}
 
 pub none : Refs
-none = Refs { names = map.empty, types = map.empty, ctors = map.empty, built = map.empty, prefixes = map.empty, reads = map.empty, found = [] }
+none = Refs {
+	names = map.empty,
+	types = map.empty,
+	ctors = map.empty,
+	built = map.empty,
+	prefixes = map.empty,
+	reads = map.empty,
+	found = [],
+}
 
 named : Refs -> Str -> Refs
-named refs n = { refs with names = map.put refs.names n True }
+named refs n = { refs with
+	names = map.put refs.names n True,
+}
 
 prefixed : Refs -> Str -> Refs
-prefixed refs prefix = { refs with prefixes = map.put refs.prefixes prefix True }
+prefixed refs prefix = { refs with
+	prefixes = map.put refs.prefixes prefix True,
+}
 
 ; A constructor or record, of this file when prefix is "".
 constructing : Refs -> Str -> Str -> Bool -> Refs
@@ -29,14 +42,20 @@ constructing refs prefix n made =
 	if prefix != "" then
 		prefixed refs prefix
 	else
-		let seen = { refs with ctors = map.put refs.ctors n True }
-		if made then { seen with built = map.put seen.built n True } else seen
+		let seen = { refs with
+			ctors = map.put refs.ctors n True,
+		}
+		if made then { seen with
+			built = map.put seen.built n True,
+		} else seen
 
 pub walkSyn : Refs -> ast.Syn -> Refs
 walkSyn refs match
 	ast.Syn.Var _ _ => refs
 	ast.Syn.Named prefix n args _ =>
-		let after = if prefix == "" then { refs with types = map.put refs.types n True } else prefixed refs prefix
+		let after = if prefix == "" then { refs with
+			types = map.put refs.types n True,
+		} else prefixed refs prefix
 		list.fold walkSyn after args
 	ast.Syn.List a _ => walkSyn refs a
 	ast.Syn.Tuple items _ => list.fold walkSyn refs items
@@ -55,7 +74,9 @@ walkField refs field one =
 	if one is ast.Pat.Any _ then
 		refs
 	else
-		walkPat ({ refs with reads = map.put refs.reads field True }) one
+		walkPat ({ refs with
+			reads = map.put refs.reads field True,
+		}) one
 
 unusedOnes : Refs -> (Str -> Str) -> [(Int, Str)] -> [(Str, Int)] -> [(Int, Str)]
 unusedOnes refs message found match
@@ -71,7 +92,10 @@ pub close : Refs -> [(Str, Int)] -> (Str -> Str) -> Refs
 close refs binders message =
 	let found = unusedOnes refs message refs.found binders
 	let names = list.fold (\left (n, _) -> map.put left n False) refs.names binders
-	{ refs with names, found }
+	{ refs with
+		names,
+		found,
+	}
 
 pub unbound : Str -> Str
 unbound n = `{n} is never used: write _ in its place, or leave it out`

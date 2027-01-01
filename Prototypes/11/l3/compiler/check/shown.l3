@@ -22,7 +22,12 @@ roots found match
 	_ => found
 
 ; One comparison: what is bound before it, what asks the machine, whether the answer is the opposite, and what the test gives when it is False.
-type Comparison = { lets : [(Int, core.Core)], asked : core.Core, opposite : Bool, failed : core.Core }
+type Comparison = {
+	lets : [(Int, core.Core)],
+	asked : core.Core,
+	opposite : Bool,
+	failed : core.Core,
+}
 
 type Step =
 	| Plain core.Core
@@ -65,9 +70,26 @@ compare st op operands site =
 	let (y, second) = held @st late
 	let (a, b) = if swapped then (y, x) else (x, y)
 	let id = state.newId @st
-	let noted = { st with sites = core.Site { id, at, part, type_ } :: st.sites }
+	let noted = { st with
+		sites = core.Site {
+			id,
+			at,
+			part,
+			type_,
+		} :: st.sites,
+	}
 	let failed = core.Core.Tuple [core.Core.Int id, a, b]
-	(a, b, Step.Compared (Comparison { lets = first ++ second, asked = core.Core.Prim prim [x, y], opposite, failed }), noted)
+	(
+		a,
+		b,
+		Step.Compared (Comparison {
+			lets = first ++ second,
+			asked = core.Core.Prim prim [x, y],
+			opposite,
+			failed,
+		}),
+		noted,
+	)
 
 stepOf : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> Result (Step, state.St) Str
 stepOf infer ctx st e want =

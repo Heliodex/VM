@@ -17,7 +17,10 @@ parse tokens =
 here : [lexer.Token] -> ast.Pos
 here match
 	lexer.Token { pos } :: _ => pos
-	[] => ast.Pos { line = 1, col = 1 }
+	[] => ast.Pos {
+		line = 1,
+		col = 1,
+	}
 
 describe : lexer.Tok -> Str
 describe match

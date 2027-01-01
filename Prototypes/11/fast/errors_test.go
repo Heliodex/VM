@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// A line may start with a comma, and strings, characters and comments are not looked at.
-func TestL3CommaStartsLine(t *testing.T) {
-	const source string = "use io\npub main : Str -> io.Step\nmain _ =\n\tlet _ = [1\n\t\t, 2\n  , 3\n\t; a , comment\n\t\t, ' ', ',']\n\tio.Step.Write \" ,\" io.Step.Done\n"
+// Strings, characters and comments are not looked at for commas.
+func TestL3CommaNotLookedAt(t *testing.T) {
+	const source string = "use io\npub main : Str -> io.Step\nmain _ =\n\tlet _ = [\n\t\t; a , comment\n\t\t' ',\n\t\t',',\n\t]\n\tio.Step.Write \" ,\" io.Step.Done\n"
 
 	t.Parallel()
 
@@ -385,7 +385,7 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "is binds a punned field",
-			source: "type P = { x : Int }\nf : P -> Bool\nf p = p is P { x }\n",
+			source: "type P = {\n\tx : Int,\n}\nf : P -> Bool\nf p = p is P { x }\n",
 			want: "every value matches the pattern after is, so it tests nothing: to compare with a value, use ==, and to name the value or its parts, use let, or write the value where a name is used",
 		},
 		{
@@ -545,8 +545,8 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "unknown record",
-			source: "type P = { x : Int }\nf : Int\nf =\n\tlet g = \\p -> p.x\n\t1\n",
-			want: "line 4, column 16: the record whose field this reads must have a known type",
+			source: "type P = {\n\tx : Int,\n}\nf : Int\nf =\n\tlet g = \\p -> p.x\n\t1\n",
+			want: "line 6, column 16: the record whose field this reads must have a known type",
 		},
 		{
 			name: "question in the wrong function",
@@ -605,7 +605,7 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "missing field",
-			source: "type P = { x : Int, y : Int }\nf : P\nf = P { x = 1 }\n",
+			source: "type P = {\n\tx : Int,\n\ty : Int,\n}\nf : P\nf = P {\n\tx = 1,\n}\n",
 			want: "P needs the field y",
 		},
 		{
@@ -655,8 +655,8 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "comma after a lambda's body",
-			source: "f : Int\nf =\n\t(\\x ->\n\t\tx, 1)\n",
-			want: "line 4, column 4: expected",
+			source: "f : Int\nf =\n\t(\\x ->\n\t\tx, 1\n\t)\n",
+			want: "line 3, column 3: nothing follows the opening bracket",
 		},
 		{
 			name: "lambda body never closed",
@@ -670,7 +670,7 @@ func TestL3Errors(t *testing.T) {
 		},
 		{
 			name: "no layout for other brackets",
-			source: "f : Int\nf = (match 1\n\t_ => 1)\n",
+			source: "f : Int\nf = (match 1\n\t_ => 1\n)\n",
 			want: "expected arms on the lines below",
 		},
 		{
@@ -711,7 +711,10 @@ func TestL3Files(t *testing.T) {
 	const (
 		shapes string = `pub(all) type Pair a = Pair a a
 
-pub(all) type Point = { x : Int, y : Int }
+pub(all) type Point = {
+	x : Int,
+	y : Int,
+}
 
 pub type Counter = Counter Int
 
@@ -748,7 +751,10 @@ use io
 use list
 
 p : sh.Point
-p = sh.Point { x = 1, y = 2 }
+p = sh.Point {
+	x = 1,
+	y = 2,
+}
 
 both : sh.Both
 both = sh.Pair.Pair 1 2
@@ -766,10 +772,14 @@ test (list.map sh.swap [both] |> list.length) == 1
 test private.z == 1
 
 ; The name a prefix replaces is free, and fields and types' parameters are apart from values.
-type Held list = { sh : list }
+type Held list = {
+	sh : list,
+}
 
 pub shapes : Int -> Int
-shapes deep = deep + (Held { sh = 1 }).sh
+shapes deep = deep + (Held {
+	sh = 1,
+}).sh
 
 pub main : Str -> io.Step
 main _ = io.filter (\text -> text)
@@ -886,8 +896,8 @@ main _ = io.filter (\text -> text)
 		},
 		{
 			name: "a punned field named as a prefix",
-			source: "use list\ntype P = { list : Int }\nf : P -> Int\nf (P { list }) = 1\n",
-			want: "a.l3: line 4, column 8: list is already the prefix of a file: a name may not be shadowed",
+			source: "use list\ntype P = {\n\tlist : Int,\n}\nf : P -> Int\nf (P { list }) = 1\n",
+			want: "a.l3: line 6, column 8: list is already the prefix of a file: a name may not be shadowed",
 		},
 		{
 			name: "a property's variable named as a prefix",

@@ -10,28 +10,60 @@ use list
 use option
 
 ; An operand of arithmetic: the number it is if written out, its type's name, and its code.
-type Side = { written : Option Int, name : Str, code : core.Core }
+type Side = {
+	written : Option Int,
+	name : Str,
+	code : core.Core,
+}
 
 ; The operand's type is found, not given, so that the table may be asked. One that nothing gives a type is of the type otherwise.
 side : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> core.T -> Result (Side, state.St) Str
 side infer ctx st e otherwise =
 	match e
-		ast.Expr.Int n _ => Ok (Side { written = Some n, name = "Int", code = core.Core.Int n }, st)
+		ast.Expr.Int n _ => Ok (
+			Side {
+				written = Some n,
+				name = "Int",
+				code = core.Core.Int n,
+			},
+			st,
+		)
 		_ =>
 			let (u, fresh) = state.fresh st
 			let (c, after) = infer ctx fresh e u ?
 			match state.prune after u
 				core.T.Var v =>
 					match unify.unify ctx after (core.T.Var v) otherwise
-						Ok bound => Ok (Side { written = None, name = unify.numberName bound otherwise, code = c }, bound)
+						Ok bound => Ok (
+							Side {
+								written = None,
+								name = unify.numberName bound otherwise,
+								code = c,
+							},
+							bound,
+						)
 						; What the unknown must also be is what a number is not: checking it as an Int says so where it is.
 						Err _ => asInt infer ctx st e
-				core.T.Named name _ => if ty.isNumber name then Ok (Side { written = None, name, code = c }, after) else asInt infer ctx st e
+				core.T.Named name _ => if ty.isNumber name then Ok (
+					Side {
+						written = None,
+						name,
+						code = c,
+					},
+					after,
+				) else asInt infer ctx st e
 
 asInt : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> Result (Side, state.St) Str
 asInt infer ctx st e =
 	let c = infer ctx @st e ty.tInt ?
-	Ok (Side { written = None, name = "Int", code = c }, st)
+	Ok (
+		Side {
+			written = None,
+			name = "Int",
+			code = c,
+		},
+		st,
+	)
 
 pub arithmetic : inferred.Infer -> env.Ctx -> state.St -> Str -> (ast.Expr, ast.Expr) -> Int -> core.T -> inferred.Inferred
 arithmetic infer ctx st op operands pos want =

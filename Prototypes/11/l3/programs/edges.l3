@@ -24,13 +24,30 @@ inList n = Some [1, get n ?, 3]
 
 test inList 2 == Some [1, 2, 3] and inList 0 == None
 
-type R = { a : Int, b : Int }
+type R = {
+	a : Int,
+	b : Int,
+}
 type Box = Box Int Int
 
 inData : Int -> Option (R, Box, (Int, Int))
-inData n = Some (R { a = get n ?, b = 2 }, Box.Box 1 (get n ?), (get n ?, 0))
+inData n = Some (
+	R {
+		a = get n ?,
+		b = 2,
+	},
+	Box.Box 1 (get n ?),
+	(get n ?, 0),
+)
 
-test inData 1 == Some (R { a = 1, b = 2 }, Box.Box 1 1, (1, 0))
+test inData 1 == Some (
+	R {
+		a = 1,
+		b = 2,
+	},
+	Box.Box 1 1,
+	(1, 0),
+)
 test inData 0 == None
 
 inAnd : Bool -> Int -> Option Bool
@@ -158,12 +175,20 @@ hypotSquared a b =
 test area (Shape.Rect 2 3) + hypotSquared 1 2 == 11
 test area (Shape.Circle 1) == 3
 
+whole : R
+whole = R {
+	a = 1,
+	b = 2,
+}
+
 lines : Int
 lines =
 	list.sum [
-  1,
-		2, { R { a = 1, b = 2 } with
- a = 3 }.a
+		1,
+		2,
+		{ whole with
+			a = 3,
+		}.a,
 	]
 
 test lines == 6
@@ -177,7 +202,10 @@ lets : Int -> Option Int
 lets n =
 	let (a, b) = halves n ?
 	let Wrap.Wrap c d = Wrap.Wrap b a
-	let R { a = e, b = z } = R { a = c + d, b = 0 }
+	let R { a = e, b = z } = R {
+		a = c + d,
+		b = 0,
+	}
 	let _ = halves (e + z) ?
 	let (f, (g, _)) = (e, halves a ?)
 	let h = f + g

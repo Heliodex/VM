@@ -77,7 +77,12 @@ quoted line =
 		'>' :. rest if n < 4 => Some rest
 		_ => None
 
-pub type Marker = { ordered : Bool, number : Int, width : Int, body : Str }
+pub type Marker = {
+	ordered : Bool,
+	number : Int,
+	width : Int,
+	body : Str,
+}
 
 numbered : Str -> Int -> Option Marker
 numbered s column =
@@ -86,7 +91,12 @@ numbered s column =
 	match str.strip_prefix ". " rest
 		Some body if size <= 9 =>
 			match str.parse_int digits
-				Ok number => Some (Marker { ordered = True, number, width = column + size + 2, body })
+				Ok number => Some (Marker {
+					ordered = True,
+					number,
+					width = column + size + 2,
+					body,
+				})
 				Err _ => None
 		_ => None
 
@@ -97,7 +107,12 @@ marker line =
 		None
 	else
 		match s
-			('-' | '*' | '+') :. ' ' :. body => Some (Marker { ordered = False, number = 1, width = n + 2, body })
+			('-' | '*' | '+') :. ' ' :. body => Some (Marker {
+				ordered = False,
+				number = 1,
+				width = n + 2,
+				body,
+			})
 			_ => numbered s n
 
 ; Whether a line ends the paragraph before it.

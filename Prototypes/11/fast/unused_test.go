@@ -89,8 +89,8 @@ func TestL3Unused(t *testing.T) {
 		},
 		{
 			name: "a punned field",
-			source: "pub(all) type P = { x : Int }\npub f : P -> Int\nf (P { x }) = 1\n",
-			want: bound("3", "8", "x"),
+			source: "pub(all) type P = {\n\tx : Int,\n}\npub f : P -> Int\nf (P { x }) = 1\n",
+			want: bound("5", "8", "x"),
 		},
 		{
 			name: "a name that starts with _",
@@ -124,38 +124,38 @@ func TestL3Unused(t *testing.T) {
 		},
 		{
 			name: "a record",
-			source: "type R = { a : Int }\npub f : Int\nf =\n\tlet g = \\(R { a }) -> a\n\tlet _ = g\n\t1\n",
+			source: "type R = {\n\ta : Int,\n}\npub f : Int\nf =\n\tlet g = \\(R { a }) -> a\n\tlet _ = g\n\t1\n",
 			want: "line 1, column 1: the record R is never built",
 		},
 		{
 			name: "a field",
-			source: "type R = { a : Int, b : Int }\ntest (R { a = 1, b = 2 }).a == 1\n",
-			want: "line 1, column 21: the field b of R is never read",
+			source: "type R = {\n\ta : Int,\n\tb : Int,\n}\ntest (R {\n\ta = 1,\n\tb = 2,\n}).a == 1\n",
+			want: "line 3, column 2: the field b of R is never read",
 		},
 		{
 			name: "a field only compared",
-			source: "type R = { a : Int }\ntest R { a = 1 } == R { a = 1 }\n",
-			want: "line 1, column 12: the field a of R is never read",
+			source: "type R = {\n\ta : Int,\n}\ntest R {\n\ta = 1,\n} == R {\n\ta = 1,\n}\n",
+			want: "line 2, column 2: the field a of R is never read",
 		},
 		{
 			name: "a field only copied",
-			source: "type R = { a : Int, b : Int }\ntest { R { a = 1, b = 2 } with b = 3 }.b == 3\n",
-			want: "line 1, column 12: the field a of R is never read",
+			source: "type R = {\n\ta : Int,\n\tb : Int,\n}\nr : R\nr = R {\n\ta = 1,\n\tb = 2,\n}\ntest { r with\n\tb = 3,\n}.b == 3\n",
+			want: "line 2, column 2: the field a of R is never read",
 		},
 		{
 			name: "a field matched with _",
-			source: "type R = { a : Int, b : Int }\ntest R { a = 1, b = 2 } is R { a = _, b = 2 }\n",
-			want: "line 1, column 12: the field a of R is never read",
+			source: "type R = {\n\ta : Int,\n\tb : Int,\n}\ntest R {\n\ta = 1,\n\tb = 2,\n} is R { a = _, b = 2 }\n",
+			want: "line 2, column 2: the field a of R is never read",
 		},
 		{
 			name: "another record's field of the name",
-			source: "type R = { a : Int }\ntype S = { a : Int }\ntest (R { a = 1 }).a == 1 and S { a = 1 } == S { a = 1 }\n",
-			want: "line 2, column 12: the field a of S is never read",
+			source: "type R = {\n\ta : Int,\n}\ntype S = {\n\ta : Int,\n}\ntest (R {\n\ta = 1,\n}).a == 1 and S {\n\ta = 1,\n} == S {\n\ta = 1,\n}\n",
+			want: "line 5, column 2: the field a of S is never read",
 		},
 		{
 			name: "a field of a pub type",
-			source: "pub type R = { a : Int }\npub r : R\nr = R { a = 1 }\n",
-			want: "line 1, column 16: the field a of R is never read",
+			source: "pub type R = {\n\ta : Int,\n}\npub r : R\nr = R {\n\ta = 1,\n}\n",
+			want: "line 2, column 2: the field a of R is never read",
 		},
 		{
 			name: "a type's parameter",
@@ -164,7 +164,7 @@ func TestL3Unused(t *testing.T) {
 		},
 		{
 			name: "a record's parameter",
-			source: "pub(all) type P a = { x : Int }\n",
+			source: "pub(all) type P a = {\n\tx : Int,\n}\n",
 			want: "line 1, column 1: the parameter a of P is never used",
 		},
 		{
@@ -226,7 +226,7 @@ func TestL3Unused(t *testing.T) {
 		},
 		{
 			name: "the constructors and fields of a pub(all) type",
-			source: "pub(all) type T = A | B\npub(all) type R = { a : Int }\n",
+			source: "pub(all) type T = A | B\npub(all) type R = {\n\ta : Int,\n}\n",
 		},
 		{
 			name: "constructors that a property makes",
@@ -234,11 +234,11 @@ func TestL3Unused(t *testing.T) {
 		},
 		{
 			name: "a field read by a dot",
-			source: "type R = { a : Int }\ntest (R { a = 1 }).a == 1\n",
+			source: "type R = {\n\ta : Int,\n}\ntest (R {\n\ta = 1,\n}).a == 1\n",
 		},
 		{
 			name: "a field read by a pattern that tests it",
-			source: "type R = { a : Int }\ntest R { a = 1 } is R { a = 1 }\n",
+			source: "type R = {\n\ta : Int,\n}\ntest R {\n\ta = 1,\n} is R { a = 1 }\n",
 		},
 		{
 			name: "a mark whose new value is read",

@@ -44,9 +44,18 @@ pub(all) type Shape =
 	| Rect Int Int
 	| Named Str Shape
 
-pub(all) type P a = { x : a, y : Int }
+pub(all) type P a = {
+	x : a,
+	y : Int,
+}
 
 pub alias Items = [Int]
+
+pub point : P Int
+point = P {
+	x = 1,
+	y = 2,
+}
 
 pub same : Eq a. a -> a -> Bool
 same a b = a == b
@@ -503,7 +512,12 @@ func (g *l3Typed) leaf(t string) string {
 	case "Shape":
 		return g.pick("(Shape.Circle 1)", "(Shape.Rect 1 2)")
 	case "P Int":
-		return g.pick("P { x = 1, y = 2 }", "(P { y = 0, x = 3 })")
+		// A record takes lines, which a backtick string has none of.
+		if g.quoting {
+			return "point"
+		}
+
+		return g.pick("P { x = 1, y = 2\n}", "(P { y = 0, x = 3\n})")
 	case "(Int, Str)":
 		return `(1, "b")`
 	case "Option Int":
@@ -650,11 +664,11 @@ func (g l3Generator) expr(depth, indent int) string {
 	case 4:
 		return g.pick("P", "m.P") + " { " + g.list(3, func() string {
 			return g.pick("x", "y = "+next())
-		}) + " }"
+		}) + "\n}"
 	case 5:
 		return "{ " + next() + " with " + g.list(2, func() string {
 			return g.pick("x", "y = "+next())
-		}) + " }"
+		}) + "\n}"
 	case 6:
 		return `\` + g.pick("x", "x y", "(a, b)", "_") + " ->" + g.block(depth, indent)
 	case 7:
@@ -842,7 +856,15 @@ func (g *l3Typed) expr(t string, depth int) string {
 		}
 	case "P Int":
 		if g.r.IntN(2) == 0 {
-			return "{ " + next("P Int") + " with " + g.pick("x = ", "y = ") + next("Int") + " }"
+			base := next("P Int")
+			// An update's base is on the line of its {.
+			if strings.Contains(base, "\n") || g.quoting {
+				base = "point"
+			}
+
+			if !g.quoting {
+				return "{ " + base + " with " + g.pick("x = ", "y = ") + next("Int") + "\n}"
+			}
 		}
 	case "Option Int":
 		switch g.r.IntN(3) {
@@ -1209,7 +1231,7 @@ func (g l3Generator) declaration() string {
 	case 2:
 		return pub + "type P" + vars + " = { " + g.list(3, func() string {
 			return "f : " + g.typ(1)
-		}) + " }"
+		}) + "\n}"
 	case 3:
 		return pub + "alias A" + vars + " = " + g.typ(1)
 	case 4:
@@ -1243,7 +1265,7 @@ func (g l3Generator) program() string {
 		b.WriteString(g.pick("", "\n", "; c\n"))
 	}
 
-	return b.String()
+	return laid(b.String())
 }
 
 func (t *l3Typed) program() string {
@@ -1348,7 +1370,7 @@ func (t *l3Typed) program() string {
 		}
 	}
 
-	return preamble + out
+	return laid(preamble + out)
 }
 
 // mutate changes a few places of a text: something is put in, taken out or doubled.

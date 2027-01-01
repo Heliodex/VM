@@ -166,12 +166,27 @@ both3 : Str -> Str -> core.Core -> core.Core -> core.Core -> core.Core
 both3 first second a b c = core.Core.If (compared first a b) (compared second b c) (core.Core.Int 0)
 
 ; A comparison by < or <=, with its sides so that the first is the lower, and where it is.
-type Bound = { low : ast.Expr, op : Str, high : ast.Expr, at : Int }
+type Bound = {
+	low : ast.Expr,
+	op : Str,
+	high : ast.Expr,
+	at : Int,
+}
 
 bounding : ast.Expr -> Option Bound
 bounding match
-	ast.Expr.Bin (("<" | "<=") as op) a b at => Some (Bound { low = a, op, high = b, at })
-	ast.Expr.Bin ((">" | ">=") as op) a b at => Some (Bound { low = b, op = mirrored op, high = a, at })
+	ast.Expr.Bin (("<" | "<=") as op) a b at => Some (Bound {
+		low = a,
+		op,
+		high = b,
+		at,
+	})
+	ast.Expr.Bin ((">" | ">=") as op) a b at => Some (Bound {
+		low = b,
+		op = mirrored op,
+		high = a,
+		at,
+	})
 	_ => None
 
 ; The name an expression is, of a local or of a top-level value, if it is one: a field is not.

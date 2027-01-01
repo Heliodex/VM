@@ -28,7 +28,8 @@ way edges goal next seen match
 				if map.has known n or not (map.has edges n) then
 					(found, known)
 				else
-					((n :: last :: before) :: found, map.put known n True)) (next, seen) refs
+					((n :: last :: before) :: found, map.put known n True)
+			) (next, seen) refs
 			way edges goal longer now more
 
 ; The first value of the file, as written, that needs itself.

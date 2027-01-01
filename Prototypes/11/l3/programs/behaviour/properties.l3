@@ -4,7 +4,10 @@ use map
 
 type Shape = Dot | Square Int | Rect Int Int
 
-type P = { x : Int, ok : Bool }
+type P = {
+	x : Int,
+	ok : Bool,
+}
 
 area : Shape -> Int
 area match

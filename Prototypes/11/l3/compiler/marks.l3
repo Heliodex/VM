@@ -5,10 +5,19 @@ use option
 use str
 
 ; What one @ marks: a local, and the fields that lead to the part of it that is passed, none for the whole. at is where the @ is.
-pub(all) type Mark = { name : Str, path : [Str], at : Int }
+pub(all) type Mark = {
+	name : Str,
+	path : [Str],
+	at : Int,
+}
 
 ; A marked call: call is it without its marks, names is what is marked, in order, arguments is every argument the call is given, and tried is whether it has a ?.
-pub(all) type Marked = { call : ast.Expr, names : [Mark], arguments : [ast.Expr], tried : Bool }
+pub(all) type Marked = {
+	call : ast.Expr,
+	names : [Mark],
+	arguments : [ast.Expr],
+	tried : Bool,
+}
 
 ; What a mark is of as it is written, without the @.
 pub written : Mark -> Str
@@ -22,8 +31,18 @@ unbracketed match
 ; The mark that an argument is, if it is one: @name, and any fields of it.
 pub markOf : ast.Expr -> [Mark]
 markOf match
-	ast.Expr.At name at => [Mark { name, path = [], at }]
-	ast.Expr.Field inner field _ => list.map (\(Mark { name, path, at }) -> Mark { name, path = path ++ [field], at }) (markOf inner)
+	ast.Expr.At name at => [
+		Mark {
+			name,
+			path = [],
+			at,
+		},
+	]
+	ast.Expr.Field inner field _ => list.map (\(Mark { name, path, at }) -> Mark {
+		name,
+		path = path ++ [field],
+		at,
+	}) (markOf inner)
 	_ => []
 
 ; The local and the fields of it that an expression reads, if it is no more than that.
@@ -53,11 +72,21 @@ called match
 		match f
 			ast.Expr.App g step stepAt if marked step is not [] =>
 				let inner = ast.Expr.App g (list.map plain step) stepAt
-				Some (Marked { call = ast.Expr.App inner args at, names = marked step, arguments = step ++ args, tried = False })
+				Some (Marked {
+					call = ast.Expr.App inner args at,
+					names = marked step,
+					arguments = step ++ args,
+					tried = False,
+				})
 			_ =>
 				match marked args
 					[] => None
-					names => Some (Marked { call = ast.Expr.App f (list.map plain args) at, names, arguments = args, tried = False })
+					names => Some (Marked {
+						call = ast.Expr.App f (list.map plain args) at,
+						names,
+						arguments = args,
+						tried = False,
+					})
 	_ => None
 
 ; The marked call that an expression is, with at most one ?, and in any brackets.
@@ -66,7 +95,10 @@ of e =
 	match unbracketed e
 		ast.Expr.Try inner at =>
 			match called (unbracketed inner)
-				Some found => Some ({ found with call = ast.Expr.Try found.call at, tried = True })
+				Some found => Some ({ found with
+					call = ast.Expr.Try found.call at,
+					tried = True,
+				})
 				None => None
 		whole => called whole
 

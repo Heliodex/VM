@@ -18,7 +18,11 @@ use str
 
 type Box a = Box a Int
 
-type R = { a : ~, b : Int, c : ~ }
+type R = {
+	a : ~,
+	b : Int,
+	c : ~,
+}
 
 type Both = Both ~ ~
 
@@ -61,9 +65,26 @@ test map.get (map.put map.empty ~ 1) ~ == Some 1
 test map.entries (map.put (map.put map.empty (1, ~) 2) (1, ~) 3) == [((1, ~), 3)]
 test option.or_else ~ None == ~
 test Box.Box ~ 2 == Box.Box nothing 2
-test (R { a = ~, b = 1, c = ~ }).c == ~
-test (R { a = ~, b = 1, c = ~ }).a == ~
-test { R { a = ~, b = 1, c = ~ } with a = nothing }.b == 1
+test (R {
+	a = ~,
+	b = 1,
+	c = ~,
+}).c == ~
+test (R {
+	a = ~,
+	b = 1,
+	c = ~,
+}).a == ~
+filled : R
+filled = R {
+	a = ~,
+	b = 1,
+	c = ~,
+}
+
+test { filled with
+	a = nothing,
+}.b == 1
 test Both.Both ~ ~ == Both.Both ~ ~
 test for u : ~, xs : [~], p : (Int, ~), b : Box ~, m : Map ~ Int, both : Both, r : Result ~ Str
 	u == ~ and list.length xs >= 0 and both == Both.Both ~ ~ and p == p and b == b and m == m and r == r

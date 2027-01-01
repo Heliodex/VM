@@ -74,7 +74,8 @@ steps conds yes no =
 		core.CCond.Holds c :: more => tree.branch (low c) (steps more yes no) no
 		core.CCond.Matches value p :: more =>
 			tree.held matching (low value) (\at ->
-				testing (pc.matches p at) (tree.lets (pc.binds p at) (steps more yes no)) no)
+				testing (pc.matches p at) (tree.lets (pc.binds p at) (steps more yes no)) no
+			)
 
 ; The arms at the front that a switch can take, each with its tag, and the arms after them.
 tagRun : [core.CArm] -> [(Int, core.CArm)] -> ([(Int, core.CArm)], [core.CArm])
@@ -171,7 +172,8 @@ cpsTry c n k =
 		core.Core.Try e =>
 			cps e n (\v m ->
 				let x = tree.I.Var m
-				tree.letI m v (tree.I.If (tree.I.Field 0 x) x (k (tree.I.Field 1 x) (m + 1))))
+				tree.letI m v (tree.I.If (tree.I.Field 0 x) x (k (tree.I.Field 1 x) (m + 1)))
+			)
 		core.Core.Let id v b => cps v n (\vv m -> tree.letI id vv (cps b m k))
 		core.Core.If a b d => cps a n (\av m -> join m (\free j -> tree.branch av (cps b free j) (cps d free j)) k)
 		core.Core.When conds yes no => join n (\free j -> asking conds free (\m -> cps no m j) (\m -> cps yes m j)) k
@@ -194,7 +196,9 @@ cpsSteps conds n yes no =
 		core.CCond.Matches value p :: more =>
 			cps value n (\v m ->
 				tree.held matching v (\at ->
-					testing (pc.matches p at) (tree.lets (pc.binds p at) (cpsSteps more m yes no)) no))
+					testing (pc.matches p at) (tree.lets (pc.binds p at) (cpsSteps more m yes no)) no
+				)
+			)
 
 cpsArm : tree.I -> Int -> K -> [core.CArm] -> tree.I
 cpsArm sv m k match

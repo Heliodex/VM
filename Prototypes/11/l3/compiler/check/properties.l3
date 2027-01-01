@@ -55,7 +55,12 @@ definitionOf ctx k info =
 			env.TDef.Rec fields => (True, [(env.after (prefixOf ctx k) (ty.short k), list.map (\(_, t) -> t) fields, list.map (\(name, _) -> name) fields)])
 			env.TDef.Sum ctors => (False, writtenCtors (prefixOf ctx k) ctors)
 			_ => (False, [])
-	core.PDef { key = k, params = info.params, record, ctors }
+	core.PDef {
+		key = k,
+		params = info.params,
+		record,
+		ctors,
+	}
 
 reachAll : env.Ctx -> state.St -> [Str] -> [core.PDef] -> [core.T] -> Result [core.PDef] Str
 reachAll ctx st seen defs match
@@ -128,7 +133,13 @@ told : env.Ctx -> state.St -> ([core.Site], [core.PDef])
 told ctx st =
 	let sites = list.map (\(core.Site { id, at, part, type_ }) ->
 		let (t, _) = known st type_ 200
-		core.Site { id, at, part, type_ = t }) st.sites
+		core.Site {
+			id,
+			at,
+			part,
+			type_ = t,
+		}
+	) st.sites
 	let (_, defs) = list.fold (\found (core.Site { type_ }) -> seenBy ctx found type_) ([], []) sites
 	(sites, defs)
 
@@ -139,10 +150,18 @@ type Vars = {
 	locals : Map Str (Int, core.T),
 	ids : [Int],
 	types : [(Str, core.T)],
-	defs : [core.PDef] }
+	defs : [core.PDef],
+}
 
 noVars : Vars
-noVars = Vars { st = state.start, names = map.empty, locals = map.empty, ids = [], types = [], defs = [] }
+noVars = Vars {
+	st = state.start,
+	names = map.empty,
+	locals = map.empty,
+	ids = [],
+	types = [],
+	defs = [],
+}
 
 variables : env.Ctx -> Vars -> [(Str, ast.Syn, Int)] -> Result Vars Str
 variables ctx found match
@@ -162,7 +181,8 @@ variables ctx found match
 				locals = map.put found.locals name (id, t),
 				ids = id :: found.ids,
 				types = (name, t) :: found.types,
-				defs }) more
+				defs,
+			}) more
 
 ; The tests of the file, added to those of the files before it, the last first.
 pub tests : env.Ctx -> [(core.Core, core.Prop)] -> [ast.Decl] -> Result [(core.Core, core.Prop)] Str
@@ -171,9 +191,21 @@ tests ctx found match
 	ast.Decl.Test (ast.TestDecl { vars = written, expr = e, at = pos }) :: more =>
 		let vars = variables ctx noVars written ?
 		let report = list.fold (\after at -> map.put after at ~) map.empty (shown.roots [] e)
-		let inside = { ctx with ret = ty.tBool, locals = vars.locals, report }
+		let inside = { ctx with
+			ret = ty.tBool,
+			locals = vars.locals,
+			report,
+		}
 		let (c, after) = infer.infer inside vars.st e ty.tBool ?
 		let (sites, written_) = told ctx after
 		let code = if written is [] then c else core.Core.Lam (list.reverse vars.ids) c (env.lineCode ctx pos)
-		tests ctx ((code, core.Prop { vars = list.reverse vars.types, defs = vars.defs, sites, shown = written_ }) :: found) more
+		tests ctx ((
+			code,
+			core.Prop {
+				vars = list.reverse vars.types,
+				defs = vars.defs,
+				sites,
+				shown = written_,
+			},
+		) :: found) more
 	_ :: more => tests ctx found more

@@ -57,12 +57,17 @@ test `a \{b\} \` \" \\ {"}"} {"`"} {str.show_int (1 + 2)}\n` == "a {b} ` \" \\ }
 test `é {"ü"} 😀` == "é ü 😀"
 
 ; A name used only in braces is used, records keep their braces, and ? returns from around the string.
-type P = { name : Str }
+type P = {
+	name : Str,
+}
 
 named : Str -> Option Str
 named s =
 	let n = s
-	Some `<{(P { name = n }).name}{str.join "," ["x", "y"]}>`
+	let p = P {
+		name = n,
+	}
+	Some `<{if p is P { name = "" } then "" else p.name}{str.join "," ["x", "y"]}>`
 
 shouted : Result Str Str -> Result Str Str
 shouted r = Ok `{r?}!`

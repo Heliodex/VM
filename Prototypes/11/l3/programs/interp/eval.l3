@@ -10,10 +10,16 @@ use interp/value as v
 alias Env = Map Str v.Value
 
 ; globals are the top-level fns, which all see one another.
-type Ctx = { globals : Env, depth : Int }
+type Ctx = {
+	globals : Env,
+	depth : Int,
+}
 
 ; out holds what was printed, the last first.
-type St = { out : [Str], steps : Int }
+type St = {
+	out : [Str],
+	steps : Int,
+}
 
 alias Done a = Result (a, St) ast.Error
 
@@ -21,10 +27,16 @@ const maxDepth = 5000
 const maxSteps = 2000000
 
 ; What is kept from one run to the next: the top-level fns, which all see one another, and the names bound so far.
-pub type Session = { globals : Map Str v.Value, names : Map Str v.Value }
+pub type Session = {
+	globals : Map Str v.Value,
+	names : Map Str v.Value,
+}
 
 pub fresh : Session
-fresh = Session { globals = map.empty, names = map.empty }
+fresh = Session {
+	globals = map.empty,
+	names = map.empty,
+}
 
 ; What was printed, then the value of the last statement or the error.
 pub run : [ast.Stmt] -> ([Str], Result v.Value ast.Error)
@@ -35,10 +47,25 @@ run stmts =
 ; Runs more statements after those of the session. With the value comes the session after them; after an error the one before them still holds.
 pub turn : Session -> [ast.Stmt] -> ([Str], Result (v.Value, Session) ast.Error)
 turn (Session { globals, names }) stmts =
-	let ctx = Ctx { globals = globalsOf globals stmts, depth = 0 }
-	let start = St { out = [], steps = 0 }
+	let ctx = Ctx {
+		globals = globalsOf globals stmts,
+		depth = 0,
+	}
+	let start = St {
+		out = [],
+		steps = 0,
+	}
 	match top ctx names (v.Value.ListOf []) start stmts
-		Ok (x, env, st) => (list.reverse st.out, Ok (x, Session { globals = ctx.globals, names = env }))
+		Ok (x, env, st) => (
+			list.reverse st.out,
+			Ok (
+				x,
+				Session {
+					globals = ctx.globals,
+					names = env,
+				},
+			),
+		)
 		Err e => ([], Err e)
 
 ; The statements of the top level, which leave their names behind.
@@ -172,8 +199,12 @@ apply ctx pos f args st =
 	else if ctx.depth >= maxDepth then
 		ast.failAt pos "calls are nested too deeply"
 	else
-		let counted = { st with steps = st.steps + 1 }
-		let inner = { ctx with depth = ctx.depth + 1 }
+		let counted = { st with
+			steps = st.steps + 1,
+		}
+		let inner = { ctx with
+			depth = ctx.depth + 1,
+		}
 		match f
 			v.Value.Closure self params body env =>
 				let seen = if self == "" then env else map.put env self f
@@ -192,7 +223,12 @@ bind pos env params args =
 builtin : Ctx -> ast.Pos -> Str -> [v.Value] -> St -> Done v.Value
 builtin ctx pos name args st =
 	match (name, args)
-		("print", [x]) => Ok (x, { st with out = v.show x :: st.out })
+		("print", [x]) => Ok (
+			x,
+			{ st with
+				out = v.show x :: st.out,
+			},
+		)
 		("map", [f, v.Value.ListOf items]) =>
 			let ys = mapValues ctx pos f [] @st items ?
 			Ok (v.Value.ListOf ys, st)

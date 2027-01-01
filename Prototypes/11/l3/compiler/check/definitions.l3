@@ -53,7 +53,9 @@ constants ctx last match
 			env.errAt ctx pos onlyMain
 		else
 			env.unprefixed ctx name pos ?
-			constants { ctx with env.consts = map.put ctx.env.consts k (value, vis) } last more
+			constants { ctx with
+				env.consts = map.put ctx.env.consts k (value, vis),
+			} last more
 	_ :: more => constants ctx last more
 
 ; Each definition of the file, numbered from n in the order written. last is whether it is the file compiled, whose main is the program's.
@@ -67,9 +69,17 @@ signatures ctx n last seen match
 		let t = resolve.resolve ctx [] True [] signature ?
 		let cs = classes ctx (ty.varsIn [] t) constraints ?
 		resolve.noLeak ctx name pos (if vis > 0 then [t] else []) ?
-		let values = map.put ctx.env.values k (env.GVal { number = n, classes = cs, type_ = t, vis })
+		let values = map.put ctx.env.values k (env.GVal {
+			number = n,
+			classes = cs,
+			type_ = t,
+			vis,
+		})
 		let main = last and name == "main" and vis > 0
-		let after = { ctx with env.values = values, env.main = (if main then n else ctx.env.main) }
+		let after = { ctx with
+			env.values = values,
+			env.main = (if main then n else ctx.env.main),
+		}
 		if main and not (runnable t) then
 			env.errAt ctx pos onlyMain
 		else
@@ -126,7 +136,10 @@ definition ctx (ast.Def { name, params = pats, body, at = pos }) =
 	match peel t (list.length pats) []
 		None => env.errAt ctx pos (name .. arrows pats)
 		Some (ts, ret) =>
-			let inside = { ctx with ret = ret, rigid = rigids map.empty constraints }
+			let inside = { ctx with
+				ret = ret,
+				rigid = rigids map.empty constraints,
+			}
 			let (cps, ids, st, names) = binding.params inside state.start pats ts binding.noNames ?
 			endsInMatch inside pats body ?
 			let (b, _) = infer.infer (binding.withNames inside names) st body ret ?

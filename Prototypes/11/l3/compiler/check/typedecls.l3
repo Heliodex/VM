@@ -18,7 +18,11 @@ add ctx vis name vars def pos =
 			if ctx.mod != "prelude" and env.isBuiltinType name then
 				env.errAt ctx pos (name .. " is a built-in type")
 			else
-				Ok (env.setType ctx k (env.TInfo { vis, params = vars, def }))
+				Ok (env.setType ctx k (env.TInfo {
+					vis,
+					params = vars,
+					def,
+				}))
 
 emptyDef : ast.TBody -> env.TDef
 emptyDef match
@@ -45,7 +49,11 @@ aliases ctx match
 		let k = ty.key ctx.mod name
 		let t = resolve.resolve ctx vars False [k] syn ?
 		resolve.noLeak ctx name pos (if vis > 0 then [t] else []) ?
-		aliases (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDef.Alias t })) more
+		aliases (env.setType ctx k (env.TInfo {
+			vis,
+			params = vars,
+			def = env.TDef.Alias t,
+		})) more
 	_ :: more => aliases ctx more
 
 ; A constructor of the type of this name as it is written in its own file, with its type's name: but a built-in one, which the prelude declares, alone.
@@ -59,7 +67,12 @@ siblings ctx type_ tag match
 	(name, args, _) :: more => (qualified ctx type_ name, tag, list.length args) :: siblings ctx type_ (tag + 1) more
 
 ; What a type's constructors are shared: the key and variables of the type, its visibility and the constructors' tags and arities.
-type Shared = { owner : Str, vars : [Str], vis : Int, siblings : [(Str, Int, Int)] }
+type Shared = {
+	owner : Str,
+	vars : [Str],
+	vis : Int,
+	siblings : [(Str, Int, Int)],
+}
 
 addCtors : env.Ctx -> Shared -> Int -> [(Str, [core.T])] -> [(Str, [ast.Syn], Int)] -> Result (env.Ctx, [(Str, [core.T])]) Str
 addCtors ctx shared tag found match
@@ -74,8 +87,16 @@ addCtors ctx shared tag found match
 			None
 				if constructors.builtin name and ctx.mod != "prelude" => env.errAt ctx pos (name .. " is a built-in constructor")
 				else =>
-					let info = env.CInfo { owner = shared.owner, tag, vis = shared.vis, fields = ts, siblings = shared.siblings }
-					let after = { ctx with env.ctors = map.put ctx.env.ctors k info }
+					let info = env.CInfo {
+						owner = shared.owner,
+						tag,
+						vis = shared.vis,
+						fields = ts,
+						siblings = shared.siblings,
+					}
+					let after = { ctx with
+						env.ctors = map.put ctx.env.ctors k info,
+					}
 					addCtors after shared (tag + 1) ((written, ts) :: found) more
 
 recordFields : env.Ctx -> [Str] -> Int -> [Str] -> [(Str, ast.Syn, Int)] -> Result [(Str, core.T)] Str
@@ -98,10 +119,23 @@ types ctx match
 		let k = ty.key ctx.mod name
 		match body
 			ast.TBody.Sum ctors =>
-				let shared = Shared { owner = k, vars, vis, siblings = siblings ctx name 0 ctors }
+				let shared = Shared {
+					owner = k,
+					vars,
+					vis,
+					siblings = siblings ctx name 0 ctors,
+				}
 				let (after, found) = addCtors ctx shared 0 [] ctors ?
-				types (env.setType after k (env.TInfo { vis, params = vars, def = env.TDef.Sum found })) more
+				types (env.setType after k (env.TInfo {
+					vis,
+					params = vars,
+					def = env.TDef.Sum found,
+				})) more
 			ast.TBody.Rec written =>
 				let fields = recordFields ctx vars vis [] written ?
-				types (env.setType ctx k (env.TInfo { vis, params = vars, def = env.TDef.Rec fields })) more
+				types (env.setType ctx k (env.TInfo {
+					vis,
+					params = vars,
+					def = env.TDef.Rec fields,
+				})) more
 	_ :: more => types ctx more

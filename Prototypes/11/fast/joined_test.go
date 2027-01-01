@@ -58,7 +58,7 @@ func TestL3Joined(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 
-			source := "type T = | A Int Int | B Int | C\ntype R = { x : Int, y : Int }\n\nf : " + c.typ + " -> Int\nf match\n\t" + c.pattern + " => 1\n\t_ => 0\n\nmade : Int -> (T, R)\nmade n = (if n > 1 then T.A n n else if n > 0 then T.B n else T.C, R { x = n, y = n })\n\npub r : Int -> Int\nr n =\n\tlet (a, b) = made n\n\tif a is T.C then b.x else b.y\n\ntest for v : " + c.typ + "\n\tf v >= 0\n"
+			source := "type T = | A Int Int | B Int | C\ntype R = {\n\tx : Int,\n\ty : Int,\n}\n\nf : " + c.typ + " -> Int\nf match\n\t" + c.pattern + " => 1\n\t_ => 0\n\nmade : Int -> (T, R)\nmade n =\n\tlet t = if n > 1 then T.A n n else if n > 0 then T.B n else T.C\n\tlet made_r = R {\n\t\tx = n,\n\t\ty = n,\n\t}\n\t(t, made_r)\n\npub r : Int -> Int\nr n =\n\tlet (a, b) = made n\n\tif a is T.C then b.x else b.y\n\ntest for v : " + c.typ + "\n\tf v >= 0\n"
 			_, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
 
 			switch {

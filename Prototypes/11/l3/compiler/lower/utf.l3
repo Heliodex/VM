@@ -35,7 +35,8 @@ first at =
 	tree.held holder at (\v ->
 		let lead0 = byte v 0
 		let wide = \from n -> following v 1 n (tree.I.Prim 1 [lead0, tree.I.Int from])
-		tree.I.If (below lead0 128) lead0 (tree.I.If (below lead0 224) (wide 192 1) (tree.I.If (below lead0 240) (wide 224 2) (wide 240 3))))
+		tree.I.If (below lead0 128) lead0 (tree.I.If (below lead0 224) (wide 192 1) (tree.I.If (below lead0 240) (wide 224 2) (wide 240 3)))
+	)
 
 ; The Str after its first code point.
 pub after : tree.I -> tree.I
@@ -43,7 +44,8 @@ after at =
 	tree.held holder at (\v ->
 		let lead0 = byte v 0
 		let width = tree.I.If (below lead0 192) (tree.I.Int 1) (tree.I.If (below lead0 224) (tree.I.Int 2) (tree.I.If (below lead0 240) (tree.I.Int 3) (tree.I.Int 4)))
-		tree.I.Prim 12 [v, width, size v])
+		tree.I.Prim 12 [v, width, size v]
+	)
 
 ; The UTF-8 bytes of code points.
 pub encoded : [Int] -> [Int]
