@@ -9,7 +9,7 @@ The machine of [`SPEC.md`](SPEC.md) and the L3 toolchain on it, in `fast/` and `
 | Package | `fast/machine`, which is the specification and nothing else; the L3 tooling is `fast`, on top of it (`fast/README.md`). |
 | Values | Go's `Small` and `*big.Int`, `Bytes` (a `string`, so a slice shares it), `*Fn` and `*Map`. A block of none is `NilT`, of two a `*Pair` (a `[2]Value`), of any other size a `*Block` (`machine/value.go`). |
 | Forms | A tree of `Node`s (`machine/program.go`). A `make` of constants is made once when the program is loaded. |
-| Evaluator | A loop with its own stack of what waits and of the parts evaluated, in chunks, capped at 1 GB (`-stack-mb`). A node that calls nothing and is at most 16 forms tall is evaluated by Go's recursion, which is faster (`machine/eval.go`, `quick.go`, `stack.go`). |
+| Evaluator | A loop with its own stack of what waits and of the parts evaluated, in chunks, capped at 1 GB (`-stack-mb`). A node that calls nothing and is at most 16 forms tall is made, when the program is loaded, into a Go function over its parts', with shapes of their own for the commonest, and evaluated by Go's recursion, which is faster (`machine/eval.go`, `quick.go`, `stack.go`). |
 | `switch`, `fall` | Where a `fall` leads and the slots there are found when a program is loaded (`machine/check.go`). Labels below 1,024, and below 8 for each case, are looked up in a table. |
 | Refused when loaded | All of `SPEC.md` 8.3, a slot that does not exist included. |
 | Time | A test or a property has 10 seconds (`-timeout`), looked at when a function or a top-level value is entered. |

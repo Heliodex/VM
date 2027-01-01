@@ -9,7 +9,7 @@ import (
 //
 // A call whose value is the value of the body that makes it finds that body's mark on top of the stack, and takes its place, so a loop of any length uses the stack of one call.
 //
-// A node that calls nothing and is not tall (Node.simple) is evaluated by Go's own recursion (quick.go).
+// A node that calls nothing and is not tall (Node.simple) is evaluated by Go's own recursion, as the function made of it (quick.go).
 //
 // A run may have a time limit, which is looked at when a function or a top-level value is entered: nothing else repeats.
 type (
@@ -87,7 +87,7 @@ func (s *runState) run(fv Value, args []Value) (v Value) {
 descend:
 	// The value of node in env is wanted.
 	if node.simple() {
-		v = s.quick(node, env)
+		v = node.eval(s, env)
 		goto ascend
 	}
 
@@ -105,7 +105,7 @@ descend:
 		goto parts
 	case OpField, OpIf, OpLet, OpSwitch:
 		if first := node.Kids[0]; first.simple() {
-			v = s.quick(first, env)
+			v = first.eval(s, env)
 			goto first
 		}
 
@@ -197,7 +197,7 @@ parts:
 	for ; i < len(node.Kids) && (i < 2 || node.Op != OpLookup); i++ {
 		kid := node.Kids[i]
 		if kid.simple() {
-			s.vs = append(s.vs, s.quick(kid, env))
+			s.vs = append(s.vs, kid.eval(s, env))
 			continue
 		}
 

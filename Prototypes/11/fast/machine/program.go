@@ -48,6 +48,8 @@ type (
 		table []*Node
 		fall *Node
 		fallSlots int
+		// eval evaluates a simple node (quick.go).
+		eval thunk
 	}
 )
 

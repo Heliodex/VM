@@ -237,7 +237,7 @@ func mark(order []*Node) {
 		}
 
 		switch {
-		// A fall goes to a part of the tree that is not under it, which quick does not follow.
+		// A fall goes to a part of the tree that is not under it, which Go's recursion does not follow.
 		case n.Op == OpCall || n.Op == OpFall || n.Op == OpGlobal && n.Def.Arity == 0:
 			height = maxHeight + 1
 		case n.Op == OpMake:
@@ -245,6 +245,10 @@ func mark(order []*Node) {
 		}
 
 		n.height = uint8(min(height, maxHeight+1))
+
+		if n.simple() {
+			n.eval = compile(n)
+		}
 	}
 }
 

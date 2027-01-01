@@ -18,7 +18,7 @@ The machine exports the values and how to make and read blocks and lists; a `Pro
 | `order.go` | keys, order and equality |
 | `prim.go` | the primitives |
 | `program.go`, `check.go` | definitions and forms, and what is checked and found out before a run |
-| `run.go`, `eval.go`, `quick.go`, `stack.go` | a run: the evaluator with its own stack, the recursive one for small forms, and the stacks |
+| `run.go`, `eval.go`, `quick.go`, `stack.go` | a run: the evaluator with its own stack, the Go functions that small forms are made into when a program is loaded, and the stacks |
 | `number.go`, `encode.go`, `decode.go` | the binary format |
 
 ## Running
