@@ -63,12 +63,7 @@ func (f *form) compile() {
 			return other(s, env)
 		}
 	case OpLet:
-		bound, body := f.parts[0].run, f.parts[1].run
-		f.run = func(s *runState, env []Value) Value {
-			v := bound(s, env)
-
-			return body(s, append(env, v))
-		}
+		f.run = compileLet(f)
 	case OpSwitch:
 		f.run = compileSwitch(f)
 	case OpFall:
@@ -310,6 +305,49 @@ func compileMake(f *form) thunk {
 		}
 
 		return b
+	}
+}
+
+// fieldOfSlot is whether a form is an item of a block in a slot.
+func fieldOfSlot(n *Node) bool {
+	return n.Op == OpField && n.Kids[0].Op == OpLocal
+}
+
+// compileLet is a let. The commonest are those that take a block apart, and most of those a list into its head and its tail, which is done at once.
+func compileLet(f *form) thunk {
+	bound, body := f.parts[0].run, f.parts[1].run
+	n := f.n.Kids[0]
+
+	if !fieldOfSlot(n) {
+		return func(s *runState, env []Value) Value {
+			v := bound(s, env)
+
+			return body(s, append(env, v))
+		}
+	}
+
+	slot, i := n.Kids[0].Index, n.Index
+
+	if next := f.n.Kids[1]; i == 0 && next.Op == OpLet && fieldOfSlot(next.Kids[0]) && next.Kids[0].Index == 1 && next.Kids[0].Kids[0].Index == slot {
+		second, body := f.parts[1].parts[0].run, f.parts[1].parts[1].run
+
+		return func(s *runState, env []Value) Value {
+			if p, ok := env[slot].(*Pair); ok {
+				return body(s, append(env, p[0], p[1]))
+			}
+
+			env = append(env, bound(s, env))
+
+			return body(s, append(env, second(s, env)))
+		}
+	}
+
+	return func(s *runState, env []Value) Value {
+		if p, ok := env[slot].(*Pair); ok && i < 2 {
+			return body(s, append(env, p[i&1]))
+		}
+
+		return body(s, append(env, bound(s, env)))
 	}
 }
 
