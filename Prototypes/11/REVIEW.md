@@ -685,7 +685,7 @@ Before this work → after it, medians of 7 runs under `go test` (so without `p1
 | closures | 0.43 → 0.27 | 1.49 | 31 → 26 |
 | switch | 0.45 → 0.27 | 1.48 | 32 → 26 |
 
-`machine/` lost about 200 lines of its evaluator, and each form is now said once. The spec and the format of programs are unchanged, so no program, seed or tool changed with it. This settles "Where to go next, Simplicity 1" above, and replaces "Own stack (step 4)".
+Each form is now said once. `machine/` is not shorter for it, though: 2708 → 2768 lines without tests, as the shapes of calls and operands that earn their keep take the room. The spec and the format of programs are unchanged, so no program, seed or tool changed with it. This settles "Where to go next, Simplicity 1" above, and replaces "Own stack (step 4)".
 
 A body too deeply nested for the count (about 8 million forms inside one another, at 1 GB) now ends with `host_limit` where the old loop ran it. The spec allows a resource limit, and nothing crashes.
 
