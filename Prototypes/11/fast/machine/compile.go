@@ -166,15 +166,32 @@ func compileCall(f *form) thunk {
 			return s.invoke(fn.Def, frame, len(s.extra))
 		}
 
-		var room [4]Value
+		base := s.push(env, args)
+		v := s.apply(fv, s.args[base:])
 
-		vals := room[:0]
-		for _, arg := range args {
-			vals = append(vals, arg(s, env))
-		}
+		s.popArgs(base)
 
-		return s.apply(fv, vals)
+		return v
 	}
+}
+
+// push evaluates the arguments, and gives where in args they are from.
+func (s *runState) push(env []Value, args []thunk) int {
+	base := len(s.args)
+
+	for _, arg := range args {
+		v := arg(s, env)
+		s.args = append(s.args, v)
+	}
+
+	return base
+}
+
+// popArgs takes the arguments from base on off args, which keeps no value alive.
+func (s *runState) popArgs(base int) {
+	clear(s.args[base:])
+
+	s.args = s.args[:base]
 }
 
 // compileDirect is a call, not in tail position, of def with all its arguments.
@@ -259,14 +276,12 @@ func compileTailCall(callee *form, args []thunk) thunk {
 	return func(s *runState, env []Value) Value {
 		fv := of(s, env)
 
-		var room [6]Value
+		base := s.push(env, args)
+		v := s.tailApply(env, fv, s.args[base:])
 
-		vals := room[:0]
-		for _, arg := range args {
-			vals = append(vals, arg(s, env))
-		}
+		s.popArgs(base)
 
-		return s.tailApply(env, fv, vals)
+		return v
 	}
 }
 
@@ -395,8 +410,8 @@ func compilePrim(f *form) thunk {
 			return func(s *runState, env []Value) Value {
 				return Bool(holds(s, env))
 			}
-		case primAdd, primSub:
-			return compileSum(f)
+		case primAdd, primSub, primMul, primDiv, primMod:
+			return compileArithmetic(f)
 		}
 
 		first, second := f.parts[0].run, f.parts[1].run
@@ -424,10 +439,32 @@ func compilePrim(f *form) thunk {
 	}
 }
 
-// compileSum is add or sub, which are done here while the integers and the result fit in an int64.
-func compileSum(f *form) thunk {
+// compileArithmetic is add to mod, which are done here while the integers and the result fit in an int64. The commonest operands, a slot and a literal, are read without a call.
+func compileArithmetic(f *form) thunk {
 	op := f.n.Prim
 	first, second := f.parts[0].run, f.parts[1].run
+
+	// rest is every case that is not a short one: other values, which the primitive words, and results past an int64.
+	rest := func(s *runState, a, b Value) Value {
+		vals := [2]Value{a, b}
+
+		return s.prim(op, vals[:])
+	}
+
+	if y, ok := f.parts[1].lit.(Small); ok && f.parts[0].n.Op == OpLocal {
+		slot, second := f.parts[0].n.Index, f.parts[1].lit
+
+		return func(s *runState, env []Value) Value {
+			a := env[slot]
+			if x, ok := a.(Small); ok {
+				if r, ok := small(op, x, y); ok {
+					return r
+				}
+			}
+
+			return rest(s, a, second)
+		}
+	}
 
 	return func(s *runState, env []Value) Value {
 		a := first(s, env)
@@ -435,20 +472,55 @@ func compileSum(f *form) thunk {
 
 		if x, ok := a.(Small); ok {
 			if y, ok := b.(Small); ok {
-				if op == primAdd {
-					if r := x + y; y >= 0 && r >= x || y < 0 && r < x {
-						return r
-					}
-				} else if r := x - y; y >= 0 && r <= x || y < 0 && r > x {
+				if r, ok := small(op, x, y); ok {
 					return r
 				}
 			}
 		}
 
-		vals := [2]Value{a, b}
-
-		return s.prim(op, vals[:])
+		return rest(s, a, b)
 	}
+}
+
+// small is add to mod of two integers that fit in an int64, and false when the result does not, or there is none.
+func small(op int, x, y Small) (Small, bool) {
+	switch op {
+	case primAdd:
+		r := x + y
+
+		return r, y >= 0 && r >= x || y < 0 && r < x
+	case primSub:
+		r := x - y
+
+		return r, y >= 0 && r <= x || y < 0 && r > x
+	case primMul:
+		// Both fit in 32 bits, so the product fits in 64.
+		return x * y, x >= -(1<<31) && x < 1<<31 && y >= -(1<<31) && y < 1<<31
+	}
+
+	// Division by zero is an error, and by -1 may not fit.
+	if y == 0 || y == -1 {
+		return 0, false
+	}
+
+	// The quotient is rounded down, and the remainder has the sign of the divisor.
+	r := x % y
+	less := r != 0 && r < 0 != (y < 0)
+
+	if op == primMod {
+		if less {
+			r += y
+		}
+
+		return r, true
+	}
+
+	q := x / y
+	if less {
+		q--
+	}
+
+	return q, true
 }
 
 // endsAtItsLength is whether a slice is of the bytes in a slot, up to their own length.
@@ -494,6 +566,30 @@ func comparison(f *form) predicate {
 	}
 
 	// Most comparisons are of two integers, such as a character against a literal.
+	if x, ok := other.lit.(Small); ok && f.parts[0].n.Op == OpLocal {
+		slot := f.parts[0].n.Index
+
+		if op == primEq {
+			return func(s *runState, env []Value) bool {
+				a := env[slot]
+				if y, ok := a.(Small); ok {
+					return y == x
+				}
+
+				return rest(s, a, x)
+			}
+		}
+
+		return func(s *runState, env []Value) bool {
+			a := env[slot]
+			if y, ok := a.(Small); ok {
+				return y < x
+			}
+
+			return rest(s, a, x)
+		}
+	}
+
 	if x, ok := other.lit.(Small); ok {
 		if op == primEq {
 			return func(s *runState, env []Value) bool {

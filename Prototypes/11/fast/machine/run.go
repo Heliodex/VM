@@ -45,6 +45,8 @@ type (
 		// next and env are the definition and the frame of the call that tail stands for.
 		next *Def
 		env []Value
+		// args holds the arguments of calls that have them all before their frame is made, the latest last.
+		args []Value
 		// extra are the arguments that calls were given beyond what their functions take, which what those give is applied to.
 		extra [][]Value
 		// running are the definitions whose bodies are being evaluated, the outermost first.
@@ -245,7 +247,7 @@ func (s *runState) invoke(def *Def, frame []Value, extra int) Value {
 	v := def.code(s, frame)
 
 	for {
-		if v != tail {
+		if _, left := v.(*tailCall); !left {
 			if len(s.extra) == extra {
 				break
 			}

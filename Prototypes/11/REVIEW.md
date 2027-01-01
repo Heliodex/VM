@@ -650,3 +650,7 @@ Medians of five runs (`P11_BENCH=. go test -run 'Perf$' -v`, 4 cores with a load
 | Go's maximum stack size is raised to 4 times the limit, for the whole process, and never lowered. | So that a count that is short of the truth cannot be a crash. | Leave it to the host. | `room` in `run.go` |
 | A call in tail position returns a mark to the call that waits for it, which goes on in the same frame. | One way for every tail call, whatever is called. | A jump for a call of itself; no gain looked for. | `invoke` in `run.go` |
 | The frames of a run are slices of chunks that are never copied. A frame is cleared when it is left. | No allocation for a call, and nothing kept alive. | A pool, as before. | `frame`, `drop` |
+
+## After one evaluator
+
+- **Arithmetic** (all five operations) is done in place on integers that fit, and a slot with a literal is read without a call; the same for a comparison of a slot with a literal. `mod` no longer allocates the quotient too. The tail-call mark is tested by its type. Arguments that have no frame yet are kept in a stack of the run's, not allocated. The tail loop benchmark went 4.26 → 3.45 s (−19%) and 24.2 → 20.5 million allocations, maps −12%, fib −15%, deep −15%; nothing got slower.
