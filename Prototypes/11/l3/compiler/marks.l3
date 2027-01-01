@@ -148,7 +148,7 @@ parts match
 	ast.Expr.App f args _ => f :: args
 	ast.Expr.Bin _ a b _ => [a, b]
 	ast.Expr.Chain a _ b _ c _ _ => [a, b, c]
-	ast.Expr.Try inner _ | ast.Expr.Field inner _ _ | ast.Expr.Is inner _ _ => [inner]
+	ast.Expr.Try inner _ | ast.Expr.Field inner _ _ | ast.Expr.Is inner _ _ | ast.Expr.Denied inner _ | ast.Expr.Under inner _ => [inner]
 	ast.Expr.Record _ _ inits _ => ast.values inits
 	ast.Expr.With base inits _ => base :: ast.values inits
 	ast.Expr.Deeper inits _ => ast.values inits
@@ -191,6 +191,21 @@ firstOfEach seen match
 			firstOfEach seen more
 		else
 			mark :: firstOfEach (name :: seen) more
+
+; The operands of the ands of a condition, in order, or the condition itself: each may be an is that binds names.
+pub conjuncts : ast.Expr -> [ast.Expr]
+conjuncts e =
+	match e
+		ast.Expr.Bin "and" a b _ => conjuncts a ++ conjuncts b
+		ast.Expr.Brackets inner _ => conjuncts inner
+		ast.Expr.Under inner _ => conjuncts inner
+		_ => [e]
+
+; Whether an operand is an is whose pattern binds a name.
+pub binding : ast.Expr -> Bool
+binding match
+	ast.Expr.Is _ pat _ => ast.binders pat != []
+	_ => False
 
 ; Whether brackets round this have to stay in the syntax.
 pub kept : ast.Expr -> Bool

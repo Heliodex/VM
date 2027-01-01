@@ -45,17 +45,35 @@ tried : core.CArm -> pc.Test -> tree.I -> (core.Core -> tree.I) -> Bool -> tree.
 tried (core.CArm { pattern = p, guard, body = b }) t at body last next =
 	let names = pc.binds p at
 	let inside = tree.lets names (body b)
-	let sure =
-		match guard
-			[] => t
-			; A guard has no ?, and gives its value to the test, whatever is done with what the bodies give.
-			g :: _ => pc.both t (pc.Test.When (tree.lets names (low g)))
-	if last and guard is [] then
-		inside
-	else
-		match sure
-			pc.Test.Always => inside
-			pc.Test.When x => tree.branch x inside next
+	match guard
+		[] if last => inside
+		[] => testing t inside next
+		; A guard has no ?, and gives its value to the test, whatever is done with what the bodies give.
+		[core.CCond.Holds g] => testing (pc.both t (pc.Test.When (tree.lets names (low g)))) inside next
+		; A guard that binds names: what follows the arm is written once, as what every failure falls to.
+		_ =>
+			let asked = steps guard inside tree.I.Fall
+			falling (testing t (tree.lets names asked) tree.I.Fall) next
+
+testing : pc.Test -> tree.I -> tree.I -> tree.I
+testing t yes no =
+	match t
+		pc.Test.Always => yes
+		pc.Test.When x => tree.branch x yes no
+
+; c, in which a fall leads to next.
+falling : tree.I -> tree.I -> tree.I
+falling c next = tree.I.Switch (tree.I.Int 0) [(0, c)] next
+
+; The conditions, each without a ?, and then yes: no is where one that does not hold leads.
+steps : [core.CCond] -> tree.I -> tree.I -> tree.I
+steps conds yes no =
+	match conds
+		[] => yes
+		core.CCond.Holds c :: more => tree.branch (low c) (steps more yes no) no
+		core.CCond.Matches value p :: more =>
+			tree.held matching (low value) (\at ->
+				testing (pc.matches p at) (tree.lets (pc.binds p at) (steps more yes no)) no)
 
 ; The arms at the front that a switch can take, each with its tag, and the arms after them.
 tagRun : [core.CArm] -> [(Int, core.CArm)] -> ([(Int, core.CArm)], [core.CArm])
@@ -121,6 +139,7 @@ low c =
 		core.Core.Let id v b => tree.letI id (low v) (low b)
 		core.Core.If a b d => tree.branch (low a) (low b) (low d)
 		core.Core.Match value written => matched (low value) written (low)
+		core.Core.When conds yes no => falling (steps conds (low yes) tree.I.Fall) (low no)
 		core.Core.Lookup m k id found missing => tree.I.Lookup (low m) (low k) id (low found) (low missing)
 		_ => build c (list.map (low) (core.children c))
 
@@ -135,6 +154,7 @@ tailPos c n =
 		match c
 			core.Core.Let id v b => cps v n (\vv m -> tree.letI id vv (tailPos b m))
 			core.Core.If a b d => cps a n (\av m -> tree.branch av (tailPos b m) (tailPos d m))
+			core.Core.When conds yes no => asking conds n (tailPos no) (\free -> tailPos yes free)
 			; A match of one arm is bound and its body follows, by the same rule.
 			core.Core.Match value written => cps value n (\sv m -> matched sv written (\x -> tailPos x m))
 			_ => cps c n (\v _ -> v)
@@ -154,10 +174,27 @@ cpsTry c n k =
 				tree.letI m v (tree.I.If (tree.I.Field 0 x) x (k (tree.I.Field 1 x) (m + 1))))
 		core.Core.Let id v b => cps v n (\vv m -> tree.letI id vv (cps b m k))
 		core.Core.If a b d => cps a n (\av m -> join m (\free j -> tree.branch av (cps b free j) (cps d free j)) k)
+		core.Core.When conds yes no => join n (\free j -> asking conds free (\m -> cps no m j) (\m -> cps yes m j)) k
 		; A match of one arm, as a let's pattern is, needs no function for what follows.
 		core.Core.Match value ([_] as written) => cps value n (\sv m -> cpsArm sv m k written)
 		core.Core.Match value written => cpsMatch value written n k
 		_ => cpsList n (\vs m -> k (build c vs) m) (core.children c)
+
+; Conditions that may have a ?, and what they lead to. A ? puts what follows it in a function, where nothing falls, so where they do not hold is a function too, which each failure calls.
+asking : [core.CCond] -> Int -> (Int -> tree.I) -> (Int -> tree.I) -> tree.I
+asking conds n no yes =
+	let failed = tree.I.App (tree.I.Var n) tree.I.Nil
+	tree.letI n (tree.I.Lam (n + 1) (no (n + 2))) (cpsSteps conds (n + 1) yes failed)
+
+cpsSteps : [core.CCond] -> Int -> (Int -> tree.I) -> tree.I -> tree.I
+cpsSteps conds n yes no =
+	match conds
+		[] => yes n
+		core.CCond.Holds c :: more => cps c n (\v m -> tree.branch v (cpsSteps more m yes no) no)
+		core.CCond.Matches value p :: more =>
+			cps value n (\v m ->
+				tree.held matching v (\at ->
+					testing (pc.matches p at) (tree.lets (pc.binds p at) (cpsSteps more m yes no)) no))
 
 cpsArm : tree.I -> Int -> K -> [core.CArm] -> tree.I
 cpsArm sv m k match

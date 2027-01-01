@@ -134,6 +134,11 @@ first path found =
 readAll : Map Str Bool -> [core.Core] -> Map Str Bool
 readAll found es = list.fold readIn found es
 
+readCond : Map Str Bool -> core.CCond -> Map Str Bool
+readCond found match
+	core.CCond.Holds c => readIn found c
+	core.CCond.Matches value _ => readIn found value
+
 readIn : Map Str Bool -> core.Core -> Map Str Bool
 readIn found match
 	core.Core.Field record i _ k => readIn (map.put found `{k}.{str.show_int i}` True) record
@@ -142,7 +147,8 @@ readIn found match
 	core.Core.If a b c => readIn (readIn (readIn found a) b) c
 	core.Core.Lookup a b _ c d => readIn (readIn (readIn (readIn found a) b) c) d
 	core.Core.Try a => readIn found a
-	core.Core.Match value branches => list.fold (\before (core.CArm { guard, body }) -> readIn (readAll before guard) body) (readIn found value) branches
+	core.Core.Match value branches => list.fold (\before (core.CArm { guard, body }) -> readIn (list.fold readCond before guard) body) (readIn found value) branches
+	core.Core.When conds yes no => readIn (readIn (list.fold readCond found conds) yes) no
 	c => readAll found (core.children c)
 
 ; A file of the library that is not whole has lost what only the rest reached, so nothing is asked of it: that the library has nothing unused is asked when each of its files is compiled (../../../fast/prune_test.go).

@@ -26,9 +26,16 @@ pub(all) type Core =
 	| Field Core Int Int Str
 	; lookup m k found missing: found has the value in the local of this number. Only the library's built-ins make one.
 	| Lookup Core Core Int Core Core
+	; An if whose conditions bind names, which what holds of them and yes see.
+	| When [CCond] Core Core
 
-; An arm of a match; guard holds none or one.
-pub(all) type CArm = { pattern : CPat, guard : [Core], body : Core }
+; One of the conditions that hold one after another: a value that is 1 or 0, or a value that matches a pattern, whose names are then bound.
+pub(all) type CCond =
+	| Holds Core
+	| Matches Core CPat
+
+; An arm of a match; guard holds the conditions of its guard, if it has one.
+pub(all) type CArm = { pattern : CPat, guard : [CCond], body : Core }
 
 ; Tag: the tag, the constructors of the type as (name, tag, arity), the parts. Or: the alternatives, and where each is written.
 pub(all) type CPat =
@@ -73,6 +80,12 @@ children match
 	Core.Field record _ _ _ => [record]
 	_ => []
 
+; Whether a condition holds a ?.
+pub condTries : CCond -> Bool
+condTries match
+	CCond.Holds c => hasTry c
+	CCond.Matches value _ => hasTry value
+
 ; Whether a core holds a ?, outside any lambda.
 pub hasTry : Core -> Bool
 hasTry e =
@@ -80,5 +93,6 @@ hasTry e =
 		Core.Try _ => True
 		Core.Let _ a b => hasTry a or hasTry b
 		Core.If a b c => hasTry a or hasTry b or hasTry c
-		Core.Match value branches => hasTry value or list.any (\(CArm { guard, body }) -> list.any hasTry guard or hasTry body) branches
+		Core.Match value branches => hasTry value or list.any (\(CArm { guard, body }) -> list.any condTries guard or hasTry body) branches
+		Core.When conds yes no => list.any condTries conds or hasTry yes or hasTry no
 		_ => list.any hasTry (children e)

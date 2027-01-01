@@ -245,14 +245,55 @@ arms ts found =
 	let (condition, afterGuard) = guard afterPattern ?
 	match afterGuard
 		tok.Tok { kind = tok.Kind.Sym "->", at = arrow } :: _ => stream.errorAt arrow "an arm uses =>; -> is for function types and lambdas"
+		tok.Tok { kind = tok.Kind.In } :: more if stream.symbol more is "if" | "else" =>
+			if condition is [] then
+				let (e, rest) = group more at ?
+				armed (ast.Arm { pattern = p, guard = condition, body = e, at } :: found) rest
+			else
+				stream.errorAt (stream.position more) "a pattern with a guard has no conditions below it: write the guard there too"
 		_ =>
 			let afterArrow = stream.expect afterGuard "=>" ?
 			let (e, rest) = body afterArrow ?
-			let all = ast.Arm { pattern = p, guard = condition, body = e, at } :: found
+			armed (ast.Arm { pattern = p, guard = condition, body = e, at } :: found) rest
+
+; What follows an arm: the arms after it, if there are more.
+armed : [ast.Arm] -> [tok.Tok] -> stream.Parsed [ast.Arm]
+armed all rest =
+	match rest
+		tok.Tok { kind = tok.Kind.NL } :: next if not (stream.isSymbol next "|") => arms next all
+		tok.Tok { kind = tok.Kind.De } :: left => Ok (list.reverse all, left)
+		_ => stream.unexpected rest "the end of the arm"
+
+; The lines under a pattern, which is at at, to the end of their block: if after if, each with its body, and then else. They are an if for each, whose last else is that of else.
+group : [tok.Tok] -> Int -> stream.Parsed ast.Expr
+group ts at =
+	indented ts at "the conditions under a pattern are indented by one tab more than it" ?
+	if stream.isSymbol ts "else" then
+		stream.errorAt (stream.position ts) "a pattern has an if below it before else: without one, write => after the pattern"
+	else
+		conditions ts
+
+conditions : [tok.Tok] -> stream.Parsed ast.Expr
+conditions ts =
+	match ts
+		tok.Tok { kind = tok.Kind.Sym "if", at } :: more =>
+			let (condition, afterCondition) = orExpr more ?
+			let afterArrow = stream.expect afterCondition "=>" ?
+			let (yes, rest) = body afterArrow ?
 			match rest
-				tok.Tok { kind = tok.Kind.NL } :: next if not (stream.isSymbol next "|") => arms next all
-				tok.Tok { kind = tok.Kind.De } :: left => Ok (list.reverse all, left)
-				_ => stream.unexpected rest "the end of the arm"
+				tok.Tok { kind = tok.Kind.NL } :: next =>
+					let (no, left) = conditions next ?
+					Ok (ast.Expr.If (ast.Expr.Under condition at) yes no at, left)
+				tok.Tok { kind = tok.Kind.De } :: _ => stream.errorAt at "the lines under a pattern end in else => ..., for when no condition holds"
+				_ => stream.unexpected rest "the end of the line"
+		tok.Tok { kind = tok.Kind.Sym "else" } :: more =>
+			let afterArrow = stream.expect more "=>" ?
+			let (e, rest) = body afterArrow ?
+			match rest
+				tok.Tok { kind = tok.Kind.De } :: left => Ok (e, left)
+				tok.Tok { kind = tok.Kind.NL } :: next => stream.errorAt (stream.position next) "else is the last of the lines under a pattern"
+				_ => stream.unexpected rest "the end of the line"
+		_ => stream.unexpected ts "if or else"
 
 guard : [tok.Tok] -> stream.Parsed [ast.Expr]
 guard ts =
@@ -308,7 +349,7 @@ comparison ts =
 				tok.Tok { kind = tok.Kind.Name "not" } :: after =>
 					if stream.spaced after then
 						let (p, left) = patterns.pattern after ?
-						unchained (denied (ast.Expr.Is a p at) at) left
+						unchained (ast.Expr.Denied (ast.Expr.Is a p at) at) left
 					else
 						stream.errorAt at "put a space on both sides of is not"
 				_ =>
@@ -338,9 +379,6 @@ callsNot match
 	ast.Expr.App (ast.Expr.Name "not" _) _ _ => True
 	ast.Expr.Try inner _ => callsNot inner
 	_ => False
-
-denied : ast.Expr -> Int -> ast.Expr
-denied e at = ast.Expr.If e (ast.Expr.Ctor "" "False" at) (ast.Expr.Ctor "" "True" at) at
 
 unchained : ast.Expr -> [tok.Tok] -> stream.Parsed ast.Expr
 unchained e ts =

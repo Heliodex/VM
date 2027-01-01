@@ -103,9 +103,19 @@ walkWhen refs c lines body =
 closeCarried : Refs -> marks.Mark -> Refs
 closeCarried refs (marks.Mark { name, at } as mark) = close refs [(name, at)] (\n -> `the new {n} that @{marks.written mark} binds in this if is never used after it`)
 
+; A condition, where refs has what it guards: the names that an is of it binds are seen by the operands after it and by that.
+walkCondition : Refs -> ast.Expr -> Refs
+walkCondition refs c = list.fold walkOperand refs (list.reverse (marks.conjuncts c))
+
+walkOperand : Refs -> ast.Expr -> Refs
+walkOperand refs operand =
+	match operand
+		ast.Expr.Is value pat _ if marks.binding operand => walkExpr (close (walkPat refs pat) (ast.binders pat) unbound) value
+		_ => walkExpr refs operand
+
 walkArm : Refs -> ast.Arm -> Refs
 walkArm refs (ast.Arm { pattern = pat, guard, body }) =
-	let inside = walkExpr (list.fold walkExpr refs guard) body
+	let inside = list.fold walkCondition (walkExpr refs body) guard
 	close (walkPat inside pat) (ast.binders pat) unbound
 
 walkInits : Refs -> [(Str, ast.Expr, Int)] -> Refs
@@ -121,7 +131,7 @@ walkExpr refs match
 	ast.Expr.Tuple items _ | ast.Expr.List items _ | ast.Expr.Interp items _ => list.fold walkExpr refs items
 	ast.Expr.App f args _ => list.fold walkExpr (walkExpr refs f) args
 	ast.Expr.Bin _ a b _ => walkExpr (walkExpr refs a) b
-	ast.Expr.Try inner _ | ast.Expr.Field inner _ _ | ast.Expr.Brackets inner _ => walkExpr refs inner
+	ast.Expr.Try inner _ | ast.Expr.Field inner _ _ | ast.Expr.Brackets inner _ | ast.Expr.Denied inner _ | ast.Expr.Under inner _ => walkExpr refs inner
 	ast.Expr.Record prefix n inits _ => walkInits (constructing refs prefix n True) inits
 	ast.Expr.With base inits _ => walkInits (walkExpr refs base) inits
 	ast.Expr.Deeper inits _ => walkInits refs inits
@@ -133,7 +143,7 @@ walkExpr refs match
 	ast.Expr.Line value body _ => walkExpr (rebinds (walkExpr refs body) value) value
 	ast.Expr.When c lines _ => walkExpr (walkExpr refs lines) c
 	ast.Expr.End _ => refs
-	ast.Expr.If c yes no _ => walkExpr (walkExpr (walkExpr refs c) yes) no
+	ast.Expr.If c yes no _ => walkCondition (walkExpr (walkExpr refs no) yes) c
 	ast.Expr.Match value written _ => walkExpr (list.fold walkArm refs written) value
 	ast.Expr.Chain a _ b _ c _ _ => walkExpr (walkExpr (walkExpr refs a) b) c
 	ast.Expr.Is value pat _ => walkPat (walkExpr refs value) pat

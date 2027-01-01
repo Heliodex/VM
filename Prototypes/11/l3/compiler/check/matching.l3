@@ -1,6 +1,7 @@
 ; let, match and is: what takes a pattern.
 use ast
 use check/binding
+use check/comparisons
 use core
 use check/cover
 use check/env
@@ -97,15 +98,68 @@ needsLet ctx st pat value t =
 	else
 		Ok ~
 
-guarded : inferred.Infer -> env.Ctx -> state.St -> Int -> [ast.Expr] -> inferred.Several
+guarded : inferred.Infer -> env.Ctx -> state.St -> Int -> [ast.Expr] -> Result ([core.CCond], env.Ctx, state.St) Str
 guarded infer ctx st pos match
-	[] => Ok ([], st)
+	[] => Ok ([], ctx, st)
 	one :: _ =>
-		let c = infer ctx @st one ty.tBool ?
-		if core.hasTry c then
+		let (conds, inside) = conditionsOf infer ctx @st one ?
+		if list.any core.condTries conds then
 			env.errAt ctx pos "? cannot be used in a guard"
 		else
-			Ok ([c], st)
+			Ok (conds, inside, st)
+
+; A condition as what is asked in turn, and the context of what it guards, which has the names that it binds. Where no is binds one, it is asked as it is.
+conditionsOf : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> Result ([core.CCond], env.Ctx, state.St) Str
+conditionsOf infer ctx st e =
+	let operands = marks.conjuncts e
+	if list.any marks.binding operands then
+		operandsOf infer ctx st operands
+	else
+		let c = infer ctx @st e ty.tBool ?
+		Ok ([core.CCond.Holds c], ctx, st)
+
+operandsOf : inferred.Infer -> env.Ctx -> state.St -> [ast.Expr] -> Result ([core.CCond], env.Ctx, state.St) Str
+operandsOf infer ctx st match
+	[] => Ok ([], ctx, st)
+	one :: more =>
+		match one
+			ast.Expr.Is value pat _ if marks.binding one =>
+				let vt = state.fresh @st
+				let v = infer ctx @st value vt ?
+				let names = binding.noNames
+				let p = binding.check ctx @st pat vt @names ?
+				binding.live ctx cover.nothing pat p ?
+				let (rest, inside) = operandsOf infer (binding.withNames ctx names) @st more ?
+				Ok (core.CCond.Matches v p :: rest, inside, st)
+			_ =>
+				let c = infer ctx @st one ty.tBool ?
+				unrangedNext ctx one more ?
+				let (rest, inside) = operandsOf infer ctx @st more ?
+				Ok (core.CCond.Holds c :: rest, inside, st)
+
+; The rule on ranges, for an operand and the one after it.
+unrangedNext : env.Ctx -> ast.Expr -> [ast.Expr] -> Result ~ Str
+unrangedNext ctx one match
+	next :: _ => comparisons.unranged ctx (comparisons.lastAnd one) (comparisons.firstAnd next)
+	[] => Ok ~
+
+; if c then yes else no, where c may bind names for yes.
+pub conditional : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> ast.Expr -> ast.Expr -> core.T -> inferred.Inferred
+conditional infer ctx st c yes no want =
+	let (conds, inside) = conditionsOf infer ctx @st c ?
+	unasked ctx c conds ?
+	let cy = infer inside @st yes want ?
+	let cn = infer ctx @st no want ?
+	match conds
+		[core.CCond.Holds cc] => Ok (core.Core.If cc cy cn, st)
+		_ => Ok (core.Core.When conds cy cn, st)
+
+; That a condition under a pattern has no ?.
+unasked : env.Ctx -> ast.Expr -> [core.CCond] -> Result ~ Str
+unasked ctx c conds =
+	match c
+		ast.Expr.Under _ at if list.any core.condTries conds => env.errAt ctx at "? cannot be used in a condition under a pattern"
+		_ => Ok ~
 
 ; The arms after those in found, whose values have the type scrutinee.
 arms : inferred.Infer -> env.Ctx -> state.St -> core.T -> core.T -> cover.Seen -> [core.CArm] -> [ast.Arm] -> Result ([core.CArm], [[core.CPat]], state.St) Str
@@ -115,10 +169,10 @@ arms infer ctx st scrutinee want seen found match
 		let names = binding.noNames
 		let p = binding.check ctx @st pat scrutinee @names ?
 		let inside = binding.withNames ctx names
-		let g = guarded infer inside @st at guard ?
+		let (g, guardedCtx) = guarded infer inside @st at guard ?
 		if cover.reached seen p then
 			binding.live ctx seen pat p ?
-			let b = infer inside @st body want ?
+			let b = infer guardedCtx @st body want ?
 			arms infer ctx st scrutinee want (if g is [] then cover.covering seen p else seen) (core.CArm { pattern = p, guard = g, body = b } :: found) more
 		else
 			env.errAt ctx at "this arm is never reached"

@@ -18,7 +18,7 @@ refs found match
 	ast.Expr.Tuple items _ | ast.Expr.List items _ | ast.Expr.Interp items _ => list.fold refs found items
 	ast.Expr.App f args _ => list.fold refs (refs found f) args
 	ast.Expr.Bin _ a b _ | ast.Expr.Let _ a b _ | ast.Expr.Line a b _ => refs (refs found a) b
-	ast.Expr.Try inner _ | ast.Expr.Field inner _ _ | ast.Expr.Brackets inner _ => refs found inner
+	ast.Expr.Try inner _ | ast.Expr.Field inner _ _ | ast.Expr.Brackets inner _ | ast.Expr.Denied inner _ | ast.Expr.Under inner _ => refs found inner
 	ast.Expr.Lam _ body _ => refs found body
 	ast.Expr.When c lines _ => refs (refs found c) lines
 	ast.Expr.Is value _ _ => refs found value

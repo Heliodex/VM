@@ -66,6 +66,10 @@ pub(all) type Expr =
 	| When Expr Expr Int
 	; Where the body of an if without else ends, which has no value.
 	| End Int
+	; value is not pattern, which is not of the Is that it holds, and binds nothing.
+	| Denied Expr Int
+	; The condition of a line under a pattern, which may hold no ?.
+	| Under Expr Int
 
 ; An arm of a match; guard holds none or one.
 pub(all) type Arm = { pattern : Pat, guard : [Expr], body : Expr, at : Int }
