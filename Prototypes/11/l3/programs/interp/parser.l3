@@ -138,12 +138,9 @@ binary least tokens =
 climb : Int -> ast.Expr -> [lexer.Token] -> Parsed ast.Expr
 climb least left tokens =
 	match tokens
-		lexer.Token { tok = lexer.Tok.Sym op | lexer.Tok.Word op, pos } :: rest =>
-			match precedence op
-				Some p if p >= least =>
-					let (right, after) = binary (p + 1) rest ?
-					climb least (ast.Expr.Binary pos op left right) after
-				_ => Ok (left, tokens)
+		lexer.Token { tok = lexer.Tok.Sym op | lexer.Tok.Word op, pos } :: rest if precedence op is Some p and p >= least =>
+			let (right, after) = binary (p + 1) rest ?
+			climb least (ast.Expr.Binary pos op left right) after
 		_ => Ok (left, tokens)
 
 unary : [lexer.Token] -> Parsed ast.Expr

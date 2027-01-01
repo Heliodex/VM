@@ -83,12 +83,10 @@ numbered : Str -> Int -> Option Marker
 numbered s column =
 	let (digits, rest) = str.span (\c -> '0' <= c <= '9') s
 	let size = str.length digits
-	match str.strip_prefix ". " rest
-		Some body if size <= 9 =>
-			match str.parse_int digits
-				Ok number => Some (Marker { ordered = True, number, width = column + size + 2, body })
-				Err _ => None
-		_ => None
+	if size <= 9 and str.strip_prefix ". " rest is Some body and str.parse_int digits is Ok number then
+		Some (Marker { ordered = True, number, width = column + size + 2, body })
+	else
+		None
 
 marker : Str -> Option Marker
 marker line =
@@ -125,11 +123,8 @@ joinedLines seen = str.join "" (list.map (\l -> `{l}\n`) (list.reverse seen))
 quoteLines : [Str] -> [Str] -> ([Str], [Str])
 quoteLines lines seen =
 	match lines
-		line :: rest =>
-			match quoted line
-				Some inner => quoteLines rest (inner :: seen)
-				None => (list.reverse seen, lines)
-		[] => (list.reverse seen, [])
+		line :: rest if quoted line is Some inner => quoteLines rest (inner :: seen)
+		_ => (list.reverse seen, lines)
 
 paraLines : [Str] -> [Str] -> (Str, [Str])
 paraLines lines seen =
@@ -167,19 +162,12 @@ items : Bool -> [Str] -> Bool -> [[Block]] -> ([[Block]], Bool, [Str])
 items ordered lines loose done =
 	let ahead = skipBlank lines
 	match ahead
-		line :: rest =>
-			match marker line
-				Some (Marker { ordered = kind, width, body }) if kind == ordered =>
-					let (more, past) = itemLines width rest [body]
-					let gap =
-						match ahead
-							_
-								if done == [] => False
-								else => startsBlank lines
-					let inner = list.any blank more
-					items ordered past (loose or gap or inner) (parse more :: done)
-				_ => (list.reverse done, loose, lines)
-		[] => (list.reverse done, loose, lines)
+		line :: rest if marker line is Some (Marker { ordered = kind, width, body }) and kind == ordered =>
+			let (more, past) = itemLines width rest [body]
+			let gap = done != [] and startsBlank lines
+			let inner = list.any blank more
+			items ordered past (loose or gap or inner) (parse more :: done)
+		_ => (list.reverse done, loose, lines)
 
 startsBlank : [Str] -> Bool
 startsBlank match
@@ -192,27 +180,20 @@ blocks lines done =
 		[] => list.reverse done
 		line :: rest
 			if blank line => blocks rest done
+			if fence line is Some lang =>
+				let (code, past) = fenced rest []
+				blocks past (Block.Code lang code :: done)
+			if heading line is Some (n, title) => blocks rest (Block.Heading n title :: done)
+			if quoted line is Some _ =>
+				let (inner, past) = quoteLines lines []
+				blocks past (Block.Quote (parse inner) :: done)
+			if marker line is Some (Marker { ordered, number }) =>
+				let (found, loose, past) = items ordered lines False []
+				blocks past (Block.Items ordered number (not loose) found :: done)
 			else =>
-				match fence line
-					Some lang =>
-						let (code, past) = fenced rest []
-						blocks past (Block.Code lang code :: done)
-					None =>
-						match heading line
-							Some (n, title) => blocks rest (Block.Heading n title :: done)
-							None =>
-								if quoted line is Some _ then
-									let (inner, past) = quoteLines lines []
-									blocks past (Block.Quote (parse inner) :: done)
-								else
-									match marker line
-										Some (Marker { ordered, number }) =>
-											let (found, loose, past) = items ordered lines False []
-											blocks past (Block.Items ordered number (not loose) found :: done)
-										None =>
-											let (_, first) = indent line 0
-											let (body, past) = paraLines rest [first]
-											blocks past (Block.Para body :: done)
+				let (_, first) = indent line 0
+				let (body, past) = paraLines rest [first]
+				blocks past (Block.Para body :: done)
 
 pub parse : [Str] -> [Block]
 parse lines = blocks lines []

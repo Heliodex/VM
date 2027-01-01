@@ -14,6 +14,12 @@ below n match
 		let t = (s * 48271 + 12345) % modulus
 		((t / 1024) % n, Rng.Rng t)
 
+; True one time in n.
+pub chance : Positive -> Rng -> (Bool, Rng)
+chance n r =
+	let k = below n @r
+	(k == 0, r)
+
 test for seed : Int, n : Positive
 	let (k, _) = below n (seeded seed)
 	int.value k < int.value n

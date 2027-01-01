@@ -3,6 +3,7 @@ use int
 use list
 use map
 use option
+use game/rng
 use str
 use game/world as w
 
@@ -46,12 +47,11 @@ crab c world =
 
 pinched : w.Creature -> w.World -> w.World
 pinched c world =
-	let hit = w.chance 2 @world
+	let hit = rng.chance 2 @world.rng
 	if hit then
 		hurt 1 @world
-		w.say `{c.name} pinches you!` world
-	else
-		world
+		w.say `{c.name} pinches you!` @world
+	world
 
 pub hurt : Int -> w.World -> w.World
 hurt n world = { world with player.hp = w.minus world.player.hp n }
@@ -62,7 +62,7 @@ directions = [w.Dir.North, w.Dir.South, w.Dir.East, w.Dir.West]
 ; One step in a random direction, if the ground there can be walked on.
 wander : w.Creature -> w.World -> (w.Creature, w.World)
 wander c world =
-	let i = w.roll 4 @world
+	let i = rng.below 4 @world.rng
 	let dir = option.or_else w.Dir.North (list.nth (int.value i) directions)
 	let p = w.step dir c.at
 	if w.dry world.turn p and p != world.player.at then
@@ -128,7 +128,7 @@ removeFirst item match
 gullDrops : w.Creature -> w.Item -> w.World -> (w.Creature, w.World)
 gullDrops c item world =
 	let moved = wander c @world
-	let drop = w.chance 3 @world
+	let drop = rng.chance 3 @world.rng
 	if drop then
 		w.setPile moved.at (item :: w.pile world moved.at) @world
 		w.say `{c.name} drops a {w.itemName item} at {showPos moved.at}.` @world
@@ -143,18 +143,15 @@ otter : w.Creature -> w.World -> (w.Creature, w.World)
 otter c world =
 	if c.friend then
 		fetch c world
-	else if w.near c.at world.player.at and w.count world.player.bag w.Item.Fish > 0 then
-		match w.takeOne w.Item.Fish world.player.bag
-			None => wander c world
-			Some bag =>
-				(c, w.say `{c.name} steals a fish from your bag.` { world with player.bag = bag })
+	else if w.near c.at world.player.at and w.takeOne w.Item.Fish world.player.bag is Some bag then
+		(c, w.say `{c.name} steals a fish from your bag.` { world with player.bag = bag })
 	else
 		wander c world
 
 ; A friendly otter brings a fish now and then, and stays near you.
 fetch : w.Creature -> w.World -> (w.Creature, w.World)
 fetch c world =
-	let lucky = w.chance 4 @world
+	let lucky = rng.chance 4 @world.rng
 	let near = { c with at = towards c.at world.player.at }
 	let moved = if w.dry world.turn near.at then near else c
 	if lucky and w.near moved.at world.player.at then

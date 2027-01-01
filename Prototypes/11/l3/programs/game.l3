@@ -50,17 +50,15 @@ starve : w.World -> w.World
 starve world =
 	if world.player.hunger > 12 then
 		creatures.hurt 1 @world
-		w.say "You are starving." world
-	else
-		world
+		w.say "You are starving." @world
+	world
 
 drown : w.World -> w.World
 drown world =
-	if w.dry world.turn world.player.at then
-		world
-	else
+	if not (w.dry world.turn world.player.at) then
 		creatures.hurt 2 @world
-		w.say "The tide swirls around your legs!" world
+		w.say "The tide swirls around your legs!" @world
+	world
 
 ; One line of input, with the log given back newest first.
 apply : Str -> w.World -> w.World

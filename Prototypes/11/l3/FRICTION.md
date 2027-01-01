@@ -87,7 +87,7 @@ A small interpreter (`programs/interp.l3`), a game (`programs/game.l3`) and a Ma
 3. **Error messages.** ~~`c :. _ as s` gave general examples of brackets, and `str is not defined` did not say `use str`.~~ Both now say what to write. A line that wants to be a conditional update is told only that a block is lets and then one expression. An error in a used file is prefixed with two file names, errors come one at a time, and so do unused `use`s.
 4. ~~A pipeline typed otherwise than its call.~~ Fixed: `int.natural n |> option.or_else 0` was refused where `option.or_else 0 (int.natural n)` was not.
 5. ~~State.~~ Added: an `if` without `else`, and a mark on a field (`@world.rng`). Once written, marks read well, also for a parser's tokens.
-6. ~~Try one rule, else the next is a staircase of nested `match`es.~~ Added: conditions under one pattern, with `is` binding names.
+6. ~~Try one rule, else the next is a staircase of nested `match`es.~~ Added: conditions under one pattern, with `is` binding names, which made that staircase one list of conditions.
 7. **Names.** A file's prefix takes the best word (`world`, `rng`). No way to bring another file's constructors into scope: `lexer.` is written 46 times in `interp/parser.l3`. Lambdas cannot take patterns.
 8. **No way to show a value** of one's own type.
 9. **`:.` costs about 2.3 times `::`** a step (8.3 s against 3.6 s for 18 million), not looked into.

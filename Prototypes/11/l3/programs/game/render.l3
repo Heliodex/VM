@@ -15,10 +15,9 @@ glyph world p =
 				w.Kind.Crab => "c"
 				w.Kind.Gull => "g"
 				w.Kind.Otter => "o"
-		None =>
-			match w.pile world p
-				item :: _ => mark item
-				[] => ground world.turn p
+		None
+			if w.pile world p is item :: _ => mark item
+			else => ground world.turn p
 
 mark : w.Item -> Str
 mark match

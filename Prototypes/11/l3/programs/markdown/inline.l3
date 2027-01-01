@@ -35,22 +35,18 @@ codeSpan s seen =
 closing : Str -> Str -> [Int] -> Option (Str, Str)
 closing mark s seen =
 	let double = mark == "*" and s is "**" .. _
-	let found =
-		match seen
-			c :: _ if not (blankChar c) and not double => str.strip_prefix mark s
-			_ => None
-	match found
-		Some rest if mark != "_" or not (startsWord rest) => Some (esc.text seen, rest)
-		_ =>
-			match s
-				"" => None
-				'\\' :. c :. rest => closing mark rest (c :: '\\' :: seen)
-				'`' :. rest =>
-					match codeSpan rest ('`' :: seen)
-						None => closing mark rest ('`' :: seen)
-						Some (inside, past) => closing mark past ('`' :: inside)
-				"**" .. rest if mark == "*" => closing mark rest ('*' :: '*' :: seen)
-				c :. rest => closing mark rest (c :: seen)
+	if seen is c :: _ and not (blankChar c) and not double and str.strip_prefix mark s is Some rest and (mark != "_" or not (startsWord rest)) then
+		Some (esc.text seen, rest)
+	else
+		match s
+			"" => None
+			'\\' :. c :. rest => closing mark rest (c :: '\\' :: seen)
+			'`' :. rest =>
+				match codeSpan rest ('`' :: seen)
+					None => closing mark rest ('`' :: seen)
+					Some (inside, past) => closing mark past ('`' :: inside)
+			"**" .. rest if mark == "*" => closing mark rest ('*' :: '*' :: seen)
+			c :. rest => closing mark rest (c :: seen)
 
 ; The link text up to the ] that matches, counting inner brackets.
 label : Str -> Int -> [Int] -> Option (Str, Str)

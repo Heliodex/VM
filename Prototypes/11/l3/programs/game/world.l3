@@ -148,17 +148,6 @@ itemOf i =
 		2 => Item.Fish
 		_ => Item.Rope
 
-; The generator lives in the world, so these can be called with @world.
-pub roll : Positive -> World -> (Natural, World)
-roll n world =
-	let (k, next) = rng.below n world.rng
-	(k, { world with rng = next })
-
-pub chance : Positive -> World -> (Bool, World)
-chance n world =
-	let k = roll n @world
-	(k == 0, world)
-
 pub say : Str -> World -> World
 say line world = { world with log = line :: world.log }
 
