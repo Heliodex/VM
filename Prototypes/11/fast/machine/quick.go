@@ -182,6 +182,10 @@ func compilePrim(n *Node) thunk {
 		}
 	}
 
+	if op == primSlice && endsAtItsLength(n) {
+		return compileRest(n)
+	}
+
 	first, second, third := n.Kids[0].eval, n.Kids[1].eval, n.Kids[2].eval
 
 	return func(s *runState, env []Value) Value {
@@ -217,6 +221,35 @@ func compileSum(n *Node) thunk {
 		vals := [2]Value{a, b}
 
 		return s.apply(op, vals[:])
+	}
+}
+
+// endsAtItsLength is whether a slice is of the bytes in a slot, up to their own length.
+func endsAtItsLength(n *Node) bool {
+	of, end := n.Kids[0], n.Kids[2]
+
+	return of.Op == OpLocal && end.Op == OpPrim && end.Prim == primLength && end.Kids[0].Op == OpLocal && end.Kids[0].Index == of.Index
+}
+
+// compileRest is the slice of all the bytes from a position on. The length is not made into a value on the way, which would take an allocation for each.
+func compileRest(n *Node) thunk {
+	slot, from := n.Kids[0].Index, n.Kids[1].eval
+
+	return func(s *runState, env []Value) Value {
+		of := env[slot]
+		i := from(s, env)
+
+		if b, ok := of.(Bytes); ok {
+			if x, ok := i.(Small); ok && x >= 0 && x <= Small(len(b)) {
+				return b[x:]
+			}
+		}
+
+		// Everything else is an error, which the primitive words. The length comes first, as it did.
+		length := [1]Value{of}
+		vals := [3]Value{of, i, s.apply(primLength, length[:])}
+
+		return s.apply(primSlice, vals[:])
 	}
 }
 
