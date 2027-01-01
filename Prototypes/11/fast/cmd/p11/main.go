@@ -9,6 +9,8 @@
 //
 // A test may take 10 seconds, or what -timeout says. The stack of a run may hold 1024 MB, or what -stack-mb says.
 //
+// Memory is collected when the heap is three times what is live, or what GOGC says: GOGC=100 takes less memory and more time.
+//
 // Files are read under the root, which is the file's folder unless -root says otherwise. Compiled programs are kept in the user's cache folder, under p11; -nocache turns that off.
 package main
 
@@ -18,6 +20,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 
 	"proto11/fast"
@@ -44,7 +47,14 @@ func userCache(off bool) *fast.Cache {
 	}
 }
 
+// gcPercent is how far the heap grows past what is live before it is collected again, unless GOGC says otherwise. Runs keep little and make much, so Go's 100 collects often; 200 takes less time for more memory.
+const gcPercent = 200
+
 func main() {
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(gcPercent)
+	}
+
 	root := flag.String("root", "", "the folder files are read under (default: the file's)")
 	noCache := flag.Bool("nocache", false, "compile every file and run every test, and keep nothing")
 	limit := flag.Duration("timeout", fast.TestLimit, "the time a test may take, such as 30s or 2m")

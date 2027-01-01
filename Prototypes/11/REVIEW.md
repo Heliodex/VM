@@ -654,3 +654,14 @@ Medians of five runs (`P11_BENCH=. go test -run 'Perf$' -v`, 4 cores with a load
 ## After one evaluator
 
 - **Arithmetic** (all five operations) is done in place on integers that fit, and a slot with a literal is read without a call; the same for a comparison of a slot with a literal. `mod` no longer allocates the quotient too. The tail-call mark is tested by its type. Arguments that have no frame yet are kept in a stack of the run's, not allocated. The tail loop benchmark went 4.26 → 3.45 s (−19%) and 24.2 → 20.5 million allocations, maps −12%, fib −15%, deep −15%; nothing got slower.
+- **The collector is run at `GOGC=200`** by `p11` (not by the machine, which leaves it to its host), unless `GOGC` is set: a trade of memory for time, to be judged. Benchmarks under `go test`, 100 → 200 (400):
+
+  | | time s | peak MB |
+  | --- | --- | --- |
+  | self-compile | 3.80 → 3.43 (2.99) | 60 → 80 (115) |
+  | words | 0.73 → 0.59 (0.49) | 39 → 59 (78) |
+  | json | 0.38 → 0.33 (0.31) | 39 → 55 (86) |
+  | tail loop | 3.44 → 3.14 (2.80) | 26 → 33 (49) |
+  | closures, switch | 0.29, 0.33 → 0.22, 0.22 | 26 → 33 (50) |
+
+  Through `p11`: the word counter on 2 MB 2.49 → 2.07 s and 153 → 196 MB; its tests 0.21 → 0.14 s and 26 → 28 MB; `-fmt-check` of two files 0.26 → 0.22 s and 29 → 37 MB. To reverse: `gcPercent` in `cmd/p11/main.go`.
