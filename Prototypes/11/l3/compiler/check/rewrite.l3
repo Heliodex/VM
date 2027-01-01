@@ -1,4 +1,4 @@
-; Syntax written out as source, for a message that says what to write. What a message has no need to spell out is …
+; Syntax written out as source, for a message that says what to write.
 use ast
 use list
 use option
@@ -25,25 +25,143 @@ character c = `'{quoted '\'' [c]}'`
 text : Str -> Str
 text s = `"{quoted '"' (str.chars s)}"`
 
-pub expression : ast.Expr -> Str
+; An expression on one line, to be pasted where an operand of a comparison goes, or None if it takes lines, as a match and a let do.
+pub operand : ast.Expr -> Option Str
+operand e =
+	let written = at 4 e
+	if str.find "\0" written is None then Some written else None
+
+; How loosely each form holds together: 0 for a lambda or an if, which end where nothing more can be theirs, then or, and, the comparisons, |>, the joins, + and -, * / %, application with ?, negation, and what needs no brackets anywhere.
+level : ast.Expr -> Int
+level match
+	ast.Expr.Lam _ _ _ | ast.Expr.If _ _ _ _ => 0
+	ast.Expr.Chain _ _ _ _ _ _ _ | ast.Expr.Is _ _ _ | ast.Expr.Denied _ _ => 3
+	ast.Expr.App _ _ _ | ast.Expr.Try _ _ => 8
+	ast.Expr.Bin op _ _ _ => operatorLevel op
+	ast.Expr.Int n _
+		if n < 0 => 9
+		else => 10
+	_ => 10
+
+operatorLevel : Str -> Int
+operatorLevel match
+	"or" => 1
+	"and" => 2
+	"::" | "++" | ".." => 5
+	"+" | "-" => 6
+	"*" | "/" | "%" => 7
+	"neg" => 9
+	op
+		if op == "|>" => 4
+		else => 3
+
+; An expression where only one that holds this tightly may be. What cannot be written on a line is a NUL, which no written expression holds.
+at : Int -> ast.Expr -> Str
+at tightest e =
+	let written = expression e
+	if level e < tightest then `({written})` else written
+
+expression : ast.Expr -> Str
 expression match
 	ast.Expr.Int n _ => str.show_int n
 	ast.Expr.Char c _ => character c
 	ast.Expr.Str s _ => text s
 	ast.Expr.Name name _ => name
 	ast.Expr.Qual prefix name _ => `{prefix}.{name}`
-	ast.Expr.Field inner name _ => `{argument inner}.{name}`
-	ast.Expr.App f args _ => str.join " " (list.map argument (f :: args))
-	ast.Expr.Bin "neg" _ b _ => "-" .. argument b
-	ast.Expr.Bin op a b _ => `{expression a} {op} {expression b}`
-	_ => "…"
+	ast.Expr.Ctor prefix name _
+		if prefix == "" => name
+		else => `{prefix}.{name}`
+	ast.Expr.Tuple items _ => `({separated items})`
+	ast.Expr.List items _ => `[{separated items}]`
+	ast.Expr.App f args _ => application f args
+	ast.Expr.Bin "neg" _ b _ => "-" .. at 10 b
+	ast.Expr.Bin op a b _ => binary (operatorLevel op) op a b
+	ast.Expr.Try inner _
+		if inner is ast.Expr.Try _ _ => `({expression inner})?`
+		else => at 8 inner .. "?"
+	ast.Expr.Field inner name _ => `{at 10 inner}.{name}`
+	ast.Expr.Record prefix name inits _ =>
+		let written = if prefix == "" then name else `{prefix}.{name}`
+		`{written} {braced "" (list.map given inits)}`
+	ast.Expr.With base inits _ => braced `{at 1 base} with ` (changes "" inits)
+	ast.Expr.Lam params body _ => `\\{str.join " " (list.map whole params)} -> {at 0 body}`
+	ast.Expr.If c yes no _ => `if {at 0 c} then {at 0 yes} else {at 0 no}`
+	ast.Expr.Is value pat _ => `{tested value} is {pattern pat}`
+	ast.Expr.Denied inner _
+		; The parser makes it of nothing but an is.
+		if inner is ast.Expr.Is value pat _ => `{tested value} is not {pattern pat}`
+		else => "\0"
+	ast.Expr.Chain a first b second c _ _ => `{at 4 a} {first} {at 4 b} {second} {at 4 c}`
+	ast.Expr.At name _ => "@" .. name
+	ast.Expr.Brackets inner _ => `({expression inner})`
+	ast.Expr.Interp pieces _ => "`" .. str.join "" (list.map piece pieces) .. "`"
+	ast.Expr.Under inner _ => expression inner
+	_ => "\0"
 
-; An expression where only one that needs no brackets may be.
-argument : ast.Expr -> Str
-argument e =
-	match e
-		ast.Expr.Int _ _ | ast.Expr.Char _ _ | ast.Expr.Str _ _ | ast.Expr.Name _ _ | ast.Expr.Qual _ _ _ | ast.Expr.Field _ _ _ => expression e
-		_ => `({expression e})`
+; The left side of an is, where a call of not needs brackets.
+tested : ast.Expr -> Str
+tested match
+	(ast.Expr.App (ast.Expr.Name "not" _) _ _) as e => `({expression e})`
+	e => at 4 e
+
+; A call, with the calls that it calls written as one.
+application : ast.Expr -> [ast.Expr] -> Str
+application f args =
+	match f
+		ast.Expr.App g first _ => application g (first ++ args)
+		_ => str.join " " (at 10 f :: list.map (\a -> at 9 a) args)
+
+; :: ++ and .., and and or, group to the right, and the others to the left. Comparisons do not group.
+binary : Int -> Str -> ast.Expr -> ast.Expr -> Str
+binary own op a b =
+	let (left, right) =
+		if own == 3 then
+			(4, 4)
+		else if own < 6 then
+			(own + 1, own)
+		else
+			(own, own + 1)
+	`{at left a} {op} {at right b}`
+
+separated : [ast.Expr] -> Str
+separated items = str.join ", " (list.map (\e -> at 0 e) items)
+
+braced : Str -> [Str] -> Str
+braced before inside =
+	if inside is [] then
+		`\{{before}\}`
+	else
+		`\{ {before}{str.join ", " inside} \}`
+
+given : (Str, ast.Expr, Int) -> Str
+given (name, value, _) =
+	match value
+		ast.Expr.Name own _ if own == name => name
+		_ => `{name} = {at 0 value}`
+
+; What follows with, where what is changed inside a field is written as paths from it.
+changes : Str -> [(Str, ast.Expr, Int)] -> [Str]
+changes path match
+	[] => []
+	(name, value, _) :: more =>
+		let here =
+			match value
+				ast.Expr.Deeper inner _ => changes `{path}{name}.` inner
+				ast.Expr.Name own _ if own == name and path == "" => [name]
+				_ => [`{path}{name} = {at 0 value}`]
+		here ++ changes path more
+
+; A piece of a backtick string: its text as it is, or else what is in braces.
+piece : ast.Expr -> Str
+piece match
+	ast.Expr.Str s _ => str.join "" (list.map inBackticks (str.chars s))
+	e => `\{{at 0 e}\}`
+
+inBackticks : Int -> Str
+inBackticks match
+	'{' => "\\{"
+	'}' => "\\}"
+	c => escaped '`' c
 
 ; A pattern as it is written where it must need no brackets as a constructor's value.
 pub whole : ast.Pat -> Str

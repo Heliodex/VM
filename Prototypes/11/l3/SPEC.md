@@ -315,7 +315,7 @@ isDigit c = '0' <= c <= '9'
 - A chain is two comparisons, each `<` or `<=`, mixed freely, so it always reads from low to high. A chain with `>`, `>=`, `==` or `!=`, or with a third comparison, is an error.
 - `a < b <= c` means `a < b and b <= c`, but `b` is computed once. `c` is computed only if `a < b` holds.
 - The rules for two comparisons hold for each of the two, among them that a comparison whose answer a sign type settles is an error.
-- **It is the only way to write a range.** Two comparisons that are operands of one chain of `and`s, beside one another or not and in brackets or not, that bound one name from below and from above, as `c >= 'A' and c != 'I' and c <= 'Z'`, are an error that says to write `'A' <= c <= 'Z'`. Where an `is` between them binds a name that a bound uses, it says to write the chain after that `is`. They may be `<`, `<=`, `>` or `>=`, with the name on either side. Where what is compared twice is not a name, or the two bounds are on the same side, `and` is as before.
+- **It is the only way to write a range.** Two comparisons that are operands of one chain of `and`s, beside one another or not and in brackets or not, that bound one name from below and from above, as `c >= 'A' and c != 'I' and c <= 'Z'`, are an error that says to write `'A' <= c <= 'Z'`, with the bounds in full. Where an `is` between them binds a name that a bound uses, it says to write the chain after that `is`. They may be `<`, `<=`, `>` or `>=`, with the name on either side. Where what is compared twice is not a name, or the two bounds are on the same side, `and` is as before.
 
 **Why:** a range test named its value twice, and its ends could be read in any order.
 

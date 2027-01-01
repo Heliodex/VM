@@ -11,6 +11,7 @@ use core
 use list
 use map
 use marks
+use option
 
 pub comparison : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
 comparison infer ctx st op a b pos want =
@@ -223,5 +224,8 @@ apart ctx lower upper at bound =
 				match list.find (\name -> list.contains name used) bound
 					Some name => `, after the is that binds {name}`
 					None => ""
-			env.errAt ctx at `two comparisons bound {x} from below and from above: write {rewrite.expression lower.low} {lower.op} {x} {upper.op} {rewrite.expression upper.high}{binder}`
+			let low = rewrite.operand lower.low
+			let high = rewrite.operand upper.high
+			let lines = if low is None or high is None then ", where a let before it names the bound that takes lines" else ""
+			env.errAt ctx at `two comparisons bound {x} from below and from above: write {option.or_else "low" low} {lower.op} {x} {upper.op} {option.or_else "high" high}{lines}{binder}`
 		_ => Ok ~

@@ -85,3 +85,79 @@ func TestL3Chains(t *testing.T) {
 		})
 	}
 }
+
+// The chain that a refused range is to be written as holds the bounds in full, and compiles where the and stood.
+func TestL3RangeWrittenInFull(t *testing.T) {
+	t.Parallel()
+
+	const (
+		head = "use str\n\npub(all) type R = { x : Int, y : R2 }\npub(all) type R2 = { z : Int }\n\npub g : Int -> Int\ng n = n\n\npub h : Int -> Int -> Int\nh a b = a + b\n\npub sum : [Int] -> Int\nsum match\n\t[] => 0\n\tx :: xs => x + sum xs\n\n" +
+			"pub size : R -> Int\nsize r = r.x\n\npub fst : (Int, Int) -> Int\nfst (a, _) = a\n\npub apply : (Int -> Int) -> Int -> Int\napply k n = k n\n\npub b2i : Bool -> Int\nb2i b = if b then 1 else 0\n\npub get : Option Int -> Int\nget o = if o is Some n then n else 0\n\n" +
+			"f : Int -> Int -> Int -> R -> Option Int -> Str -> Option Bool\nf n a b r o s = Some ("
+		tail = ")\n\ntest f 1 2 3 (R { x = 1, y = R2 { z = 2 } }) (Some 1) \"s\" is Some _\n"
+		mark = ": write "
+	)
+
+	used := "n < a + b + r.x + get o + str.length s"
+
+	for _, c := range []struct {
+		// low is a bound as it is written, and want as the message writes it.
+		low, want string
+	}{
+		{"a + b * 2", "a + b * 2"},
+		{"(a + 1) * 2", "(a + 1) * 2"},
+		{"a - (b - 1)", "a - (b - 1)"},
+		{"a - b - 1", "a - b - 1"},
+		{"-a", "-a"},
+		{"-(a + 1)", "-(a + 1)"},
+		{"a - -1", "a - -1"},
+		{"g (g 1)", "g (g 1)"},
+		{"h -a (g b)", "h -a (g b)"},
+		{"[1, a] |> sum", "sum [1, a]"},
+		{"b |> h a", "h a b"},
+		{"r.y.z", "r.y.z"},
+		{"size R { x = a, y = r.y }", "size R { x = a, y = r.y }"},
+		{"size { r with x = 2, y.z = b }", "size { r with x = 2, y.z = b }"},
+		{"fst (a, b + 1)", "fst (a, b + 1)"},
+		{"sum (a :: [b] ++ [1])", "sum (a :: [b] ++ [1])"},
+		{"apply (\\m -> m + 1) a", "apply (\\m -> m + 1) a"},
+		{"(if a > 0 and b > 0 or a < 0 then 1 else 2)", "(if a > 0 and b > 0 or a < 0 then 1 else 2)"},
+		{"b2i (not (a < b))", "b2i (not (a < b))"},
+		{"b2i (0 < a <= 5)", "b2i (0 < a <= 5)"},
+		{"b2i (o is not Some 1)", "b2i (o is not Some 1)"},
+		{"get (Some a)", "get (Some a)"},
+		{"str.length `a\\{{s}\\}\\`` + str.length (s .. \"\\n\")", "str.length `a\\{{s}\\}\\`` + str.length (s .. \"\\n\")"},
+		{"g (o?)", "g (o?)"},
+		{"(Some a)?", "Some a?"},
+		{"o? + g 1", "o? + g 1"},
+	} {
+		t.Run(c.low, func(t *testing.T) {
+			t.Parallel()
+
+			source := head + c.low + " < n and " + used + tail
+			_, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
+
+			if err == nil {
+				t.Fatal("accepted")
+			}
+
+			_, chain, found := strings.Cut(err.Error(), mark)
+			want := c.want + " < " + used
+
+			if !found || chain != want {
+				t.Fatalf("%v, not to write %q", err, want)
+			}
+
+			if _, err := compileL3(t, files(map[string]string{"a.l3": head + chain + tail}), "a.l3"); err != nil {
+				t.Errorf("%q: %v", chain, err)
+			}
+		})
+	}
+
+	// What takes lines cannot be put on one.
+	source := "apply : (Int -> Int) -> Int -> Int\napply k n = k n\n\nf : Int -> Int -> Bool\nf n a = apply (\\m ->\n\tmatch m\n\t\t0 => 1\n\t\t_ => 2) a < n and n < 9\n"
+	_, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
+	if want := "write low < n < 9, where a let before it names the bound that takes lines"; err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("%v, not %q", err, want)
+	}
+}
