@@ -269,6 +269,31 @@ env.at ctx pos (bare t) ?
 
 Indentation is tabs. Inside `(…)`, `[…]` or `{…}`, line breaks and indentation mean nothing, so a long expression is wrapped in brackets. A line that starts with an operator continues the line above.
 
+### Brackets over several lines
+
+**Not implemented yet.** A list, a tuple, a record, and the braces of a type or a pattern are written on one line, or broken with one item to a line:
+
+```
+[1, 2, 3]
+
+Vars {
+	st,
+	ids = id :: found.ids,
+}
+
+{ world with
+	turn = turn,
+}
+```
+
+- On one line there is no trailing `,`.
+- Over several lines, nothing follows the opening bracket on its line, but for the `x with` of a record update. Each item starts a line, indented one tab more than the line of the opening bracket, and ends with a `,`. The closing bracket has its own line, indented like the line of the opening bracket. Lines of comments may stand between.
+- Brackets with no items to separate, as `(…)` round a call, may have their first content on the opening line. If the content spans lines, the closing bracket has its own line, indented like the line of the opening bracket.
+- Anything else is an error.
+- A `,` ends a lambda's body that has its lines below, so any item may be such a lambda.
+
+**Why:** a broken list could be written many ways. Now adding an item touches one line.
+
 There is one exception, for a lambda's body. **When a lambda's `->` is the last thing on its line, inside brackets**, layout counts again, for the body below:
 
 ```
