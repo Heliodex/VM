@@ -236,6 +236,7 @@ env.at ctx pos (bare t) ?
 - It is not the last line of its block, which is the block's value.
 - **It is the only way to write it:** `let _ = e ?` and `let ~ = e ?` where the value is `~` are errors that say to drop the `let`.
 - A call with state marks is a line of its own kind (above), whatever it gives.
+- **A check that runs only when a condition holds is an `if` without `else`** (section 6). A check line that is an `if` with one branch that gives nothing, `Ok ~` or `Some ~` (or an `if` that gives one of them either way), as `(if c then check x else Ok ~) ?`, is an error that says to write `if c then` with the check below it, and `if not (c) then` where it is the `then` branch that gives nothing. So is the line `if c then check x ? else ~`. An `if` whose two outer branches both do something, as an `else if` chain of checks that ends in `Ok ~`, is not one, and neither is an `if` that is a block's value.
 
 **Why:** a check was written as a `let` that threw away nothing.
 

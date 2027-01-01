@@ -27,9 +27,14 @@ text s = `"{quoted '"' (str.chars s)}"`
 
 ; An expression on one line, to be pasted where an operand of a comparison goes, or None if it takes lines, as a match and a let do.
 pub operand : ast.Expr -> Option Str
-operand e =
-	let written = at 4 e
-	if str.find "\0" written is None then Some written else None
+operand e = line (at 4 e)
+
+; The same for where any expression may be, as the condition of an if.
+pub condition : ast.Expr -> Option Str
+condition e = line (at 0 e)
+
+line : Str -> Option Str
+line written = if str.find "\0" written is None then Some written else None
 
 ; How loosely each form holds together: 0 for a lambda or an if, which end where nothing more can be theirs, then or, and, the comparisons, |>, the joins, + and -, * / %, application with ?, negation, and what needs no brackets anywhere.
 level : ast.Expr -> Int

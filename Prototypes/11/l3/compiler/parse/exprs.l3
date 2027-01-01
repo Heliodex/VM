@@ -79,6 +79,8 @@ ended e at ts rest =
 			if marks.of e is not None or e is ast.Expr.Try _ _ and asks (stream.position rest) ts then
 				let (following, left) = block next ?
 				Ok (ast.Expr.Line e following at, left)
+			else if e is ast.Expr.If _ (ast.Expr.Try _ _) (ast.Expr.Ctor "" "~" _) _ | ast.Expr.If _ (ast.Expr.Ctor "" "~" _) (ast.Expr.Try _ _) _ then
+				stream.errorAt at "a check that runs only when a condition holds is an if without else: write if condition then (if not condition, where the check is after else), with the check on the line below it"
 			else if e is not ast.Expr.If _ _ _ _ | ast.Expr.Match _ _ _ | ast.Expr.Lam _ _ _ and hasMark (stream.position rest) ts then
 				stream.errorAt at "a line without let is followed by others only when it is a call with @ on its own arguments"
 			else

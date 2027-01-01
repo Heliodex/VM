@@ -7,9 +7,11 @@ use check/cover
 use check/env
 use check/inferred
 use check/joined
+use check/rewrite
 use list
 use map
 use marks
+use option
 use check/state
 use check/ty
 use check/unify
@@ -37,10 +39,41 @@ checking infer ctx st value body pos want =
 	let v = infer ctx @st value vt ?
 	match unify.unify ctx st vt ty.tUnit
 		Ok after =>
+			conditionalCheck ctx value pos ?
 			let id = state.newId @after
 			let b = infer ctx @after body want ?
 			Ok (core.Core.Let id v b, after)
 		Err _ => env.errAt ctx pos `a line without let is a check, whose value is ~, and this one gives {state.render st vt False}: bind it with let`
+
+; That a check which runs only when a condition holds is not written as an if with an else that gives nothing: an if without else says it.
+conditionalCheck : env.Ctx -> ast.Expr -> Int -> Result ~ Str
+conditionalCheck ctx value pos =
+	match value
+		ast.Expr.Try (ast.Expr.If c yes no _ | ast.Expr.Brackets (ast.Expr.If c yes no _) _) _
+			if givesNothing no and not (givesNothing yes) => asIf ctx pos c
+			if givesNothing yes and not (givesNothing no) => asIf ctx pos (negated c)
+		_ => Ok ~
+
+asIf : env.Ctx -> Int -> ast.Expr -> Result ~ Str
+asIf ctx pos c =
+	let written = option.or_else "condition" (rewrite.condition c)
+	env.errAt ctx pos `a check that runs only when a condition holds is an if without else: write if {written} then, with the check on the line below it`
+
+; Ok ~ or Some ~, or an if that gives one of them whichever way it goes.
+givesNothing : ast.Expr -> Bool
+givesNothing match
+	ast.Expr.App (ast.Expr.Ctor "" ("Ok" | "Some") _) [ast.Expr.Ctor "" "~" _] _ => True
+	ast.Expr.If _ yes no _ => givesNothing yes and givesNothing no
+	ast.Expr.Brackets inner _ => givesNothing inner
+	_ => False
+
+; The condition that holds where c does not.
+negated : ast.Expr -> ast.Expr
+negated match
+	(ast.Expr.Is _ _ at) as c => ast.Expr.Denied c at
+	ast.Expr.App (ast.Expr.Name "not" _) [c] _ => c
+	ast.Expr.Denied c _ => c
+	c => ast.Expr.App (ast.Expr.Name "not" 0) [c] 0
 
 ; The lines of the body of an if without else, with what they give where they end.
 given : ast.Expr -> ast.Expr -> ast.Expr
@@ -174,7 +207,8 @@ arms infer ctx st scrutinee want seen found match
 				arms infer ctx st scrutinee want seen split more
 			else
 				let b = infer guardedCtx @st body want ?
-				(if g is [] then Ok ~ else ungrouped ctx pat more "this arm has the pattern of the one above, which has a guard: write the pattern once, with its conditions below it, as lines if condition => body, then else => body if there is one; patterns that differ only in their names are one, so use the same names in every line")?
+				if g is not [] then
+					ungrouped ctx pat more "this arm has the pattern of the one above, which has a guard: write the pattern once, with its conditions below it, as lines if condition => body, then else => body if there is one; patterns that differ only in their names are one, so use the same names in every line" ?
 				arms infer ctx st scrutinee want (if g is [] then cover.covering seen p else seen) (core.CArm { pattern = p, guard = g, body = b } :: found) more
 		else
 			env.errAt ctx at "this arm is never reached"

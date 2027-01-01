@@ -365,6 +365,17 @@ Medians of 7 alternating runs, before → after the split, 4 cores with a load o
 | A line with marks is as before, and so is `let _ = f @st x ?`, also where the value beside the state is `~`: the line `f @st x ?` would give back the state only. | The spec says a line with state marks is as before. | | |
 | The comparison with Prototype 10 gives it a check as `let _ = …`, and leaves out what Prototype 11 refuses in words about a check. | Only Prototype 11 has them. | | `checkLines`, `checksApart` in `same_test.go` |
 
+## A check that runs only when a condition holds
+
+`../l3/SPEC.md`, "A check on its own line". Decided by the user that there is one way to write it. It is looked for where a check line is typed (`conditionalCheck` in `matching.l3`), and in the parser for `if c then check x ? else ~` (`ended` in `parse/exprs.l3`).
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| Refused only where one of the two outer branches gives nothing. `(if c then check x else if d then check y else Ok ~) ?` stands, and so does an `if` with checks in both branches. | Without `else`, each would need its condition written twice. | Refuse any branch that gives nothing, however deep. | `conditionalCheck` |
+| `match` arms that give `Ok ~` stand (decided by the user). | | | |
+| Only on a check line: `let a = (if c then check x else Ok ~) ?` stands. | It is not a check line. | Refuse it where the value is `~`. | |
+| The message writes the condition, as `not (c)`, `c` for `not c`, and `is not` for `is`, and no check. | The branch may take lines. | Write the lines. | `asIf`, `negated` |
+
 ## Alternatives that differ in one part
 
 `../l3/SPEC.md`, "Alternatives that differ in one part". It is looked for in the syntax (`joined.l3`), after the reachability of the pattern's alternatives (`live` in `binding.l3`).

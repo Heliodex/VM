@@ -21,7 +21,8 @@ binary infer ctx st op a b pos want =
 		unify.expect ctx @st pos ty.tBool want ?
 		let ca = infer ctx @st a ty.tBool ?
 		let cb = infer ctx @st b ty.tBool ?
-		(if op == "and" then comparisons.unrangedSides ctx a b else Ok ~)?
+		if op == "and" then
+			comparisons.unrangedSides ctx a b ?
 		let (yes, no) = if op == "and" then (cb, core.Core.Int 0) else (core.Core.Int 1, cb)
 		Ok (core.Core.If ca yes no, st)
 	else
