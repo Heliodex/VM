@@ -27,7 +27,7 @@ build c vs =
 				[] => tree.I.Nil
 		_ => tree.I.Nil
 
-; The arms of a match on the value at at. body lowers an arm's body or a guard. A run of arms that each start with a constructor, of two tags or more, is a switch on the tag, and what follows the run is its default.
+; The arms of a match on the value at at. body lowers an arm's body. A run of arms that each start with a constructor, of two tags or more, is a switch on the tag, and what follows the run is its default.
 arms : [core.CArm] -> tree.I -> (core.Core -> tree.I) -> tree.I
 arms left at body =
 	match left
@@ -48,7 +48,8 @@ tried (core.CArm { pattern = p, guard, body = b }) t at body last next =
 	let sure =
 		match guard
 			[] => t
-			g :: _ => pc.both t (pc.Test.When (tree.lets names (body g)))
+			; A guard has no ?, and gives its value to the test, whatever is done with what the bodies give.
+			g :: _ => pc.both t (pc.Test.When (tree.lets names (low g)))
 	if last and guard is [] then
 		inside
 	else
