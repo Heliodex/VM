@@ -30,6 +30,22 @@ upTo last found match
 	(line, comment) :: more if line <= last => upTo last ((line, comment) :: found) more
 	rest => (list.reverse found, rest)
 
+; The line of the last comment at the top of the file, if an empty line parts those comments from what follows them, and otherwise 0. Empty lines between the comments do not count: they are not kept. parted is whether an empty line came after the comment on the line last.
+headed : [Str] -> Int -> Int -> Bool -> Int
+headed lines n last parted =
+	match lines
+		[] => 0
+		one :: more =>
+			let (_, kept) = str.span (\c -> c is ' ' | '\t' | '\r') one
+			match kept
+				"" => headed more (n + 1) last True
+				';' :. _ => headed more (n + 1) n False
+				_ =>
+					if parted then
+						last
+					else
+						0
+
 ; The lines of each declaration with the comments above and inside it.
 rendered : [decls.Decl] -> [(Int, Str)] -> [(decls.Decl, [Str])] -> ([(decls.Decl, [Str])], [Str])
 rendered found left done =
@@ -102,7 +118,17 @@ format source =
 	let said = comments (str.lines source) 1 []
 	let words = w.words tokens source (list.map (\(line, _) -> line) said)
 	let made = decls.declarations (decls.pieces 0 [] [] words) []
-	let (found, trailing) = rendered made said []
-	Ok (str.join "" (list.map (\line -> line .. "\n") (arranged found trailing)))
+	; A header, with its empty line, stays above everything, uses that are moved up too. Where a comment is moved up to right below it, there is no empty line, as there is none between comments.
+	let (top, under) = upTo (headed (str.lines source) 1 0 False) [] said
+	let (found, trailing) = rendered made under []
+	let body = arranged found trailing
+	let (moved, _) = leading body []
+	let written = list.map (\(_, comment) -> comment) top
+	let all =
+		if written is _ :: _ and moved is [] then
+			written ++ "" :: body
+		else
+			written ++ body
+	Ok (str.join "" (list.map (\line -> line .. "\n") all))
 
 test format "" == Ok ""

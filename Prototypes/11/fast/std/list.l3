@@ -1,4 +1,5 @@
 ; Lists. Every function here runs in tail calls, so a long list does not nest the run.
+
 lengthFrom : Int -> [a] -> Int
 lengthFrom n match
 	[] => n

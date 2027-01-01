@@ -1,4 +1,5 @@
 ; What a code point is to the word counter, and its lower case. There are no Unicode tables here: a code point is part of a word unless it is listed as something else.
+
 pub(all) type Kind =
 	| Letter
 	| Separator

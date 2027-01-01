@@ -29,6 +29,42 @@ func TestFormatLayout(t *testing.T) {
 			"; top\nuse str\n; of lists\nuse list as l\nf : Int\nf = 1\nuse a/b\n",
 			"; top\nuse a/b\n; of lists\nuse list as l\nuse str\n\nf : Int\nf = 1\n",
 		},
+		"header": {
+			"; top\n;\n; more\n\n\n\nf : Int\nf = 1\n",
+			"; top\n;\n; more\n\nf : Int\nf = 1\n",
+		},
+		"no header": {
+			"; of f\nf : Int\nf = 1\n",
+			"",
+		},
+		"header before uses": {
+			"; top\n\t\nuse str\nuse list\nf : Int\nf = 1\n",
+			"; top\n\nuse list\nuse str\n\nf : Int\nf = 1\n",
+		},
+		"header stays above uses that were below": {
+			"; top\n\nf : Int\nf = 1\nuse list\n",
+			"; top\n\nuse list\n\nf : Int\nf = 1\n",
+		},
+		"empty lines between comments": {
+			"\n; top\n\n; of f\n\nf : Int\n; a\n\n; b\nf = 1\n",
+			"; top\n; of f\n\nf : Int\n; a\n; b\nf = 1\n",
+		},
+		"header before a comment": {
+			"; top\n\n; of f\nf : Int\nf = 1\n",
+			"; top\n; of f\nf : Int\nf = 1\n",
+		},
+		"header before a comment moved up by sorting": {
+			"; top\n\nuse str\n; of lists\nuse list\n",
+			"; top\n; of lists\nuse list\nuse str\n",
+		},
+		"header before a comment moved out of a type": {
+			"; top\n\nf : Int ->\n\t; of the result\n\tInt\nf x = x\n",
+			"; top\n; of the result\nf : Int -> Int\nf x = x\n",
+		},
+		"only comments": {
+			"; top\n\n",
+			"; top\n",
+		},
 		"blank lines and tests": {
 			"f : Int\n\nf =\n\n\t1\n\n\ntest f == 1\n\ntest f == 1\n;x\ntest f == 1\n",
 			"f : Int\nf =\n\t1\n\ntest f == 1\ntest f == 1\n\n; x\ntest f == 1\n",

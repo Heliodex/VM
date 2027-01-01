@@ -66,7 +66,9 @@ A `?` is written against a name or a bracket, `x?` and `(…)?`, and after a spa
 
 ## Comments
 
+- Where the author left an empty line between the comments at the top of a file (its header) and what follows, a `use` or a definition, exactly one is kept, and the header stays above everything. With no empty line there is none: the comment belongs to what follows. The header is all the comments above the first line of code, so where a comment follows the empty line, or is moved up to there (from a `use` by sorting, or from inside a type), there is none either.
+- Empty lines between comments are removed, in a header too. A bare `;` parts paragraphs.
 - A comment is on a line of its own: `;`, one space, and the text, as it was but for the space round it. It is not rewrapped.
 - It goes above the first line that holds something written after it, indented as that line is; above a closing bracket, one tab further in.
-- Comments above a `use` move with it, but those above the first `use` of a file, which stay at the top. Comments after the last declaration stay at the end, after an empty line.
+- Comments above a `use` move with it, but those of a header and those above the first `use` of a file, which stay at the top. Comments after the last declaration stay at the end, after an empty line.
 - A comment in a place where no line can be broken, as inside a type, is moved up above the line.
