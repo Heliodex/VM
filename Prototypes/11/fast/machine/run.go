@@ -242,6 +242,15 @@ func (s *runState) drop(n int) {
 
 // replace is the frame of a call of def in tail position, which takes the place of the caller's frame, env, the top one. The arguments have their values by now, and the caller writes them. It is what tail stands for.
 func (s *runState) replace(env []Value, def *Def) []Value {
+	// A frame that has as many slots as the next one needs, as that of a loop has, is used again as it is.
+	if cap(env) == def.slots {
+		clear(env[def.Arity:def.slots])
+
+		s.next, s.env = def, env[:def.Arity]
+
+		return s.env
+	}
+
 	s.drop(cap(env))
 
 	s.next, s.env = def, s.frame(def)
