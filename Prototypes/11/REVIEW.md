@@ -339,12 +339,14 @@ Medians of 7 alternating runs, before → after the split, 4 cores with a load o
 
 ## Chained comparisons
 
-`../l3/SPEC.md`, "Chained comparisons". The parser makes a `Chain` of the two, and the checker lowers it to an `If` of the two comparisons, with the outer sides bound to locals where the middle computes something (`chain` in `operators.l3`). The rule for ranges is checked at each `and`, between the last condition of its left and the first of its right.
+`../l3/SPEC.md`, "Chained comparisons". The parser makes a `Chain` of the two, and the checker lowers it to an `If` of the two comparisons, with the outer sides bound to locals where the middle computes something (`chain` in `operators.l3`). The rule for ranges is checked at each `and`, between each operand on its left and each on its right, and in a condition whose `is` binds, between each operand and those after it.
 
 | Decision | Why | Other option | To change |
 | --- | --- | --- | --- |
 | A third comparison, or `>`, `>=`, `==`, `!=` or `is` in a chain, gets the message there was: "comparisons do not chain: use and, or brackets". | The spec gives none. | One that names `a < b <= c`. | `unchained` in `exprs.l3` |
-| "Beside one another in an `and`" looks through brackets: `(p and n > 0) and n < 9` is refused. | The brackets change nothing, and refusing is easy to lift. | Only conditions with no bracket between them. | `lastAnd`, `firstAnd` |
+| Any two operands of one chain of `and`s, across brackets, not only neighbours (decided by the user: the order of evaluation is no concern in a pure language). Operands under `or` or `not` are not of the chain. | | | `unrangedSides`, `unranged` |
+| **With a `?` between the two comparisons, rewriting can change which result is returned**, as the `?` may then run after both comparisons, or not at all where before it did (noted to the user). The same goes for an operand that stops the run, such as a division guarded by an operand between. | The rule is on every pair. | Let such pairs be. | `bothWays` |
+| Where an `is` between the two binds a name that a bound reads, the message adds that the chain goes after it. Else it gives the chain only, and where to put it is the writer's. | A chain before that `is` would not compile. | Write out the whole `and`. | `apart` in `comparisons.l3` |
 | A name is a local's, or a top-level value's or constant's of this file or another (`list.limit`). A field, `r.x`, is no name. | The spec says where what is compared twice is not a name, `and` is as before. | Fields too. | `nameOfValue` |
 | The message writes the bounds as source, and `…` for one that is a tuple, a `match` or the like. | It says what to write without the source text. | Keep the text of the source. | `rewrite.l3` |
 | The range rule is reported after both sides are checked, so after their other mistakes, and also where the rewritten chain would compute the upper bound later or earlier than the `and` did. | The spec asks for the chain wherever the name is bounded from both sides. | | `binary` |

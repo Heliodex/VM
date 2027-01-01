@@ -135,15 +135,9 @@ operandsOf infer ctx st match
 				Ok (core.CCond.Matches v p :: rest, inside, st)
 			_ =>
 				let c = infer ctx @st one ty.tBool ?
-				unrangedNext ctx one more ?
 				let (rest, inside) = operandsOf infer ctx @st more ?
+				comparisons.unranged ctx one more [] ?
 				Ok (core.CCond.Holds c :: rest, inside, st)
-
-; The rule on ranges, for an operand and the one after it.
-unrangedNext : env.Ctx -> ast.Expr -> [ast.Expr] -> Result ~ Str
-unrangedNext ctx one match
-	next :: _ => comparisons.unranged ctx (comparisons.lastAnd one) (comparisons.firstAnd next)
-	[] => Ok ~
 
 ; if c then yes else no, where c may bind names for yes.
 pub conditional : inferred.Infer -> env.Ctx -> state.St -> ast.Expr -> ast.Expr -> ast.Expr -> core.T -> inferred.Inferred

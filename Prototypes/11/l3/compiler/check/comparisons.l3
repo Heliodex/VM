@@ -2,12 +2,15 @@
 use ast
 use check/env
 use check/inferred
+use check/references
 use check/rewrite
 use check/state
 use check/ty
 use check/unify
 use core
+use list
 use map
+use marks
 
 pub comparison : inferred.Infer -> env.Ctx -> state.St -> Str -> ast.Expr -> ast.Expr -> Int -> core.T -> inferred.Inferred
 comparison infer ctx st op a b pos want =
@@ -161,17 +164,6 @@ copied c = c is core.Core.Int _ | core.Core.Local _ | core.Core.Global _ | core.
 both3 : Str -> Str -> core.Core -> core.Core -> core.Core -> core.Core
 both3 first second a b c = core.Core.If (compared first a b) (compared second b c) (core.Core.Int 0)
 
-; The last of the conditions that an and joins, and the first.
-pub lastAnd : ast.Expr -> ast.Expr
-lastAnd match
-	ast.Expr.Bin "and" _ b _ => lastAnd b
-	e => e
-
-pub firstAnd : ast.Expr -> ast.Expr
-firstAnd match
-	ast.Expr.Bin "and" a _ _ => firstAnd a
-	e => e
-
 ; A comparison by < or <=, with its sides so that the first is the lower, and where it is.
 type Bound = { low : ast.Expr, op : Str, high : ast.Expr, at : Int }
 
@@ -188,18 +180,48 @@ nameOfValue ctx match
 	ast.Expr.Qual prefix name _ if not (map.has ctx.locals prefix) and env.pathOf ctx prefix != "" => Some `{prefix}.{name}`
 	_ => None
 
-; That two conditions beside one another in an and do not bound one name from below and from above, which a chain says.
-pub unranged : env.Ctx -> ast.Expr -> ast.Expr -> Result ~ Str
-unranged ctx a b =
-	match (bounding a, bounding b)
+; That no operand of one side of an and and none of the other bound one name from below and from above, which a chain says. Each two operands of a chain of ands, across brackets, are on two sides of one of its ands.
+pub unrangedSides : env.Ctx -> ast.Expr -> ast.Expr -> Result ~ Str
+unrangedSides ctx a b = againstAll ctx (marks.conjuncts a) (marks.conjuncts b)
+
+againstAll : env.Ctx -> [ast.Expr] -> [ast.Expr] -> Result ~ Str
+againstAll ctx firsts others =
+	match firsts
+		[] => Ok ~
+		one :: more =>
+			unranged ctx one others [] ?
+			againstAll ctx more others
+
+; The same for an operand and each of those after it. bound is the names that the is operands between them bind, which the chain cannot be written before.
+pub unranged : env.Ctx -> ast.Expr -> [ast.Expr] -> [Str] -> Result ~ Str
+unranged ctx one others bound =
+	match others
+		[] => Ok ~
+		next :: more =>
+			bothWays ctx one next bound ?
+			let now =
+				match next
+					ast.Expr.Is _ pat _ => bound ++ list.map (\(name, _) -> name) (ast.binders pat)
+					_ => bound
+			unranged ctx one more now
+
+; That neither of the two bounds from below what the other bounds from above.
+bothWays : env.Ctx -> ast.Expr -> ast.Expr -> [Str] -> Result ~ Str
+bothWays ctx one next bound =
+	match (bounding one, bounding next)
 		(Some first, Some second) =>
-			apart ctx first second second.at ?
-			apart ctx second first second.at
+			apart ctx first second second.at bound ?
+			apart ctx second first second.at bound
 		_ => Ok ~
 
-apart : env.Ctx -> Bound -> Bound -> Int -> Result ~ Str
-apart ctx lower upper at =
+apart : env.Ctx -> Bound -> Bound -> Int -> [Str] -> Result ~ Str
+apart ctx lower upper at bound =
 	match (nameOfValue ctx lower.high, nameOfValue ctx upper.low)
 		(Some x, Some y) if x == y =>
-			env.errAt ctx at `two comparisons bound {x} from below and from above: write {rewrite.expression lower.low} {lower.op} {x} {upper.op} {rewrite.expression upper.high}`
+			let used = references.refersTo lower.low ++ references.refersTo upper.high
+			let binder =
+				match list.find (\name -> list.contains name used) bound
+					Some name => `, after the is that binds {name}`
+					None => ""
+			env.errAt ctx at `two comparisons bound {x} from below and from above: write {rewrite.expression lower.low} {lower.op} {x} {upper.op} {rewrite.expression upper.high}{binder}`
 		_ => Ok ~

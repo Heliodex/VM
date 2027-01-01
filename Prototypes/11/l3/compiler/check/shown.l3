@@ -77,7 +77,7 @@ stepOf infer ctx st e want =
 			unify.expect ctx @st pos ty.tBool want ?
 			let first = stepOf infer ctx @st a ty.tBool ?
 			let second = stepOf infer ctx @st b ty.tBool ?
-			comparisons.unranged ctx (comparisons.lastAnd a) (comparisons.firstAnd b) ?
+			comparisons.unrangedSides ctx a b ?
 			Ok (Step.Both first second, st)
 		ast.Expr.Bin (("==" | "!=" | "<" | "<=" | ">" | ">=") as op) a b pos =>
 			let (ca, cb, u) = comparisons.sides infer ctx @st op (a, b) pos want ?
