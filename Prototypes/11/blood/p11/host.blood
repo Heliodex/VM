@@ -196,13 +196,24 @@ fn drive(c: Compiled, arg: [u8], limits: machine.Limits, mut r: Reading, mut w: 
                 let _ = value_of(m.heap(), v, 1, 0)?
                 let next = m.item(step, 1)
                 let given: Option<machine.Held> = .None
-                if tag == 4 {
-                    let all = r.rest(mut w)?
-                    given = ran(try m.bytes(all), mut a)
-                } else if r.line(mut w)? is .Some(line) {
-                    let some = m.int(0)
-                    if ran(try m.bytes(line), mut a) is .Some(text) {
-                        given = ran(try m.block([some, text]), mut a)
+                // What the program has written goes out before it is said that its input cannot be read.
+                let read: Option<Vec<u8>> = .None
+                try {
+                    if tag == 4 { read = .Some(r.rest(mut w)?) } else { read = r.line(mut w)? }
+                } catch {
+                    Failed { why } => {
+                        w.flush()?
+                        fail Failed { why: why.clone() }
+                    }
+                }
+                if read is .Some(data) {
+                    if ran(try m.bytes(data), mut a) is .Some(text) {
+                        if tag == 4 {
+                            given = .Some(text)
+                        } else {
+                            let some = m.int(0)
+                            given = ran(try m.block([some, text]), mut a)
+                        }
                     }
                 } else {
                     let none = m.int(1)

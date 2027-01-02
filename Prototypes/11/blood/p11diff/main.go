@@ -175,6 +175,10 @@ func compare(r run, scratch string) string {
 			a := execute(*goBinary, one, filepath.Join(scratch, fmt.Sprintf("go-%s-%d", m.name[:1], n)), caches[0])
 			b := execute(*bloodBinary, one, filepath.Join(scratch, fmt.Sprintf("blood-%s-%d", m.name[:1], n)), caches[1])
 
+			if want, ok := expected[r.name]; ok && n == 0 && !strings.Contains(a.out+a.errs, want) {
+				return fmt.Sprintf("%s: the Go command does not say %q, so the case does not test what it is for:\n%s", r.name, want, describe(a))
+			}
+
 			if a != b {
 				return fmt.Sprintf("%s (%s, run %d): %q in %s\n go:\n%s\n blood:\n%s", r.name, m.name, n+1, args, r.dir, describe(a), describe(b))
 			}
@@ -353,34 +357,33 @@ func repositoryCases(scratch string) (out []run) {
 func errorCases(scratch string) (out []run) {
 	dir := filepath.Join(scratch, "errors")
 	files := map[string]string{
-		"ok.l3":       "test 1 == 1\n",
-		"fail.l3":     "test 1 == 2\ntest 1 == 1\ntest [1, 2, 3] == [1, 2]\ntest \"a\\nb\" == \"a\"\ntest 1 < 2 < 2\ntest 3 < 2 < 4\n",
-		"error.l3":    "use int\ndivide : Int -> Int\ndivide n = int.div 1 n\nouter : Int -> Int\nouter n = divide n + 1\ntest outer 0 == 1\n",
-		"syntax.l3":   "test (\n",
-		"type.l3":     "test \"a\" == 1\n",
-		"self.l3":     "use self\n",
-		"uses.l3":     "use syntax\n",
-		"chain.l3":    "use chain2\n",
-		"chain2.l3":   "use chain3\n",
-		"chain3.l3":   "use nothing\n",
-		"str.l3":      "test 1 == 1\n",
-		"usesstr.l3":  "use str\ntest 1 == 1\n",
-		"latin.l3":    "test 1 == 1\n; \xff\n",
-		"lib.l3":      "pub y : Int\ny = 1\ntest y == 1 and y + 1 == 3\n",
-		"a.l3":        "use lib\npub x : Int\nx = lib.y\ntest x == 1\n",
-		"slow.l3":     "spin : Int -> Int\nspin n = spin (n + 1)\ntest spin 0 == 1\ntest 1 == 2\n",
-		"deep.l3":     "down : Int -> Int\ndown n = down (n + 1) + 1\ntest down 0 == 1\n",
-		"propstop.l3": "use int\nf : Int -> Int\nf n = n / 10\ntest for n : Int\n\tf n < 100\ntest for n : Positive\n\tg n == 0\ng : Int -> Int\ng n = g n + 1\n",
-		"nomain.l3":   "test 1 == 1\n",
-		"main.l3": "use io\nuse int\nboom : Int -> Int\nboom n = int.div n 0\npub main : Str -> io.Step\nmain match\n" +
+		"ok.l3":     "test 1 == 1\n",
+		"fail.l3":   "test 1 == 2\ntest 1 == 1\ntest [1, 2, 3] == [1, 2]\ntest \"a\\nb\" == \"a\"\ntest 1 < 2 < 2\ntest 3 < 2 < 4\n",
+		"error.l3":  "down : Int -> Int\ndown n = down (n + 1) + 1\nthird : Int -> Int\nthird n = down n + 1\nsecond : Int -> Int\nsecond n = third n + 1\nfirst : Int -> Int\nfirst n = second n + 1\nouter : Int -> Int\nouter n = first n + 1\ntest outer 0 == 1\n",
+		"syntax.l3": "test (\n",
+		"type.l3":   "test \"a\" == 1\n",
+		"self.l3":   "use self\n",
+		"uses.l3":   "use syntax\n",
+		"chain.l3":  "use chain2\n",
+		"chain2.l3": "use chain3\n",
+		"chain3.l3": "use nothing\n",
+		// In a folder of their own: a str.l3 beside the other files would end them all.
+		"clash/str.l3":     "test 1 == 1\n",
+		"clash/usesstr.l3": "use str\ntest 1 == 1\n",
+		"latin.l3":         "test 1 == 1\n; \xff\n",
+		"lib.l3":           "pub y : Int\ny = 1\ntest y == 1 and y + 1 == 3\n",
+		"a.l3":             "use lib\npub x : Int\nx = lib.y\ntest x == 1\n",
+		"slow.l3":          "spin : Int -> Int\nspin n = spin (n + 1)\ntest spin 0 == 1\ntest 1 == 2\n",
+		"deep.l3":          "down : Int -> Int\ndown n = down (n + 1) + 1\ntest down 0 == 1\n",
+		"propstop.l3":      "use int\nf : Int -> Int\nf n = n / 10\ntest for n : Int\n\tf n < 100\ntest for n : Positive\n\tg n == 0\ng : Int -> Int\ng n = g n + 1\n",
+		"nomain.l3":        "test 1 == 1\n",
+		"main.l3": "use io\ndown : Int -> Int\ndown n = down (n + 1) + 1\nboom : Int -> Int\nboom n = down n + 1\npub main : Str -> io.Step\nmain match\n" +
 			"\t\"fail\" => io.Step.Write \"out\\n\" (io.Step.Fail \"why\\n\")\n" +
 			"\t\"boom\" => io.Step.Write \"out\\n\" (io.Step.Write (if boom 1 == 0 then \"a\" else \"b\") io.Step.Done)\n" +
 			"\t\"lines\" => io.Step.Read count\n" +
 			"\t\"all\" => io.Step.ReadAll (\\text -> io.Step.Write text io.Step.Done)\n" +
-			"\t\"deep\" => io.Step.Write (if down 0 == 0 then \"a\" else \"b\") io.Step.Done\n" +
 			"\ttext => yes text\n" +
 			"count : Option Str -> io.Step\ncount match\n\tNone => io.Step.Done\n\tSome line => io.Step.Write line (io.Step.Read count)\n" +
-			"down : Int -> Int\ndown n = down (n + 1) + 1\n" +
 			"yes : Str -> io.Step\nyes text = io.Step.Write text (io.Step.Read (\\_ -> yes text))\n",
 		"sub/inner.l3":   "test 1 == 2\n",
 		"dir.l3/x.l3":    "test 1 == 1\n",
@@ -396,7 +399,7 @@ func errorCases(scratch string) (out []run) {
 		out = append(out, run{name: "errors " + name, dir: dir, args: args, cached: true})
 	}
 
-	for _, name := range []string{"ok", "fail", "error", "syntax", "type", "self", "uses", "chain", "str", "usesstr", "latin", "a", "lib", "propstop", "nomain", "missing"} {
+	for _, name := range []string{"ok", "fail", "error", "syntax", "type", "self", "uses", "chain", "clash/str", "clash/usesstr", "latin", "a", "lib", "propstop", "nomain", "missing"} {
 		add(name, name+".l3")
 	}
 
@@ -417,7 +420,7 @@ func errorCases(scratch string) (out []run) {
 	add("no main", "nomain.l3", "x")
 	add("main fail", "main.l3", "fail")
 	add("main error", "main.l3", "boom")
-	add("main stack", "-stack-mb", "1", "main.l3", "deep")
+	add("main stack", "-stack-mb", "1", "main.l3", "boom")
 	add("argument not UTF-8", "main.l3", "\xff")
 
 	for name, input := range map[string]string{"empty": "", "lines": "a\n\nbé\nlast", "bad line": "a\nb\xff\nc\n", "long": strings.Repeat("0123456789abcdef\n", 30_000)} {
@@ -473,6 +476,27 @@ func errorCases(scratch string) (out []run) {
 	}
 
 	return out
+}
+
+// expected are words that the Go command says in a case, so that no case agrees only because both stop before they get to what it is for.
+var expected = map[string]string{
+	"errors clash/usesstr":          "has the name of a file of the standard library",
+	"errors error":                  "in error.l3 line",
+	"errors deep":                   "host_limit",
+	"errors timeout":                "timed out",
+	"errors main fail":              "why",
+	"errors main error":             "p11: host_limit",
+	"errors main stack":             "p11: host_limit",
+	"errors argument not UTF-8":     "the argument",
+	"errors input lines lines":      "bé",
+	"errors input lines all":        "last",
+	"errors input bad line lines":   "line 2 is not valid",
+	"errors input bad line all":     "the text is not valid",
+	"errors input long lines":       "0123456789abcdef",
+	"errors script full device":     "writing the output",
+	"errors script closed pipe":     "141",
+	"errors script input is folder": "the input",
+	"errors script one stream main": "p11:",
 }
 
 func main() {
