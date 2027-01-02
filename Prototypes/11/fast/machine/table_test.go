@@ -1,7 +1,6 @@
 package machine
 
 // A table of definitions, top-level values and the map.
-
 import (
 	"maps"
 	"math/big"
@@ -69,6 +68,79 @@ func TestMapAgainstGo(t *testing.T) {
 
 	if !ok || v != Small(9) {
 		t.Fatal("a big key")
+	}
+}
+
+// Removes and puts against Go's map: every map keeps its keys, in order, and stays balanced; removing an absent key gives the same map.
+func TestMapRemoveAgainstGo(t *testing.T) {
+	t.Parallel()
+
+	var check func(m *Map) (height, size int)
+
+	check = func(m *Map) (int, int) {
+		if m == nil {
+			return 0, 0
+		}
+
+		lh, ls := check(m.left)
+		if rh, rs := check(m.right); lh-rh > 1 || rh-lh > 1 || m.height != 1+max(lh, rh) || m.size != 1+ls+rs {
+			t.Fatalf("unbalanced or miscounted: heights %d and %d, %d for %d; sizes %d and %d, %d", lh, rh, m.height, m.size, ls, rs, m.size)
+		}
+
+		return m.height, m.size
+	}
+	keys := func(m *Map) (out []int) {
+		m.Each(func(k, _ Value) bool {
+			out = append(out, int(k.(Small)))
+
+			return true
+		})
+
+		return out
+	}
+
+	var m *Map
+
+	model := map[int]bool{}
+	r := rand.New(rand.NewPCG(5, 6))
+
+	for i := range 20_000 {
+		k := r.IntN(300)
+		old, was := m, keys(m)
+
+		// More puts than removes for a while, then the other way, so that the tree grows and empties.
+		if r.IntN(10) < 3+4*(i/2_000%2) {
+			m = m.remove(Small(k))
+
+			if !model[k] && m != old {
+				t.Fatal("removing an absent key made another map", k)
+			}
+
+			delete(model, k)
+		} else {
+			m = m.Put(Small(k), Small(i))
+			model[k] = true
+		}
+
+		check(m)
+
+		if got, want := keys(m), slices.Sorted(maps.Keys(model)); !slices.Equal(got, want) {
+			t.Fatalf("keys %v, not %v", got, want)
+		}
+
+		if !slices.Equal(keys(old), was) {
+			t.Fatal("the old map changed")
+		}
+	}
+
+	for k := range 300 {
+		m = m.remove(Small(k))
+
+		check(m)
+	}
+
+	if m != nil {
+		t.Fatal("not empty", m.len())
 	}
 }
 
@@ -159,80 +231,7 @@ func runTable(t *testing.T, defs []*Def, input Value) Outcome {
 		t.Fatal(err)
 	}
 
-	return Run(p, Limits{}, input)
-}
-
-// Removes and puts against Go's map: every map keeps its keys, in order, and stays balanced; removing an absent key gives the same map.
-func TestMapRemoveAgainstGo(t *testing.T) {
-	t.Parallel()
-
-	var check func(m *Map) (height, size int)
-
-	check = func(m *Map) (int, int) {
-		if m == nil {
-			return 0, 0
-		}
-
-		lh, ls := check(m.left)
-		rh, rs := check(m.right)
-
-		if lh-rh > 1 || rh-lh > 1 || m.height != 1+max(lh, rh) || m.size != 1+ls+rs {
-			t.Fatalf("unbalanced or miscounted: heights %d and %d, %d for %d; sizes %d and %d, %d", lh, rh, m.height, m.size, ls, rs, m.size)
-		}
-
-		return m.height, m.size
-	}
-	keys := func(m *Map) (out []int) {
-		m.Each(func(k, _ Value) bool {
-			out = append(out, int(k.(Small)))
-
-			return true
-		})
-
-		return out
-	}
-
-	var m *Map
-
-	model := map[int]bool{}
-	r := rand.New(rand.NewPCG(5, 6))
-
-	for i := range 20_000 {
-		k := r.IntN(300)
-		old, was := m, keys(m)
-
-		// More puts than removes for a while, then the other way, so that the tree grows and empties.
-		if r.IntN(10) < 3+4*(i/2_000%2) {
-			m = m.remove(Small(k))
-			if !model[k] && m != old {
-				t.Fatal("removing an absent key made another map", k)
-			}
-
-			delete(model, k)
-		} else {
-			m = m.Put(Small(k), Small(i))
-			model[k] = true
-		}
-
-		check(m)
-
-		if got, want := keys(m), slices.Sorted(maps.Keys(model)); !slices.Equal(got, want) {
-			t.Fatalf("keys %v, not %v", got, want)
-		}
-
-		if !slices.Equal(keys(old), was) {
-			t.Fatal("the old map changed")
-		}
-	}
-
-	for k := range 300 {
-		m = m.remove(Small(k))
-		check(m)
-	}
-
-	if m != nil {
-		t.Fatal("not empty", m.len())
-	}
+	return Run(p, {}, input)
 }
 
 func table(arities ...int) (defs []*Def) {
@@ -322,10 +321,13 @@ func TestMapPrimitives(t *testing.T) {
 		"removing leaves the map as it was": {
 			body: {
 				Op: OpLet,
-				Kids: {ab, {
-					Op: OpLet,
-					Kids: {op(primRemove, arg(1), lit(Small(1))), lookupThen(arg(1), lit(Small(1)), arg(3), arg(0))},
-				}},
+				Kids: {
+					ab,
+					{
+						Op: OpLet,
+						Kids: {op(primRemove, arg(1), lit(Small(1))), lookupThen(arg(1), lit(Small(1)), arg(3), arg(0))},
+					},
+				},
 			},
 			want: Small(10),
 		},

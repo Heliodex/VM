@@ -1,13 +1,9 @@
 package fast
 
-import (
-	"testing"
-)
+import "testing"
 
 // list.range, list.filter_map, list.try_map and list.try_fold: what they give, where the last two stop, and that a long list does not nest the run.
 func TestListFunctions(t *testing.T) {
-	t.Parallel()
-
 	const source = `use list
 
 even : Int -> Option Int
@@ -35,6 +31,8 @@ test list.length (list.filter_map even (list.range 0 200000)) == 100000
 test list.try_map (\n -> if n >= 0 then Ok n else Err n) (list.range 0 200000) == Ok (list.range 0 200000)
 test list.try_fold (\a n -> if n >= 0 then Ok (a + n) else Err n) 0 (list.range 0 200000) == Ok 19999900000
 `
+
+	t.Parallel()
 
 	c, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
 	if err != nil {

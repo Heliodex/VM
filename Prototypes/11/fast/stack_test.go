@@ -7,7 +7,8 @@ import (
 	"proto11/fast/machine"
 )
 
-const deepSum = `use io
+const (
+	deepSum = `use io
 use str
 
 upTo : Int -> [Int] -> [Int]
@@ -21,6 +22,9 @@ sum match
 pub main : Str -> io.Step
 main _ = io.Step.Write (str.show_int (sum (upTo 1000000 []))) io.Step.Done
 `
+	// smallStack is a limit that a deep recursion is soon over.
+	smallStack = 1 << 20
+)
 
 // compiledMain compiles a program and runs its main on a text, and gives what it wrote.
 func compiledMain(t *testing.T, source, input string, stack int64) (machine.Outcome, string) {
@@ -32,6 +36,7 @@ func compiledMain(t *testing.T, source, input string, stack int64) (machine.Outc
 	}
 
 	c.Stack = stack
+
 	o, text, _, err := c.onText(input, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -58,9 +63,6 @@ func TestDeepRecursion(t *testing.T) {
 		t.Error(len(text))
 	}
 }
-
-// smallStack is a limit that a deep recursion is soon over.
-const smallStack = 1 << 20
 
 // A run that goes over the limit ends, and says the limit and how to change it. A loop of tail calls, over-applied calls among them, uses the stack of one.
 func TestStackLimit(t *testing.T) {

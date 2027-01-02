@@ -1,13 +1,9 @@
 package fast
 
-import (
-	"testing"
-)
+import "testing"
 
 // map.remove takes a key out and leaves the map it was given as it was, and a key that is not there takes nothing out.
 func TestMapRemove(t *testing.T) {
-	t.Parallel()
-
 	const source = `use int
 use list
 use map
@@ -40,6 +36,8 @@ test for put : [Int], out : [Int]
 	let m = list.fold (\sofar k -> map.put sofar k k) map.empty put
 	keys (without out m) == list.filter (\k -> not (list.contains k out)) (keys m)
 `
+
+	t.Parallel()
 
 	c, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
 	if err != nil {

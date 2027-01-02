@@ -68,7 +68,7 @@ func NewDef(index, arity int) *Def {
 		Index: index,
 		Arity: arity,
 	}
-	d.fn = &Fn{
+	d.fn = {
 		Def: d,
 	}
 

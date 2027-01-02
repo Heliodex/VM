@@ -4,8 +4,6 @@ import "testing"
 
 // A line of a block may be an if with no else, which binds again what its lines mark, and returns where one of its checks fails.
 func TestL3IfWithoutElse(t *testing.T) {
-	t.Parallel()
-
 	const (
 		// types is lines 1 to 11.
 		types string = `step : Int -> Int -> (Int, Int)
@@ -34,15 +32,21 @@ both w = [w.n, w.m]
 `
 		noValue string = "an if without else has no value"
 		nothing string = "its body needs a line with @, or a check"
-		last    string = "an if without else is not the last line of its block"
-		unseen  string = "cannot be used here: what comes after could still see the old"
+		last string = "an if without else is not the last line of its block"
+		unseen string = "cannot be used here: what comes after could still see the old"
 	)
 
+	t.Parallel()
+
 	one := func(name, body, want string) l3Source {
-		return l3Source{name: name, source: types + body + used, want: want}
+		return {
+			name: name,
+			source: types + body + used,
+			want: want,
+		}
 	}
 
-	runSources(t, []l3Source{
+	runSources(t, {
 		one("one state", "f : Bool -> Int -> Int\nf b n =\n\tif b then\n\t\tadd 1 @n\n\tn\n\ntest f True 5 == 6 and f False 5 == 5\n", ""),
 		one("the condition reads what is marked", "f : Int -> Int\nf n =\n\tif n < 3 then\n\t\tadd 10 @n\n\tif n > 3 then\n\t\tadd 100 @n\n\tn\n\ntest f 1 == 111 and f 3 == 3 and f 4 == 104\n", ""),
 		one("several states, and what one does not mark is as it was", "f : Bool -> Int -> Int -> [Int]\nf b n m =\n\tif b then\n\t\tadd 1 @n\n\t\tadd 2 @m\n\t\tadd 3 @n\n\t[n, m]\n\ntest f True 0 0 == [4, 2] and f False 0 0 == [0, 0]\n", ""),
@@ -61,7 +65,6 @@ both w = [w.n, w.m]
 		one("in a test", "test\n\tlet n = 1\n\tif n == 1 then\n\t\tadd 1 @n\n\tn == 2\n", ""),
 		one("only checks, in a let's block", "f : Int -> Result Int Str\nf n =\n\tlet k =\n\t\tif n > 0 then\n\t\t\tcheck n ?\n\t\tn + 1\n\tOk k\n\ntest f 1 == Ok 2\n", ""),
 		one("a definition that ends in match", "f : Int -> Int -> Int\nf m match\n\t0 =>\n\t\tif m > 0 then\n\t\t\tadd 1 @m\n\t\tm\n\t_ => m\n\ntest f 1 0 == 2\n", ""),
-
 		one("the last line of a block", "f : Int -> Int\nf n =\n\tif n > 0 then\n\t\tadd 1 @n\n", last),
 		one("the last line of a body in a block", "f : Int -> Int\nf n =\n\tlet k =\n\t\tif n > 0 then\n\t\t\tadd 1 @n\n\tn + k\n", last),
 		one("on one line", "f : Int -> Int\nf n =\n\tif n > 0 then add 1 @n\n\tn\n", "expected else"),

@@ -1,6 +1,7 @@
 package fast
 
 import (
+	"maps"
 	"strings"
 	"testing"
 )
@@ -21,13 +22,10 @@ func runSources(t *testing.T, sources []l3Source) {
 			t.Parallel()
 
 			texts := map[string]string{"a.l3": c.source}
-			for path, text := range c.more {
-				texts[path] = text
-			}
 
-			compiled, err := compileL3(t, files(texts), "a.l3")
+			maps.Copy(texts, c.more)
 
-			switch {
+			switch compiled, err := compileL3(t, files(texts), "a.l3"); {
 			case c.want != "":
 				if err == nil || !strings.Contains(err.Error(), c.want) {
 					t.Errorf("%v, not %q", err, c.want)
@@ -47,8 +45,6 @@ func runSources(t *testing.T, sources []l3Source) {
 
 // A mark may name a field, or a field of a field, of a local record.
 func TestL3FieldMarks(t *testing.T) {
-	t.Parallel()
-
 	const (
 		// types is lines 1 to 11.
 		types string = `type In = {
@@ -87,11 +83,17 @@ test step 1 1 == (1, 2) and all start == [1, 2, 3, 4]
 		beside string = "is marked with @, so no other argument of the same call may be it, hold it or be inside it"
 	)
 
+	t.Parallel()
+
 	one := func(name, body, want string) l3Source {
-		return l3Source{name: name, source: types + body + all, want: want}
+		return {
+			name: name,
+			source: types + body + all,
+			want: want,
+		}
 	}
 
-	runSources(t, []l3Source{
+	runSources(t, {
 		one("a let and what it gives", "f : W -> [Int]\nf w =\n\tlet k = step 10 @w.n\n\tk :: all w\n\ntest f start == [1, 11, 2, 3, 4]\n", ""),
 		one("the states in turn", "f : W -> [Int]\nf w =\n\tlet j = step 10 @w.n\n\tlet k = step 10 @w.n\n\tj :: k :: all w\n\ntest f start == [1, 11, 21, 2, 3, 4]\n", ""),
 		one("a line without let", "bump : Int -> Int\nbump n = n + 1\n\nf : W -> [Int]\nf w =\n\tbump @w.n\n\tbump @w.in.a\n\tall w\n\ntest f start == [2, 2, 4, 4]\n", ""),
@@ -112,11 +114,27 @@ test step 1 1 == (1, 2) and all start == [1, 2, 3, 4]
 		one("in branches that end the function", "f : Bool -> W -> [Int]\nf b w =\n\tif b then\n\t\tlet _ = step 1 @w.n\n\t\tall w\n\telse\n\t\tlet _ = step 1 @w.m\n\t\tall w\n\ntest f True start == [2, 2, 3, 4] and f False start == [1, 3, 3, 4]\n", ""),
 		one("a lambda's own record", "over : (W -> [Int]) -> W -> [Int]\nover g w = g w\n\nf : W -> [Int]\nf v =\n\tover (\\w ->\n\t\tlet _ = step 1 @w.n\n\t\tall w\n\t) v\n\ntest f start == [2, 2, 3, 4]\n", ""),
 		one("a test's own local", "test\n\tlet w = start\n\tlet k = step 5 @w.n\n\tk == 1 and all w == [6, 2, 3, 4]\n", ""),
-		{name: "a generic record", source: "use str\n\ntype B x = {\n\titem : x,\n\tn : Int,\n}\n\nput : a -> a -> (Int, a)\nput x _ = (0, x)\n\nf : B Str -> Str\nf b =\n\tlet _ = put \"y\" @b.item\n\tb.item .. str.show_int b.n\n\ntest f (B {\n\titem = \"x\",\n\tn = 1,\n}) == \"y1\"\n"},
-		{name: "a field that only a mark reads", source: "type R = {\n\tseen : Int,\n\tkept : Int,\n}\n\nnext : Int -> Int\nnext n = n + 1\n\nf : R -> Int\nf r =\n\tnext @r.seen\n\tg r\n\ng : R -> Int\ng (R { kept }) = kept\n\ntest f (R {\n\tseen = 1,\n\tkept = 2,\n}) == 2\n"},
-		{name: "a record of another file", source: "use b\n\nnext : Int -> Int\nnext n = n + 1\n\nf : b.R -> Int\nf r =\n\tnext @r.n\n\tr.n\n\ntest f b.start == 2\n", more: map[string]string{"b.l3": "pub(all) type R = {\n\tn : Int,\n}\n\npub start : R\nstart = R {\n\tn = 1,\n}\n"}},
-		{name: "a closed record of another file", source: "use b\n\nnext : Int -> Int\nnext n = n + 1\n\nf : b.R -> b.R\nf r =\n\tnext @r.n\n\tr\n", more: map[string]string{"b.l3": "pub type R = {\n\tn : Int,\n}\n\ntest (R {\n\tn = 1,\n}).n == 1\n"}, want: "R is not pub(all)"},
-
+		{
+			name: "a generic record",
+			source: "use str\n\ntype B x = {\n\titem : x,\n\tn : Int,\n}\n\nput : a -> a -> (Int, a)\nput x _ = (0, x)\n\nf : B Str -> Str\nf b =\n\tlet _ = put \"y\" @b.item\n\tb.item .. str.show_int b.n\n\ntest f (B {\n\titem = \"x\",\n\tn = 1,\n}) == \"y1\"\n",
+		},
+		{
+			name: "a field that only a mark reads",
+			source: "type R = {\n\tseen : Int,\n\tkept : Int,\n}\n\nnext : Int -> Int\nnext n = n + 1\n\nf : R -> Int\nf r =\n\tnext @r.seen\n\tg r\n\ng : R -> Int\ng (R { kept }) = kept\n\ntest f (R {\n\tseen = 1,\n\tkept = 2,\n}) == 2\n",
+		},
+		{
+			name: "a record of another file",
+			source: "use b\n\nnext : Int -> Int\nnext n = n + 1\n\nf : b.R -> Int\nf r =\n\tnext @r.n\n\tr.n\n\ntest f b.start == 2\n",
+			more: {
+				"b.l3": "pub(all) type R = {\n\tn : Int,\n}\n\npub start : R\nstart = R {\n\tn = 1,\n}\n",
+			},
+		},
+		{
+			name: "a closed record of another file",
+			source: "use b\n\nnext : Int -> Int\nnext n = n + 1\n\nf : b.R -> b.R\nf r =\n\tnext @r.n\n\tr\n",
+			more: map[string]string{"b.l3": "pub type R = {\n\tn : Int,\n}\n\ntest (R {\n\tn = 1,\n}).n == 1\n"},
+			want: "R is not pub(all)",
+		},
 		one("the last line of a block", "bump : Int -> Int\nbump n = n + 1\n\nf : W -> Int\nf w =\n\tbump @w.n\n", "a line with @w.n may not be the last of its block: nothing would see the new w"),
 		one("the last thing a function does", "f : W -> (Int, Int)\nf w = step 1 @w.n\n", "a line with @w.n may not be the last of its block"),
 		one("a value nothing reads", "f : W -> Int\nf w =\n\tlet k = step 1 @w.n\n\tk\n\ntest f start == 1\n", "the new w that @w.n binds is never used: write the call without @, with _ for the new w.n"),

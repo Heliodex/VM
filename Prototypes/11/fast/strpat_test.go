@@ -65,8 +65,8 @@ func TestStrPatternRefusals(t *testing.T) {
 		"(97 | -1) :. r => 1": "-1 is no code point",
 		"(-1 as c) :. r => c": "-1 is no code point",
 		"[] => 1": "expected Str, but this is [",
-		"c :: r => c":            ":: is for lists",
-		"_ :: _ => 1":            ":: is for lists",
+		"c :: r => c": ":: is for lists",
+		"_ :: _ => 1": ":: is for lists",
 		"['a'] => 1": "expected Str, but this is [",
 		`"a" .. r as whole => 1`: "",
 		`"a" :. r => 1`: "expected Int, but this is Str",
@@ -96,10 +96,10 @@ func TestStrPatternRefusals(t *testing.T) {
 		"f : Str -> Int\nf match\n\t\"\" => 0\n\t'a' :. _ => 1\ntest f \"\" == 0\n": "match does not cover (_ :. _)",
 		// Each cons has its symbol, in patterns and in expressions.
 		"f : [Int] -> Int\nf match\n\tc :. _ => c\n\t_ => 0\ntest f [] == 0\n": ":. is for a Str",
-		"f : Str -> Str\nf s = 'a' :: s\ntest f \"\" == \"\"\n":                                 ":: is for lists, and a Str is not one",
-		"f : Int -> Str\nf c = c :: \"b\"\ntest f 1 == \"\"\n":                                  ":: is for lists, and a Str is not one",
-		"f : Str -> [Int]\nf s = 'a' :: s\ntest f \"\" == []\n":                                   ":: is for lists, and a Str is not one",
-		"f : Int -> [Int]\nf c = c :. []\ntest f 1 == []\n":                                         ":. is only a pattern",
+		"f : Str -> Str\nf s = 'a' :: s\ntest f \"\" == \"\"\n": ":: is for lists, and a Str is not one",
+		"f : Int -> Str\nf c = c :: \"b\"\ntest f 1 == \"\"\n": ":: is for lists, and a Str is not one",
+		"f : Str -> [Int]\nf s = 'a' :: s\ntest f \"\" == []\n": ":: is for lists, and a Str is not one",
+		"f : Int -> [Int]\nf c = c :. []\ntest f 1 == []\n": ":. is only a pattern",
 		// :. says that what it matches is a Str, also where nothing else does yet.
 		"f : Str -> Int\nf s =\n\tlet g = \\x ->\n\t\tmatch x\n\t\t\tc :. _ => c\n\t\t\t\"\" => 0\n\tg s\ntest f \"a\" == 97\n": "",
 		// Where the type is not known, :: is a list's.
@@ -495,7 +495,6 @@ func TestStrPatternsRandom(t *testing.T) {
 		case err != nil && strings.Contains(err.Error(), "differ in one part"):
 			// Whether it is also a match with a dead arm is not asked: an arm before may have been refused first.
 			unjoined++
-
 			continue
 		case dead:
 			t.Fatalf("trial %d: an arm is never reached, but: %v\n%s", trial, err, src.String())

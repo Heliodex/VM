@@ -6,7 +6,6 @@ import (
 )
 
 // The binary format of programs (../../SPEC.md section 8), written. A position's magnitude is what binary.AppendUvarint writes.
-
 const (
 	// The first byte of a program.
 	programHeader = 0
@@ -37,21 +36,22 @@ func appendForm(out []byte, root *Node) []byte {
 	for todo := []*Node{root}; len(todo) > 0; {
 		n := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
+
 		out = append(out, byte(n.Op))
 
 		switch n.Op {
 		case OpLit:
 			out = appendConstant(out, n.Lit)
-		case OpLocal, OpField:
+		case OpField, OpLocal:
 			out = binary.AppendUvarint(out, uint64(n.Index))
 		case OpGlobal:
 			out = binary.AppendUvarint(out, uint64(n.Def.Index))
 		case OpCall:
 			out = binary.AppendUvarint(out, uint64(len(n.Kids)-1))
-		case OpMake:
-			out = binary.AppendUvarint(out, uint64(len(n.Kids)))
 		case OpPrim:
 			out = binary.AppendUvarint(out, uint64(n.Prim))
+		case OpMake:
+			out = binary.AppendUvarint(out, uint64(len(n.Kids)))
 		case OpSwitch:
 			out = binary.AppendUvarint(out, uint64(len(n.Labels)))
 

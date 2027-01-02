@@ -88,7 +88,7 @@ func FuzzL3Compile(f *testing.F) {
 
 // stage runs a stage, which must end with a value, unless its input nests too deeply.
 func (c *l3Crashing) stage(name, of string, input machine.Value) (machine.Value, bool) {
-	o := machine.Run(c.stages[name], machine.Limits{}, input)
+	o := machine.Run(c.stages[name], {}, input)
 	if o.Status != "value" && o.Status != "host_limit" {
 		c.t.Errorf("%s: the %s stage is %s: %s", of, name, o.Status, o.Message)
 	}

@@ -10,6 +10,19 @@ import (
 	"proto11/fast/machine"
 )
 
+type (
+	valueReader struct {
+		s []byte
+		p int
+	}
+
+	// openBlock is a block whose items are being read.
+	openBlock struct {
+		items []machine.Value
+		have int
+	}
+)
+
 // The format the cache keeps the compiler's values in, which is no part of the machine. A value is a tag byte and:
 //
 //	small: a signed varint
@@ -66,19 +79,6 @@ func encodeValue(v machine.Value) ([]byte, error) {
 	return out, nil
 }
 
-type (
-	valueReader struct {
-		s []byte
-		p int
-	}
-
-	// openBlock is a block whose items are being read.
-	openBlock struct {
-		items []machine.Value
-		have int
-	}
-)
-
 // count reads how many bytes or items follow, each a byte at least, with others still to come after them.
 func (r *valueReader) count(others int) (int, error) {
 	n, size := binary.Uvarint(r.s[r.p:])
@@ -109,9 +109,10 @@ func decodeValue(s []byte) (machine.Value, error) {
 
 		tag := s[r.p]
 		r.p++
-		wanted--
 
 		var v machine.Value
+
+		wanted--
 
 		switch tag {
 		case tagSmall:
@@ -122,7 +123,7 @@ func decodeValue(s []byte) (machine.Value, error) {
 
 			r.p += size
 			v = machine.Small(n)
-		case tagPositive, tagNegative, tagBytes, tagBlock:
+		case tagBlock, tagBytes, tagNegative, tagPositive:
 			n, err := r.count(wanted)
 			if err != nil {
 				return nil, err

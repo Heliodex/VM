@@ -87,6 +87,7 @@ func (w *writer) write(v machine.Value, t *genType, atom bool) string {
 
 		// Cut between code points.
 		end := w.room
+
 		for end > 0 && !utf8.RuneStart(text[end]) {
 			end--
 		}

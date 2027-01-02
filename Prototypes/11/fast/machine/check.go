@@ -25,92 +25,9 @@ type form struct {
 	height, toCall int
 }
 
-// shape is how many parts a form has, or -1 for any number.
-func shape(n *Node) (int, error) {
-	switch n.Op {
-	case OpLit:
-		switch n.Lit.(type) {
-		case Bytes, Small:
-		default:
-			if !isInt(n.Lit) {
-				return 0, errors.New("a constant is an integer or bytes")
-			}
-		}
-
-		return 0, nil
-	case OpLocal, OpFall:
-		return 0, nil
-	case OpGlobal:
-		if n.Def == nil {
-			return 0, errors.New("a global names no definition")
-		}
-
-		return 0, nil
-	case OpCall:
-		if len(n.Kids) < 2 {
-			return 0, errors.New("a call with no arguments")
-		}
-
-		return -1, nil
-	case OpMake:
-		return -1, nil
-	case OpPrim:
-		if arity(n.Prim) < 0 {
-			return 0, fmt.Errorf("primitive %d does not exist", n.Prim)
-		}
-
-		return arity(n.Prim), nil
-	case OpField:
-		if n.Index < 0 {
-			return 0, errors.New("an item number below 0")
-		}
-
-		return 1, nil
-	case OpIf:
-		return 3, nil
-	case OpLet:
-		return 2, nil
-	case OpLookup:
-		return 4, nil
-	case OpSwitch:
-		for i, label := range n.Labels {
-			if label < 0 || i > 0 && label <= n.Labels[i-1] {
-				return 0, errors.New("a switch's labels are whole numbers from 0 up, in increasing order")
-			}
-		}
-
-		return len(n.Labels) + 2, nil
-	}
-
-	return 0, fmt.Errorf("form %d does not exist", n.Op)
-}
-
-// SetBody checks a body and gives it to the definition: each node has the parts its form has, each slot is one that is there (SPEC.md section 3.1), and each fall is at a fall point (3.3). It then makes the Go function that evaluates it.
-//
-// The definitions that the body names must have their arities by now.
-func (d *Def) SetBody(body *Node) error {
-	order, slots, err := check(body, d.Arity)
-	if err != nil {
-		return err
-	}
-
-	// The forms are given each before its parts, and taken from the last, so that a form's parts, and the default it may fall to, are done before it is.
-	for _, f := range slices.Backward(order) {
-		f.measure()
-		f.compile()
-	}
-
-	root := order[0]
-	d.body, d.code, d.slots = body, root.run, slots
-	d.deep = callBytes + int64(root.toCall)*levelBytes + int64(slots)*valueBytes
-	d.reach = int64(root.height) * levelBytes
-
-	return nil
-}
-
 // measure finds how far Go's recursion goes in a form. A call in tail position returns before the function it calls runs (run.go), so it does not wait.
 func (f *form) measure() {
-	height, toCall := 0, 0
+	var height, toCall int
 
 	for _, p := range f.parts {
 		height, toCall = max(height, p.height), max(toCall, p.toCall)
@@ -125,6 +42,66 @@ func (f *form) measure() {
 	if toCall > 0 || f.n.Op == OpCall && !f.tail || f.n.Op == OpGlobal && f.n.Def.Arity == 0 {
 		f.toCall = toCall + 1
 	}
+}
+
+// shape is how many parts a form has, or -1 for any number.
+func shape(n *Node) (int, error) {
+	switch n.Op {
+	case OpLit:
+		switch n.Lit.(type) {
+		case Bytes, Small:
+		default:
+			if !isInt(n.Lit) {
+				return 0, errors.New("a constant is an integer or bytes")
+			}
+		}
+
+		return 0, nil
+	case OpFall, OpLocal:
+		return 0, nil
+	case OpGlobal:
+		if n.Def == nil {
+			return 0, errors.New("a global names no definition")
+		}
+
+		return 0, nil
+	case OpCall:
+		if len(n.Kids) < 2 {
+			return 0, errors.New("a call with no arguments")
+		}
+
+		return -1, nil
+	case OpIf:
+		return 3, nil
+	case OpLet:
+		return 2, nil
+	case OpPrim:
+		if arity(n.Prim) < 0 {
+			return 0, fmt.Errorf("primitive %d does not exist", n.Prim)
+		}
+
+		return arity(n.Prim), nil
+	case OpMake:
+		return -1, nil
+	case OpField:
+		if n.Index < 0 {
+			return 0, errors.New("an item number below 0")
+		}
+
+		return 1, nil
+	case OpSwitch:
+		for i, label := range n.Labels {
+			if label < 0 || i > 0 && label <= n.Labels[i-1] {
+				return 0, errors.New("a switch's labels are whole numbers from 0 up, in increasing order")
+			}
+		}
+
+		return len(n.Labels) + 2, nil
+	case OpLookup:
+		return 4, nil
+	}
+
+	return 0, fmt.Errorf("form %d does not exist", n.Op)
 }
 
 // check checks the body of a definition, which has arity slots at its start. It gives its forms, each before its parts and before the default it may fall to, and the most slots there are anywhere in it.
@@ -175,18 +152,11 @@ func check(body *Node, arity int) (order []*form, slots int, err error) {
 			if n.Index < 0 || n.Index >= f.slots {
 				return nil, 0, fmt.Errorf("no slot %d where there are %d", n.Index, f.slots)
 			}
-		case OpFall:
-			if f.fall == nil {
-				return nil, 0, errors.New("a fall that is not at a fall point")
-			}
 		case OpIf:
 			last(1)
 			last(2)
 		case OpLet:
 			last(1).slots++
-		case OpLookup:
-			last(2).slots++
-			last(3)
 		case OpSwitch:
 			// The cases fall to the default, or when that falls, to where it does.
 			other := last(len(n.Kids) - 1)
@@ -208,6 +178,14 @@ func check(body *Node, arity int) (order []*form, slots int, err error) {
 			}
 
 			continue
+		case OpFall:
+			if f.fall == nil {
+				return nil, 0, errors.New("a fall that is not at a fall point")
+			}
+		case OpLookup:
+			last(2).slots++
+
+			last(3)
 		}
 
 		for _, p := range slices.Backward(f.parts) {
@@ -216,4 +194,27 @@ func check(body *Node, arity int) (order []*form, slots int, err error) {
 	}
 
 	return order, slots, nil
+}
+
+// SetBody checks a body and gives it to the definition: each node has the parts its form has, each slot is one that is there (SPEC.md section 3.1), and each fall is at a fall point (3.3). It then makes the Go function that evaluates it.
+//
+// The definitions that the body names must have their arities by now.
+func (d *Def) SetBody(body *Node) error {
+	order, slots, err := check(body, d.Arity)
+	if err != nil {
+		return err
+	}
+
+	// The forms are given each before its parts, and taken from the last, so that a form's parts, and the default it may fall to, are done before it is.
+	for _, f := range slices.Backward(order) {
+		f.measure()
+		f.compile()
+	}
+
+	root := order[0]
+	d.body, d.code, d.slots = body, root.run, slots
+	d.deep = callBytes + int64(root.toCall)*levelBytes + int64(slots)*valueBytes
+	d.reach = int64(root.height) * levelBytes
+
+	return nil
 }

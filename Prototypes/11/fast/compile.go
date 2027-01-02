@@ -96,6 +96,87 @@ var (
 	})
 )
 
+// Places are the functions a run that did not give a value was in whose lines are known, the innermost first, each line once, and no more than maxPlaces.
+func (c *Compiled) Places(o machine.Outcome) (out []Place) {
+	seen := map[int]bool{}
+
+	for _, d := range o.At {
+		line := c.lines[d.Index]
+		if file := line / lineFiles; len(out) < maxPlaces && line > 0 && !seen[line] && file < len(c.files) {
+			seen[line] = true
+			out = append(out, {
+				File: c.files[file],
+				Line: line % lineFiles,
+			})
+		}
+	}
+
+	return out
+}
+
+// Passed is whether a test's outcome is a pass.
+func Passed(o machine.Outcome) bool {
+	return o.Status == "value" && o.Value == machine.Small(1)
+}
+
+// key is a cache key of this compiler: what is kept, then what it is made from.
+func (b *build) key(kind string, parts ...string) string {
+	k := newKeyHash()
+
+	k.add({cacheVersion})
+	k.add(b.compiler)
+	k.add([]byte(kind))
+
+	for _, part := range parts {
+		k.add([]byte(part))
+	}
+
+	return k.String()
+}
+
+// tests gives the program's tests, but the standard library's, and the key of each file's results.
+func (b *build) tests(c *Compiled) {
+	// The key of each file's results is made of its text and the keys of those it uses, which come before it.
+	results := map[string]string{}
+
+	var index int
+
+	for _, u := range b.units {
+		c.files = append(c.files, u.path+".l3")
+
+		if b.cache != nil {
+			parts := []string{u.path, fmt.Sprint(u.std), u.key}
+
+			for _, used := range u.uses {
+				parts = append(parts, results[used])
+			}
+
+			results[u.path] = b.key("l3 results", parts...)
+		}
+
+		for _, decl := range listOf(u.decls) {
+			if tag, _ := tagOf(decl); tag != declTest {
+				continue
+			}
+
+			index++
+
+			if u.std {
+				continue
+			}
+
+			// ast.l3's TestDecl: variables, expression, position.
+			at := fieldsOf(valuesOf(decl, 1)[0], 3)[2]
+			c.Tests = append(c.Tests, {
+				File: u.path + ".l3",
+				Line: numberOf(at) / positionLines,
+				index: index - 1,
+				results: results[u.path],
+			})
+		}
+	}
+}
+
 // decodeStages decodes the stages of a seed, but those named in without.
 func decodeStages(b []byte, without ...string) (Stages, error) {
 	s := Stages{}
@@ -121,87 +202,8 @@ func decodeStages(b []byte, without ...string) (Stages, error) {
 	return s, nil
 }
 
-// Places are the functions a run that did not give a value was in whose lines are known, the innermost first, each line once, and no more than maxPlaces.
-func (c *Compiled) Places(o machine.Outcome) (out []Place) {
-	seen := map[int]bool{}
-
-	for _, d := range o.At {
-		line := c.lines[d.Index]
-		if file := line / lineFiles; len(out) < maxPlaces && line > 0 && !seen[line] && file < len(c.files) {
-			seen[line] = true
-			out = append(out, {
-				File: c.files[file],
-				Line: line % lineFiles,
-			})
-		}
-	}
-
-	return out
-}
-
-// startClock gives a flag that is set once d has passed, for the runs that share that time, and what stops the clock.
-func startClock(d time.Duration) (late *atomic.Bool, stop func()) {
-	late = {}
-	t := time.AfterFunc(d, func() {
-		late.Store(true)
-	})
-
-	return late, func() {
-		t.Stop()
-	}
-}
-
-// RunTest runs the i'th test, which passes when the outcome is the value 1, True. For a property that fails it gives the values it failed for, as text. clocked says that the clock stopped something, so that the outcome may be another one elsewhere, and must not be kept.
-func (c *Compiled) RunTest(i int) (o machine.Outcome, values string, clocked bool) {
-	late, stop := startClock(c.Limit)
-
-	defer stop()
-
-	input := record(machine.Small(c.Tests[i].index), machine.Nil)
-	limits := machine.Limits{
-		Late: late,
-		Stack: c.Stack,
-	}
-
-	if p := c.Tests[i].property; p == nil {
-		o = machine.Run(c.Program, limits, input)
-	} else {
-		o, values, clocked = p.run(late, func(args []machine.Value) machine.Outcome {
-			// The entry gives the property's function, which takes the values.
-			return machine.Run(c.Program, limits, append([]machine.Value{input}, args...)...)
-		})
-	}
-
-	if o.Status == "timeout" {
-		o.Message = fmt.Sprintf("it was not over after %v; -timeout raises the limit", c.Limit)
-		clocked = true
-	}
-
-	return o, values, clocked
-}
-
-// Passed is whether a test's outcome is a pass.
-func Passed(o machine.Outcome) bool {
-	return o.Status == "value" && o.Value == machine.Small(1)
-}
-
-// key is a cache key of this compiler: what is kept, then what it is made from.
-func (b *build) key(kind string, parts ...string) string {
-	k := newKeyHash()
-
-	k.add({cacheVersion})
-	k.add(b.compiler)
-	k.add([]byte(kind))
-
-	for _, part := range parts {
-		k.add([]byte(part))
-	}
-
-	return k.String()
-}
-
 func stageRun(stages Stages, stage string, input machine.Value) (machine.Value, error) {
-	o := machine.Run(stages[stage], machine.Limits{}, input)
+	o := machine.Run(stages[stage], {}, input)
 	if o.Status != "value" {
 		return nil, fmt.Errorf("the %s stage is %s: %s", stage, o.Status, o.Message)
 	}
@@ -261,49 +263,6 @@ func (b *build) module(units machine.Value) (machine.Value, error) {
 	}
 
 	return record(machine.Bool(main >= 0), parts[3], lifted), nil
-}
-
-// tests gives the program's tests, but the standard library's, and the key of each file's results.
-func (b *build) tests(c *Compiled) {
-	// The key of each file's results is made of its text and the keys of those it uses, which come before it.
-	results := map[string]string{}
-
-	var index int
-
-	for _, u := range b.units {
-		c.files = append(c.files, u.path+".l3")
-
-		if b.cache != nil {
-			parts := []string{u.path, fmt.Sprint(u.std), u.key}
-
-			for _, used := range u.uses {
-				parts = append(parts, results[used])
-			}
-
-			results[u.path] = b.key("l3 results", parts...)
-		}
-
-		for _, decl := range listOf(u.decls) {
-			if tag, _ := tagOf(decl); tag != declTest {
-				continue
-			}
-
-			index++
-
-			if u.std {
-				continue
-			}
-
-			// ast.l3's TestDecl: variables, expression, position.
-			at := fieldsOf(valuesOf(decl, 1)[0], 3)[2]
-			c.Tests = append(c.Tests, {
-				File: u.path + ".l3",
-				Line: numberOf(at) / positionLines,
-				index: index - 1,
-				results: results[u.path],
-			})
-		}
-	}
 }
 
 func (b *build) compile(path string) (c *Compiled, err error) {
@@ -405,4 +364,45 @@ func CompileCached(cache *Cache, compiler []byte, load Loader, path string) (*Co
 	}
 
 	return b.compile(path)
+}
+
+// startClock gives a flag that is set once d has passed, for the runs that share that time, and what stops the clock.
+func startClock(d time.Duration) (late *atomic.Bool, stop func()) {
+	late = {}
+	t := time.AfterFunc(d, func() {
+		late.Store(true)
+	})
+
+	return late, func() {
+		t.Stop()
+	}
+}
+
+// RunTest runs the i'th test, which passes when the outcome is the value 1, True. For a property that fails it gives the values it failed for, as text. clocked says that the clock stopped something, so that the outcome may be another one elsewhere, and must not be kept.
+func (c *Compiled) RunTest(i int) (o machine.Outcome, values string, clocked bool) {
+	late, stop := startClock(c.Limit)
+
+	defer stop()
+
+	input := record(machine.Small(c.Tests[i].index), machine.Nil)
+	limits := machine.Limits{
+		Late: late,
+		Stack: c.Stack,
+	}
+
+	if p := c.Tests[i].property; p == nil {
+		o = machine.Run(c.Program, limits, input)
+	} else {
+		o, values, clocked = p.run(late, func(args []machine.Value) machine.Outcome {
+			// The entry gives the property's function, which takes the values.
+			return machine.Run(c.Program, limits, append([]machine.Value{input}, args...)...)
+		})
+	}
+
+	if o.Status == "timeout" {
+		o.Message = fmt.Sprintf("it was not over after %v; -timeout raises the limit", c.Limit)
+		clocked = true
+	}
+
+	return o, values, clocked
 }

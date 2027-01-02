@@ -28,15 +28,6 @@ func (m *Map) Get(key Value) (Value, bool) {
 	return nil, false
 }
 
-// len is the number of keys.
-func (m *Map) len() int {
-	if m == nil {
-		return 0
-	}
-
-	return m.size
-}
-
 func (m *Map) depth() int {
 	if m == nil {
 		return 0
@@ -52,6 +43,15 @@ func (m *Map) entries(rest Value) Value {
 	}
 
 	return m.left.entries(&Pair{&Pair{m.key, m.val}, m.right.entries(rest)})
+}
+
+// len is the number of keys.
+func (m *Map) len() int {
+	if m == nil {
+		return 0
+	}
+
+	return m.size
 }
 
 func node(key, val Value, left, right *Map) *Map {
@@ -105,6 +105,17 @@ func (m *Map) Put(key, val Value) *Map {
 	return node(key, val, m.left, m.right)
 }
 
+// removeLeast gives the node of the least key of a map that is not empty, and the map without it.
+func (m *Map) removeLeast() (least, rest *Map) {
+	if m.left == nil {
+		return m, m.right
+	}
+
+	least, left := m.left.removeLeast()
+
+	return least, balance(m.key, m.val, left, m.right)
+}
+
 // remove gives the map without the key, which is m itself when m has no such key. m is unchanged. The key must be one (order.go).
 func (m *Map) remove(key Value) *Map {
 	if m == nil {
@@ -138,15 +149,4 @@ func (m *Map) remove(key Value) *Map {
 	next, right := m.right.removeLeast()
 
 	return balance(next.key, next.val, m.left, right)
-}
-
-// removeLeast gives the node of the least key of a map that is not empty, and the map without it.
-func (m *Map) removeLeast() (least, rest *Map) {
-	if m.left == nil {
-		return m, m.right
-	}
-
-	least, left := m.left.removeLeast()
-
-	return least, balance(m.key, m.val, left, m.right)
 }

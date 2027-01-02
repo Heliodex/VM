@@ -5,37 +5,11 @@ package machine
 // predicate is a thunk of a condition, which makes no value.
 type predicate func(s *runState, env []Value) bool
 
-func compilePrim(f *form) thunk {
-	op := f.n.Prim
+// endsAtItsLength is whether a slice is of the bytes in a slot, up to their own length.
+func endsAtItsLength(n *Node) bool {
+	of, end := n.Kids[0], n.Kids[2]
 
-	switch {
-	case op <= primMod:
-		return compileArithmetic(f)
-	case op == primEq || op == primLt:
-		holds := comparison(f)
-
-		return func(s *runState, env []Value) Value {
-			return Bool(holds(s, env))
-		}
-	case op == primSlice && endsAtItsLength(f.n):
-		return compileRest(f)
-	}
-
-	parts := make([]thunk, len(f.parts))
-
-	for i, p := range f.parts {
-		parts[i] = p.run
-	}
-
-	return func(s *runState, env []Value) Value {
-		var vals [maxArity]Value
-
-		for i, part := range parts {
-			vals[i] = part(s, env)
-		}
-
-		return s.prim(op, vals[0], vals[1], vals[2])
-	}
+	return of.Op == OpLocal && end.Op == OpPrim && end.Prim == primLength && end.Kids[0].Op == OpLocal && end.Kids[0].Index == of.Index
 }
 
 // prim applies a primitive, and ends the run when it is an error.
@@ -48,74 +22,11 @@ func (s *runState) prim(op int, a, b, c Value) Value {
 	return res
 }
 
-// endsAtItsLength is whether a slice is of the bytes in a slot, up to their own length.
-func endsAtItsLength(n *Node) bool {
-	of, end := n.Kids[0], n.Kids[2]
-
-	return of.Op == OpLocal && end.Op == OpPrim && end.Prim == primLength && end.Kids[0].Op == OpLocal && end.Kids[0].Index == of.Index
-}
-
-// compileRest is the slice of all the bytes from a position on. The length is not made into a value on the way, which would take an allocation for each.
-func compileRest(f *form) thunk {
-	slot, from := f.n.Kids[0].Index, f.parts[1].run
-
-	return func(s *runState, env []Value) Value {
-		of := env[slot]
-		i := from(s, env)
-
-		if b, ok := of.(Bytes); ok {
-			if x, ok := i.(Small); ok && x >= 0 && x <= Small(len(b)) {
-				return b[x:]
-			}
-		}
-
-		// Everything else is an error, which the primitives word. The length comes first, as it did.
-		return s.prim(primSlice, of, i, s.prim(primLength, of, nil, nil))
-	}
-}
-
-// compileArithmetic is add to mod, which are done here while the integers and the result fit in an int64. The commonest operands, a slot and a literal, are read without a call.
-func compileArithmetic(f *form) thunk {
-	op := f.n.Prim
-	first, second := f.parts[0].run, f.parts[1].run
-
-	if y, ok := f.parts[1].lit.(Small); ok && f.parts[0].n.Op == OpLocal {
-		slot, second := f.parts[0].n.Index, f.parts[1].lit
-
-		return func(s *runState, env []Value) Value {
-			a := env[slot]
-			if x, ok := a.(Small); ok {
-				if r, ok := small(op, x, y); ok {
-					return box(r)
-				}
-			}
-
-			return s.prim(op, a, second, nil)
-		}
-	}
-
-	return func(s *runState, env []Value) Value {
-		a := first(s, env)
-		b := second(s, env)
-
-		if x, ok := a.(Small); ok {
-			if y, ok := b.(Small); ok {
-				if r, ok := small(op, x, y); ok {
-					return box(r)
-				}
-			}
-		}
-
-		return s.prim(op, a, b, nil)
-	}
-}
-
 // comparison is the function of an eq or an lt as a condition.
 func comparison(f *form) predicate {
-	op := f.n.Prim
 	first, other := f.parts[0].run, f.parts[1]
+	op := f.n.Prim
 	second := other.run
-
 	// rest is every case that is not one of the short ones.
 	rest := func(s *runState, a, b Value) bool {
 		return s.prim(op, a, b, nil) != Small(0)
@@ -128,6 +39,7 @@ func comparison(f *form) predicate {
 		if op == primEq {
 			return func(s *runState, env []Value) bool {
 				a := env[slot]
+
 				if y, ok := a.(Small); ok {
 					return y == x
 				}
@@ -138,6 +50,7 @@ func comparison(f *form) predicate {
 
 		return func(s *runState, env []Value) bool {
 			a := env[slot]
+
 			if y, ok := a.(Small); ok {
 				return y < x
 			}
@@ -150,6 +63,7 @@ func comparison(f *form) predicate {
 		if op == primEq {
 			return func(s *runState, env []Value) bool {
 				a := first(s, env)
+
 				if y, ok := a.(Small); ok {
 					return y == x
 				}
@@ -160,6 +74,7 @@ func comparison(f *form) predicate {
 
 		return func(s *runState, env []Value) bool {
 			a := first(s, env)
+
 			if y, ok := a.(Small); ok {
 				return y < x
 			}
@@ -202,6 +117,95 @@ func comparison(f *form) predicate {
 	}
 }
 
+// compileArithmetic is add to mod, which are done here while the integers and the result fit in an int64. The commonest operands, a slot and a literal, are read without a call.
+func compileArithmetic(f *form) thunk {
+	first, second := f.parts[0].run, f.parts[1].run
+	op := f.n.Prim
+
+	if y, ok := f.parts[1].lit.(Small); ok && f.parts[0].n.Op == OpLocal {
+		slot, second := f.parts[0].n.Index, f.parts[1].lit
+
+		return func(s *runState, env []Value) Value {
+			a := env[slot]
+
+			if x, ok := a.(Small); ok {
+				if r, ok := small(op, x, y); ok {
+					return box(r)
+				}
+			}
+
+			return s.prim(op, a, second, nil)
+		}
+	}
+
+	return func(s *runState, env []Value) Value {
+		a := first(s, env)
+		b := second(s, env)
+
+		if x, ok := a.(Small); ok {
+			if y, ok := b.(Small); ok {
+				if r, ok := small(op, x, y); ok {
+					return box(r)
+				}
+			}
+		}
+
+		return s.prim(op, a, b, nil)
+	}
+}
+
+// compileRest is the slice of all the bytes from a position on. The length is not made into a value on the way, which would take an allocation for each.
+func compileRest(f *form) thunk {
+	slot, from := f.n.Kids[0].Index, f.parts[1].run
+
+	return func(s *runState, env []Value) Value {
+		of := env[slot]
+		i := from(s, env)
+
+		if b, ok := of.(Bytes); ok {
+			if x, ok := i.(Small); ok && x >= 0 && x <= Small(len(b)) {
+				return b[x:]
+			}
+		}
+
+		// Everything else is an error, which the primitives word. The length comes first, as it did.
+		return s.prim(primSlice, of, i, s.prim(primLength, of, nil, nil))
+	}
+}
+
+func compilePrim(f *form) thunk {
+	op := f.n.Prim
+
+	switch {
+	case op <= primMod:
+		return compileArithmetic(f)
+	case op == primEq || op == primLt:
+		holds := comparison(f)
+
+		return func(s *runState, env []Value) Value {
+			return Bool(holds(s, env))
+		}
+	case op == primSlice && endsAtItsLength(f.n):
+		return compileRest(f)
+	}
+
+	parts := make([]thunk, len(f.parts))
+
+	for i, p := range f.parts {
+		parts[i] = p.run
+	}
+
+	return func(s *runState, env []Value) Value {
+		var vals [maxArity]Value
+
+		for i, part := range parts {
+			vals[i] = part(s, env)
+		}
+
+		return s.prim(op, vals[0], vals[1], vals[2])
+	}
+}
+
 // condition is the function of the condition of an if.
 func condition(f *form) predicate {
 	if f.n.Op == OpPrim && (f.n.Prim == primEq || f.n.Prim == primLt) {
@@ -212,6 +216,7 @@ func condition(f *form) predicate {
 
 	return func(s *runState, env []Value) bool {
 		v := value(s, env)
+
 		if x, ok := v.(Small); ok {
 			return x != 0
 		}
@@ -224,4 +229,3 @@ func condition(f *form) predicate {
 		return true
 	}
 }
-

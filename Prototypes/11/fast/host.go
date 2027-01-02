@@ -12,23 +12,6 @@ import (
 	"proto11/fast/machine"
 )
 
-// The host of a program: main gives a Step of std/io.l3, which is acted out here, one Step at a time. The machine knows nothing of it. Only the Step at hand is kept, so that a program may go on for any number of them.
-
-// The constructors of io.l3's Step, by tag.
-const (
-	stepDone = iota
-	stepFail
-	stepWrite
-	stepRead
-	stepReadAll
-)
-
-// The constructors of the prelude's Option, by tag.
-const (
-	optionSome = iota
-	optionNone
-)
-
 type (
 	// Acted is how a program that was acted out ended.
 	Acted struct {
@@ -54,6 +37,23 @@ type (
 	}
 )
 
+// The host of a program: main gives a Step of std/io.l3, which is acted out here, one Step at a time. The machine knows nothing of it. Only the Step at hand is kept, so that a program may go on for any number of them.
+
+// The constructors of io.l3's Step, by tag.
+const (
+	stepDone = iota
+	stepFail
+	stepWrite
+	stepRead
+	stepReadAll
+)
+
+// The constructors of the prelude's Option, by tag.
+const (
+	optionSome = iota
+	optionNone
+)
+
 func (f flushing) Read(p []byte) (int, error) {
 	if err := f.w.Flush(); err != nil {
 		return 0, err
@@ -63,38 +63,38 @@ func (f flushing) Read(p []byte) (int, error) {
 }
 
 // line is the next line, without its newline, and false at the end.
-func (in *input) line() (string, bool, error) {
-	if in.ended {
+func (i *input) line() (string, bool, error) {
+	if i.ended {
 		return "", false, nil
 	}
 
-	s, err := in.r.ReadString('\n')
+	s, err := i.r.ReadString('\n')
 	if err == io.EOF {
-		in.ended, err = true, nil
+		i.ended, err = true, nil
 	}
 
 	if err != nil || s == "" {
 		return "", false, err
 	}
 
-	in.lines++
-
+	i.lines++
 	s = strings.TrimSuffix(s, "\n")
+
 	if !utf8.ValidString(s) {
-		return "", false, fmt.Errorf("line %d is not valid UTF-8", in.lines)
+		return "", false, fmt.Errorf("line %d is not valid UTF-8", i.lines)
 	}
 
 	return s, true, nil
 }
 
 // rest is all that has not been read.
-func (in *input) rest() (string, error) {
-	if in.ended {
+func (i *input) rest() (string, error) {
+	if i.ended {
 		return "", nil
 	}
 
-	b, err := io.ReadAll(in.r)
-	in.ended = true
+	b, err := io.ReadAll(i.r)
+	i.ended = true
 
 	if err == nil && !utf8.Valid(b) {
 		err = errors.New("the text is not valid UTF-8")
@@ -117,7 +117,10 @@ func (c *Compiled) Act(arg []byte, in io.Reader, out io.Writer, late *atomic.Boo
 
 	w := bufio.NewWriter(out)
 	from := &input{
-		r: bufio.NewReader(flushing{in, w}),
+		r: bufio.NewReader(flushing{
+			r: in,
+			w: w,
+		}),
 	}
 	// written is the error of the output, which every flush gives again.
 	written := func() error {
@@ -127,8 +130,7 @@ func (c *Compiled) Act(arg []byte, in io.Reader, out io.Writer, late *atomic.Boo
 
 		return nil
 	}
-
-	run, o := machine.Start(c.Program, machine.Limits{
+	run, o := machine.Start(c.Program, {
 		Late: late,
 		Stack: c.Stack,
 	}, record(machine.Small(-1), machine.Bytes(arg)))
@@ -143,10 +145,7 @@ func (c *Compiled) Act(arg []byte, in io.Reader, out io.Writer, late *atomic.Boo
 			shapef("a Step is %T", step)
 		}
 
-		var (
-			next machine.Value
-			given machine.Value
-		)
+		var next, given machine.Value
 
 		switch tag {
 		case stepDone:
@@ -159,6 +158,7 @@ func (c *Compiled) Act(arg []byte, in io.Reader, out io.Writer, late *atomic.Boo
 			return a, written()
 		case stepWrite:
 			parts := valuesOf(step, 2)
+
 			if _, err := w.WriteString(textOf(parts[0])); err != nil {
 				return a, written()
 			}
@@ -168,6 +168,7 @@ func (c *Compiled) Act(arg []byte, in io.Reader, out io.Writer, late *atomic.Boo
 			continue
 		case stepRead:
 			next = valuesOf(step, 1)[0]
+
 			s, ok, err := from.line()
 			if err != nil {
 				if e := written(); e != nil {
@@ -178,11 +179,13 @@ func (c *Compiled) Act(arg []byte, in io.Reader, out io.Writer, late *atomic.Boo
 			}
 
 			given = ctor(optionNone)
+
 			if ok {
 				given = ctor(optionSome, machine.Bytes(s))
 			}
 		case stepReadAll:
 			next = valuesOf(step, 1)[0]
+
 			s, err := from.rest()
 			if err != nil {
 				if e := written(); e != nil {

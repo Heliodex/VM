@@ -5,6 +5,20 @@ import (
 	"math/big"
 )
 
+const (
+	boxHigh = 4_096
+	// A Small outside 0 to 255 takes an allocation to be made a Value, and counters and positions are mostly not far outside it. Those from -boxLow to boxHigh are made once, for all runs.
+	boxLow = 256
+)
+
+var boxed = func() (t [boxLow + boxHigh]Value) {
+	for i := range t {
+		t[i] = Small(i - boxLow)
+	}
+
+	return t
+}()
+
 // Integers: a Small while it fits, and a *big.Int otherwise.
 
 // Bool is the integer 1 for true, and 0 for false.
@@ -25,15 +39,6 @@ func Integer(b *big.Int) Value {
 	return b
 }
 
-func isInt(v Value) bool {
-	switch v.(type) {
-	case *big.Int, Small:
-		return true
-	}
-
-	return false
-}
-
 // asBig is an integer as a *big.Int, which is only to be read: it may be the value itself.
 func asBig(v Value) *big.Int {
 	switch x := v.(type) {
@@ -46,6 +51,15 @@ func asBig(v Value) *big.Int {
 	panic("machine: an integer is wanted")
 }
 
+// box is x as a Value.
+func box(x Small) Value {
+	if i := uint64(x + boxLow); i < uint64(len(boxed)) {
+		return boxed[i]
+	}
+
+	return x
+}
+
 // compare is -1, 0 or 1 as a is less than, equal to or greater than b.
 func compare(a, b Value) int {
 	if x, ok := a.(Small); ok {
@@ -55,6 +69,15 @@ func compare(a, b Value) int {
 	}
 
 	return asBig(a).Cmp(asBig(b))
+}
+
+func isInt(v Value) bool {
+	switch v.(type) {
+	case *big.Int, Small:
+		return true
+	}
+
+	return false
 }
 
 // small is add to mod of two integers that fit in an int64, and false when the result may not, or there is none.
@@ -91,6 +114,7 @@ func small(op int, x, y Small) (Small, bool) {
 	}
 
 	q := x / y
+
 	if less {
 		q--
 	}
@@ -128,7 +152,6 @@ func calculate(op int, a, b Value) (Value, string) {
 	}
 
 	q, r := z.QuoRem(x, y, &big.Int{})
-
 	if r.Sign() != 0 && r.Sign() != y.Sign() {
 		q.Sub(q, big.NewInt(1))
 		r.Add(r, y)
@@ -139,27 +162,4 @@ func calculate(op int, a, b Value) (Value, string) {
 	}
 
 	return Integer(q), ""
-}
-
-// A Small outside 0 to 255 takes an allocation to be made a Value, and counters and positions are mostly not far outside it. Those from -boxLow to boxHigh are made once, for all runs.
-const (
-	boxLow = 256
-	boxHigh = 4096
-)
-
-var boxed = func() (t [boxLow + boxHigh]Value) {
-	for i := range t {
-		t[i] = Small(i - boxLow)
-	}
-
-	return t
-}()
-
-// box is x as a Value.
-func box(x Small) Value {
-	if i := uint64(x + boxLow); i < uint64(len(boxed)) {
-		return boxed[i]
-	}
-
-	return x
 }

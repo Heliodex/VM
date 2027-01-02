@@ -27,6 +27,9 @@ import (
 	"proto11/fast/machine"
 )
 
+// gcPercent is how far the heap grows past what is live before it is collected again, unless GOGC says otherwise. Runs keep little and make much, so Go's 100 collects often; 200 takes less time for more memory.
+const gcPercent = 200
+
 // build may be set with -ldflags; the tests use it to make another binary.
 var build string
 
@@ -46,9 +49,6 @@ func userCache(off bool) *fast.Cache {
 		Dir: filepath.Join(dir, "p11"),
 	}
 }
-
-// gcPercent is how far the heap grows past what is live before it is collected again, unless GOGC says otherwise. Runs keep little and make much, so Go's 100 collects often; 200 takes less time for more memory.
-const gcPercent = 200
 
 func main() {
 	if os.Getenv("GOGC") == "" {

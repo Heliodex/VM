@@ -18,107 +18,26 @@ const (
 	tableSpread = 8
 )
 
-// compile makes the function of a form, whose parts have theirs already.
-func (f *form) compile() {
-	n := f.n
+// compileLet is a let. Most take a block apart, and most of those a list into its head and its tail, which is done at once.
+func compileLet(f *form) thunk {
+	bound, body := f.parts[0].run, f.parts[1].run
 
-	switch n.Op {
-	case OpLit:
-		f.lit = n.Lit
-	case OpMake:
-		f.lit = constant(f.parts)
-	}
+	if of := f.n.Kids[0]; of.Op == OpField && of.Kids[0].Op == OpLocal && of.Index < 2 {
+		slot, i := of.Kids[0].Index, of.Index
 
-	if f.lit != nil {
-		f.run = constantly(f.lit)
-
-		return
-	}
-
-	switch n.Op {
-	case OpLocal:
-		f.run = local(n.Index)
-	case OpGlobal:
-		f.run = global(n.Def)
-	case OpCall:
-		f.run = compileCall(f)
-	case OpMake:
-		f.run = compileMake(f)
-	case OpField:
-		f.run = compileField(f)
-	case OpPrim:
-		f.run = compilePrim(f)
-	case OpIf:
-		cond, then, other := condition(f.parts[0]), f.parts[1].run, f.parts[2].run
-		f.run = func(s *runState, env []Value) Value {
-			if cond(s, env) {
-				return then(s, env)
+		return func(s *runState, env []Value) Value {
+			if p, ok := env[slot].(*Pair); ok {
+				return body(s, append(env, p[i&1]))
 			}
 
-			return other(s, env)
-		}
-	case OpLet:
-		f.run = compileLet(f)
-	case OpSwitch:
-		f.run = compileSwitch(f)
-	case OpFall:
-		// Nothing of the case it gives up is left to do: a fall is the last thing its case does.
-		other, at := f.fall.run, f.fallSlots
-		f.run = func(s *runState, env []Value) Value {
-			return other(s, env[:at])
-		}
-	case OpLookup:
-		table, key, found, missing := f.parts[0].run, f.parts[1].run, f.parts[2].run, f.parts[3].run
-		f.run = func(s *runState, env []Value) Value {
-			m := table(s, env)
-
-			if v, ok := s.lookup(m, key(s, env)); ok {
-				return found(s, append(env, v))
-			}
-
-			return missing(s, env)
+			return body(s, append(env, bound(s, env)))
 		}
 	}
-}
 
-// constant is the block that a make of these parts always gives, or nil when the parts are not all constants.
-func constant(parts []*form) Value {
-	items := make([]Value, len(parts))
+	return func(s *runState, env []Value) Value {
+		v := bound(s, env)
 
-	for i, p := range parts {
-		if p.lit == nil {
-			return nil
-		}
-
-		items[i] = p.lit
-	}
-
-	return BlockOf(items...)
-}
-
-func constantly(v Value) thunk {
-	return func(*runState, []Value) Value {
-		return v
-	}
-}
-
-func local(i int) thunk {
-	return func(_ *runState, env []Value) Value {
-		return env[i]
-	}
-}
-
-func global(def *Def) thunk {
-	if def.Arity > 0 {
-		return constantly(def.fn)
-	}
-
-	return func(s *runState, _ []Value) Value {
-		if v := s.values[def.Index]; v != nil {
-			return v
-		}
-
-		return s.compute(def)
+		return body(s, append(env, v))
 	}
 }
 
@@ -147,29 +66,6 @@ func compileMake(f *form) thunk {
 		}
 
 		return b
-	}
-}
-
-// compileLet is a let. Most take a block apart, and most of those a list into its head and its tail, which is done at once.
-func compileLet(f *form) thunk {
-	bound, body := f.parts[0].run, f.parts[1].run
-
-	if of := f.n.Kids[0]; of.Op == OpField && of.Kids[0].Op == OpLocal && of.Index < 2 {
-		slot, i := of.Kids[0].Index, of.Index
-
-		return func(s *runState, env []Value) Value {
-			if p, ok := env[slot].(*Pair); ok {
-				return body(s, append(env, p[i&1]))
-			}
-
-			return body(s, append(env, bound(s, env)))
-		}
-	}
-
-	return func(s *runState, env []Value) Value {
-		v := bound(s, env)
-
-		return body(s, append(env, v))
 	}
 }
 
@@ -224,9 +120,59 @@ func compileSwitch(f *form) thunk {
 	}
 }
 
+// constant is the block that a make of these parts always gives, or nil when the parts are not all constants.
+func constant(parts []*form) Value {
+	items := make([]Value, len(parts))
+
+	for i, p := range parts {
+		if p.lit == nil {
+			return nil
+		}
+
+		items[i] = p.lit
+	}
+
+	return BlockOf(items...)
+}
+
+func constantly(v Value) thunk {
+	return func(*runState, []Value) Value {
+		return v
+	}
+}
+
+func global(def *Def) thunk {
+	if def.Arity > 0 {
+		return constantly(def.fn)
+	}
+
+	return func(s *runState, _ []Value) Value {
+		if v := s.values[def.Index]; v != nil {
+			return v
+		}
+
+		return s.compute(def)
+	}
+}
+
+func local(i int) thunk {
+	return func(_ *runState, env []Value) Value {
+		return env[i]
+	}
+}
+
+// field is item i of a block.
+func (s *runState) field(v Value, i int) Value {
+	items, _ := Items(v)
+	if i >= len(items) {
+		s.fail(fmt.Sprintf("field %d of a value that has no such field", i))
+	}
+
+	return items[i]
+}
+
 func compileField(f *form) thunk {
 	i, of := f.n.Index, f.parts[0]
-
 	// Most fields are the head or the tail of a list, or the parts of a pair, read from a slot.
 	if of.n.Op == OpLocal && i < 2 {
 		slot := of.n.Index
@@ -249,16 +195,6 @@ func compileField(f *form) thunk {
 	}
 }
 
-// field is item i of a block.
-func (s *runState) field(v Value, i int) Value {
-	items, _ := Items(v)
-	if i >= len(items) {
-		s.fail(fmt.Sprintf("field %d of a value that has no such field", i))
-	}
-
-	return items[i]
-}
-
 // lookup is the value of a key in a map, and whether it has one (../../SPEC.md section 3.4).
 func (s *runState) lookup(m, key Value) (Value, bool) {
 	table, ok := m.(*Map)
@@ -271,4 +207,67 @@ func (s *runState) lookup(m, key Value) (Value, bool) {
 	}
 
 	return table.Get(key)
+}
+
+// compile makes the function of a form, whose parts have theirs already.
+func (f *form) compile() {
+	n := f.n
+
+	switch n.Op {
+	case OpLit:
+		f.lit = n.Lit
+	case OpMake:
+		f.lit = constant(f.parts)
+	}
+
+	if f.lit != nil {
+		f.run = constantly(f.lit)
+
+		return
+	}
+
+	switch n.Op {
+	case OpLocal:
+		f.run = local(n.Index)
+	case OpGlobal:
+		f.run = global(n.Def)
+	case OpCall:
+		f.run = compileCall(f)
+	case OpIf:
+		cond, then, other := condition(f.parts[0]), f.parts[1].run, f.parts[2].run
+		f.run = func(s *runState, env []Value) Value {
+			if cond(s, env) {
+				return then(s, env)
+			}
+
+			return other(s, env)
+		}
+	case OpLet:
+		f.run = compileLet(f)
+	case OpPrim:
+		f.run = compilePrim(f)
+	case OpMake:
+		f.run = compileMake(f)
+	case OpField:
+		f.run = compileField(f)
+	case OpSwitch:
+		f.run = compileSwitch(f)
+	case OpFall:
+		// Nothing of the case it gives up is left to do: a fall is the last thing its case does.
+		other, at := f.fall.run, f.fallSlots
+		f.run = func(s *runState, env []Value) Value {
+			return other(s, env[:at])
+		}
+	case OpLookup:
+		table, key, found, missing := f.parts[0].run, f.parts[1].run, f.parts[2].run, f.parts[3].run
+		f.run = func(s *runState, env []Value) Value {
+			m := table(s, env)
+
+			if v, ok := s.lookup(m, key(s, env)); ok {
+				return found(s, append(env, v))
+			}
+
+			return missing(s, env)
+		}
+	}
 }

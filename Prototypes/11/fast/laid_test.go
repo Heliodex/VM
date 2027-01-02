@@ -6,54 +6,40 @@ import (
 	"strings"
 )
 
-// The generators write a record's value or type with its } on a line of its own, and laid writes it as the language has it: one item to a line, with the brackets round it broken as they then must be. A text that it cannot make sense of is left as it is.
-
-type laidToken struct {
-	text string
-	line, start, end int
-}
-
-type laidPair struct {
-	open, close int
-	commas []int
-	with int // -1 for none
-}
-
-var laidPattern = regexp.MustCompile("^(\"(\\\\.|[^\"\\\\\n])*\"|'(\\\\.|[^'\\\\\n])*'|`(\\\\.|[^`\\\\\n])*`|[A-Za-z0-9_]+|(?s:.))")
-
-func laidTokens(src string) (out []laidToken) {
-	for i, line := 0, 0; i < len(src); {
-		switch src[i] {
-		case '\n':
-			line++
-			i++
-		case ' ', '\t', '\r':
-			i++
-		case ';':
-			if j := strings.IndexByte(src[i:], '\n'); j >= 0 {
-				i += j
-			} else {
-				i = len(src)
-			}
-		default:
-			t := laidPattern.FindString(src[i:])
-			out = append(out, {
-				text: t,
-				line: line,
-				start: i,
-				end: i + len(t),
-			})
-			i += len(t)
-		}
+type (
+	laidPair struct {
+		open, close int
+		commas []int
+		with int // -1 for none
 	}
 
-	return out
+	// The generators write a record's value or type with its } on a line of its own, and laid writes it as the language has it: one item to a line, with the brackets round it broken as they then must be. A text that it cannot make sense of is left as it is.
+	laidToken struct {
+		text string
+		line, start, end int
+	}
+)
+
+var (
+	laidPattern = regexp.MustCompile("^(\"(\\\\.|[^\"\\\\\n])*\"|'(\\\\.|[^'\\\\\n])*'|`(\\\\.|[^`\\\\\n])*`|[A-Za-z0-9_]+|(?s:.))")
+	laidClosers = map[string]string{"(": ")", "[": "]", "{": "}"}
+	laidSpace = regexp.MustCompile(`,[ \t]+\n`)
+)
+
+func laidBreak(src string, at, indent int) string {
+	return strings.TrimRight(src[:at], " \t") + "\n" + strings.Repeat("\t", indent) + src[at:]
 }
 
-var laidClosers = map[string]string{
-	"(": ")",
-	"[": "]",
-	"{": "}",
+func laidLineStart(src string, at int) int {
+	return strings.LastIndexByte(src[:at], '\n') + 1
+}
+
+func laidIndent(src string, at int) (n int) {
+	for i := laidLineStart(src, at); i < len(src) && src[i] == '\t'; i++ {
+		n++
+	}
+
+	return n
 }
 
 // laidPairs are the brackets, in the order they open, or false when they do not match.
@@ -93,22 +79,6 @@ func laidPairs(ts []laidToken) (out []laidPair, ok bool) {
 	return out, true
 }
 
-func laidLineStart(src string, at int) int {
-	return strings.LastIndexByte(src[:at], '\n') + 1
-}
-
-func laidIndent(src string, at int) (n int) {
-	for i := laidLineStart(src, at); i < len(src) && src[i] == '\t'; i++ {
-		n++
-	}
-
-	return n
-}
-
-func laidBreak(src string, at, indent int) string {
-	return strings.TrimRight(src[:at], " \t") + "\n" + strings.Repeat("\t", indent) + src[at:]
-}
-
 func laidSetIndent(src string, at, indent int) string {
 	from := laidLineStart(src, at)
 
@@ -120,8 +90,7 @@ func laidShift(src string, from, to, delta int) string {
 	lines := strings.Split(src[from:to], "\n")
 
 	for i := 1; i < len(lines); i++ {
-		rest := strings.TrimLeft(lines[i], " \t")
-		if rest != "" {
+		if rest := strings.TrimLeft(lines[i], " \t"); rest != "" {
 			tabs := strings.Count(lines[i][:len(lines[i])-len(rest)], "\t")
 			lines[i] = strings.Repeat("\t", max(0, tabs+delta)) + rest
 		}
@@ -130,16 +99,46 @@ func laidShift(src string, from, to, delta int) string {
 	return src[:from] + strings.Join(lines, "\n") + src[to:]
 }
 
+func laidTokens(src string) (out []laidToken) {
+	for i, line := 0, 0; i < len(src); {
+		switch src[i] {
+		case '\n':
+			line++
+			i++
+		case '\t', '\r', ' ':
+			i++
+		case ';':
+			if j := strings.IndexByte(src[i:], '\n'); j >= 0 {
+				i += j
+			} else {
+				i = len(src)
+			}
+		default:
+			t := laidPattern.FindString(src[i:])
+			out = append(out, {
+				text: t,
+				line: line,
+				start: i,
+				end: i + len(t),
+			})
+			i += len(t)
+		}
+	}
+
+	return out
+}
+
 // laidStep mends the first thing that is not as it should be.
 func laidStep(src string) string {
 	ts := laidTokens(src)
-
 	pairs, ok := laidPairs(ts)
+
 	if !ok {
 		return src
 	}
 
 	opener := map[int]int{}
+
 	for _, p := range pairs {
 		opener[p.close] = p.open
 	}
@@ -174,6 +173,7 @@ func laidStep(src string) string {
 			var starts []int
 
 			begin := p.open + 1
+
 			if p.with >= 0 {
 				begin = p.with + 1
 			}
@@ -194,15 +194,14 @@ func laidStep(src string) string {
 				return src[:at] + "," + src[at:]
 			}
 
-			for n := len(starts) - 1; n >= 0; n-- {
-				k, end := starts[n], p.close-1
+			for n, start := range slices.Backward(starts) {
+				k, end := start, p.close-1
+
 				if n < len(p.commas) {
 					end = p.commas[n]
 				}
 
-				now := laidIndent(src, ts[k].start)
-
-				switch {
+				switch now := laidIndent(src, ts[k].start); {
 				case !first(k):
 					return laidBreak(laidShift(src, ts[k].start, ts[end].end, indent+1-now), ts[k].start, indent+1)
 				case now != indent+1:
@@ -230,8 +229,7 @@ func laidStep(src string) string {
 				continue
 			}
 
-			at := slices.Index(ts, inner)
-			if opensHere(head(at)) && ts[p.close-1].line == inner.line {
+			if at := slices.Index(ts, inner); opensHere(head(at)) && ts[p.close-1].line == inner.line {
 				return src[:ts[p.close-1].end] + src[c.start:]
 			}
 		}
@@ -239,8 +237,6 @@ func laidStep(src string) string {
 
 	return src
 }
-
-var laidSpace = regexp.MustCompile(`,[ \t]+\n`)
 
 func laid(src string) string {
 	out := src

@@ -12,99 +12,6 @@ type valuePair struct {
 	a, b Value
 }
 
-// isKey is whether a value can be a key: one with no function and no map anywhere in it.
-func isKey(v Value) bool {
-	var room [8]Value
-
-	for todo := room[:0]; ; {
-		switch v.(type) {
-		case *Fn, *Map:
-			return false
-		}
-
-		if items, _ := Items(v); len(items) > 0 {
-			todo = append(todo, items[1:]...)
-			v = items[0]
-
-			continue
-		}
-
-		if len(todo) == 0 {
-			return true
-		}
-
-		v = todo[len(todo)-1]
-		todo = todo[:len(todo)-1]
-	}
-}
-
-// order is -1, 0 or 1 as a comes before, is the same as or comes after b (SPEC.md section 5.1). It is false when the comparison reaches a function or a map, which have no order; no key holds one.
-func order(a, b Value) (int, bool) {
-	// Most keys are bytes or integers, which need none of what follows.
-	if x, ok := a.(Bytes); ok {
-		if y, ok := b.(Bytes); ok {
-			return strings.Compare(string(x), string(y)), true
-		}
-	}
-
-	if x, ok := a.(Small); ok {
-		if y, ok := b.(Small); ok {
-			return compare(x, y), true
-		}
-	}
-
-	return orderWalked(a, b)
-}
-
-// orderWalked is order of any two values.
-func orderWalked(a, b Value) (int, bool) {
-	var room [8]valuePair
-
-	for todo := room[:0]; ; {
-		switch ka, kb := kindOf(a), kindOf(b); {
-		case ka >= kindFn || kb >= kindFn:
-			return 0, false
-		case ka < kb:
-			return -1, true
-		case ka > kb:
-			return 1, true
-		case ka == kindBlock:
-			x, _ := Items(a)
-			y, _ := Items(b)
-
-			// The items in turn, and when those there are in both are the same, the shorter comes first.
-			if len(x) != len(y) {
-				todo = append(todo, {Small(len(x)), Small(len(y))})
-			}
-
-			if n := min(len(x), len(y)); n > 0 {
-				for i := n - 1; i > 0; i-- {
-					todo = append(todo, {x[i], y[i]})
-				}
-
-				a, b = x[0], y[0]
-
-				continue
-			}
-		case ka == kindBytes:
-			if c := strings.Compare(string(a.(Bytes)), string(b.(Bytes))); c != 0 {
-				return c, true
-			}
-		default:
-			if c := compare(a, b); c != 0 {
-				return c, true
-			}
-		}
-
-		if len(todo) == 0 {
-			return 0, true
-		}
-
-		a, b = todo[len(todo)-1].a, todo[len(todo)-1].b
-		todo = todo[:len(todo)-1]
-	}
-}
-
 // equal compares two values, and gives whether they are equal, or an error message when the comparison reaches a function (SPEC.md section 5.2). It visits the items of blocks in order, and stops at the first difference, so a value after the difference is not reached.
 func equal(a, b Value) (bool, string) {
 	// Most comparisons need no more room than this.
@@ -141,7 +48,10 @@ func equal(a, b Value) (bool, string) {
 
 			if len(x) > 0 {
 				for i := len(x) - 1; i > 0; i-- {
-					todo = append(todo, {x[i], y[i]})
+					todo = append(todo, {
+						a: x[i],
+						b: y[i],
+					})
 				}
 
 				a, b = x[0], y[0]
@@ -165,7 +75,10 @@ func equal(a, b Value) (bool, string) {
 					return false
 				}
 
-				todo = append(todo, {val, other})
+				todo = append(todo, {
+					a: val,
+					b: other,
+				})
 
 				return true
 			})
@@ -185,4 +98,102 @@ func equal(a, b Value) (bool, string) {
 
 		a, b = next.a, next.b
 	}
+}
+
+// isKey is whether a value can be a key: one with no function and no map anywhere in it.
+func isKey(v Value) bool {
+	var room [8]Value
+
+	for todo := room[:0]; ; {
+		switch v.(type) {
+		case *Fn, *Map:
+			return false
+		}
+
+		if items, _ := Items(v); len(items) > 0 {
+			todo = append(todo, items[1:]...)
+			v = items[0]
+
+			continue
+		}
+
+		if len(todo) == 0 {
+			return true
+		}
+
+		v = todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+	}
+}
+
+// orderWalked is order of any two values.
+func orderWalked(a, b Value) (int, bool) {
+	var room [8]valuePair
+
+	for todo := room[:0]; ; {
+		switch ka, kb := kindOf(a), kindOf(b); {
+		case ka >= kindFn || kb >= kindFn:
+			return 0, false
+		case ka < kb:
+			return -1, true
+		case ka > kb:
+			return 1, true
+		case ka == kindBlock:
+			x, _ := Items(a)
+			y, _ := Items(b)
+			// The items in turn, and when those there are in both are the same, the shorter comes first.
+			if len(x) != len(y) {
+				todo = append(todo, {
+					a: Small(len(x)),
+					b: Small(len(y)),
+				})
+			}
+
+			if n := min(len(x), len(y)); n > 0 {
+				for i := n - 1; i > 0; i-- {
+					todo = append(todo, {
+						a: x[i],
+						b: y[i],
+					})
+				}
+
+				a, b = x[0], y[0]
+
+				continue
+			}
+		case ka == kindBytes:
+			if c := strings.Compare(string(a.(Bytes)), string(b.(Bytes))); c != 0 {
+				return c, true
+			}
+		default:
+			if c := compare(a, b); c != 0 {
+				return c, true
+			}
+		}
+
+		if len(todo) == 0 {
+			return 0, true
+		}
+
+		a, b = todo[len(todo)-1].a, todo[len(todo)-1].b
+		todo = todo[:len(todo)-1]
+	}
+}
+
+// order is -1, 0 or 1 as a comes before, is the same as or comes after b (SPEC.md section 5.1). It is false when the comparison reaches a function or a map, which have no order; no key holds one.
+func order(a, b Value) (int, bool) {
+	// Most keys are bytes or integers, which need none of what follows.
+	if x, ok := a.(Bytes); ok {
+		if y, ok := b.(Bytes); ok {
+			return strings.Compare(string(x), string(y)), true
+		}
+	}
+
+	if x, ok := a.(Small); ok {
+		if y, ok := b.(Small); ok {
+			return compare(x, y), true
+		}
+	}
+
+	return orderWalked(a, b)
 }

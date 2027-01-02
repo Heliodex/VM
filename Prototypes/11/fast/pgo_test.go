@@ -13,7 +13,6 @@ import (
 //	P11_PGO=1 go test -trimpath -count=1 -run PGO
 //
 // -trimpath keeps the paths of the machine it is made on out of it. A profile that is out of date is only a weaker one: what it no longer matches is compiled as without it.
-
 const (
 	profilePath = "cmd/p11/default.pgo"
 	// profileTime is how long each benchmark is run for, so that each has the same weight.
@@ -57,6 +56,7 @@ func TestPGO(t *testing.T) {
 
 		profile := filepath.Join(dir, p.name+".prof")
 		cmd := exec.Command(os.Args[0], "-test.run=^TestPGO$", "-test.cpuprofile="+profile)
+
 		cmd.Env = append(os.Environ(), "P11_PGO_CASE="+p.name, "P11_BENCH_CACHE="+cache)
 
 		if out, err := cmd.CombinedOutput(); err != nil {

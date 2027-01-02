@@ -70,6 +70,7 @@ const (
 	// maxSeen is the most values of a type kept for using again.
 	maxSeen = 16
 )
+
 func mapParts(v machine.Value) (keys, vals []machine.Value) {
 	v.(*machine.Map).Each(func(k, val machine.Value) bool {
 		keys = append(keys, k)
@@ -113,6 +114,16 @@ func newGenType(name string, args ...*genType) *genType {
 	}
 
 	return t
+}
+
+// def is the definition of a type that has one, which takes as many arguments as the type has.
+func (p *property) def(t *genType) *genDef {
+	d := p.defs[t.name]
+	if d == nil || len(t.args) != len(d.params) {
+		shapef("there is no type %s of %d arguments", t.name, len(t.args))
+	}
+
+	return d
 }
 
 // build is the value of constructor i of t. A record is its fields alone.
@@ -329,27 +340,6 @@ func (p *property) run(late *atomic.Bool, run func([]machine.Value) machine.Outc
 	return out, "", false
 }
 
-// readProperty reads the checker's Prop: variables and the definitions they reach. It gives nil for a plain test.
-func readProperty(top []machine.Value) *property {
-	if top[0] == machine.Nil {
-		return nil
-	}
-
-	p := &property{
-		defs: readDefs(top[1]),
-		depths: {},
-		inhabited: {},
-	}
-
-	for _, item := range listOf(top[0]) {
-		pair := fieldsOf(item, 2)
-		p.vars = append(p.vars, textOf(pair[0]))
-		p.types = append(p.types, readGenType(pair[1]))
-	}
-
-	return p
-}
-
 // readDefs reads the checker's definitions of types, by their keys.
 func readDefs(v machine.Value) map[string]*genDef {
 	defs := map[string]*genDef{}
@@ -393,12 +383,23 @@ func readDefs(v machine.Value) map[string]*genDef {
 	return defs
 }
 
-// def is the definition of a type that has one, which takes as many arguments as the type has.
-func (p *property) def(t *genType) *genDef {
-	d := p.defs[t.name]
-	if d == nil || len(t.args) != len(d.params) {
-		shapef("there is no type %s of %d arguments", t.name, len(t.args))
+// readProperty reads the checker's Prop: variables and the definitions they reach. It gives nil for a plain test.
+func readProperty(top []machine.Value) *property {
+	if top[0] == machine.Nil {
+		return nil
 	}
 
-	return d
+	p := &property{
+		defs: readDefs(top[1]),
+		depths: {},
+		inhabited: {},
+	}
+
+	for _, item := range listOf(top[0]) {
+		pair := fieldsOf(item, 2)
+		p.vars = append(p.vars, textOf(pair[0]))
+		p.types = append(p.types, readGenType(pair[1]))
+	}
+
+	return p
 }

@@ -6,6 +6,18 @@ import (
 	"proto11/fast/machine"
 )
 
+type (
+	// linkWork is a form that is still to be read, and where its node goes.
+	linkWork struct {
+		v machine.Value
+		dst **machine.Node
+	}
+
+	linker struct {
+		defs []*machine.Def
+	}
+)
+
 // The linker: the lift stage gives a program as (export . (count . definitions)) (../l3/compiler/lift.l3), and link makes the table the machine runs of it, whose entry applies the definition numbered export to the input.
 
 // The constructors of lift.l3's type Form, by tag.
@@ -23,18 +35,6 @@ const (
 	fmFall
 	fmBytes
 	fmLookup
-)
-
-type (
-	// linkWork is a form that is still to be read, and where its node goes.
-	linkWork struct {
-		v machine.Value
-		dst **machine.Node
-	}
-
-	linker struct {
-		defs []*machine.Def
-	}
 )
 
 func (l *linker) def(i int) *machine.Def {
@@ -83,11 +83,6 @@ func (l *linker) node(v machine.Value) (*machine.Node, []machine.Value) {
 			Op: machine.OpLit,
 			Lit: valuesOf(v, 1)[0],
 		}, nil
-	case fmBytes:
-		return {
-			Op: machine.OpLit,
-			Lit: machine.Bytes(textOf(valuesOf(v, 1)[0])),
-		}, nil
 	case fmArg:
 		return {
 			Op: machine.OpLocal,
@@ -98,33 +93,12 @@ func (l *linker) node(v machine.Value) (*machine.Node, []machine.Value) {
 			Op: machine.OpGlobal,
 			Def: l.def(numberOf(valuesOf(v, 1)[0])),
 		}, nil
-	case fmFall:
-		return {
-			Op: machine.OpFall,
-		}, nil
-	case fmSwitch:
-		return switchNode(valuesOf(v, 3))
-	case fmLookup:
-		return {
-			Op: machine.OpLookup,
-		}, valuesOf(v, 4)
 	case fmCall:
 		p := valuesOf(v, 2)
 
 		return {
 			Op: machine.OpCall,
 		}, append([]machine.Value{p[0]}, listOf(p[1])...)
-	case fmMake:
-		return {
-			Op: machine.OpMake,
-		}, listOf(valuesOf(v, 1)[0])
-	case fmField:
-		p := valuesOf(v, 2)
-
-		return {
-			Op: machine.OpField,
-			Index: numberOf(p[0]),
-		}, p[1:]
 	case fmIf:
 		return {
 			Op: machine.OpIf,
@@ -140,6 +114,32 @@ func (l *linker) node(v machine.Value) (*machine.Node, []machine.Value) {
 			Op: machine.OpPrim,
 			Prim: numberOf(p[0]),
 		}, listOf(p[1])
+	case fmMake:
+		return {
+			Op: machine.OpMake,
+		}, listOf(valuesOf(v, 1)[0])
+	case fmField:
+		p := valuesOf(v, 2)
+
+		return {
+			Op: machine.OpField,
+			Index: numberOf(p[0]),
+		}, p[1:]
+	case fmSwitch:
+		return switchNode(valuesOf(v, 3))
+	case fmFall:
+		return {
+			Op: machine.OpFall,
+		}, nil
+	case fmBytes:
+		return {
+			Op: machine.OpLit,
+			Lit: machine.Bytes(textOf(valuesOf(v, 1)[0])),
+		}, nil
+	case fmLookup:
+		return {
+			Op: machine.OpLookup,
+		}, valuesOf(v, 4)
 	}
 
 	shapef("a form has tag %d", tag)

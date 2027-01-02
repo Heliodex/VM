@@ -2,25 +2,6 @@ package machine
 
 import "math/big"
 
-// Magnitudes (../../SPEC.md section 8.1): groups of 7 bits, the least significant first, the top bit set on every byte but the last. Reading and writing one take time that grows with its length.
-
-// bigOf is the number of 7-bit groups.
-func bigOf(groups []byte) *big.Int {
-	// The bytes of a big.Int come with the most significant first.
-	out := make([]byte, (7*len(groups)+7)/8)
-
-	for i, g := range groups {
-		at, shift := len(out)-1-7*i/8, 7*i%8
-		out[at] |= g << shift
-
-		if shift > 1 {
-			out[at-1] |= g >> (8 - shift)
-		}
-	}
-
-	return (&big.Int{}).SetBytes(out)
-}
-
 // appendMagnitude appends the magnitude of x, whatever its sign.
 func appendMagnitude(out []byte, x *big.Int) []byte {
 	b := x.Bytes()
@@ -43,4 +24,23 @@ func appendMagnitude(out []byte, x *big.Int) []byte {
 
 		out = append(out, g|128)
 	}
+}
+
+// Magnitudes (../../SPEC.md section 8.1): groups of 7 bits, the least significant first, the top bit set on every byte but the last. Reading and writing one take time that grows with its length.
+
+// bigOf is the number of 7-bit groups.
+func bigOf(groups []byte) *big.Int {
+	// The bytes of a big.Int come with the most significant first.
+	out := make([]byte, (7*len(groups)+7)/8)
+
+	for i, g := range groups {
+		at, shift := len(out)-1-7*i/8, 7*i%8
+		out[at] |= g << shift
+
+		if shift > 1 {
+			out[at-1] |= g >> (8 - shift)
+		}
+	}
+
+	return (&big.Int{}).SetBytes(out)
 }

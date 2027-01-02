@@ -42,10 +42,27 @@ const (
 	maxShownDepth = 200
 )
 
-var sideNames = [...][2]string{
-	{"left", "right"},
-	{"left", "middle"},
-	{"middle", "right"},
+var sideNames = [3][2]string{{"left", "right"}, {"left", "middle"}, {"middle", "right"}}
+
+// clip gives a value of at most maxShown characters as it is, and of a longer one that many from start on, with … for what is left out.
+func clip(text []rune, start int) string {
+	if len(text) <= maxShown {
+		return string(text)
+	}
+
+	start = max(0, min(start, len(text)-1))
+	end := min(len(text), start+maxShown)
+	out := string(text[start:end])
+
+	if start > 0 {
+		out = "…" + out
+	}
+
+	if end < len(text) {
+		out += "…"
+	}
+
+	return out
 }
 
 // readComparisons reads the sites and definitions of the checker's Prop, and gives nil for a test with none.
@@ -81,36 +98,16 @@ func readComparisons(sites, defs machine.Value) *comparisons {
 	return c
 }
 
-// clip gives a value of at most maxShown characters as it is, and of a longer one that many from start on, with … for what is left out.
-func clip(text []rune, start int) string {
-	if len(text) <= maxShown {
-		return string(text)
-	}
-
-	start = max(0, min(start, len(text)-1))
-	end := min(len(text), start+maxShown)
-	out := string(text[start:end])
-
-	if start > 0 {
-		out = "…" + out
-	}
-
-	if end < len(text) {
-		out += "…"
-	}
-
-	return out
-}
-
 // shortened makes two values short enough to read. Where one is too long, both are shown from a little before where they first differ, and differ is that character.
 func shortened(a, b string) (out [2]string, differ int) {
 	if utf8.RuneCountInString(a) <= maxShown && utf8.RuneCountInString(b) <= maxShown {
-		return [2]string{a, b}, 0
+		return {a, b}, 0
 	}
 
 	x, y := []rune(a), []rune(b)
 
 	var same int
+
 	for same < len(x) && same < len(y) && x[same] == y[same] {
 		same++
 	}
@@ -119,7 +116,7 @@ func shortened(a, b string) (out [2]string, differ int) {
 		differ = same + 1
 	}
 
-	return [2]string{clip(x, same-shownBefore), clip(y, same-shownBefore)}, differ
+	return {clip(x, same-shownBefore), clip(y, same-shownBefore)}, differ
 }
 
 // Compared is what the i'th test compared when its outcome o is that of a comparison that was False, and else nil.

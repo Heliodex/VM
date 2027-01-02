@@ -952,11 +952,7 @@ func TestL3LibraryNames(t *testing.T) {
 			continue
 		}
 
-		_, err := compileL3(t, files(map[string]string{
-			"a.l3": "x : Int\nx = " + name + ".nothing\ntest x == 1\n",
-		}), "a.l3")
-
-		if err == nil || !strings.Contains(err.Error(), "add use "+name+",") {
+		if _, err := compileL3(t, files(map[string]string{"a.l3": "x : Int\nx = " + name + ".nothing\ntest x == 1\n"}), "a.l3"); err == nil || !strings.Contains(err.Error(), "add use "+name+",") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

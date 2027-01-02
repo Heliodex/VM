@@ -6,11 +6,6 @@ import (
 	"fmt"
 )
 
-// The binary format of programs, read, refusing what SPEC.md section 8.3 does.
-
-// maxPos is 2^53 - 1: the largest position a reader accepts.
-const maxPos = 1<<53 - 1
-
 type decoder struct {
 	s []byte
 	p int
@@ -18,6 +13,11 @@ type decoder struct {
 	// todo is where the forms that are still to be read go, the next last. Each takes a byte at least, so no count makes room for more than the bytes can hold.
 	todo []**Node
 }
+
+// The binary format of programs, read, refusing what SPEC.md section 8.3 does.
+
+// maxPos is 2^53 - 1: the largest position a reader accepts.
+const maxPos = 1<<53 - 1
 
 var errShort = errors.New("binary: the bytes end before the program is complete")
 
@@ -51,6 +51,15 @@ func (d *decoder) magnitude() ([]byte, error) {
 
 			return out, nil
 		}
+	}
+}
+
+// parts makes room for n parts of a form, to be read after what is read now.
+func (d *decoder) parts(node *Node, n int) {
+	node.Kids = make([]*Node, n)
+
+	for i := n - 1; i >= 0; i-- {
+		d.todo = append(d.todo, &node.Kids[i])
 	}
 }
 
@@ -93,7 +102,7 @@ func (d *decoder) constant() (Value, error) {
 	}
 
 	switch tag {
-	case constPos, constNeg:
+	case constNeg, constPos:
 		groups, err := d.magnitude()
 		if err != nil {
 			return nil, err
@@ -124,15 +133,6 @@ func (d *decoder) constant() (Value, error) {
 	return nil, fmt.Errorf("binary: tag %d is not a constant", tag)
 }
 
-// parts makes room for n parts of a form, to be read after what is read now.
-func (d *decoder) parts(node *Node, n int) {
-	node.Kids = make([]*Node, n)
-
-	for i := n - 1; i >= 0; i-- {
-		d.todo = append(d.todo, &node.Kids[i])
-	}
-}
-
 // node reads a form's tag and what comes before its first part, and puts its parts on what is to be read.
 func (d *decoder) node() (*Node, error) {
 	tag, err := d.byte()
@@ -160,14 +160,14 @@ func (d *decoder) node() (*Node, error) {
 		}
 	case OpCall:
 		var args int
+
 		if args, err = d.count(1); err == nil {
 			d.parts(n, args+1)
 		}
-	case OpMake:
-		var items int
-		if items, err = d.count(1); err == nil {
-			d.parts(n, items)
-		}
+	case OpIf:
+		d.parts(n, 3)
+	case OpLet:
+		d.parts(n, 2)
 	case OpPrim:
 		if n.Prim, err = d.position(); err == nil && arity(n.Prim) < 0 {
 			err = fmt.Errorf("binary: primitive %d does not exist", n.Prim)
@@ -176,19 +176,20 @@ func (d *decoder) node() (*Node, error) {
 		if err == nil {
 			d.parts(n, arity(n.Prim))
 		}
+	case OpMake:
+		var items int
+
+		if items, err = d.count(1); err == nil {
+			d.parts(n, items)
+		}
 	case OpField:
 		if n.Index, err = d.position(); err == nil {
 			d.parts(n, 1)
 		}
-	case OpIf:
-		d.parts(n, 3)
-	case OpLet:
-		d.parts(n, 2)
-	case OpLookup:
-		d.parts(n, 4)
 	case OpSwitch:
 		// A case is a label and a form.
 		var cases int
+
 		if cases, err = d.count(2); err != nil {
 			break
 		}
@@ -200,10 +201,11 @@ func (d *decoder) node() (*Node, error) {
 				return nil, err
 			}
 		}
-
 		// The subject, the cases and the default.
 		d.parts(n, cases+2)
 	case OpFall:
+	case OpLookup:
+		d.parts(n, 4)
 	default:
 		err = fmt.Errorf("binary: tag %d is not a form", tag)
 	}
@@ -237,7 +239,6 @@ func DecodeProgram(s []byte) (*Program, error) {
 		s: s,
 		p: 1,
 	}
-
 	// A definition takes at least three bytes.
 	n, err := d.count(3)
 	if err != nil {

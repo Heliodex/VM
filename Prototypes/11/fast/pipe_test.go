@@ -7,37 +7,91 @@ import (
 
 // A pipeline is typed as the call it stands for: each of the two is accepted, or refused with the same message, but for where it is.
 func TestL3PipelineTyping(t *testing.T) {
-	t.Parallel()
+	const head = "use int\nuse list\nuse option\n" + "pub(all) type T a = T a a\n" + "pub first : T Natural -> Natural\nfirst (T.T a _) = a\n" + "pub second : T Natural -> Natural\nsecond (T.T _ b) = b\n" + "pub both : Int -> Natural\nboth n = option.or_else 0 (int.natural n)\n" + "pub g : Natural -> Int -> Natural -> (Natural, Int)\ng a s b = (a + b, s)\n" + "pub sizes : [Natural] -> [Natural]\nsizes xs = list.map int.as_natural (list.map (\\x -> x + 1) xs)\n"
 
-	const head = "use int\nuse list\nuse option\n" +
-		"pub(all) type T a = T a a\n" +
-		"pub first : T Natural -> Natural\nfirst (T.T a _) = a\n" +
-		"pub second : T Natural -> Natural\nsecond (T.T _ b) = b\n" +
-		"pub both : Int -> Natural\nboth n = option.or_else 0 (int.natural n)\n" +
-		"pub g : Natural -> Int -> Natural -> (Natural, Int)\ng a s b = (a + b, s)\n" +
-		"pub sizes : [Natural] -> [Natural]\nsizes xs = list.map int.as_natural (list.map (\\x -> x + 1) xs)\n"
+	t.Parallel()
 
 	cases := []struct {
 		signature, pipeline, call string
 		refused bool
 	}{
 		// A number that only the result says the type of.
-		{"Int -> Natural", "int.natural n |> option.or_else 0", "option.or_else 0 (int.natural n)", false},
-		{"Int -> Natural", "int.natural n |> option.or_else 0", "(option.or_else 0) (int.natural n)", false},
-		{"Int -> Positive", "int.positive n |> option.or_else 1", "option.or_else 1 (int.positive n)", false},
-		{"Int -> Positive", "int.positive n |> option.or_else 0", "option.or_else 0 (int.positive n)", true},
+		{
+			signature: "Int -> Natural",
+			pipeline: "int.natural n |> option.or_else 0",
+			call: "option.or_else 0 (int.natural n)",
+			refused: false,
+		},
+		{
+			signature: "Int -> Natural",
+			pipeline: "int.natural n |> option.or_else 0",
+			call: "(option.or_else 0) (int.natural n)",
+			refused: false,
+		},
+		{
+			signature: "Int -> Positive",
+			pipeline: "int.positive n |> option.or_else 1",
+			call: "option.or_else 1 (int.positive n)",
+			refused: false,
+		},
+		{
+			signature: "Int -> Positive",
+			pipeline: "int.positive n |> option.or_else 0",
+			call: "option.or_else 0 (int.positive n)",
+			refused: true,
+		},
 		// Nothing says it, so it is an Int, both ways.
-		{"Int -> Int", "let x = int.natural n |> option.or_else 0\n\tint.value x", "let x = option.or_else 0 (int.natural n)\n\tint.value x", true},
+		{
+			signature: "Int -> Int",
+			pipeline: "let x = int.natural n |> option.or_else 0\n\tint.value x",
+			call: "let x = option.or_else 0 (int.natural n)\n\tint.value x",
+			refused: true,
+		},
 		// A constructor's values.
-		{"Natural -> T Natural", "n |> T.T 0", "T.T 0 n", false},
-		{"Natural -> T Natural", "n |> (n |> T.T)", "T.T n n", false},
-		{"Natural -> T Natural", "n |> T.T 0 n", "T.T 0 n n", true},
+		{
+			signature: "Natural -> T Natural",
+			pipeline: "n |> T.T 0",
+			call: "T.T 0 n",
+			refused: false,
+		},
+		{
+			signature: "Natural -> T Natural",
+			pipeline: "n |> (n |> T.T)",
+			call: "T.T n n",
+			refused: false,
+		},
+		{
+			signature: "Natural -> T Natural",
+			pipeline: "n |> T.T 0 n",
+			call: "T.T 0 n n",
+			refused: true,
+		},
 		// State marks.
-		{"Natural -> (Natural, Int)", "let s = 1\n\tlet v = n |> g 0 @s\n\t(v, s)", "let s = 1\n\tlet v = g 0 @s n\n\t(v, s)", false},
+		{
+			signature: "Natural -> (Natural, Int)",
+			pipeline: "let s = 1\n\tlet v = n |> g 0 @s\n\t(v, s)",
+			call: "let s = 1\n\tlet v = g 0 @s n\n\t(v, s)",
+			refused: false,
+		},
 		// Lambdas, whose parameters the other arguments type, and more than two steps.
-		{"[Natural] -> [Positive]", "xs |> list.map (\\x -> x + 1)", "list.map (\\x -> x + 1) xs", false},
-		{"[Natural] -> Natural", "xs |> list.fold (\\a x -> a + x) 0", "list.fold (\\a x -> a + x) 0 xs", false},
-		{"Int -> Natural", "n |> int.natural |> option.or_else 0", "option.or_else 0 (int.natural n)", false},
+		{
+			signature: "[Natural] -> [Positive]",
+			pipeline: `xs |> list.map (\x -> x + 1)`,
+			call: `list.map (\x -> x + 1) xs`,
+			refused: false,
+		},
+		{
+			signature: "[Natural] -> Natural",
+			pipeline: `xs |> list.fold (\a x -> a + x) 0`,
+			call: `list.fold (\a x -> a + x) 0 xs`,
+			refused: false,
+		},
+		{
+			signature: "Int -> Natural",
+			pipeline: "n |> int.natural |> option.or_else 0",
+			call: "option.or_else 0 (int.natural n)",
+			refused: false,
+		},
 	}
 	place := regexp.MustCompile(`line \d+, column \d+: `)
 
@@ -46,6 +100,7 @@ func TestL3PipelineTyping(t *testing.T) {
 
 		for i, body := range []string{c.pipeline, c.call} {
 			param := "n"
+
 			if c.signature[0] == '[' {
 				param = "xs"
 			}
@@ -57,7 +112,7 @@ func TestL3PipelineTyping(t *testing.T) {
 			}
 		}
 
-		if said[0] != said[1] || (said[0] != "") != c.refused {
+		if said[0] != said[1] || said[0] != "" != c.refused {
 			t.Errorf("%s: %q says %q, %q says %q, refused: %v", c.signature, c.pipeline, said[0], c.call, said[1], c.refused)
 		}
 	}

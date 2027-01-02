@@ -6,6 +6,33 @@ import (
 	"testing"
 )
 
+// switchOn is a switch of a subject on cases, given in any order, with a default.
+func switchOn(subject *Node, labels []int, bodies []*Node, other *Node) *Node {
+	order := make([]int, len(labels))
+
+	for i := range order {
+		order[i] = i
+	}
+
+	slices.SortFunc(order, func(a, b int) int {
+		return labels[a] - labels[b]
+	})
+
+	n := &Node{
+		Op: OpSwitch,
+		Kids: {subject},
+	}
+
+	for _, i := range order {
+		n.Labels = append(n.Labels, labels[i])
+		n.Kids = append(n.Kids, bodies[i])
+	}
+
+	n.Kids = append(n.Kids, other)
+
+	return n
+}
+
 // The example of SPEC.md section 6, a fall through two switches, and what is no program.
 func TestSwitch(t *testing.T) {
 	t.Parallel()
@@ -112,31 +139,4 @@ func TestSwitch(t *testing.T) {
 			t.Error(want, err)
 		}
 	}
-}
-
-// switchOn is a switch of a subject on cases, given in any order, with a default.
-func switchOn(subject *Node, labels []int, bodies []*Node, other *Node) *Node {
-	order := make([]int, len(labels))
-
-	for i := range order {
-		order[i] = i
-	}
-
-	slices.SortFunc(order, func(a, b int) int {
-		return labels[a] - labels[b]
-	})
-
-	n := &Node{
-		Op: OpSwitch,
-		Kids: {subject},
-	}
-
-	for _, i := range order {
-		n.Labels = append(n.Labels, labels[i])
-		n.Kids = append(n.Kids, bodies[i])
-	}
-
-	n.Kids = append(n.Kids, other)
-
-	return n
 }

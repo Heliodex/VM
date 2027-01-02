@@ -1,8 +1,8 @@
 package machine
 
 import (
-	"strings"
 	"math/big"
+	"strings"
 	"testing"
 )
 
@@ -10,7 +10,6 @@ func TestBytesKeyed(t *testing.T) {
 	t.Parallel()
 
 	v := BlockOf(Bytes(""), Bytes("\x00é"), Bytes(strings.Repeat("x", 300)))
-
 	if same, _ := equal(v, v); !same || !isKey(v) {
 		t.Errorf("%v is no key", v)
 	}
@@ -20,6 +19,15 @@ func TestBytesKeyed(t *testing.T) {
 	if got, ok := m.Get(Bytes("b")); !ok || got != Small(2) {
 		t.Errorf("get: %v %v", got, ok)
 	}
+}
+
+// prim applies primitive n to as many values as its arity.
+func prim(n int, vals []Value) (Value, string) {
+	var all [maxArity]Value
+
+	copy(all[:], vals)
+
+	return primitives[n].apply(all[0], all[1], all[2])
 }
 
 // The primitives on bytes (../SPEC.md section 5), and bytes as keys, in equality and in the binary format.
@@ -259,13 +267,4 @@ func TestBytesPrimitives(t *testing.T) {
 			t.Errorf("%s: %v %q", c.name, got, msg)
 		}
 	}
-}
-
-// prim applies primitive n to as many values as its arity.
-func prim(n int, vals []Value) (Value, string) {
-	var all [maxArity]Value
-
-	copy(all[:], vals)
-
-	return primitives[n].apply(all[0], all[1], all[2])
 }

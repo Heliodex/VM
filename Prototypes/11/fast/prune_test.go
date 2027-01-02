@@ -39,9 +39,8 @@ func TestLibraryPruned(t *testing.T) {
 	using := func(use, body string) int {
 		return defs("use io\n" + use + "pub main : Str -> io.Step\nmain _ = io.filter (\\s -> " + body + ")\n")
 	}
-	lines := using("use str\n", "str.join \"\" (str.lines s)")
+	lines := using("use str\n", `str.join "" (str.lines s)`)
 	one := using("use list\nuse str\n", "str.show_int (list.length [s])")
-
 	// str has some forty definitions, and list more than thirty.
 	if lines-without > 30 || one-without > 20 {
 		t.Errorf("%d and %d definitions more than the %d of a program with no library", lines-without, one-without, without)
@@ -63,8 +62,7 @@ func TestLibraryPruned(t *testing.T) {
 		}
 
 		if c.HasMain {
-			o, text, _, err := c.onText("a,b", nil)
-			if err != nil || !strings.EqualFold(text, "ba") {
+			if o, text, _, err := c.onText("a,b", nil); err != nil || !strings.EqualFold(text, "ba") {
 				t.Error(err, o.Status, o.Message)
 			}
 		}

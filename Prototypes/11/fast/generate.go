@@ -81,20 +81,6 @@ func (g *generator) length() int {
 	return 1 + g.rng.IntN(min(g.budget, 8))
 }
 
-// signed is a value of a sign type made of an integer: its size, or the integer itself where only 0 is not wanted.
-func signed(v machine.Value, name string) machine.Value {
-	if name != "NonZero" && signOf(v) < 0 {
-		n := bigOf(v)
-		v = machine.Integer(n.Neg(n))
-	}
-
-	if name != "Natural" && signOf(v) == 0 {
-		return machine.Small(1)
-	}
-
-	return v
-}
-
 // simplest is the simplest value of a type, which has one.
 func (p *property) simplest(t *genType) machine.Value {
 	switch t.name {
@@ -133,6 +119,20 @@ func (p *property) simplest(t *genType) machine.Value {
 	}
 
 	panic("fast: a type with no value")
+}
+
+// signed is a value of a sign type made of an integer: its size, or the integer itself where only 0 is not wanted.
+func signed(v machine.Value, name string) machine.Value {
+	if name != "NonZero" && signOf(v) < 0 {
+		n := bigOf(v)
+		v = machine.Integer(n.Neg(n))
+	}
+
+	if name != "Natural" && signOf(v) == 0 {
+		return machine.Small(1)
+	}
+
+	return v
 }
 
 // value makes a value of t no deeper than depth, which t must have one within, and counts its parts.

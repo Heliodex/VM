@@ -95,7 +95,6 @@ func measure(t *testing.T, name string, f func() error) {
 	took := time.Since(start) / runs
 
 	runtime.ReadMemStats(&after)
-
 	t.Logf("%-12s %.2f s, %.2f million allocations, %.0f MB, %d collections", name, took.Seconds(), float64(after.Mallocs-before.Mallocs)/runs/1e6, float64(after.TotalAlloc-before.TotalAlloc)/runs/1e6, (after.NumGC-before.NumGC)/runs)
 }
 

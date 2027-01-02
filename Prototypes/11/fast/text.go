@@ -8,22 +8,6 @@ import (
 	"proto11/fast/machine"
 )
 
-// The tools' side of Str: L3 keeps one as bytes that are valid UTF-8 (../l3/SPEC.md), which the machine does not know, so text is checked here on its way in.
-
-// strOf is UTF-8 text as a Str. A byte that does not belong to a valid character is an error, with its offset; so is a surrogate, which UTF-8 does not allow.
-func strOf(s string) (machine.Value, error) {
-	for i := 0; i < len(s); {
-		r, size := utf8.DecodeRuneInString(s[i:])
-		if r == utf8.RuneError && size == 1 {
-			return nil, fmt.Errorf("the source is not UTF-8: the byte at offset %d is not part of a character", i)
-		}
-
-		i += size
-	}
-
-	return machine.Bytes(s), nil
-}
-
 // quoted gives valid UTF-8 as quoted text, an L3 literal that reads back as it: ", \\, newline, tab, carriage return and NUL are escaped, and every other character is written as it is.
 func quoted(s string) string {
 	var b strings.Builder
@@ -51,4 +35,20 @@ func quoted(s string) string {
 	b.WriteByte('"')
 
 	return b.String()
+}
+
+// The tools' side of Str: L3 keeps one as bytes that are valid UTF-8 (../l3/SPEC.md), which the machine does not know, so text is checked here on its way in.
+
+// strOf is UTF-8 text as a Str. A byte that does not belong to a valid character is an error, with its offset; so is a surrogate, which UTF-8 does not allow.
+func strOf(s string) (machine.Value, error) {
+	for i := 0; i < len(s); {
+		r, size := utf8.DecodeRuneInString(s[i:])
+		if r == utf8.RuneError && size == 1 {
+			return nil, fmt.Errorf("the source is not UTF-8: the byte at offset %d is not part of a character", i)
+		}
+
+		i += size
+	}
+
+	return machine.Bytes(s), nil
 }

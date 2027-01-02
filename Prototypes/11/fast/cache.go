@@ -100,12 +100,6 @@ func (c *Cache) getValue(key string) (machine.Value, bool) {
 	return v, err == nil
 }
 
-func (c *Cache) putValue(key string, v machine.Value) {
-	if b, err := encodeValue(v); err == nil {
-		c.put(key, b)
-	}
-}
-
 // put stores an entry. It is written elsewhere and renamed, so that no reader sees part of one. A cache that cannot be written only costs time, so errors are dropped.
 func (c *Cache) put(key string, b []byte) {
 	if os.MkdirAll(c.Dir, 0o700) != nil {
@@ -121,5 +115,11 @@ func (c *Cache) put(key string, b []byte) {
 
 	if closeErr := f.Close(); err != nil || closeErr != nil || os.Rename(f.Name(), filepath.Join(c.Dir, key)) != nil {
 		os.Remove(f.Name())
+	}
+}
+
+func (c *Cache) putValue(key string, v machine.Value) {
+	if b, err := encodeValue(v); err == nil {
+		c.put(key, b)
 	}
 }

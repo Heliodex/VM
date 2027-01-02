@@ -8,23 +8,29 @@ import (
 	"proto11/fast/machine"
 )
 
+// No bytes crash the reader of the cache's values. Go test -fuzz FuzzValue tries more.
+func FuzzValue(f *testing.F) {
+	b, err := encodeValue(machine.BlockOf(machine.Small(1), machine.Bytes("a"), machine.ListOf(machine.Nil)))
+	if err != nil {
+		f.Fatal(err)
+	}
+
+	f.Add(b)
+	f.Fuzz(func(t *testing.T, b []byte) {
+		if v, err := decodeValue(b); err == nil {
+			if _, err := encodeValue(v); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+}
+
 // Each kind of value the cache keeps is read back as it was, and nothing else is read.
 func TestValueFormat(t *testing.T) {
 	t.Parallel()
 
 	large := (&big.Int{}).Lsh(big.NewInt(1), 100)
-	v := machine.BlockOf(
-		machine.Small(0),
-		machine.Small(-3),
-		machine.Small(1<<62),
-		machine.Integer(large),
-		machine.Integer((&big.Int{}).Neg(large)),
-		machine.Nil,
-		machine.Bytes(""),
-		machine.Bytes("\x00é"+strings.Repeat("x", 300)),
-		machine.BlockOf(machine.Small(1)),
-		machine.BlockOf(machine.Small(1), machine.Nil),
-	)
+	v := machine.BlockOf(machine.Small(0), machine.Small(-3), machine.Small(1<<62), machine.Integer(large), machine.Integer((&big.Int{}).Neg(large)), machine.Nil, machine.Bytes(""), machine.Bytes("\x00é"+strings.Repeat("x", 300)), machine.BlockOf(machine.Small(1)), machine.BlockOf(machine.Small(1), machine.Nil))
 
 	b, err := encodeValue(v)
 	if err != nil {
@@ -50,10 +56,10 @@ func TestValueFormat(t *testing.T) {
 	}
 
 	for name, b := range map[string][]byte{
-		"no tag of a value": {99},
-		"bytes after": {tagSmall, 0, 0},
 		"a huge count": {tagBlock, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x01},
+		"bytes after": {tagSmall, 0, 0},
 		"claims": claims,
+		"no tag of a value": {99},
 	} {
 		if _, err := decodeValue(b); err == nil {
 			t.Errorf("%s is read", name)
@@ -65,21 +71,4 @@ func TestValueFormat(t *testing.T) {
 			t.Errorf("%T is written", v)
 		}
 	}
-}
-
-// No bytes crash the reader of the cache's values. Go test -fuzz FuzzValue tries more.
-func FuzzValue(f *testing.F) {
-	b, err := encodeValue(machine.BlockOf(machine.Small(1), machine.Bytes("a"), machine.ListOf(machine.Nil)))
-	if err != nil {
-		f.Fatal(err)
-	}
-
-	f.Add(b)
-	f.Fuzz(func(t *testing.T, b []byte) {
-		if v, err := decodeValue(b); err == nil {
-			if _, err := encodeValue(v); err != nil {
-				t.Fatal(err)
-			}
-		}
-	})
 }

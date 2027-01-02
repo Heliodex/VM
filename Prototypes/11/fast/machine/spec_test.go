@@ -50,7 +50,7 @@ func TestSpecExamples(t *testing.T) {
 			t.Fatal(c.name, err)
 		}
 
-		if o := Run(p, Limits{}, c.in); o.Status != "value" || o.Value != c.want {
+		if o := Run(p, {}, c.in); o.Status != "value" || o.Value != c.want {
 			t.Errorf("%s: %s %v %s", c.name, o.Status, o.Value, o.Message)
 		}
 

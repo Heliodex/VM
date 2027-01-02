@@ -5,9 +5,29 @@
 // A block of none is Nil, a block of two is a *Pair, so that lists take no more memory than they need, and any other is a *Block. A program cannot tell. BlockOf makes each, and Items reads each.
 package machine
 
+import "slices"
 import "math/big"
 
 type (
+	// A block of few items is one allocation, the items beside it. The sizes are those of the commonest: a tag and no more than three fields.
+	block1 struct {
+		Block
+
+		a [1]Value
+	}
+
+	block3 struct {
+		Block
+
+		a [3]Value
+	}
+
+	block4 struct {
+		Block
+
+		a [4]Value
+	}
+
 	// Value is one of: Small, *big.Int, Bytes, NilT, *Pair, *Block, *Fn or *Map.
 	Value any
 
@@ -47,6 +67,46 @@ const (
 // Nil is the block of none, the empty list.
 var Nil Value = NilT{}
 
+// Items are the items of a block, and false for a value that is no block. They are the block's own, and are not to be changed.
+func Items(v Value) ([]Value, bool) {
+	switch x := v.(type) {
+	case *Block:
+		return x.Items, true
+	case *Pair:
+		return x[:], true
+	case NilT:
+		return nil, true
+	}
+
+	return nil, false
+}
+
+// ListItems are the items of a list, and false for a value that is no list.
+func ListItems(v Value) (items []Value, ok bool) {
+	for v != Nil {
+		p, ok := v.(*Pair)
+		if !ok {
+			return nil, false
+		}
+
+		items = append(items, p[0])
+		v = p[1]
+	}
+
+	return items, true
+}
+
+// ListOf is the list of the items: [] or [head, tail].
+func ListOf(items ...Value) Value {
+	v := Nil
+
+	for _, item := range slices.Backward(items) {
+		v = &Pair{item, v}
+	}
+
+	return v
+}
+
 func kindOf(v Value) int {
 	switch v.(type) {
 	case *Block, *Pair, NilT:
@@ -63,41 +123,6 @@ func kindOf(v Value) int {
 
 	panic("machine: a value of no kind")
 }
-
-// Items are the items of a block, and false for a value that is no block. They are the block's own, and are not to be changed.
-func Items(v Value) ([]Value, bool) {
-	switch x := v.(type) {
-	case *Block:
-		return x.Items, true
-	case *Pair:
-		return x[:], true
-	case NilT:
-		return nil, true
-	}
-
-	return nil, false
-}
-
-// A block of few items is one allocation, the items beside it. The sizes are those of the commonest: a tag and no more than three fields.
-type (
-	block1 struct {
-		Block
-
-		a [1]Value
-	}
-
-	block3 struct {
-		Block
-
-		a [3]Value
-	}
-
-	block4 struct {
-		Block
-
-		a [4]Value
-	}
-)
 
 // newBlock is a block of n items, for the caller to write.
 func newBlock(n int) *Block {
@@ -138,30 +163,4 @@ func BlockOf(items ...Value) Value {
 	copy(b.Items, items)
 
 	return b
-}
-
-// ListOf is the list of the items: [] or [head, tail].
-func ListOf(items ...Value) Value {
-	v := Nil
-
-	for i := len(items) - 1; i >= 0; i-- {
-		v = &Pair{items[i], v}
-	}
-
-	return v
-}
-
-// ListItems are the items of a list, and false for a value that is no list.
-func ListItems(v Value) (items []Value, ok bool) {
-	for v != Nil {
-		p, ok := v.(*Pair)
-		if !ok {
-			return nil, false
-		}
-
-		items = append(items, p[0])
-		v = p[1]
-	}
-
-	return items, true
 }

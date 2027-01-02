@@ -16,14 +16,6 @@ import (
 	"time"
 )
 
-// The benchmarks of the machine: the programs of ../l3/bench/, the word counter, the JSON printer and the compiler compiling itself.
-//
-//	P11_BENCH=. go test -count=1 -run 'Perf$' -v          # all of them; the value is a regular expression of names
-//
-// Each is run in a process of its own, so that its peak memory is its own: the program is compiled there from a cache that is filled first, then run once uncounted and P11_BENCH_RUNS times (5). Time is the median and the least of those, allocations are the mean, and the peak is the most memory the process had, which GOGC moves.
-
-const l3Bench = "../l3/bench"
-
 type perfCase struct {
 	name string
 	// dir and file are the program, and input and want its standard input and output. The compiler compiling itself has none.
@@ -31,6 +23,13 @@ type perfCase struct {
 	input func() []byte
 	want string
 }
+
+// The benchmarks of the machine: the programs of ../l3/bench/, the word counter, the JSON printer and the compiler compiling itself.
+//
+//	P11_BENCH=. go test -count=1 -run 'Perf$' -v          # all of them; the value is a regular expression of names
+//
+// Each is run in a process of its own, so that its peak memory is its own: the program is compiled there from a cache that is filled first, then run once uncounted and P11_BENCH_RUNS times (5). Time is the median and the least of those, allocations are the mean, and the peak is the most memory the process had, which GOGC moves.
+const l3Bench = "../l3/bench"
 
 var perfCases = []perfCase{
 	{
@@ -92,7 +91,7 @@ func (p perfCase) prepare(cache string) (func() error, error) {
 		return nil, err
 	}
 
-	c, err := CompileCached(&Cache{
+	c, err := CompileCached({
 		Dir: cache,
 	}, id, FileLoader(p.dir), p.file)
 	if err != nil {
@@ -100,7 +99,6 @@ func (p perfCase) prepare(cache string) (func() error, error) {
 	}
 
 	var input []byte
-
 	if p.input != nil {
 		input = p.input()
 	}
@@ -108,9 +106,7 @@ func (p perfCase) prepare(cache string) (func() error, error) {
 	return func() error {
 		var out bytes.Buffer
 
-		a, err := c.Act(nil, bytes.NewReader(input), &out, nil)
-
-		switch {
+		switch a, err := c.Act(nil, bytes.NewReader(input), &out, nil); {
 		case err != nil:
 			return err
 		case a.Outcome.Status != "value" || a.Failed:
@@ -124,8 +120,8 @@ func (p perfCase) prepare(cache string) (func() error, error) {
 }
 
 // child runs a case and prints what it measured.
-func (p perfCase) child(t *testing.T, runs int) {
-	run, err := p.prepare(os.Getenv("P11_BENCH_CACHE"))
+func (c perfCase) child(t *testing.T, runs int) {
+	run, err := c.prepare(os.Getenv("P11_BENCH_CACHE"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,9 +191,10 @@ func TestPerf(t *testing.T) {
 		}
 
 		cmd := exec.Command(os.Args[0], "-test.run=^TestPerf$")
-		cmd.Env = append(os.Environ(), "P11_BENCH_CASE="+p.name, "P11_BENCH_CACHE="+cache)
-		out, err := cmd.CombinedOutput()
 
+		cmd.Env = append(os.Environ(), "P11_BENCH_CASE="+p.name, "P11_BENCH_CACHE="+cache)
+
+		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatal(p.name, ": ", err, "\n", string(out))
 		}
@@ -215,6 +212,6 @@ func TestPerf(t *testing.T) {
 
 		peak := cmd.ProcessState.SysUsage().(*syscall.Rusage).Maxrss
 
-		t.Logf("%-10s %9.3f %9.3f %10.2f %9.0f %6d %9.0f", p.name, float64(median)/1e9, float64(least)/1e9, float64(allocs)/1e6, float64(allocated)/1e6, collections, float64(peak)/1024)
+		t.Logf("%-10s %9.3f %9.3f %10.2f %9.0f %6d %9.0f", p.name, float64(median)/1e9, float64(least)/1e9, float64(allocs)/1e6, float64(allocated)/1e6, collections, float64(peak)/1_024)
 	}
 }

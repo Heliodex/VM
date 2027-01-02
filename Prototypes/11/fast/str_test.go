@@ -11,27 +11,6 @@ import (
 	"unicode/utf8"
 )
 
-// runOnText is what a program writes on a text, within a minute. The source defines out : Str -> Str (filtering).
-func runOnText(t *testing.T, source, input string) string {
-	t.Helper()
-
-	c, err := compileL3(t, files(map[string]string{"a.l3": filtering(source)}), "a.l3")
-	if err != nil {
-		t.Fatalf("%v\n%s", err, source)
-	}
-
-	late, stop := startClock(time.Minute)
-
-	defer stop()
-
-	o, text, failed, err := c.onText(input, late)
-	if err != nil || o.Status != "value" || failed {
-		t.Fatal(err, o.Status, o.Message, failed)
-	}
-
-	return text
-}
-
 // str.chars and str.of undo each other at every length about the runs that of encodes in, and of refuses a number that is no code point wherever it is.
 func TestStrCharsAndOf(t *testing.T) {
 	t.Parallel()
@@ -47,44 +26,6 @@ func TestStrCharsAndOf(t *testing.T) {
 	c, err := compileL3(t, files(map[string]string{"a.l3": source.String()}), "a.l3")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, source.String())
-	}
-
-	for i, test := range c.Tests {
-		if o, _, _ := c.RunTest(i); !Passed(o) {
-			t.Errorf("line %d: %s %s", test.Line, o.Status, o.Message)
-		}
-	}
-}
-
-// < on Strs orders by code points, as map keys are ordered, so map.entries gives keys in the order < says. The strings include a prefix, the empty one, and code points that UTF-16 would order differently.
-func TestStrOrderAgreesWithKeys(t *testing.T) {
-	t.Parallel()
-
-	words := []string{"b", "a", "ab", "", "aa", "B", "é", "～", "😀"}
-	// Go compares UTF-8 by bytes, which is the order of the code points.
-	sorted := slices.Sorted(slices.Values(words))
-	quote := func(items []string) string {
-		return `["` + strings.Join(items, `", "`) + `"]`
-	}
-	source := "use list\nuse map\n\nwords : [Str]\nwords = " + quote(words) + "\n\ntest list.map (\\(k, _) -> k) (map.entries (list.fold (\\m w -> map.put m w 0) map.empty words)) == " + quote(sorted) + "\n"
-
-	for _, a := range words {
-		less := make([]string, len(words))
-
-		for i, b := range words {
-			less[i] = "False"
-
-			if a < b {
-				less[i] = "True"
-			}
-		}
-
-		source += fmt.Sprintf("test list.map (\\b -> \"%s\" < b) words == [%s]\n", a, strings.Join(less, ", "))
-	}
-
-	c, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
-	if err != nil {
-		t.Fatalf("%v\n%s", err, source)
 	}
 
 	for i, test := range c.Tests {
@@ -144,9 +85,46 @@ func TestStrCoding(t *testing.T) {
 		t.Fatal(err, o.Status, o.Message)
 	}
 
-	want := fmt.Sprintf("%d %s %s%s%s", len(codes), strings.Join(codes, ","), text, text, text)
-	if got != want {
+	if want := fmt.Sprintf("%d %s %s%s%s", len(codes), strings.Join(codes, ","), text, text, text); got != want {
 		t.Errorf("%q, not %q", got, want)
+	}
+}
+
+// < on Strs orders by code points, as map keys are ordered, so map.entries gives keys in the order < says. The strings include a prefix, the empty one, and code points that UTF-16 would order differently.
+func TestStrOrderAgreesWithKeys(t *testing.T) {
+	t.Parallel()
+
+	words := []string{"b", "a", "ab", "", "aa", "B", "é", "～", "😀"}
+	// Go compares UTF-8 by bytes, which is the order of the code points.
+	sorted := slices.Sorted(slices.Values(words))
+	quote := func(items []string) string {
+		return `["` + strings.Join(items, `", "`) + `"]`
+	}
+	source := "use list\nuse map\n\nwords : [Str]\nwords = " + quote(words) + "\n\ntest list.map (\\(k, _) -> k) (map.entries (list.fold (\\m w -> map.put m w 0) map.empty words)) == " + quote(sorted) + "\n"
+
+	for _, a := range words {
+		less := make([]string, len(words))
+
+		for i, b := range words {
+			less[i] = "False"
+
+			if a < b {
+				less[i] = "True"
+			}
+		}
+
+		source += fmt.Sprintf("test list.map (\\b -> \"%s\" < b) words == [%s]\n", a, strings.Join(less, ", "))
+	}
+
+	c, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, source)
+	}
+
+	for i, test := range c.Tests {
+		if o, _, _ := c.RunTest(i); !Passed(o) {
+			t.Errorf("line %d: %s %s", test.Line, o.Status, o.Message)
+		}
 	}
 }
 
@@ -171,15 +149,108 @@ func every(letters []string, length int) []string {
 	return out
 }
 
+// runOnText is what a program writes on a text, within a minute. The source defines out : Str -> Str (filtering).
+func runOnText(t *testing.T, source, input string) string {
+	t.Helper()
+
+	c, err := compileL3(t, files(map[string]string{"a.l3": filtering(source)}), "a.l3")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, source)
+	}
+
+	late, stop := startClock(time.Minute)
+
+	defer stop()
+
+	o, text, failed, err := c.onText(input, late)
+	if err != nil || o.Status != "value" || failed {
+		t.Fatal(err, o.Status, o.Message, failed)
+	}
+
+	return text
+}
+
+// str.lines splits at newlines, one at the end not starting another line.
+func TestStrLines(t *testing.T) {
+	t.Parallel()
+
+	var calls, want []string
+
+	// Each text is written as a literal, with its newlines escaped.
+	for _, text := range every({"a", "é", "\n"}, 5) {
+		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+
+		if text == "" {
+			lines = nil
+		}
+
+		want = append(want, fmt.Sprintf("%d:%s", len(lines), strings.Join(lines, "|")))
+		calls = append(calls, `one (str.lines "`+strings.ReplaceAll(text, "\n", `\n`)+`")`)
+	}
+
+	if got := runOnText(t, "use list\nuse str\none : [Str] -> Str\none found = `{str.show_int (list.length found)}:{str.join \"|\" found}`\nout : Str -> Str\nout _ = str.join \"/\" ["+strings.Join(calls, ", ")+"]\n", ""); got != strings.Join(want, "/") {
+		t.Errorf("%q, not %q", got, strings.Join(want, "/"))
+	}
+}
+
+// The functions of str that search or walk take time in proportion to what they are given: on long inputs made to be bad for a search that starts again at each place, or a walk that copies, each is done in far less than the minute a quadratic one would take.
+func TestStrLong(t *testing.T) {
+	const size = 200_000
+
+	t.Parallel()
+
+	a := strings.Repeat("a", size)
+	mark := strings.Repeat("a", size/4)
+
+	for name, c := range map[string]struct {
+		body, input, want string
+	}{
+		"find a mark that fails at its end": {
+			body: `str.find (s .. "b") (s .. s .. s .. s) is None`,
+			input: mark,
+		},
+		"find a mark that fails at its start": {
+			body: `str.find ("b" .. s) (s .. s .. s .. s) is None`,
+			input: mark,
+		},
+		"find a mark that repeats": {
+			body: `str.find (s .. "b" .. s) (s .. s .. s .. "b" .. s) is Some _`,
+			input: mark,
+		},
+		"span": {
+			body: `str.span (\c -> c == 'a') s == (s, "")`,
+			input: a,
+		},
+		"span_end": {
+			body: `str.span_end (\c -> c == 'a') s == ("", s)`,
+			input: a,
+		},
+		"split into many": {
+			body: `list.length (str.split "a" s) > 1`,
+			input: a,
+		},
+		"strip_prefix": {
+			body: `str.strip_prefix s (s .. "b") == Some "b"`,
+			input: a,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := runOnText(t, "use list\nuse str\nout : Str -> Str\nout s =\n\tlet all = list.length (str.lines s)\n\tif all == 1 and "+c.body+" then \"yes\" else \"no\"\n", c.input); got != "yes" {
+				t.Error(got)
+			}
+		})
+	}
+}
+
 // str.find, str.split and str.strip_prefix give what Go's strings does: for every short mark and text of two letters, where marks repeat themselves in every way, and for longer ones made at random from letters of several widths.
 func TestStrMarks(t *testing.T) {
 	t.Parallel()
 
 	var pairs [][2]string
 
-	for _, mark := range every([]string{"a", "b"}, 5) {
-		for _, text := range every([]string{"a", "b"}, 8) {
-			pairs = append(pairs, [2]string{mark, text})
+	for _, mark := range every({"a", "b"}, 5) {
+		for _, text := range every({"a", "b"}, 8) {
+			pairs = append(pairs, {mark, text})
 		}
 	}
 
@@ -199,7 +270,7 @@ func TestStrMarks(t *testing.T) {
 		letters := []string{"a", "b", "é", "è", "€", "😀"}[:2+r.IntN(5)]
 		mark := strings.Repeat(made(letters, 1+r.IntN(4)), 1+r.IntN(5)) + made(letters, r.IntN(3))
 		text := made(letters, r.IntN(20)) + strings.Repeat(mark[:r.IntN(len(mark)+1)], r.IntN(4)) + mark + made(letters, r.IntN(30))
-		pairs = append(pairs, [2]string{mark, strings.ToValidUTF8(text, "a")})
+		pairs = append(pairs, {mark, strings.ToValidUTF8(text, "a")})
 	}
 
 	var input, want []string
@@ -245,8 +316,8 @@ one line =
 out : Str -> Str
 out input = str.join "\n" (list.map one (str.split "\n" input))
 `, strings.Join(input, "\n"))
-
 	lines := strings.Split(got, "\n")
+
 	if len(lines) != len(want) {
 		t.Fatalf("%d lines, not %d", len(lines), len(want))
 	}
@@ -264,16 +335,22 @@ func TestStrSpan(t *testing.T) {
 
 	var input, want []string
 
-	for _, text := range every([]string{" ", "a", "é", "€", "😀"}, 5) {
+	for _, text := range every({" ", "a", "é", "€", "😀"}, 5) {
 		for _, c := range []rune{' ', 'é', '€', '😀'} {
-			other := func(r rune) bool { return r != c }
-			first := strings.IndexFunc(text, func(r rune) bool { return r != c })
+			other := func(r rune) bool {
+				return r != c
+			}
+			first := strings.IndexFunc(text, func(r rune) bool {
+				return r != c
+			})
 
 			if first < 0 {
 				first = len(text)
 			}
 
-			last := strings.LastIndexFunc(text, func(r rune) bool { return r != c })
+			last := strings.LastIndexFunc(text, func(r rune) bool {
+				return r != c
+			})
 			if last >= 0 {
 				_, width := utf8.DecodeRuneInString(text[last:])
 				last += width
@@ -282,13 +359,15 @@ func TestStrSpan(t *testing.T) {
 			}
 
 			// And the other way about, with what passes all but c.
-			head := strings.IndexFunc(text, func(r rune) bool { return !other(r) })
+			head := strings.IndexFunc(text, func(r rune) bool {
+				return !other(r)
+			})
 			if head < 0 {
 				head = len(text)
 			}
 
 			input = append(input, string(c)+","+text)
-			want = append(want, strings.Join([]string{text[:first], text[first:], text[:last], text[last:], text[:head], text[head:]}, "|"))
+			want = append(want, strings.Join({text[:first], text[first:], text[:last], text[last:], text[:head], text[head:]}, "|"))
 		}
 	}
 
@@ -308,8 +387,8 @@ one line =
 out : Str -> Str
 out input = str.join "\n" (list.map one (str.split "\n" input))
 `, strings.Join(input, "\n"))
-
 	lines := strings.Split(got, "\n")
+
 	if len(lines) != len(want) {
 		t.Fatalf("%d lines, not %d", len(lines), len(want))
 	}
@@ -318,79 +397,5 @@ out input = str.join "\n" (list.map one (str.split "\n" input))
 		if line != want[i] {
 			t.Fatalf("%q: %q, not %q", input[i], line, want[i])
 		}
-	}
-}
-
-// The functions of str that search or walk take time in proportion to what they are given: on long inputs made to be bad for a search that starts again at each place, or a walk that copies, each is done in far less than the minute a quadratic one would take.
-func TestStrLong(t *testing.T) {
-	t.Parallel()
-
-	const size = 200_000
-
-	a := strings.Repeat("a", size)
-	mark := strings.Repeat("a", size/4)
-
-	for name, c := range map[string]struct {
-		body, input, want string
-	}{
-		"find a mark that fails at its end": {
-			body: `str.find (s .. "b") (s .. s .. s .. s) is None`,
-			input: mark,
-		},
-		"find a mark that fails at its start": {
-			body: `str.find ("b" .. s) (s .. s .. s .. s) is None`,
-			input: mark,
-		},
-		"find a mark that repeats": {
-			body: `str.find (s .. "b" .. s) (s .. s .. s .. "b" .. s) is Some _`,
-			input: mark,
-		},
-		"split into many": {
-			body: `list.length (str.split "a" s) > 1`,
-			input: a,
-		},
-		"strip_prefix": {
-			body: `str.strip_prefix s (s .. "b") == Some "b"`,
-			input: a,
-		},
-		"span": {
-			body: `str.span (\c -> c == 'a') s == (s, "")`,
-			input: a,
-		},
-		"span_end": {
-			body: `str.span_end (\c -> c == 'a') s == ("", s)`,
-			input: a,
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			got := runOnText(t, "use list\nuse str\nout : Str -> Str\nout s =\n\tlet all = list.length (str.lines s)\n\tif all == 1 and "+c.body+" then \"yes\" else \"no\"\n", c.input)
-			if got != "yes" {
-				t.Error(got)
-			}
-		})
-	}
-}
-
-// str.lines splits at newlines, one at the end not starting another line.
-func TestStrLines(t *testing.T) {
-	t.Parallel()
-
-	var calls, want []string
-
-	// Each text is written as a literal, with its newlines escaped.
-	for _, text := range every([]string{"a", "é", "\n"}, 5) {
-		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
-		if text == "" {
-			lines = nil
-		}
-
-		want = append(want, fmt.Sprintf("%d:%s", len(lines), strings.Join(lines, "|")))
-		calls = append(calls, `one (str.lines "`+strings.ReplaceAll(text, "\n", `\n`)+`")`)
-	}
-
-	got := runOnText(t, "use list\nuse str\none : [Str] -> Str\none found = `{str.show_int (list.length found)}:{str.join \"|\" found}`\nout : Str -> Str\nout _ = str.join \"/\" ["+strings.Join(calls, ", ")+"]\n", "")
-
-	if got != strings.Join(want, "/") {
-		t.Errorf("%q, not %q", got, strings.Join(want, "/"))
 	}
 }

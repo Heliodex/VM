@@ -12,6 +12,63 @@ import (
 	"time"
 )
 
+// A program's Fail goes to the standard error and fails the command, and so does output that cannot be written. One that is no longer read ends.
+func TestActing(t *testing.T) {
+	dir := t.TempDir()
+	p11 := filepath.Join(dir, "p11")
+
+	if out, err := exec.Command("go", "build", "-o", p11, ".").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+
+	path := filepath.Join(dir, "a.l3")
+
+	if err := os.WriteFile(path, []byte(`use io
+
+yes : Str -> io.Step
+yes text = io.Step.Write text (io.Step.Read (\_ -> yes text))
+
+pub main : Str -> io.Step
+main match
+	"fail" => io.Step.Write "out\n" (io.Step.Fail "why\n")
+	text => yes text
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	run := func(script string) (string, string, int) {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+
+		defer cancel()
+
+		var out, errs bytes.Buffer
+
+		cmd := exec.CommandContext(ctx, "bash", "-c", script, "bash", p11, path)
+		cmd.Stdout, cmd.Stderr = &out, &errs
+		err := cmd.Run()
+
+		var exit *exec.ExitError
+		if err != nil && !errors.As(err, &exit) {
+			t.Fatal(err)
+		}
+
+		return out.String(), errs.String(), cmd.ProcessState.ExitCode()
+	}
+
+	if out, errs, code := run(`"$1" -nocache "$2" fail </dev/null`); out != "out\n" || errs != "why\n" || code != 1 {
+		t.Errorf("fail: %q %q %d", out, errs, code)
+	}
+
+	// The shell's yes gives input without end.
+	if out, errs, code := run(`yes | "$1" -nocache "$2" x >/dev/full`); !strings.HasPrefix(errs, "p11: writing the output: ") || code != 1 {
+		t.Errorf("a full device: %q %q %d", out, errs, code)
+	}
+
+	if out, errs, _ := run(`yes | "$1" -nocache "$2" x | head -c 3; echo " ${PIPESTATUS[1]}"`); out != "xxx 141\n" || errs != "" {
+		t.Errorf("a closed pipe: %q %q", out, errs)
+	}
+}
+
 // p11 says the same with nothing kept, on the run that keeps it and on the run that reads it, and another build of p11 does not read it.
 func TestCachedOutput(t *testing.T) {
 	dir := t.TempDir()
@@ -89,12 +146,7 @@ func TestCachedOutput(t *testing.T) {
 
 // A test that fails in a file that is used says which file it is in and what it compared, also when the result was kept. Where its line has other comparisons, the one that failed is marked.
 func TestUsedFileFails(t *testing.T) {
-	const want = "lib.l3 line 3: the test is False: test y == 1 and y + 1 == 3\n" +
-		"    line 3: test y == 1 and y + 1 == 3\n" +
-		"                                  ^\n" +
-		"    left:   2\n" +
-		"    right:  3\n" +
-		"1 of 2 tests pass\n"
+	const want = "lib.l3 line 3: the test is False: test y == 1 and y + 1 == 3\n" + "    line 3: test y == 1 and y + 1 == 3\n" + "                                  ^\n" + "    left:   2\n" + "    right:  3\n" + "1 of 2 tests pass\n"
 
 	dir := t.TempDir()
 	p11 := filepath.Join(dir, "p11")
@@ -118,62 +170,5 @@ func TestUsedFileFails(t *testing.T) {
 		if out, err := exec.Command(p11, append(args, filepath.Join(dir, "a.l3"))...).CombinedOutput(); err == nil || string(out) != want {
 			t.Errorf("run %d: %v %q", i, err, out)
 		}
-	}
-}
-
-// A program's Fail goes to the standard error and fails the command, and so does output that cannot be written. One that is no longer read ends.
-func TestActing(t *testing.T) {
-	dir := t.TempDir()
-	p11 := filepath.Join(dir, "p11")
-
-	if out, err := exec.Command("go", "build", "-o", p11, ".").CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
-
-	path := filepath.Join(dir, "a.l3")
-
-	if err := os.WriteFile(path, []byte(`use io
-
-yes : Str -> io.Step
-yes text = io.Step.Write text (io.Step.Read (\_ -> yes text))
-
-pub main : Str -> io.Step
-main match
-	"fail" => io.Step.Write "out\n" (io.Step.Fail "why\n")
-	text => yes text
-`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	run := func(script string) (string, string, int) {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-
-		defer cancel()
-
-		var out, errs bytes.Buffer
-
-		cmd := exec.CommandContext(ctx, "bash", "-c", script, "bash", p11, path)
-		cmd.Stdout, cmd.Stderr = &out, &errs
-		err := cmd.Run()
-
-		var exit *exec.ExitError
-		if err != nil && !errors.As(err, &exit) {
-			t.Fatal(err)
-		}
-
-		return out.String(), errs.String(), cmd.ProcessState.ExitCode()
-	}
-
-	if out, errs, code := run(`"$1" -nocache "$2" fail </dev/null`); out != "out\n" || errs != "why\n" || code != 1 {
-		t.Errorf("fail: %q %q %d", out, errs, code)
-	}
-
-	// The shell's yes gives input without end.
-	if out, errs, code := run(`yes | "$1" -nocache "$2" x >/dev/full`); !strings.HasPrefix(errs, "p11: writing the output: ") || code != 1 {
-		t.Errorf("a full device: %q %q %d", out, errs, code)
-	}
-
-	if out, errs, _ := run(`yes | "$1" -nocache "$2" x | head -c 3; echo " ${PIPESTATUS[1]}"`); out != "xxx 141\n" || errs != "" {
-		t.Errorf("a closed pipe: %q %q", out, errs)
 	}
 }

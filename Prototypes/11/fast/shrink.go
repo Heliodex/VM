@@ -9,67 +9,18 @@ import (
 	"proto11/fast/machine"
 )
 
-// Making a failure simpler.
-
-// replaced is items with item i changed.
-func replaced[T any](items []T, i int, v T) []T {
-	out := slices.Clone(items)
-	out[i] = v
-
-	return out
-}
-
-// shorter are lists with a run of the items left out, the longest runs first.
-func shorter[T any](items []T) (out [][]T) {
-	for n := len(items); n > 0; n /= 2 {
-		for i := 0; i+n <= len(items); i += n {
-			out = append(out, slices.Concat(items[:i], items[i+n:]))
-		}
+// bigOf is an integer as a *big.Int of its own, which the caller may change.
+func bigOf(v machine.Value) *big.Int {
+	switch x := v.(type) {
+	case *big.Int:
+		return (&big.Int{}).Set(x)
+	case machine.Small:
+		return big.NewInt(int64(x))
 	}
 
-	return out
-}
+	shapef("%T is no integer", v)
 
-// smallerInts are integers simpler than n: nearer to 0, or the same distance and positive.
-func smallerInts(v machine.Value) (out []machine.Value) {
-	if signOf(v) == 0 {
-		return nil
-	}
-
-	n := bigOf(v)
-
-	out = append(out, machine.Small(0))
-
-	if n.Sign() < 0 {
-		out = append(out, machine.Integer((&big.Int{}).Neg(n)))
-	}
-
-	// n less half of itself, a quarter and so on, down to one step.
-	for d := (&big.Int{}).Quo(n, big.NewInt(2)); d.Sign() != 0; d.Quo(d, big.NewInt(2)) {
-		out = append(out, machine.Integer((&big.Int{}).Sub(n, d)))
-	}
-
-	return out
-}
-
-// smallerSigned are the values of a type without 0 that are simpler than v: 1 first, and then those of the integers that the type has.
-func smallerSigned(v machine.Value, name string) (out []machine.Value) {
-	if n := bigOf(v); n.CmpAbs(big.NewInt(1)) > 0 {
-		out = append(out, machine.Small(1))
-	}
-
-	for _, w := range smallerInts(v) {
-		if signOf(w) != 0 && w != machine.Small(1) && (name == "NonZero" || signOf(w) > 0) {
-			out = append(out, w)
-		}
-	}
-
-	// -1 is as near to 0 as 1, which is simpler.
-	if v == machine.Small(-1) && len(out) == 0 {
-		out = append(out, machine.Small(1))
-	}
-
-	return out
+	return nil
 }
 
 // weight is the number of parts of a value of t, a character included. A list counts its end, as nil and a product of nothing count one.
@@ -153,6 +104,74 @@ func (p *property) within(v machine.Value, t *genType, want string, out []machin
 		} else if len(out) == 0 {
 			out = p.within(part, types[i], want, out)
 		}
+	}
+
+	return out
+}
+
+// Making a failure simpler.
+
+// replaced is items with item i changed.
+func replaced[T any](items []T, i int, v T) []T {
+	out := slices.Clone(items)
+	out[i] = v
+
+	return out
+}
+
+// shorter are lists with a run of the items left out, the longest runs first.
+func shorter[T any](items []T) (out [][]T) {
+	for n := len(items); n > 0; n /= 2 {
+		for i := 0; i+n <= len(items); i += n {
+			out = append(out, slices.Concat(items[:i], items[i+n:]))
+		}
+	}
+
+	return out
+}
+
+// signOf is the sign of an integer: -1, 0 or 1.
+func signOf(v machine.Value) int {
+	return bigOf(v).Sign()
+}
+
+// smallerInts are integers simpler than n: nearer to 0, or the same distance and positive.
+func smallerInts(v machine.Value) (out []machine.Value) {
+	if signOf(v) == 0 {
+		return nil
+	}
+
+	n := bigOf(v)
+
+	out = append(out, machine.Small(0))
+
+	if n.Sign() < 0 {
+		out = append(out, machine.Integer((&big.Int{}).Neg(n)))
+	}
+
+	// n less half of itself, a quarter and so on, down to one step.
+	for d := (&big.Int{}).Quo(n, big.NewInt(2)); d.Sign() != 0; d.Quo(d, big.NewInt(2)) {
+		out = append(out, machine.Integer((&big.Int{}).Sub(n, d)))
+	}
+
+	return out
+}
+
+// smallerSigned are the values of a type without 0 that are simpler than v: 1 first, and then those of the integers that the type has.
+func smallerSigned(v machine.Value, name string) (out []machine.Value) {
+	if n := bigOf(v); n.CmpAbs(big.NewInt(1)) > 0 {
+		out = append(out, machine.Small(1))
+	}
+
+	for _, w := range smallerInts(v) {
+		if signOf(w) != 0 && w != machine.Small(1) && (name == "NonZero" || signOf(w) > 0) {
+			out = append(out, w)
+		}
+	}
+
+	// -1 is as near to 0 as 1, which is simpler.
+	if v == machine.Small(-1) && len(out) == 0 {
+		out = append(out, machine.Small(1))
 	}
 
 	return out
@@ -365,23 +384,4 @@ func (p *property) minimize(args []machine.Value, out machine.Outcome, late *ato
 	}
 
 	return args, out, cut || late.Load()
-}
-
-// bigOf is an integer as a *big.Int of its own, which the caller may change.
-func bigOf(v machine.Value) *big.Int {
-	switch x := v.(type) {
-	case *big.Int:
-		return (&big.Int{}).Set(x)
-	case machine.Small:
-		return big.NewInt(int64(x))
-	}
-
-	shapef("%T is no integer", v)
-
-	return nil
-}
-
-// signOf is the sign of an integer: -1, 0 or 1.
-func signOf(v machine.Value) int {
-	return bigOf(v).Sign()
 }

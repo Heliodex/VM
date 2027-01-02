@@ -9,8 +9,10 @@ import (
 	"proto11/fast/machine"
 )
 
-// Formatting L3 (../l3/FORMAT.md). The formatter is written in L3 (../l3/compiler/format.l3) and is in the seed beside the compiler's stages. What it gives is not trusted: it is parsed, and compared with what it was given.
+// The constructors that are looked at here, by tag.
+const exprBrackets = 20
 
+// Formatting L3 (../l3/FORMAT.md). The formatter is written in L3 (../l3/compiler/format.l3) and is in the seed beside the compiler's stages. What it gives is not trusted: it is parsed, and compared with what it was given.
 var (
 	// The records of ast.l3 that are not the one value of a constructor, whose fields are read in the same way. The declarations that hold one record are among them.
 	l3Records = map[string]string{
@@ -78,10 +80,29 @@ var (
 	}
 )
 
-// The constructors that are looked at here, by tag.
-const (
-	exprBrackets = 20
-)
+// commentsOf are the texts of a source's comments, sorted, each without the space round its text.
+func commentsOf(text string) (out []string) {
+	for line := range strings.SplitSeq(text, "\n") {
+		if said, ok := strings.CutPrefix(strings.TrimLeft(line, " \t\r"), ";"); ok {
+			out = append(out, strings.Trim(said, " \t\r"))
+		}
+	}
+
+	slices.Sort(out)
+
+	return out
+}
+
+func declsOf(stages Stages, text string) (machine.Value, error) {
+	b := &build{
+		stages: func() (Stages, error) {
+			return stages, nil
+		},
+	}
+	v, _, err := b.parse(text)
+
+	return v, err
+}
 
 // l3Fields splits a list of types at the spaces outside brackets.
 func l3Fields(s string) (out []string) {
@@ -102,6 +123,18 @@ func l3Fields(s string) (out []string) {
 	}
 
 	return out
+}
+
+func unbracketed(kind string, v machine.Value) machine.Value {
+	for kind == "Expr" {
+		if tag, _ := tagOf(v); tag != exprBrackets {
+			break
+		}
+
+		v = valuesOf(v, 2)[0]
+	}
+
+	return v
 }
 
 // sameSyntax is whether two values of a type of ast.l3 are the same syntax: positions, which are the Ints that end a constructor, record or tuple, are not looked at, and brackets, which the parser keeps round marks, are as what is in them.
@@ -132,6 +165,7 @@ func sameSyntax(kind string, a, b machine.Value) bool {
 	default:
 		a, b = unbracketed(kind, a), unbracketed(kind, b)
 		tag, _ := tagOf(a)
+
 		if other, _ := tagOf(b); tag != other {
 			return false
 		}
@@ -152,18 +186,6 @@ func sameSyntax(kind string, a, b machine.Value) bool {
 	}
 
 	return true
-}
-
-func unbracketed(kind string, v machine.Value) machine.Value {
-	for kind == "Expr" {
-		if tag, _ := tagOf(v); tag != exprBrackets {
-			break
-		}
-
-		v = valuesOf(v, 2)[0]
-	}
-
-	return v
 }
 
 // sameDecls is whether two files declare the same, their uses in any order.
@@ -188,30 +210,6 @@ func sameDecls(a, b machine.Value) bool {
 	return slices.Equal(usesA, usesB) && slices.EqualFunc(othersA, othersB, func(x, y machine.Value) bool {
 		return sameSyntax("Decl", x, y)
 	})
-}
-
-// commentsOf are the texts of a source's comments, sorted, each without the space round its text.
-func commentsOf(text string) (out []string) {
-	for line := range strings.SplitSeq(text, "\n") {
-		if said, ok := strings.CutPrefix(strings.TrimLeft(line, " \t\r"), ";"); ok {
-			out = append(out, strings.Trim(said, " \t\r"))
-		}
-	}
-
-	slices.Sort(out)
-
-	return out
-}
-
-func declsOf(stages Stages, text string) (machine.Value, error) {
-	b := &build{
-		stages: func() (Stages, error) {
-			return stages, nil
-		},
-	}
-	v, _, err := b.parse(text)
-
-	return v, err
 }
 
 // formatted is the source as the stages' formatter writes it, which parses to what the source does and has its comments.

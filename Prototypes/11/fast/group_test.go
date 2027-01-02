@@ -8,8 +8,6 @@ import (
 
 // Arms that share a pattern write it once, with their conditions below it, and an is in a condition binds names.
 func TestL3ConditionsUnderAPattern(t *testing.T) {
-	t.Parallel()
-
 	const (
 		// types is lines 1 to 9.
 		types string = `check : Int -> Result Int Str
@@ -29,18 +27,24 @@ all match
 	T.A n => n
 	T.B n m => n + m
 `
-		same    string = "write the pattern once, with its conditions below it"
-		binds   string = "the pattern after is binds no names"
-		indent  string = "the conditions under a pattern are indented by one tab more than it"
+		same string = "write the pattern once, with its conditions below it"
+		binds string = "the pattern after is binds no names"
+		indent string = "the conditions under a pattern are indented by one tab more than it"
 		inGuard string = "? cannot be used in a guard"
 		inGroup string = "? cannot be used in a condition under a pattern"
 	)
 
+	t.Parallel()
+
 	one := func(name, body, want string) l3Source {
-		return l3Source{name: name, source: types + body + used, want: want}
+		return {
+			name: name,
+			source: types + body + used,
+			want: want,
+		}
 	}
 
-	runSources(t, []l3Source{
+	runSources(t, {
 		one("conditions in turn", "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: rest\n\t\tif x < 0 => -1\n\t\tif x == 0 => 100\n\t\tif x < 10 => x + f rest\n\t\telse => 1\n\ntest f [] == 0 and f [-5] == -1 and f [0] == 100 and f [3, 20] == 4 and f [3, 4] == 7\n", ""),
 		one("the names of the pattern in every line", "f : T -> Int\nf match\n\tT.B a b\n\t\tif a > b => a\n\t\tif a < b => b\n\t\telse => a + b\n\tT.A a => a\n\ntest f (T.B 2 1) == 2 and f (T.B 1 2) == 2 and f (T.B 3 3) == 6 and f (T.A 9) == 9\n", ""),
 		one("bodies as blocks", "f : Int -> Int\nf match\n\tn\n\t\tif n > 0 =>\n\t\t\tlet a = n * 2\n\t\t\ta + 1\n\t\telse =>\n\t\t\t0\n\ntest f 2 == 5 and f 0 == 0\n", ""),
@@ -49,7 +53,6 @@ all match
 		one("inside a lambda in brackets", "over : (Int -> Int) -> Int -> Int\nover g n = g n\n\nf : Int -> Int\nf n =\n\tover (\\m ->\n\t\tmatch m\n\t\t\tk\n\t\t\t\tif k > 0 => 1\n\t\t\t\telse => 2\n\t) n\n\ntest f 1 == 1 and f 0 == 2\n", ""),
 		one("? in a body", "f : [Int] -> Result Int Str\nf xs =\n\tlet a =\n\t\tmatch xs\n\t\t\t[] => 0\n\t\t\tx :: _\n\t\t\t\tif x > 5 => check (x + 100) ?\n\t\t\t\telse => check x ?\n\tOk (a + 1)\n\ntest f [] == Ok 1 and f [6] == Ok 107 and f [2] == Ok 3 and f [0] == Err \"none\"\n", ""),
 		one("marks in the bodies of arms that end the function", "inc : Int -> Int\ninc n = n + 1\n\nf : Int -> Int -> Int\nf k n =\n\tmatch k\n\t\tm\n\t\t\tif m > 0 =>\n\t\t\t\tinc @n\n\t\t\t\tn\n\t\t\telse => n\n\ntest f 1 0 == 1 and f 0 0 == 0\n", ""),
-
 		one("is in a guard", "f : Int -> Int\nf n =\n\tmatch (n, 0)\n\t\t(m, _) if half m is Some h => h\n\t\t_ => n\n\ntest f 8 == 4 and f 7 == 7\n", ""),
 		one("is in the condition of an if", "f : Int -> Int\nf n = if half n is Some h then h else n\n\ntest f 8 == 4 and f 7 == 7\n", ""),
 		one("is in a line under a pattern", "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: rest\n\t\tif half x is Some h => h + f rest\n\t\tif check x is Ok y => y * 1000\n\t\telse => 1\n\ntest f [4, 6] == 5 and f [3] == 3000 and f [-1] == 1\n", ""),
@@ -69,7 +72,6 @@ all match
 		one("a binding guard in a match with ? that more follows", "f : Int -> Result Int Str\nf n =\n\tlet a =\n\t\tmatch (n, 0)\n\t\t\t(m, _) if half m is Some h => check h ?\n\t\t\t_ => n\n\tOk (a + 1)\n\ntest f 8 == Ok 5 and f 7 == Ok 8 and f 0 == Err \"none\"\n", ""),
 		one("the same name in arms beside one another", "f : Int -> Int -> Int\nf n m =\n\tif half n is Some h then\n\t\th\n\telse if half m is Some h then\n\t\th\n\telse\n\t\t0\n\ntest f 2 4 == 1 and f 1 4 == 2\n", ""),
 		one("is not still binds nothing", "f : Int -> Int\nf n = if half n is not Some _ and n > 0 then 1 else 0\n\ntest f 3 == 1 and f 4 == 0\n", ""),
-
 		one("is under or", "f : Int -> Int\nf n = if half n is Some h or n > 0 then 1 else 0\n", binds),
 		one("is under not", "f : Int -> Int\nf n = if not (half n is Some h) then 1 else 0\n", binds),
 		one("is not", "f : Int -> Int\nf n = if half n is not Some h then 1 else 0\n", binds),
@@ -101,53 +103,8 @@ all match
 	})
 }
 
-// A pattern may have as many conditions below it as are written.
-func TestL3LongGroup(t *testing.T) {
-	t.Parallel()
-
-	var b strings.Builder
-
-	b.WriteString("f : Int -> Int\nf match\n\tn\n")
-
-	for i := range 1_000 {
-		fmt.Fprintf(&b, "\t\tif n == %d => %d\n", i, i*2)
-	}
-
-	b.WriteString("\t\telse => -1\n\ntest f 0 == 0 and f 999 == 1998 and f 1000 == -1\n")
-
-	runSources(t, []l3Source{{name: "a thousand", source: b.String()}})
-}
-// Two neighbouring arms with patterns of one shape, the first with a guard, are to be a group.
-func TestL3SamePatternGrouped(t *testing.T) {
-	t.Parallel()
-
-	const same string = "write the pattern once, with its conditions below it"
-
-	runSources(t, []l3Source{
-		{name: "a guard and no guard", source: "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: _ if x > 0 => 1\n\tx :: _ => x\n", want: "line 5, column 2: this arm has the pattern of the one above"},
-		{name: "two guards", source: "f : Int -> Int\nf match\n\tn if n > 0 => 1\n\tn if n < 0 => 2\n\t_ => 0\n", want: same},
-		{name: "a guard and a group", source: "f : Int -> Int\nf match\n\tn if n > 0 => 1\n\tn\n\t\tif n < 0 => 2\n\t\telse => 0\n", want: same},
-		{name: "a wildcard", source: "f : Bool -> Int\nf match\n\t_ if True => 1\n\t_ => 2\n", want: same},
-		{name: "alternatives", source: "f : Int -> Int -> Int\nf m match\n\t1 | 2 if m > 0 => 1\n\t1 | 2 => 2\n\t_ => 3\n", want: same},
-		{name: "a field left out is _", source: "type R = {\n\ta : Int,\n\tb : Int,\n}\n\nf : R -> Int\nf match\n\tR { a } if a > 0 => 1\n\tR { a, b = _ } => a\n", want: same},
-		{name: "names that differ", source: "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: _ if x > 0 => 1\n\ty :: _ => y\n", want: same},
-		{name: "names that differ, one of them _", source: "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: rest if x > 0 => 1\n\t_ :: rest => 2\n", want: same},
-		{name: "a name and _ in a guarded arm", source: "f : Int -> Int\nf match\n\tn if n > 0 => 1\n\t_ => 0\n", want: "line 4, column 2: this arm has the pattern of the one above"},
-		{name: "as", source: "f : [Int] -> [Int]\nf match\n\t(x :: _) as whole if x > 0 => whole\n\t_ :: rest => rest\n\t[] => []\n", want: same},
-		{name: "a field with a name", source: "type R = {\n\ta : Int,\n\tb : Int,\n}\n\nf : R -> Int\nf match\n\tR { a } if a > 0 => 1\n\tR { b } => b\n", want: same},
-		{name: "a name and _ in a constructor", source: "f : Option Int -> Int\nf match\n\tSome n if n > 0 => 1\n\tSome _ => 2\n\tNone => 3\n", want: same},
-		{name: "alternatives with other names", source: "f : Option Int -> Option Int -> Int\nf a match\n\tSome n | Ok n if n > 0 => 1\n\tSome m | Ok m => m\n", want: "expected"},
-		{name: "another shape", source: "f : [Int] -> Int\nf match\n\tx :: _ if x > 0 => 1\n\t_ :: [] => 2\n\t_ => 3\n\ntest f [1] == 1 and f [0] == 2 and f [] == 3\n"},
-		{name: "not neighbours", source: "f : Int -> Int -> Int\nf m match\n\t1 if m > 0 => 1\n\t2 => 2\n\t1 => 3\n\t_ => 4\n\ntest f 1 1 == 1 and f 0 1 == 3\n"},
-		{name: "one guard", source: "f : [Int] -> Int\nf match\n\tx :: _ if x > 0 => 1\n\t_ => 0\n\ntest f [1] == 1 and f [] == 0\n"},
-		{name: "no guard first", source: "f : Int -> Int\nf match\n\tn => n\n\tn if n > 0 => 1\n", want: "this arm is never reached"},
-	})
-}
-
 // Conditions with no else leave a value that meets none of them to the arms that follow.
 func TestL3ConditionsWithoutElse(t *testing.T) {
-	t.Parallel()
-
 	const (
 		// types is lines 1 to 9.
 		types string = `pub check : Int -> Result Int Str
@@ -163,11 +120,17 @@ pub(all) type T = | A Int | B Int | C
 		twoLines string = "\tn\n\t\tif n > 0 => 1\n\t\tif n < 0 => 2\n"
 	)
 
+	t.Parallel()
+
 	one := func(name, body, want string) l3Source {
-		return l3Source{name: name, source: types + body, want: want}
+		return {
+			name: name,
+			source: types + body,
+			want: want,
+		}
 	}
 
-	runSources(t, []l3Source{
+	runSources(t, {
 		one("on to the next arm", "f : [Int] -> Int\nf match\n\tx :: _\n\t\tif x < 0 => -1\n\t\tif x == 0 => 0\n\t_ :: _ :: _ => 2\n\t_ => 3\n\ntest f [-5] == -1 and f [0, 1] == 0 and f [1, 1] == 2 and f [1] == 3 and f [] == 3\n", ""),
 		one("on to another group", "f : Int -> Int -> Int\nf n m =\n\tmatch n\n\t\t0\n\t\t\tif m > 0 => 1\n\t\t\tif m < 0 => 2\n\t\t_\n\t\t\tif m > 5 => 3\n\t\t\tif m < -5 => 4\n\t\t0 => 5\n\t\t_ => 6\n\ntest f 0 1 == 1 and f 0 -9 == 2 and f 0 0 == 5 and f 1 9 == 3 and f 1 -9 == 4 and f 1 0 == 6\n", ""),
 		one("among constructors", "f : T -> Int -> Int\nf t m =\n\tmatch t\n\t\tT.A n\n\t\t\tif n > 0 => 1\n\t\t\tif m > 0 => 2\n\t\tT.B n\n\t\t\tif n > 0 => 3\n\t\t\tif m > 0 => 4\n\t\tT.C => 5\n\t\t_ => 6\n\ntest f (T.A 1) 0 == 1 and f (T.A 0) 1 == 2 and f (T.A 0) 0 == 6 and f (T.B 1) 0 == 3 and f (T.B 0) 1 == 4 and f (T.B 0) 0 == 6 and f T.C 0 == 5\n", ""),
@@ -177,7 +140,6 @@ pub(all) type T = | A Int | B Int | C
 		one("? in what follows", "f : Int -> Result Int Str\nf n =\n\tlet a =\n\t\tmatch (n, 0)\n\t\t\t(m, _)\n\t\t\t\tif m > 5 => 1\n\t\t\t\tif half m is Some h => h\n\t\t\t_ => check n ?\n\tOk (a + 1)\n\ntest f 6 == Ok 2 and f 4 == Ok 3 and f 3 == Ok 4 and f -3 == Err \"none\"\n", ""),
 		one("marks in the bodies of arms that end the function", "inc : Int -> Int\ninc n = n + 1\n\nf : Int -> Int -> Int\nf k n =\n\tmatch (k, 0)\n\t\t(m, _)\n\t\t\tif m > 0 =>\n\t\t\t\tinc @n\n\t\t\t\tn\n\t\t\tif m < 0 => n - 1\n\t\t_ => n\n\ntest f 1 0 == 1 and f -1 0 == -1 and f 0 0 == 0\n", ""),
 		one("a name of the pattern in one line", "f : [Int] -> Int\nf match\n\tx :: rest\n\t\tif x > 0 => 1\n\t\tif rest == [] => 2\n\t_ => 3\n\ntest f [1] == 1 and f [0] == 2 and f [0, 0] == 3\n", ""),
-
 		one("not covering", "f : Int -> Int\nf match\n"+twoLines, "match does not cover"),
 		one("not covering, with constructors", "f : T -> Int\nf match\n\tT.A n\n\t\tif n > 0 => 1\n\t\tif n < 0 => 2\n\tT.B n => n\n\tT.C => 0\n", "match does not cover (T.A _)"),
 		one("never reached", "f : Int -> Int\nf match\n\t_ => 0\n"+twoLines, "this arm is never reached"),
@@ -187,5 +149,117 @@ pub(all) type T = | A Int | B Int | C
 		one("only else after ifs is still the last", "f : Int -> Int\nf match\n\tn\n\t\tif n > 0 => 1\n\t\telse => 2\n\t\tif n < 0 => 3\n", "else is the last of the lines under a pattern"),
 		one("a name not read", "f : [Int] -> Int\nf match\n\tx :: rest\n\t\tif x > 0 => 1\n\t\tif x < 0 => 2\n\t_ => 3\n\ntest f [] == 3\n", "rest is never used"),
 		one("? in a line", "f : Int -> Result Int Str\nf n =\n\tmatch (n, 0)\n\t\t(m, _)\n\t\t\tif m > 0 => Ok 1\n\t\t\tif check m ? > 0 => Ok 2\n\t\t_ => Ok 3\n", "? cannot be used in a condition under a pattern"),
+	})
+}
+
+// A pattern may have as many conditions below it as are written.
+func TestL3LongGroup(t *testing.T) {
+	t.Parallel()
+
+	var b strings.Builder
+
+	b.WriteString("f : Int -> Int\nf match\n\tn\n")
+
+	for i := range 1_000 {
+		fmt.Fprintf(&b, "\t\tif n == %d => %d\n", i, i*2)
+	}
+
+	b.WriteString("\t\telse => -1\n\ntest f 0 == 0 and f 999 == 1998 and f 1000 == -1\n")
+	runSources(t, {
+		{
+			name: "a thousand",
+			source: b.String(),
+		},
+	})
+}
+
+// Two neighbouring arms with patterns of one shape, the first with a guard, are to be a group.
+func TestL3SamePatternGrouped(t *testing.T) {
+	const same string = "write the pattern once, with its conditions below it"
+
+	t.Parallel()
+	runSources(t, {
+		{
+			name: "a guard and no guard",
+			source: "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: _ if x > 0 => 1\n\tx :: _ => x\n",
+			want: "line 5, column 2: this arm has the pattern of the one above",
+		},
+		{
+			name: "two guards",
+			source: "f : Int -> Int\nf match\n\tn if n > 0 => 1\n\tn if n < 0 => 2\n\t_ => 0\n",
+			want: same,
+		},
+		{
+			name: "a guard and a group",
+			source: "f : Int -> Int\nf match\n\tn if n > 0 => 1\n\tn\n\t\tif n < 0 => 2\n\t\telse => 0\n",
+			want: same,
+		},
+		{
+			name: "a wildcard",
+			source: "f : Bool -> Int\nf match\n\t_ if True => 1\n\t_ => 2\n",
+			want: same,
+		},
+		{
+			name: "alternatives",
+			source: "f : Int -> Int -> Int\nf m match\n\t1 | 2 if m > 0 => 1\n\t1 | 2 => 2\n\t_ => 3\n",
+			want: same,
+		},
+		{
+			name: "a field left out is _",
+			source: "type R = {\n\ta : Int,\n\tb : Int,\n}\n\nf : R -> Int\nf match\n\tR { a } if a > 0 => 1\n\tR { a, b = _ } => a\n",
+			want: same,
+		},
+		{
+			name: "names that differ",
+			source: "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: _ if x > 0 => 1\n\ty :: _ => y\n",
+			want: same,
+		},
+		{
+			name: "names that differ, one of them _",
+			source: "f : [Int] -> Int\nf match\n\t[] => 0\n\tx :: rest if x > 0 => 1\n\t_ :: rest => 2\n",
+			want: same,
+		},
+		{
+			name: "a name and _ in a guarded arm",
+			source: "f : Int -> Int\nf match\n\tn if n > 0 => 1\n\t_ => 0\n",
+			want: "line 4, column 2: this arm has the pattern of the one above",
+		},
+		{
+			name: "as",
+			source: "f : [Int] -> [Int]\nf match\n\t(x :: _) as whole if x > 0 => whole\n\t_ :: rest => rest\n\t[] => []\n",
+			want: same,
+		},
+		{
+			name: "a field with a name",
+			source: "type R = {\n\ta : Int,\n\tb : Int,\n}\n\nf : R -> Int\nf match\n\tR { a } if a > 0 => 1\n\tR { b } => b\n",
+			want: same,
+		},
+		{
+			name: "a name and _ in a constructor",
+			source: "f : Option Int -> Int\nf match\n\tSome n if n > 0 => 1\n\tSome _ => 2\n\tNone => 3\n",
+			want: same,
+		},
+		{
+			name: "alternatives with other names",
+			source: "f : Option Int -> Option Int -> Int\nf a match\n\tSome n | Ok n if n > 0 => 1\n\tSome m | Ok m => m\n",
+			want: "expected",
+		},
+		{
+			name: "another shape",
+			source: "f : [Int] -> Int\nf match\n\tx :: _ if x > 0 => 1\n\t_ :: [] => 2\n\t_ => 3\n\ntest f [1] == 1 and f [0] == 2 and f [] == 3\n",
+		},
+		{
+			name: "not neighbours",
+			source: "f : Int -> Int -> Int\nf m match\n\t1 if m > 0 => 1\n\t2 => 2\n\t1 => 3\n\t_ => 4\n\ntest f 1 1 == 1 and f 0 1 == 3\n",
+		},
+		{
+			name: "one guard",
+			source: "f : [Int] -> Int\nf match\n\tx :: _ if x > 0 => 1\n\t_ => 0\n\ntest f [1] == 1 and f [] == 0\n",
+		},
+		{
+			name: "no guard first",
+			source: "f : Int -> Int\nf match\n\tn => n\n\tn if n > 0 => 1\n",
+			want: "this arm is never reached",
+		},
 	})
 }

@@ -59,15 +59,12 @@ func TestDeepModule(t *testing.T) {
 		}
 	}
 
-	p, _, err := link(record(machine.Small(0), machine.Small(2), machine.ListOf(
-		record(machine.Small(0), machine.Small(1), machine.Small(0), body),
-		record(machine.Small(1), machine.Small(1), machine.Small(0), ctor(fmArg, machine.Small(0))),
-	)))
+	p, _, err := link(record(machine.Small(0), machine.Small(2), machine.ListOf(record(machine.Small(0), machine.Small(1), machine.Small(0), body), record(machine.Small(1), machine.Small(1), machine.Small(0), ctor(fmArg, machine.Small(0))))))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if out := machine.Run(p, machine.Limits{}, machine.Small(7)); out.Status != "value" || out.Value != machine.Small(7) {
+	if out := machine.Run(p, {}, machine.Small(7)); out.Status != "value" || out.Value != machine.Small(7) {
 		t.Fatal(out.Status, out.Message)
 	}
 

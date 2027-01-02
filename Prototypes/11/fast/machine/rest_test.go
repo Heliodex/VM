@@ -14,7 +14,8 @@ func TestSliceToTheLength(t *testing.T) {
 		Index: 0,
 	}
 	d := NewDef(0, 2)
-	err := d.SetBody(&Node{
+
+	err := d.SetBody({
 		Op: OpPrim,
 		Prim: primSlice,
 		Kids: {
@@ -35,7 +36,8 @@ func TestSliceToTheLength(t *testing.T) {
 	}
 
 	entry := NewDef(1, 1)
-	err = entry.SetBody(&Node{
+
+	err = entry.SetBody({
 		Op: OpCall,
 		Kids: {
 			{
@@ -98,9 +100,7 @@ func TestSliceToTheLength(t *testing.T) {
 			fail: "not bytes",
 		},
 	} {
-		o := Run(p, Limits{}, BlockOf(c.of, c.from))
-
-		if c.fail == "" {
+		if o := Run(p, {}, BlockOf(c.of, c.from)); c.fail == "" {
 			if o.Status != "value" || o.Value != c.want {
 				t.Errorf("slice of %v from %v: %s %v %s", c.of, c.from, o.Status, o.Value, o.Message)
 			}

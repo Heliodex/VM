@@ -11,24 +11,90 @@ import (
 // No depth of a program or a value may crash the machine (../../SPEC.md section 7). These give Go's stack far less than a recursion this deep would take, so that one that is left kills the test.
 const deepness = 100_000
 
+// before is whether the key a comes before the key b.
+func before(a, b Value) bool {
+	c, _ := order(a, b)
+
+	return c < 0
+}
+
+// Values and forms a million deep: comparing them and taking them as keys crash nothing.
+func TestMillionDeep(t *testing.T) {
+	const depth = 1_000_000
+
+	t.Parallel()
+
+	// Deep in the heads of its lists and in the values of its constructors.
+	deep := func(last Value) Value {
+		v := last
+
+		for i := range depth {
+			if i%2 == 0 {
+				v = &Pair{v, Nil}
+			} else {
+				v = BlockOf(Small(1), v)
+			}
+		}
+
+		return v
+	}
+	a, b, c := deep(Small(1)), deep(Small(1)), deep(Small(2))
+
+	if same, msg := equal(a, b); !same || msg != "" {
+		t.Error("not equal", msg)
+	}
+
+	if same, _ := equal(a, c); same {
+		t.Error("equal")
+	}
+
+	if !isKey(a) || before(a, b) || before(b, a) || !before(a, c) {
+		t.Error("keys")
+	}
+
+	var nested Value = Small(1)
+
+	for range depth {
+		nested = (*Map)(nil).Put(Small(0), nested)
+	}
+
+	if same, msg := equal(nested, nested); !same {
+		t.Error("maps", msg)
+	}
+
+	// A body of forms as deep: the sum of a million ones.
+	body := lit(Small(0))
+
+	for range depth {
+		body = op(0, body, lit(Small(1)))
+	}
+
+	d := table(1)
+	d[0].body = body
+
+	if out := runTable(t, d, Nil); out.Status != "value" || fmt.Sprint(out.Value) != fmt.Sprint(depth) {
+		t.Error(out.Status, out.Message, out.Value)
+	}
+}
+
+// brief is what a result of TestDeepProgram is: an integer, or the kind of what it is.
+func brief(v Value) string {
+	switch x := v.(type) {
+	case *Fn:
+		return "<fn>"
+	case Small:
+		return strconv.FormatInt(int64(x), 10)
+	}
+
+	return ""
+}
+
 func shallowStack(t *testing.T) {
 	old := debug.SetMaxStack(4 << 20)
 
 	t.Cleanup(func() {
 		debug.SetMaxStack(old)
 	})
-}
-
-// brief is what a result of TestDeepProgram is: an integer, or the kind of what it is.
-func brief(v Value) string {
-	switch x := v.(type) {
-	case Small:
-		return strconv.FormatInt(int64(x), 10)
-	case *Fn:
-		return "<fn>"
-	}
-
-	return ""
 }
 
 // Programs nested deeply in each form and in each part that can hold one: they are read, checked, run and written again. open goes before the inner form and end after it.
@@ -156,6 +222,7 @@ func TestDeepProgram(t *testing.T) {
 		}
 
 		b = append(b, 1, byte(OpLocal), 0, 0)
+
 		// A run lets the stack grow, so it is made shallow again for each.
 		shallowStack(t)
 
@@ -171,12 +238,11 @@ func TestDeepProgram(t *testing.T) {
 			t.Fatal(c.name, ": ", err)
 		}
 
-		again := EncodeProgram(p)
-		if !slices.Equal(again, b) {
+		if again := EncodeProgram(p); !slices.Equal(again, b) {
 			t.Fatal(c.name, ": written as other bytes")
 		}
 
-		switch out := Run(p, Limits{}, Small(7)); {
+		switch out := Run(p, {}, Small(7)); {
 		case c.want == "" && c.name != "fall" && c.name != "if condition" && c.name != "field of field":
 			t.Fatal(c.name, ": no result is expected")
 		case out.Status != "value":
@@ -190,71 +256,4 @@ func TestDeepProgram(t *testing.T) {
 			t.Fatal(c.name, ": half a program is read")
 		}
 	}
-}
-
-
-// Values and forms a million deep: comparing them and taking them as keys crash nothing.
-func TestMillionDeep(t *testing.T) {
-	const depth = 1_000_000
-
-	t.Parallel()
-
-	// Deep in the heads of its lists and in the values of its constructors.
-	deep := func(last Value) Value {
-		v := last
-
-		for i := range depth {
-			if i%2 == 0 {
-				v = &Pair{v, Nil}
-			} else {
-				v = BlockOf(Small(1), v)
-			}
-		}
-
-		return v
-	}
-	a, b, c := deep(Small(1)), deep(Small(1)), deep(Small(2))
-
-	if same, msg := equal(a, b); !same || msg != "" {
-		t.Error("not equal", msg)
-	}
-
-	if same, _ := equal(a, c); same {
-		t.Error("equal")
-	}
-
-	if !isKey(a) || before(a, b) || before(b, a) || !before(a, c) {
-		t.Error("keys")
-	}
-
-	var nested Value = Small(1)
-
-	for range depth {
-		nested = (*Map)(nil).Put(Small(0), nested)
-	}
-
-	if same, msg := equal(nested, nested); !same {
-		t.Error("maps", msg)
-	}
-
-	// A body of forms as deep: the sum of a million ones.
-	body := lit(Small(0))
-
-	for range depth {
-		body = op(0, body, lit(Small(1)))
-	}
-
-	d := table(1)
-	d[0].body = body
-
-	if out := runTable(t, d, Nil); out.Status != "value" || fmt.Sprint(out.Value) != fmt.Sprint(depth) {
-		t.Error(out.Status, out.Message, out.Value)
-	}
-}
-
-// before is whether the key a comes before the key b.
-func before(a, b Value) bool {
-	c, _ := order(a, b)
-
-	return c < 0
 }

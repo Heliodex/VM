@@ -46,10 +46,10 @@ func TestApply(t *testing.T) {
 		}
 	}
 
-	run, o := Start(&Program{
+	run, o := Start({
 		Defs: defs,
 		Entry: 2,
-	}, Limits{}, Nil)
+	}, {}, Nil)
 	if o.Status != "value" {
 		t.Fatal(o.Status, o.Message)
 	}
@@ -60,8 +60,8 @@ func TestApply(t *testing.T) {
 
 	for i := range 3 {
 		o := run.Apply(f, BlockOf(Small(i)))
-
 		items, _ := Items(o.Value)
+
 		if o.Status != "value" || len(items) != 2 || items[1] != Small(i) {
 			t.Fatal(i, o.Status, o.Message, o.Value)
 		}

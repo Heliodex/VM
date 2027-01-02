@@ -16,98 +16,102 @@ import (
 	"proto11/fast/machine"
 )
 
+var formatPosition = regexp.MustCompile(`line \d+(, column \d+)?`)
+
 // The layout rules of ../l3/FORMAT.md, each as a source and what it is written as. "" is a source that stays as it is.
 func TestFormatLayout(t *testing.T) {
 	t.Parallel()
 
-	for name, c := range map[string]struct{ in, out string }{
-		"spacing": {
-			"const   n = 5\nf : Int->( Int, Int )\nf x = ( x,   n )\n",
-			"const n = 5\n\nf : Int -> (Int, Int)\nf x = (x, n)\n",
-		},
-		"uses": {
-			"; top\nuse str\n; of lists\nuse list as l\nf : Int\nf = 1\nuse a/b\n",
-			"; top\nuse a/b\n; of lists\nuse list as l\nuse str\n\nf : Int\nf = 1\n",
-		},
-		"header": {
-			"; top\n;\n; more\n\n\n\nf : Int\nf = 1\n",
-			"; top\n;\n; more\n\nf : Int\nf = 1\n",
-		},
-		"no header": {
-			"; of f\nf : Int\nf = 1\n",
-			"",
-		},
-		"header before uses": {
-			"; top\n\t\nuse str\nuse list\nf : Int\nf = 1\n",
-			"; top\n\nuse list\nuse str\n\nf : Int\nf = 1\n",
-		},
-		"header stays above uses that were below": {
-			"; top\n\nf : Int\nf = 1\nuse list\n",
-			"; top\n\nuse list\n\nf : Int\nf = 1\n",
-		},
-		"empty lines between comments": {
-			"\n; top\n\n; of f\n\nf : Int\n; a\n\n; b\nf = 1\n",
-			"; top\n; of f\n\nf : Int\n; a\n; b\nf = 1\n",
-		},
-		"header before a comment": {
-			"; top\n\n; of f\nf : Int\nf = 1\n",
-			"; top\n; of f\nf : Int\nf = 1\n",
-		},
-		"header before a comment moved up by sorting": {
-			"; top\n\nuse str\n; of lists\nuse list\n",
-			"; top\n; of lists\nuse list\nuse str\n",
-		},
-		"header before a comment moved out of a type": {
-			"; top\n\nf : Int ->\n\t; of the result\n\tInt\nf x = x\n",
-			"; top\n; of the result\nf : Int -> Int\nf x = x\n",
-		},
-		"only comments": {
-			"; top\n\n",
-			"; top\n",
-		},
+	for name, c := range map[string]struct {
+		in, out string
+	}{
 		"blank lines and tests": {
-			"f : Int\n\nf =\n\n\t1\n\n\ntest f == 1\n\ntest f == 1\n;x\ntest f == 1\n",
-			"f : Int\nf =\n\t1\n\ntest f == 1\ntest f == 1\n\n; x\ntest f == 1\n",
+			in: "f : Int\n\nf =\n\n\t1\n\n\ntest f == 1\n\ntest f == 1\n;x\ntest f == 1\n",
+			out: "f : Int\nf =\n\t1\n\ntest f == 1\ntest f == 1\n\n; x\ntest f == 1\n",
 		},
 		"brackets": {
-			"f : Int\nf = (g ((1)) (h 2)) + ((3 * 4)) - (5 - 6)\n",
-			"f : Int\nf = g 1 (h 2) + 3 * 4 - (5 - 6)\n",
+			in: "f : Int\nf = (g ((1)) (h 2)) + ((3 * 4)) - (5 - 6)\n",
+			out: "f : Int\nf = g 1 (h 2) + 3 * 4 - (5 - 6)\n",
 		},
 		"brackets that stay": {
-			"f : Int\nf = (g 1) 2 + -(5) + -(-x) + (a |> b)?\n\ng : Bool\ng = (not y) is True\n",
-			"",
-		},
-		"question mark": {
-			"f : Int\nf =\n\tlet a = (g x)?\n\tlet b = y ?\n\t(g a b)\n",
-			"f : Int\nf =\n\tlet a = g x ?\n\tlet b = y?\n\tg a b\n",
+			in: "f : Int\nf = (g 1) 2 + -(5) + -(-x) + (a |> b)?\n\ng : Bool\ng = (not y) is True\n",
+			out: "",
 		},
 		"call": {
-			"f : Int\nf = (g a\n\tb c\n)\n",
-			"f : Int\nf = (g\n\ta\n\tb\n\tc\n)\n",
+			in: "f : Int\nf = (g a\n\tb c\n)\n",
+			out: "f : Int\nf = (g\n\ta\n\tb\n\tc\n)\n",
 		},
 		"chain": {
-			"f : Int\nf = a + b\n\t+ c * d\n",
-			"f : Int\nf =\n\ta\n\t\t+ b\n\t\t+ c * d\n",
-		},
-		"if as a body": {
-			"f : Int\nf = if a then 1 else if b then 2 else 3\ng : Int\ng = h (if a then 1 else 2)\n",
-			"f : Int\nf =\n\tif a then\n\t\t1\n\telse if b then\n\t\t2\n\telse\n\t\t3\n\ng : Int\ng = h (if a then 1 else 2)\n",
-		},
-		"record": {
-			"f : P\nf = P {\n\tx = 1,\n}\n",
-			"",
-		},
-		"record argument": {
-			"f : P\nf = Ok (P {\n\tx = 1,\n})\n",
-			"f : P\nf = (Ok\n\tP {\n\t\tx = 1,\n\t}\n)\n",
+			in: "f : Int\nf = a + b\n\t+ c * d\n",
+			out: "f : Int\nf =\n\ta\n\t\t+ b\n\t\t+ c * d\n",
 		},
 		"comments": {
-			"f : Int\n;a\nf =\n\t;    b\n\tg [\n\t\t1,\n\t\t;c\n\t]\n;end\n",
-			"f : Int\n; a\nf =\n\t; b\n\t(g\n\t\t[\n\t\t\t1,\n\t\t\t; c\n\t\t]\n\t)\n\n; end\n",
+			in: "f : Int\n;a\nf =\n\t;    b\n\tg [\n\t\t1,\n\t\t;c\n\t]\n;end\n",
+			out: "f : Int\n; a\nf =\n\t; b\n\t(g\n\t\t[\n\t\t\t1,\n\t\t\t; c\n\t\t]\n\t)\n\n; end\n",
+		},
+		"empty lines between comments": {
+			in: "\n; top\n\n; of f\n\nf : Int\n; a\n\n; b\nf = 1\n",
+			out: "; top\n; of f\n\nf : Int\n; a\n; b\nf = 1\n",
+		},
+		"header": {
+			in: "; top\n;\n; more\n\n\n\nf : Int\nf = 1\n",
+			out: "; top\n;\n; more\n\nf : Int\nf = 1\n",
+		},
+		"header before a comment": {
+			in: "; top\n\n; of f\nf : Int\nf = 1\n",
+			out: "; top\n; of f\nf : Int\nf = 1\n",
+		},
+		"header before a comment moved out of a type": {
+			in: "; top\n\nf : Int ->\n\t; of the result\n\tInt\nf x = x\n",
+			out: "; top\n; of the result\nf : Int -> Int\nf x = x\n",
+		},
+		"header before a comment moved up by sorting": {
+			in: "; top\n\nuse str\n; of lists\nuse list\n",
+			out: "; top\n; of lists\nuse list\nuse str\n",
+		},
+		"header before uses": {
+			in: "; top\n\t\nuse str\nuse list\nf : Int\nf = 1\n",
+			out: "; top\n\nuse list\nuse str\n\nf : Int\nf = 1\n",
+		},
+		"header stays above uses that were below": {
+			in: "; top\n\nf : Int\nf = 1\nuse list\n",
+			out: "; top\n\nuse list\n\nf : Int\nf = 1\n",
+		},
+		"if as a body": {
+			in: "f : Int\nf = if a then 1 else if b then 2 else 3\ng : Int\ng = h (if a then 1 else 2)\n",
+			out: "f : Int\nf =\n\tif a then\n\t\t1\n\telse if b then\n\t\t2\n\telse\n\t\t3\n\ng : Int\ng = h (if a then 1 else 2)\n",
+		},
+		"no header": {
+			in: "; of f\nf : Int\nf = 1\n",
+			out: "",
+		},
+		"only comments": {
+			in: "; top\n\n",
+			out: "; top\n",
+		},
+		"question mark": {
+			in: "f : Int\nf =\n\tlet a = (g x)?\n\tlet b = y ?\n\t(g a b)\n",
+			out: "f : Int\nf =\n\tlet a = g x ?\n\tlet b = y?\n\tg a b\n",
+		},
+		"record": {
+			in: "f : P\nf = P {\n\tx = 1,\n}\n",
+			out: "",
+		},
+		"record argument": {
+			in: "f : P\nf = Ok (P {\n\tx = 1,\n})\n",
+			out: "f : P\nf = (Ok\n\tP {\n\t\tx = 1,\n\t}\n)\n",
+		},
+		"spacing": {
+			in: "const   n = 5\nf : Int->( Int, Int )\nf x = ( x,   n )\n",
+			out: "const n = 5\n\nf : Int -> (Int, Int)\nf x = (x, n)\n",
 		},
 		"sum type": {
-			"type A = | B | C Int\ntype D =\n\tE | F\n",
-			"type A = B | C Int\n\ntype D =\n\t| E\n\t| F\n",
+			in: "type A = | B | C Int\ntype D =\n\tE | F\n",
+			out: "type A = B | C Int\n\ntype D =\n\t| E\n\t| F\n",
+		},
+		"uses": {
+			in: "; top\nuse str\n; of lists\nuse list as l\nf : Int\nf = 1\nuse a/b\n",
+			out: "; top\nuse a/b\n; of lists\nuse list as l\nuse str\n\nf : Int\nf = 1\n",
 		},
 	} {
 		want := c.out
@@ -115,8 +119,7 @@ func TestFormatLayout(t *testing.T) {
 			want = c.in
 		}
 
-		got, err := Format(c.in)
-		if err != nil {
+		if got, err := Format(c.in); err != nil {
 			t.Errorf("%s: %v", name, err)
 		} else if got != want {
 			t.Errorf("%s:\n%q\nnot\n%q", name, got, want)
@@ -126,6 +129,35 @@ func TestFormatLayout(t *testing.T) {
 	if _, err := Format("f : Int\nf = a-1\n"); err == nil {
 		t.Error("a source that does not parse was formatted")
 	}
+}
+
+func boolString(b bool) string {
+	if b {
+		return "True"
+	}
+
+	return ""
+}
+
+// formatVerdict is what the compiler says of a program, without where: its refusal, or what each of its tests gave.
+func formatVerdict(stages Stages, load Loader, path string) string {
+	c, err := Compile(stages, load, path)
+	if err != nil {
+		return formatPosition.ReplaceAllString(err.Error(), "")
+	}
+
+	c.Limit = 10 * time.Second
+
+	var out []string
+
+	for i := range c.Tests {
+		o, values, _ := c.RunTest(i)
+		out = append(out, c.Tests[i].File+" "+o.Status+" "+values+" "+boolString(o.Value == machine.Small(1)))
+	}
+	// Uses are sorted, so files may be loaded in another order.
+	slices.Sort(out)
+
+	return strings.Join(out, "\n")
 }
 
 // formattedFiles are the L3 files that are kept formatted: all but what the tests keep as it was.
@@ -145,36 +177,34 @@ func formattedFiles(t *testing.T) (out []string) {
 	return out
 }
 
-var formatPosition = regexp.MustCompile(`line \d+(, column \d+)?`)
+// Every L3 file of the compiler, the library and the programs is formatted.
+func TestL3Formatted(t *testing.T) {
+	t.Parallel()
 
-// formatVerdict is what the compiler says of a program, without where: its refusal, or what each of its tests gave.
-func formatVerdict(stages Stages, load Loader, path string) string {
-	c, err := Compile(stages, load, path)
+	stages, err := SeedStages()
 	if err != nil {
-		return formatPosition.ReplaceAllString(err.Error(), "")
+		t.Fatal(err)
 	}
 
-	c.Limit = 10 * time.Second
+	w := newWorkers()
 
-	var out []string
+	defer w.wait()
 
-	for i := range c.Tests {
-		o, values, _ := c.RunTest(i)
-		out = append(out, c.Tests[i].File+" "+o.Status+" "+values+" "+boolString(o.Value == machine.Small(1)))
+	for _, path := range formattedFiles(t) {
+		w.do(func() {
+			b, err := os.ReadFile(path)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+
+			if out, err := formatted(stages, string(b)); err != nil {
+				t.Errorf("%s: %v", path, err)
+			} else if out != string(b) {
+				t.Errorf("%s is not formatted: run go run ./cmd/p11 -fmt %s", path, path)
+			}
+		})
 	}
-
-	// Uses are sorted, so files may be loaded in another order.
-	slices.Sort(out)
-
-	return strings.Join(out, "\n")
-}
-
-func boolString(b bool) string {
-	if b {
-		return "True"
-	}
-
-	return ""
 }
 
 // stirred is a text with its layout changed in places, each change kept only if the text still parses: comments put in, lines broken and joined, and brackets put round words.
@@ -315,6 +345,7 @@ func TestFormatAnySource(t *testing.T) {
 	each := func(name, text string, load Loader, path string, seed uint64) {
 		w.do(func() {
 			r := rand.New(rand.NewPCG(seed, 3))
+
 			check(name, text, load, path, true)
 
 			for range changed {
@@ -344,6 +375,7 @@ func TestFormatAnySource(t *testing.T) {
 		}
 
 		n++
+
 		w.do(func() {
 			r := rand.New(rand.NewPCG(n, 4))
 
@@ -361,41 +393,13 @@ func TestFormatAnySource(t *testing.T) {
 	for range generated {
 		n++
 		text := g.program()
+
 		each("generated", text, l3Loader(text), "a.l3", n)
 
 		n++
 		typed.wrong = []int{0, 0, 3}[n%3]
 		text = typed.program()
+
 		each("typed", text, l3Loader(text), "a.l3", n)
-	}
-}
-
-// Every L3 file of the compiler, the library and the programs is formatted.
-func TestL3Formatted(t *testing.T) {
-	t.Parallel()
-
-	stages, err := SeedStages()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	w := newWorkers()
-
-	defer w.wait()
-
-	for _, path := range formattedFiles(t) {
-		w.do(func() {
-			b, err := os.ReadFile(path)
-			if err != nil {
-				t.Error(err)
-				return
-			}
-
-			if out, err := formatted(stages, string(b)); err != nil {
-				t.Errorf("%s: %v", path, err)
-			} else if out != string(b) {
-				t.Errorf("%s is not formatted: run go run ./cmd/p11 -fmt %s", path, path)
-			}
-		})
 	}
 }
