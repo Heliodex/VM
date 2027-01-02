@@ -12,6 +12,12 @@ import (
 // thunk gives the value of a form in a frame. That of a form in tail position may give tail instead, for the call it has left to be made (run.go).
 type thunk func(s *runState, env []Value) Value
 
+// A switch is looked up in a table when its largest label is below maxTable, and below tableSpread for each case, so that the table is not far larger than the switch.
+const (
+	maxTable = 1_024
+	tableSpread = 8
+)
+
 // compile makes the function of a form, whose parts have theirs already.
 func (f *form) compile() {
 	n := f.n
@@ -175,6 +181,32 @@ func compileSwitch(f *form) thunk {
 
 	for i := range cases {
 		cases[i] = f.parts[i+1].run
+	}
+
+	if last := len(labels) - 1; last >= 0 && labels[last] < min(maxTable, tableSpread*len(labels)) {
+		table := make([]thunk, labels[last]+1)
+
+		for i := range table {
+			table[i] = other
+		}
+
+		for i, label := range labels {
+			table[label] = cases[i]
+		}
+
+		return func(s *runState, env []Value) Value {
+			v := subject(s, env)
+
+			if x, ok := v.(Small); ok {
+				if uint64(x) < uint64(len(table)) {
+					return table[x](s, env)
+				}
+			} else if !isInt(v) {
+				s.fail("switch needs an integer")
+			}
+
+			return other(s, env)
+		}
 	}
 
 	return func(s *runState, env []Value) Value {
