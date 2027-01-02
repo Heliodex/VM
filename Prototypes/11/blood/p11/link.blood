@@ -153,8 +153,14 @@ fn Linker.form(mut l: Linker, mut b: machine.Builder, h: heap.Heap, root: heap.V
     l.done.pop() ?? l.done[0]
 }
 
+/// A program, and where each of its definitions is written: a file's number times LINE_FILES, and the line, or 0 when that is not known.
+pub struct Linked {
+    pub program: machine.Program
+    pub lines: Vec<u64>
+}
+
 /// The program of the lift stage's output.
-pub fn link(h: heap.Heap, v: heap.Value) -> machine.Program fails { Failed } {
+pub fn link(h: heap.Heap, v: heap.Value) -> Linked fails { Failed } {
     let export = number_of(field(h, v, 3, 0)?)?
     let count = number_of(field(h, v, 3, 1)?)?
     let defs = list_of(h, field(h, v, 3, 2)?)?
@@ -164,12 +170,14 @@ pub fn link(h: heap.Heap, v: heap.Value) -> machine.Program fails { Failed } {
     let seen: Vec<bool> = Vec.filled<bool>(count, false)
     let arities: Vec<u64> = Vec.filled<u64>(count, 0)
     let bodies: Vec<heap.Value> = Vec.filled<heap.Value>(count, .Nil)
+    let lines: Vec<u64> = Vec.filled<u64>(count + 1, 0)
     for d in defs {
         // (number, arity, line, body)
         let i = number_of(field(h, d, 4, 0)?)?
         if i >= count || seen[i] { bad_shape("definition $i is past the table, or twice in it")? }
         seen[i] = true
         arities[i] = number_of(field(h, d, 4, 1)?)?
+        lines[i] = number_of(field(h, d, 4, 2)?)?
         bodies[i] = field(h, d, 4, 3)?
     }
     for i in 0..count {
@@ -184,9 +192,10 @@ pub fn link(h: heap.Heap, v: heap.Value) -> machine.Program fails { Failed } {
     let x = b.local(0)
     let body = b.call(f, [x])
     b.body(entry, body)
-    try { b.finish(entry)? } catch {
+    let program = try { b.finish(entry)? } catch {
         machine.Refused { why } => {
             fail Failed { why: why.clone() }
         }
     }
+    Linked { program: move program, lines: move lines }
 }

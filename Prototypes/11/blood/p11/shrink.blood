@@ -1,0 +1,317 @@
+// Making a failure simpler (../../fast/shrink.go).
+namespace p11
+
+// The tag and values of a value of a type with a definition; a record is its fields.
+fn open_val(v: Val) -> (u64, Vec<Val>) {
+    match v {
+        .Ctor(tag, items) => (tag, items.clone()),
+        .Rec(items) => (0, items.clone()),
+        _ => {
+            assert false
+            (0, [])
+        },
+    }
+}
+
+fn items_of(v: Val) -> Vec<Val> {
+    match v {
+        .List(items) => items.clone(),
+        .Rec(items) => items.clone(),
+        _ => {
+            assert false
+            []
+        },
+    }
+}
+
+fn entries_of(v: Val) -> Vec<(Val, Val)> {
+    match v {
+        .Map(entries) => entries.clone(),
+        _ => {
+            assert false
+            []
+        },
+    }
+}
+
+fn str_of(v: Val) -> Vec<u8> {
+    match v {
+        .Str(s) => s.clone(),
+        _ => {
+            assert false
+            []
+        },
+    }
+}
+
+// The number of parts of a value of t, a character included. A list counts its end, as nil and a product of nothing count one.
+fn Property.weight(mut p: Property, v: Val, t: u64) -> u64 {
+    match name_of(p, t) {
+        "Str" => return 2 + runes_of(str_of(v).view_of()).len(),
+        "list" => {
+            let n: u64 = 1
+            let item = arg_of(p, t, 0)
+            for x in items_of(v) {
+                n += p.weight(x, item)
+            }
+            return n
+        },
+        "Map" => {
+            let n: u64 = 1
+            let key = arg_of(p, t, 0)
+            let val = arg_of(p, t, 1)
+            for e in entries_of(v) {
+                n += p.weight(e.0, key) + 1 + p.weight(e.1, val)
+            }
+            return n
+        },
+        "tup" => return p.weight_of_parts(items_of(v), args_of(p, t)),
+        "Bool" | "Int" | "Natural" | "NonZero" | "Positive" | "~" => return 1,
+        _ => {},
+    }
+    let (tag, parts) = open_val(v)
+    let fields: Vec<u64> = p.ctors(t)[tag].fields.clone()
+    if is_record(p, t) { return p.weight_of_parts(parts, fields) }
+    1 + p.weight_of_parts(parts, fields)
+}
+
+fn Property.weight_of_parts(mut p: Property, values: Vec<Val>, types: Vec<u64>) -> u64 {
+    if values.is_empty() { return 1 }
+    let n: u64 = 0
+    for i in 0..values.len() {
+        n += p.weight(values[i], types[i])
+    }
+    n
+}
+
+// The values of type `want` inside v, which is of type t.
+fn Property.within(mut p: Property, v: Val, t: u64, want: str, mut out: Vec<Val>) {
+    let parts: Vec<Val> = []
+    let types: Vec<u64> = []
+    match name_of(p, t) {
+        "Bool" | "Int" | "Map" | "Natural" | "NonZero" | "Positive" | "Str" | "~" => return,
+        "list" => {
+            parts = items_of(v)
+            for i in 0..parts.len() {
+                types.push(arg_of(p, t, 0))
+            }
+        },
+        "tup" => {
+            parts = items_of(v)
+            types = args_of(p, t)
+        },
+        _ => {
+            let (tag, values) = open_val(v)
+            parts = values.clone()
+            types = p.ctors(t)[tag].fields.clone()
+        },
+    }
+    for i in 0..parts.len() {
+        if text_of_type(p, types[i]) == want {
+            out.push(parts[i].clone())
+        } else if out.is_empty() {
+            p.within(parts[i], types[i], want, mut out)
+        }
+    }
+}
+
+fn without(items: Vec<Val>, from: u64, n: u64) -> Vec<Val> {
+    let out: Vec<Val> = []
+    for i in 0..items.len() {
+        if i < from || i >= from + n { out.push(items[i].clone()) }
+    }
+    out
+}
+
+fn replaced(items: Vec<Val>, i: u64, v: Val) -> Vec<Val> {
+    let out = items.clone()
+    out[i] = v.clone()
+    out
+}
+
+// Integers simpler than n: nearer to 0, or the same distance and positive.
+fn smaller_ints(v: Val) -> Vec<Val> {
+    let out: Vec<Val> = []
+    if sign_of(v) == 0 { return out }
+    let n = integer_of(v)
+    out.push(.Int(0))
+    if n.is_neg() { out.push(big_val(n.neg())) }
+    // n less half of itself, a quarter and so on, down to one step.
+    let two = std.bigint.BigInt.from_i64(2)
+    let d = try { n.div(two)? } catch { std.DivByZero => std.bigint.BigInt.zero() }
+    while !d.is_zero() {
+        out.push(big_val(n.sub(d)))
+        d = try { d.div(two)? } catch { std.DivByZero => std.bigint.BigInt.zero() }
+    }
+    out
+}
+
+// The values of a type without 0 that are simpler than v: 1 first, and then those of the integers that the type has.
+fn smaller_signed(v: Val, name: str) -> Vec<Val> {
+    let out: Vec<Val> = []
+    if integer_of(v).abs() > std.bigint.BigInt.one() { out.push(.Int(1)) }
+    for w in smaller_ints(v) {
+        if sign_of(w) != 0 && !is_int(w, 1) && (name == "NonZero" || sign_of(w) > 0) { out.push(w.clone()) }
+    }
+    // -1 is as near to 0 as 1, which is simpler.
+    if is_int(v, -1) && out.is_empty() { out.push(.Int(1)) }
+    out
+}
+
+// Values simpler than v, the simplest first.
+fn Property.shrink(mut p: Property, v: Val, t: u64) -> Vec<Val> fails { Failed } {
+    let name = name_of(p, t)
+    let out: Vec<Val> = []
+    match name {
+        "~" => return out,
+        "Int" => return smaller_ints(v),
+        "Natural" => {
+            // What is below 0 is not tried: it is not a value of the type.
+            for w in smaller_ints(v) {
+                if sign_of(w) >= 0 { out.push(w.clone()) }
+            }
+            return out
+        },
+        "NonZero" | "Positive" => return smaller_signed(v, name),
+        "Bool" => {
+            if is_int(v, 1) { out.push(.Int(0)) }
+            return out
+        },
+        "Str" => {
+            let items = runes_of(str_of(v).view_of())
+            // A run of the characters left out, the longest runs first.
+            let n: u64 = items.len()
+            while n > 0 {
+                let i: u64 = 0
+                while i + n <= items.len() {
+                    let less: Vec<u32> = []
+                    for k in 0..items.len() {
+                        if k < i || k >= i + n { less.push(items[k]) }
+                    }
+                    out.push(.Str(text_of_runes(less)))
+                    i += n
+                }
+                n /= 2
+            }
+            for i in 0..items.len() {
+                if items[i] != 97 {
+                    let changed = items.clone()
+                    changed[i] = 97
+                    out.push(.Str(text_of_runes(changed)))
+                }
+            }
+            return out
+        },
+        "list" => {
+            let items = items_of(v)
+            let n: u64 = items.len()
+            while n > 0 {
+                let i: u64 = 0
+                while i + n <= items.len() {
+                    out.push(.List(without(items, i, n)))
+                    i += n
+                }
+                n /= 2
+            }
+            let item = arg_of(p, t, 0)
+            for i in 0..items.len() {
+                for s in p.shrink(items[i], item)? {
+                    out.push(.List(replaced(items, i, s)))
+                }
+            }
+            return out
+        },
+        "Map" => {
+            let entries = entries_of(v)
+            if entries.len() > 1 { out.push(.Map([])) }
+            for i in 0..entries.len() {
+                let less: Vec<(Val, Val)> = []
+                for k in 0..entries.len() {
+                    if k != i { less.push(entries[k].clone()) }
+                }
+                out.push(.Map(move less))
+            }
+            let key = arg_of(p, t, 0)
+            let val = arg_of(p, t, 1)
+            for i in 0..entries.len() {
+                for s in p.shrink(entries[i].1, val)? {
+                    let changed = entries.clone()
+                    changed[i] = (entries[i].0.clone(), s.clone())
+                    out.push(.Map(move changed))
+                }
+                // A key may only change to one that is not there, so that no entry is lost unseen.
+                for s in p.shrink(entries[i].0, key)? {
+                    let (_, there) = find_key(entries, s)
+                    if !there {
+                        let changed: Vec<(Val, Val)> = []
+                        for k in 0..entries.len() {
+                            if k != i { put_entry(mut changed, entries[k].0.clone(), entries[k].1.clone()) }
+                        }
+                        put_entry(mut changed, s.clone(), entries[i].1.clone())
+                        out.push(.Map(move changed))
+                    }
+                }
+            }
+            return out
+        },
+        "tup" => {
+            let parts = items_of(v)
+            let types = args_of(p, t)
+            for i in 0..parts.len() {
+                for s in p.shrink(parts[i], types[i])? {
+                    out.push(.Rec(replaced(parts, i, s)))
+                }
+            }
+            return out
+        },
+        _ => {},
+    }
+    let (tag, values) = open_val(v)
+    let parts: Vec<Val> = values.clone()
+    let ctors = p.ctors(t)
+    let fields: Vec<u64> = ctors[tag].fields.clone()
+    if !is_record(p, t) {
+        let simplest = p.simplest(t)?
+        let w = p.weight(v, t)
+        let (first, _) = open_val(simplest)
+        let sw = p.weight(simplest, t)
+        if sw < w || sw == w && first < tag { out.push(move simplest) }
+        // A part of the same type stands in for the whole.
+        let text = text_of_type(p, t)
+        let inside: Vec<Val> = []
+        p.within(v, t, text, mut inside)
+        for x in inside {
+            out.push(x.clone())
+        }
+        // An earlier constructor, with what values it can take over.
+        for i in 0..tag {
+            if !p.all_can(ctors[i].fields.clone(), MAX_DEPTH)? { continue }
+            let used: Vec<bool> = Vec.filled<bool>(parts.len(), false)
+            let vals: Vec<Val> = []
+            for f in ctors[i].fields {
+                let want = text_of_type(p, f)
+                let taken: Option<u64> = .None
+                for k in 0..parts.len() {
+                    if !used[k] && text_of_type(p, fields[k]) == want {
+                        taken = .Some(k)
+                        break
+                    }
+                }
+                if taken is .Some(k) {
+                    used[k] = true
+                    vals.push(parts[k].clone())
+                } else {
+                    vals.push(p.simplest(f)?)
+                }
+            }
+            let next = p.build(t, i, move vals)
+            if p.weight(next, t) <= w { out.push(move next) }
+        }
+    }
+    for i in 0..parts.len() {
+        for s in p.shrink(parts[i], fields[i])? {
+            out.push(p.build(t, tag, replaced(parts, i, s)))
+        }
+    }
+    out
+}

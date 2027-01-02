@@ -86,3 +86,11 @@ fn list_of(h: heap.Heap, v: heap.Value) -> Vec<heap.Value> fails { Failed } {
     }
     out
 }
+
+fn status_name(s: machine.Status) -> str {
+    match s {
+        .Error => "error",
+        .Timeout => "timeout",
+        .HostLimit => "host_limit",
+    }
+}

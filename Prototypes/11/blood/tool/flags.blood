@@ -1,0 +1,219 @@
+// The command line, as Go's flag package reads it, its messages included (../../fast/cmd/p11/main.go).
+namespace tool
+
+const DEFAULT_STACK_MB: i64 = 1024
+
+struct Flags {
+    root: str
+    no_cache: bool
+    timeout_ns: u64
+    // Whether the timeout is below 0.
+    timeout_negative: bool
+    stack_mb: i64
+    format: bool
+    check_format: bool
+    // Where the arguments that are no flags start.
+    rest: u64
+}
+
+// Why the command line was refused: nothing for a call for help.
+struct Refusal {
+    message: str
+    help: bool
+}
+
+fn refused(message: str) -> () fails { Refusal } {
+    fail Refusal { message: message.clone(), help: false }
+}
+
+// Go's %q of a flag's value, for what a command line holds.
+fn go_quoted(s: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    out.push_byte('"')
+    for i in 0..s.len() {
+        let b = s.byte(i)
+        match b {
+            34 | 92 => {
+                out.push_byte('\\')
+                out.push_byte(b)
+            },
+            10 => out.push_str("\\n"),
+            9 => out.push_str("\\t"),
+            13 => out.push_str("\\r"),
+            _ => {
+                if b < 32 || b == 127 {
+                    out.push_str("\\x")
+                    out.push_byte(std.enc.hex_digit_lower((b >> 4).to_u64()))
+                    out.push_byte(std.enc.hex_digit_lower((b & 15).to_u64()))
+                } else {
+                    out.push_byte(b)
+                }
+            },
+        }
+    }
+    out.push_byte('"')
+    out.to_str() ?? "?"
+}
+
+// strconv.ParseBool.
+fn parse_bool(s: str) -> Option<bool> {
+    match s {
+        "1" | "t" | "T" | "TRUE" | "true" | "True" => .Some(true),
+        "0" | "f" | "F" | "FALSE" | "false" | "False" => .Some(false),
+        _ => .None,
+    }
+}
+
+fn digit_value(b: u8) -> u64 {
+    if b >= '0' && b <= '9' { return (b - '0').to_u64() }
+    if b >= 'a' && b <= 'z' { return (b - 'a').to_u64() + 10 }
+    if b >= 'A' && b <= 'Z' { return (b - 'A').to_u64() + 10 }
+    99
+}
+
+// strconv.ParseInt with base 0: the value, or why not.
+fn parse_int(s: str) -> i64 fails { Refusal } {
+    let at: u64 = 0
+    let negative: bool = false
+    if s.starts_with("-") || s.starts_with("+") {
+        negative = s.starts_with("-")
+        at = 1
+    }
+    let base: u64 = 10
+    let prefixed: bool = false
+    if at < s.len() && s.byte(at) == '0' && at + 1 < s.len() {
+        let second = s.byte(at + 1)
+        prefixed = true
+        if second == 'x' || second == 'X' {
+            base = 16
+            at += 2
+        } else if second == 'o' || second == 'O' {
+            base = 8
+            at += 2
+        } else if second == 'b' || second == 'B' {
+            base = 2
+            at += 2
+        } else {
+            base = 8
+            at += 1
+        }
+    }
+    let n: u64 = 0
+    let digits: u64 = 0
+    let over: bool = false
+    // Underscores may part the digits of a number that has a prefix.
+    let underscore_may_follow: bool = prefixed
+    while at < s.len() {
+        let b = s.byte(at)
+        at += 1
+        if b == '_' && underscore_may_follow && at < s.len() {
+            underscore_may_follow = false
+            continue
+        }
+        let d = digit_value(b)
+        if d >= base { refused("parse error")? }
+        underscore_may_follow = prefixed
+        digits += 1
+        if n > (std.u64.MAX - d) / base {
+            over = true
+        } else {
+            n = n * base + d
+        }
+    }
+    if digits == 0 { refused("parse error")? }
+    let most: u64 = if negative { 9_223_372_036_854_775_808 } else { 9_223_372_036_854_775_807 }
+    if over || n > most { refused("value out of range")? }
+    if negative {
+        if n == 9_223_372_036_854_775_808 { return -9_223_372_036_854_775_807 - 1 }
+        return -n.to_i64()
+    }
+    n.to_i64()
+}
+
+fn Flags.set(mut f: Flags, name: str, value: str) fails { Refusal } {
+    match name {
+        "root" => f.root = value.clone(),
+        "timeout" => {
+            let parsed = p11.parse_duration(value) ?? (false, std.u64.MAX)
+            let (negative, ns) = parsed
+            if ns == std.u64.MAX { refused("parse error")? }
+            f.timeout_negative = negative
+            f.timeout_ns = ns
+        },
+        "stack-mb" => f.stack_mb = parse_int(value)?,
+        _ => {
+            let on = parse_bool(value) ?? return refused("parse error")?
+            if name == "nocache" {
+                f.no_cache = on
+            } else if name == "fmt" {
+                f.format = on
+            } else {
+                f.check_format = on
+            }
+        },
+    }
+}
+
+fn parse_flags(args: Vec<str>) -> Flags fails { Refusal } {
+    let f: Flags = Flags {
+        root: "",
+        no_cache: false,
+        timeout_ns: 10_000_000_000,
+        timeout_negative: false,
+        stack_mb: DEFAULT_STACK_MB,
+        format: false,
+        check_format: false,
+        rest: 0,
+    }
+    let at: u64 = 0
+    while at < args.len() {
+        let s: str = args[at].clone()
+        if s.len() < 2 || s.byte(0) != '-' { break }
+        let minuses: u64 = 1
+        if s.byte(1) == '-' {
+            minuses = 2
+            if s.len() == 2 {
+                at += 1
+                break
+            }
+        }
+        let name: str = s[minuses..s.len()].clone()
+        if name.is_empty() || name.byte(0) == '-' || name.byte(0) == '=' { refused("bad flag syntax: $s")? }
+        at += 1
+        let value: Option<str> = .None
+        for i in 1..name.len() {
+            if name.byte(i) == '=' {
+                value = .Some(name[(i + 1)..name.len()].clone())
+                name = name[0..i].clone()
+                break
+            }
+        }
+        let boolean: bool = match name {
+            "nocache" | "fmt" | "fmt-check" => true,
+            "root" | "timeout" | "stack-mb" => false,
+            "help" | "h" => {
+                fail Refusal { message: "", help: true }
+            },
+            _ => {
+                refused("flag provided but not defined: -$name")?
+                false
+            },
+        }
+        let given: str = if boolean { "true" } else { "" }
+        if value is .Some(v) {
+            given = v.clone()
+        } else if !boolean {
+            if at >= args.len() { refused("flag needs an argument: -$name")? }
+            given = args[at].clone()
+            at += 1
+        }
+        try { f.set(name, given)? } catch {
+            Refusal { message, help } => {
+                let what: str = if boolean { "invalid boolean value ${go_quoted(given)} for -$name" } else { "invalid value ${go_quoted(given)} for flag -$name" }
+                refused("$what: $message")?
+            }
+        }
+    }
+    f.rest = at
+    f
+}

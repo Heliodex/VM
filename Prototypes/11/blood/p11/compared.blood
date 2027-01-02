@@ -1,0 +1,145 @@
+// What a failed test says of the comparison that was False (../../l3/SPEC.md section 7, ../../fast/compared.go). The checker gives with each test where the comparisons are that make its value, and their types (check/shown.l3); the code of one that is False gives its number and the values of its sides, which are written here.
+namespace p11
+
+// The most characters of a value that are shown, how many of them come before the first that differs, the most parts of a value that are written to find it, and the deepest that a value is written.
+const MAX_SHOWN: u64 = 200
+const SHOWN_BEFORE: u64 = 60
+const MAX_WRITTEN: i64 = 65536
+const MAX_SHOWN_DEPTH: i64 = 200
+
+@derive(Copy)
+struct Site {
+    at: u64
+    // 0 for a comparison alone, 1 for the first of a chain and 2 for the second.
+    part: u64
+    ty: u64
+}
+
+// The comparisons of one test, by the numbers their code gives, and what their values are written by.
+struct Comparisons {
+    sites: Map<u64, Site>
+    writer: Property
+}
+
+/// The comparison of a failed test: where its operator is, and its two sides, each with what it is in the comparison or chain.
+@derive(std.Json)
+pub struct Compared {
+    pub line: u64
+    pub column: u64
+    // Whether the test has no other comparison that could have failed.
+    pub alone: bool
+    pub part: u64
+    pub left: str
+    pub right: str
+    // The first character, from 1, at which two values that are shown cut differ, or 0.
+    pub differ: u64
+}
+
+// The names of the sides of a comparison that is this part of a chain.
+pub fn side_name(part: u64, side: u64) -> str {
+    if part == 0 { return if side == 0 { "left" } else { "right" } }
+    if part == 1 { return if side == 0 { "left" } else { "middle" } }
+    if side == 0 { "middle" } else { "right" }
+}
+
+// Reads the sites and definitions of the checker's Prop. None for a test with none.
+fn read_comparisons(h: heap.Heap, sites: heap.Value, defs: heap.Value) -> Option<Comparisons> fails { Failed } {
+    let items = list_of(h, sites)?
+    if items.is_empty() { return .None }
+    let tys: Types = Types.new()
+    let found: Map<str, Definition> = read_defs(mut tys, h, defs)?
+    let by_number: Map<u64, Site> = Map.new()
+    for item in items {
+        // core.l3's Site: number, position, part, type.
+        let at = number_of(field(h, item, 4, 1)?)?
+        let part = number_of(field(h, item, 4, 2)?)?
+        let ty = read_type(mut tys, h, field(h, item, 4, 3)?, 0)?
+        if part > 2 { bad_shape("a comparison is part $part of a chain")? }
+        by_number.insert(number_of(field(h, item, 4, 0)?)?, Site { at: at, part: part, ty: ty })
+    }
+    let writer: Property = Property { vars: [], types: [], defs: move found, tys: move tys, depths: Map.new(), inhabited: Map.new() }
+    .Some(Comparisons { sites: move by_number, writer: move writer })
+}
+
+// Where each character of UTF-8 text starts, and its end.
+fn starts_of(s: [u8]) -> Vec<u64> {
+    let out: Vec<u64> = []
+    for i in 0..s.len() {
+        if (s[i] & 192) != 128 { out.push(i) }
+    }
+    out.push(s.len())
+    out
+}
+
+// A value of at most MAX_SHOWN characters as it is, and of a longer one that many from `start` on, with … for what is left out.
+fn clip(text: Vec<u8>, starts: Vec<u64>, start: u64) -> str {
+    let n: u64 = starts.len() - 1
+    if n <= MAX_SHOWN { return std.text.from_utf8_slice(text.view_of()) ?? "" }
+    let from: u64 = std.num.min(start, n - 1)
+    let end: u64 = std.num.min(n, from + MAX_SHOWN)
+    let out: str = ""
+    if from > 0 { out.push("…") }
+    out.push(std.text.from_utf8_slice(text.view_of()[starts[from]..starts[end]]) ?? "")
+    if end < n { out.push("…") }
+    out
+}
+
+// Makes two values short enough to read. Where one is too long, both are shown from a little before where they first differ, which is the character given.
+fn shortened(a: Vec<u8>, b: Vec<u8>) -> (str, str, u64) {
+    let x = starts_of(a.view_of())
+    let y = starts_of(b.view_of())
+    let m: u64 = x.len() - 1
+    let n: u64 = y.len() - 1
+    if m <= MAX_SHOWN && n <= MAX_SHOWN {
+        return (std.text.from_utf8_slice(a.view_of()) ?? "", std.text.from_utf8_slice(b.view_of()) ?? "", 0)
+    }
+    let same: u64 = 0
+    while same < m && same < n && a.view_of()[x[same]..x[same + 1]] == b.view_of()[y[same]..y[same + 1]] {
+        same += 1
+    }
+    let differ: u64 = if a.view_of() != b.view_of() { same + 1 } else { 0 }
+    let from: u64 = if same > SHOWN_BEFORE { same - SHOWN_BEFORE } else { 0 }
+    (clip(a, x, from), clip(b, y, from), differ)
+}
+
+// A value on one line.
+fn one_line(s: Vec<u8>) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for b in s {
+        if b == '\n' {
+            out.push('\\')
+            out.push('n')
+        } else {
+            out.push(b)
+        }
+    }
+    out
+}
+
+// What a test compared when its value is that of a comparison that was False, and else None.
+fn compare_of(mut known: Comparisons, h: heap.Heap, v: heap.Value) -> Option<Compared> fails { Failed } {
+    if !(v is .Block(_)) { return .None }
+    let items: u64 = size_of(h, v) ?? 0
+    if items != 3 { bad_shape("a failed comparison is $items values")? }
+    let number = number_of(part(h, v, 0))?
+    let found: Option<Site> = .None
+    if known.sites.get_view(number) is .Some(s) {
+        found = .Some(Site { at: s.at, part: s.part, ty: s.ty })
+    }
+    let .Some(site) = found else {
+        bad_shape("there is no comparison $number")?
+        return .None
+    }
+    let a = one_line(written(mut known.writer, h, part(h, v, 1), site.ty, MAX_WRITTEN, MAX_SHOWN_DEPTH)?)
+    let b = one_line(written(mut known.writer, h, part(h, v, 2), site.ty, MAX_WRITTEN, MAX_SHOWN_DEPTH)?)
+    let (left, right, differ) = shortened(a, b)
+    .Some(Compared {
+        line: site.at / POSITION_LINES,
+        column: site.at % POSITION_LINES,
+        alone: known.sites.len() == 1,
+        part: site.part,
+        left: left.clone(),
+        right: right.clone(),
+        differ: differ,
+    })
+}

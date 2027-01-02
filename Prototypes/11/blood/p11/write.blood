@@ -1,0 +1,192 @@
+// Writing values with their types (../../fast/write.go, text.go).
+namespace p11
+
+// Gives valid UTF-8 as quoted text, an L3 literal that reads back as it: ", \, newline, tab, carriage return and NUL are escaped, and every other character is written as it is.
+fn quoted(mut out: std.bytes.Bytes, s: [u8]) {
+    out.push_byte('"')
+    for b in s {
+        match b {
+            34 | 92 => {
+                out.push_byte('\\')
+                out.push_byte(b)
+            },
+            10 => out.push_str("\\n"),
+            9 => out.push_str("\\t"),
+            13 => out.push_str("\\r"),
+            0 => out.push_str("\\0"),
+            _ => out.push_byte(b),
+        }
+    }
+    out.push_byte('"')
+}
+
+// Writes values of no more parts than room, and no deeper than depth: what is left out is written …
+struct Writer {
+    out: std.bytes.Bytes
+    room: i64
+    depth: i64
+}
+
+const UNLIMITED: i64 = 9_223_372_036_854_775_807
+
+// Writes the items with commas between, as far as there is room. The types are one for each, or one for all.
+fn Writer.each(mut w: Writer, mut p: Property, h: heap.Heap, items: Vec<heap.Value>, types: Vec<u64>) fails { Failed } {
+    for i in 0..items.len() {
+        if i > 0 { w.out.push_str(", ") }
+        if w.room <= 0 {
+            w.out.push_str("…")
+            return
+        }
+        let t: u64 = if types.len() == 1 { types[0] } else { types[i] }
+        w.write(mut p, h, items[i], t, false)?
+    }
+}
+
+fn map_entries(h: heap.Heap, v: heap.Value) -> Vec<(heap.Value, heap.Value)> {
+    let out: Vec<(heap.Value, heap.Value)> = []
+    let .Some(tree) = heap.tree_of(v) else {
+        return out
+    }
+    let walk: machine.Walk = machine.Walk.new(h, tree)
+    while true {
+        let n = walk.next(h) ?? break
+        out.push((h.map_key(n), h.map_val(n)))
+    }
+    out
+}
+
+fn fields_of(h: heap.Heap, v: heap.Value, n: u64) -> Vec<heap.Value> fails { Failed } {
+    let out: Vec<heap.Value> = []
+    for i in 0..n {
+        out.push(field(h, v, n, i)?)
+    }
+    out
+}
+
+// Writes a value as L3 would. atom asks for brackets round what could not be an argument as it is.
+fn Writer.write(mut w: Writer, mut p: Property, h: heap.Heap, v: heap.Value, t: u64, atom: bool) fails { Failed } {
+    let name = name_of(p, t)
+    // "?" is a type that nothing gives, or one too large to be read.
+    if w.room <= 0 || w.depth <= 0 || name == "?" {
+        w.out.push_str("…")
+        return
+    }
+    w.room -= 1
+    w.depth -= 1
+    w.write_one(mut p, h, v, t, name, atom)?
+    w.depth += 1
+}
+
+fn Writer.write_one(mut w: Writer, mut p: Property, h: heap.Heap, v: heap.Value, t: u64, name: str, atom: bool) fails { Failed } {
+    match name {
+        "Int" | "Natural" | "NonZero" | "Positive" => {
+            match v {
+                .Int(n) => w.out.push_i64(n),
+                .Big(r) => w.out.push_str(h.big(r).to_str()),
+                _ => bad_shape("a value is no integer")?,
+            }
+        },
+        "~" => w.out.push_str("~"),
+        "Bool" => w.out.push_str(if v is .Int(n) && n == 1 { "True" } else { "False" }),
+        "Str" => {
+            let .Bytes(b) = v else {
+                bad_shape("a value is no Str")?
+                return
+            }
+            let text = h.bytes_view(b)
+            if text.len().to_i64() <= w.room {
+                w.room -= text.len().to_i64()
+                quoted(mut w.out, text)
+            } else {
+                // Cut between code points.
+                let end: u64 = w.room.to_u64()
+                while end > 0 && (text[end] & 192) == 128 {
+                    end -= 1
+                }
+                w.room = 0
+                quoted(mut w.out, text[0..end])
+                w.out.push_str("…")
+            }
+        },
+        "list" => {
+            w.out.push_str("[")
+            w.each(mut p, h, list_of(h, v)?, [arg_of(p, t, 0)])?
+            w.out.push_str("]")
+        },
+        "tup" => {
+            let types = args_of(p, t)
+            w.out.push_str("(")
+            w.each(mut p, h, fields_of(h, v, types.len())?, types)?
+            w.out.push_str(")")
+        },
+        "Map" => {
+            // L3 writes no map, so this is only to be read.
+            let key = arg_of(p, t, 0)
+            let val = arg_of(p, t, 1)
+            w.out.push_str("{")
+            let entries = map_entries(h, v)
+            for i in 0..entries.len() {
+                if i > 0 { w.out.push_str(", ") }
+                let e = entries[i]
+                w.write(mut p, h, e.0, key, false)?
+                w.out.push_str(": ")
+                w.write(mut p, h, e.1, val, false)?
+            }
+            w.out.push_str("}")
+        },
+        _ => w.write_defined(mut p, h, v, t, atom)?,
+    }
+}
+
+fn Writer.write_defined(mut w: Writer, mut p: Property, h: heap.Heap, v: heap.Value, t: u64, atom: bool) fails { Failed } {
+    let type_name = name_of(p, t)
+    let args: u64 = p.tys.all[t].args.len()
+    let known: bool = if p.defs.get_view(type_name) is .Some(d) { d.params.len() == args } else { false }
+    if !known { bad_shape("there is no type $type_name of $args arguments")? }
+    let ctors = p.ctors(t)
+    let record = is_record(p, t)
+    let tag: u64 = 0
+    if !record { tag = tag_of(h, v)? }
+    if tag >= ctors.len() { bad_shape("a type has no constructor $tag")? }
+    let count: u64 = ctors[tag].fields.len()
+    let parts: Vec<heap.Value> = []
+    if record {
+        parts = fields_of(h, v, count)?
+    } else {
+        for i in 0..count {
+            parts.push(value_of(h, v, count, i)?)
+        }
+    }
+    if record {
+        if atom { w.out.push_str("(") }
+        w.out.push_str(ctors[tag].name)
+        w.out.push_str(" { ")
+        for i in 0..count {
+            if i > 0 { w.out.push_str(", ") }
+            w.out.push_str(ctors[tag].names[i])
+            w.out.push_str(" = ")
+            w.write(mut p, h, parts[i], ctors[tag].fields[i], false)?
+        }
+        w.out.push_str(" }")
+        if atom { w.out.push_str(")") }
+        return
+    }
+    if count == 0 {
+        w.out.push_str(ctors[tag].name)
+        return
+    }
+    if atom { w.out.push_str("(") }
+    w.out.push_str(ctors[tag].name)
+    for i in 0..count {
+        w.out.push_str(" ")
+        w.write(mut p, h, parts[i], ctors[tag].fields[i], true)?
+    }
+    if atom { w.out.push_str(")") }
+}
+
+// A value written within these bounds.
+fn written(mut p: Property, h: heap.Heap, v: heap.Value, t: u64, room: i64, depth: i64) -> Vec<u8> fails { Failed } {
+    let w: Writer = Writer { out: std.bytes.Bytes.new(), room: room, depth: depth }
+    w.write(mut p, h, v, t, false)?
+    std.mem.take(mut w.out).view_of().to_vec()
+}

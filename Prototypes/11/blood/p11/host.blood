@@ -7,11 +7,34 @@ const STEP_FAIL: u64 = 1
 const STEP_WRITE: u64 = 2
 const STEP_READ: u64 = 3
 const STEP_READ_ALL: u64 = 4
+// Output that is this long is written out.
+const WRITE_AT: u64 = 4096
+// Input that has been given is let go of once it is this long.
+const COMPACT_AT: u64 = 65536
 
-/// How a program that was acted out ended: at Done, or at Fail with this text.
+/// How a program that was acted out ended. `status` is empty when it got to Done or Fail; else it is how the run that did not give a value ended, with its message and where it was.
 pub struct Acted {
+    pub status: str
+    pub message: str
+    pub at: Vec<u64>
+    // Whether it got to Fail, and the text of that.
     pub failed: bool
-    pub why: str
+    pub why: Vec<u8>
+}
+
+// The system's words for why a read or write failed, as Go writes them.
+fn errno_text(e: std.sys.IoError) -> str {
+    let all: str = "$e"
+    let at: u64 = 0
+    for i in 0..all.len() {
+        if all.byte(i) == ':' && i + 2 <= all.len() { at = i + 2 }
+    }
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in at..all.len() {
+        let b = all.byte(i)
+        out.push_byte(if i == at && b >= 'A' && b <= 'Z' { b + 32 } else { b })
+    }
+    out.to_str() ?? "?"
 }
 
 // Output that is written out before more of the input is waited for, and at the end.
@@ -25,7 +48,7 @@ fn Writing.flush(mut w: Writing) needs { std.sys.Stdio } fails { Failed } {
     if w.keep || w.out.is_empty() { return }
     try { std.sys.Stdio.write_out(w.out.view_of())? } catch {
         e => {
-            fail Failed { why: "writing the output" }
+            fail Failed { why: "writing the output: write /dev/stdout: ${errno_text(e)}" }
         }
     }
     w.out.clear()
@@ -35,6 +58,7 @@ fn Writing.flush(mut w: Writing) needs { std.sys.Stdio } fails { Failed } {
 struct Reading {
     data: std.bytes.Bytes
     at: u64
+    // Set at the end, after which nothing more is read: a terminal would wait for more.
     ended: bool
     lines: u64
 }
@@ -45,7 +69,7 @@ fn Reading.more(mut r: Reading, mut w: Writing) -> bool needs { std.sys.Stdio } 
     w.flush()?
     let n = try { std.sys.Stdio.read_in(mut r.data)? } catch {
         e => {
-            fail Failed { why: "reading the input" }
+            fail Failed { why: "the input: read /dev/stdin: ${errno_text(e)}" }
         }
     }
     if n == 0 { r.ended = true }
@@ -62,6 +86,12 @@ fn valid_text(b: [u8], why: str) fails { Failed } {
 
 // The next line, without its newline, and None at the end.
 fn Reading.line(mut r: Reading, mut w: Writing) -> Option<Vec<u8>> needs { std.sys.Stdio } fails { Failed } {
+    if r.at >= COMPACT_AT && r.at >= r.data.len() / 2 {
+        let rest: std.bytes.Bytes = std.bytes.Bytes.new()
+        rest.push_bytes(r.data.view_of()[r.at..])
+        r.data = move rest
+        r.at = 0
+    }
     // What has been looked through for a newline.
     let seen: u64 = r.at
     while true {
@@ -79,7 +109,7 @@ fn Reading.line(mut r: Reading, mut w: Writing) -> Option<Vec<u8>> needs { std.s
         let line: Vec<u8> = r.data.view_of()[r.at..seen].to_vec()
         r.at = if found { seen + 1 } else { seen }
         r.lines += 1
-        valid_text(line, "line ${r.lines} is not valid UTF-8")?
+        valid_text(line, "the input: line ${r.lines} is not valid UTF-8")?
         return .Some(move line)
     }
     .None
@@ -87,25 +117,12 @@ fn Reading.line(mut r: Reading, mut w: Writing) -> Option<Vec<u8>> needs { std.s
 
 // All that has not been read.
 fn Reading.rest(mut r: Reading, mut w: Writing) -> Vec<u8> needs { std.sys.Stdio } fails { Failed } {
+    if r.ended { return [] }
     while r.more(mut w)? {}
     let all: Vec<u8> = r.data.view_of()[r.at..].to_vec()
     r.at = r.data.len()
-    valid_text(all, "the text is not valid UTF-8")?
+    valid_text(all, "the input: the text is not valid UTF-8")?
     all
-}
-
-fn held(mut m: machine.Machine, r: Result<machine.Held, machine.Stop>) -> machine.Held fails { Failed } {
-    match r {
-        .Ok(h) => h,
-        .Err(stop) => {
-            let kind: str = match stop.status {
-                .Error => "error",
-                .Timeout => "timeout",
-                .HostLimit => "host_limit",
-            }
-            fail Failed { why: "$kind: ${stop.why}" }
-        },
-    }
 }
 
 /// Runs main of a compiled program on the argument, and acts out the Step it gives, on the standard input and output.
@@ -115,25 +132,45 @@ pub fn act(c: Compiled, arg: [u8], limits: machine.Limits) -> Acted needs { std.
     drive(c, arg, limits, mut r, mut w)?
 }
 
-/// As act, with an empty argument, this input, and the output given back. A program that ends in Fail is a failure.
+/// As act, with an empty argument, this input, and the output given back. A program that does not get to Done is a failure.
 pub fn run_on(c: Compiled, input: [u8], limits: machine.Limits) -> Vec<u8> needs { std.sys.Stdio, std.sys.Clock } fails { Failed } {
     let data: std.bytes.Bytes = std.bytes.Bytes.with_capacity(input.len())
     data.push_bytes(input)
-    let r: Reading = Reading { data: move data, at: 0, ended: true, lines: 0 }
+    let r: Reading = Reading { data: move data, at: 0, ended: false, lines: 0 }
     let w: Writing = Writing { out: std.bytes.Bytes.new(), keep: true }
+    // There is no more than this.
+    r.ended = true
     let a = drive(c, std.bytes.of_str(""), limits, mut r, mut w)?
-    if a.failed { failed("the program failed: ${a.why}")? }
+    if !a.status.is_empty() { failed("${a.status}: ${a.message}")? }
+    if a.failed { failed("the program failed: ${std.text.from_utf8_slice(a.why.view_of()) ?? "?"}")? }
     std.mem.take(mut w.out).view_of().to_vec()
+}
+
+fn ran(r: Result<machine.Held, machine.Stop>, mut a: Acted) -> Option<machine.Held> {
+    match r {
+        .Ok(h) => .Some(h),
+        .Err(stop) => {
+            a.status = status_name(stop.status).clone()
+            a.message = stop.why.clone()
+            a.at = stop.at.clone()
+            .None
+        },
+    }
 }
 
 fn drive(c: Compiled, arg: [u8], limits: machine.Limits, mut r: Reading, mut w: Writing) -> Acted needs { std.sys.Stdio, std.sys.Clock } fails { Failed } {
     if !c.has_main { failed("the file has no pub main")? }
     valid_text(arg, "the argument: the text is not valid UTF-8")?
+    let a: Acted = Acted { status: "", message: "", at: [], failed: false, why: [] }
     let m: machine.Machine = machine.Machine.new(c.program.clone(), limits)
     let which = m.int(-1)
-    let text = held(mut m, try m.bytes(arg))?
-    let input = held(mut m, try m.block([which, text]))?
-    let first = held(mut m, try m.start(input))?
+    let started: Option<machine.Held> = .None
+    if ran(try m.bytes(arg), mut a) is .Some(text) {
+        if ran(try m.block([which, text]), mut a) is .Some(input) {
+            started = ran(try m.start(input), mut a)
+        }
+    }
+    let .Some(first) = started else { return a }
     let step = m.reset_to(0, first)
     while true {
         let v = m.value(step)
@@ -141,9 +178,9 @@ fn drive(c: Compiled, arg: [u8], limits: machine.Limits, mut r: Reading, mut w: 
         match tag {
             0 => break,
             1 => {
-                let why = string_of(m.heap(), value_of(m.heap(), m.value(step), 1, 0)?)?
-                w.flush()?
-                return Acted { failed: true, why: move why }
+                a.failed = true
+                a.why = text_of(m.heap(), value_of(m.heap(), m.value(step), 1, 0)?)?
+                break
             },
             2 => {
                 let s = value_of(m.heap(), v, 2, 0)?
@@ -152,29 +189,32 @@ fn drive(c: Compiled, arg: [u8], limits: machine.Limits, mut r: Reading, mut w: 
                     break
                 }
                 w.out.push_bytes(m.heap().bytes_view(b))
-                if w.out.len() >= 65536 { w.flush()? }
+                if w.out.len() >= WRITE_AT { w.flush()? }
                 step = m.reset_to(0, m.item(step, 2))
             },
             3 | 4 => {
                 let _ = value_of(m.heap(), v, 1, 0)?
                 let next = m.item(step, 1)
-                let given: machine.Held = if tag == 4 {
+                let given: Option<machine.Held> = .None
+                if tag == 4 {
                     let all = r.rest(mut w)?
-                    held(mut m, try m.bytes(all))?
+                    given = ran(try m.bytes(all), mut a)
                 } else if r.line(mut w)? is .Some(line) {
                     let some = m.int(0)
-                    let text = held(mut m, try m.bytes(line))?
-                    held(mut m, try m.block([some, text]))?
+                    if ran(try m.bytes(line), mut a) is .Some(text) {
+                        given = ran(try m.block([some, text]), mut a)
+                    }
                 } else {
                     let none = m.int(1)
-                    held(mut m, try m.block([none]))?
+                    given = ran(try m.block([none]), mut a)
                 }
-                let out = held(mut m, try m.apply(next, [given]))?
+                let .Some(x) = given else { break }
+                let .Some(out) = ran(try m.apply(next, [x]), mut a) else { break }
                 step = m.reset_to(0, out)
             },
             _ => bad_shape("a Step has tag $tag")?,
         }
     }
     w.flush()?
-    Acted { failed: false, why: "" }
+    move a
 }

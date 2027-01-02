@@ -1,0 +1,265 @@
+// Properties (../../l3/SPEC.md section 7, ../../fast/property.go). The checker gives, with each property, the types of its variables and the definitions of the types they reach. Values are made up, shrunk and written by those types.
+namespace p11
+
+const PROPERTY_RUNS: u64 = 100
+// The deepest a simplest value may be, and the largest type looked into: a type that needs more has no value that can be made.
+const MAX_DEPTH: u64 = 64
+const MAX_TYPE_SIZE: u64 = 200
+const MAX_SEARCH: u64 = 100_000
+// A failure is shrunk by at most this many runs, and only while there is time.
+const MAX_SHRINKS: u64 = 2_000
+// The most values of a type kept for using again.
+const MAX_SEEN: u64 = 16
+
+// A type to make values of: "Int", "NonZero", "Natural", "Positive", "Str", "Bool", "~", "list", "tup", "Map", or the key of a definition, applied to types. A name that starts with ' is a parameter of a definition. It is a number in Types.
+struct GType {
+    name: str
+    args: Vec<u64>
+    // The number of names in it, up to MAX_TYPE_SIZE + 1.
+    size: u64
+    // Empty for a type that is too large.
+    text: str
+}
+
+// The types there are, each once unless it is too large.
+struct Types {
+    all: Vec<GType>
+    by_text: Map<str, u64>
+}
+
+fn Types.new() -> Types {
+    Types { all: [], by_text: Map.new() }
+}
+
+fn Types.make(mut t: Types, name: str, move args: Vec<u64>) -> u64 {
+    let size: u64 = 1
+    for a in args {
+        size = std.num.min(size + t.all[a].size, MAX_TYPE_SIZE + 1)
+    }
+    let text: str = ""
+    if size <= MAX_TYPE_SIZE {
+        text = "($name"
+        for a in args {
+            text.push(" ")
+            text.push(t.all[a].text)
+        }
+        text.push(")")
+        if t.by_text.lookup(text) is .Some(at) { return at }
+        t.by_text.insert(text.clone(), t.all.len())
+    }
+    t.all.push(GType { name: name.clone(), args: move args, size: size, text: move text })
+    t.all.len() - 1
+}
+
+// A type too large to be read, which no value can be made of.
+fn Types.unread(mut t: Types) -> u64 {
+    t.all.push(GType { name: "?", args: [], size: MAX_TYPE_SIZE + 1, text: "" })
+    t.all.len() - 1
+}
+
+struct Ctor {
+    name: str
+    fields: Vec<u64>
+    // Of a record's fields.
+    names: Vec<str>
+}
+
+struct Definition {
+    params: Vec<str>
+    record: bool
+    ctors: Vec<Ctor>
+}
+
+/// What a test with variables makes its values from.
+pub struct Property {
+    priv vars: Vec<str>
+    priv types: Vec<u64>
+    priv defs: Map<str, Definition>
+    priv tys: Types
+    // For each type, the depth of its simplest value, or MAX_DEPTH + 1 for none within MAX_DEPTH.
+    priv depths: Map<u64, u64>
+    // What `can` has found, by "depth type".
+    priv inhabited: Map<str, bool>
+}
+
+fn name_of(p: Property, t: u64) -> str {
+    p.tys.all[t].name.clone()
+}
+
+fn text_of_type(p: Property, t: u64) -> str {
+    p.tys.all[t].text.clone()
+}
+
+fn args_of(p: Property, t: u64) -> Vec<u64> {
+    p.tys.all[t].args.clone()
+}
+
+fn arg_of(p: Property, t: u64, i: u64) -> u64 {
+    p.tys.all[t].args[i]
+}
+
+// Whether a type is a record, which has a definition.
+fn is_record(p: Property, t: u64) -> bool {
+    let name = name_of(p, t)
+    if p.defs.get_view(name) is .Some(d) { return d.record }
+    assert false
+    false
+}
+
+fn substitute(mut p: Property, t: u64, params: Vec<str>, args: Vec<u64>) -> u64 {
+    let name = name_of(p, t)
+    for i in 0..params.len() {
+        if params[i] == name { return args[i] }
+    }
+    let inner = args_of(p, t)
+    if inner.is_empty() { return t }
+    let out: Vec<u64> = []
+    for a in inner {
+        out.push(substitute(mut p, a, params, args))
+    }
+    p.tys.make(name, move out)
+}
+
+// The constructors of a type that has a definition, with its arguments in place of its parameters. The definition is there and takes that many (check_types).
+fn Property.ctors(mut p: Property, t: u64) -> Vec<Ctor> {
+    let name = name_of(p, t)
+    let args = args_of(p, t)
+    let out: Vec<Ctor> = []
+    let found: Option<Definition> = p.defs.get_cloned(name)
+    let .Some(def) = found else {
+        assert false
+        return out
+    }
+    for c in def.ctors {
+        let fields: Vec<u64> = []
+        for f in c.fields {
+            fields.push(substitute(mut p, f, def.params, args))
+        }
+        out.push(Ctor { name: c.name.clone(), fields: move fields, names: c.names.clone() })
+    }
+    out
+}
+
+// Whether the type has a value no deeper than depth. A constructor is one level; an empty list or map is none.
+fn Property.can(mut p: Property, t: u64, depth: u64) -> bool fails { Failed } {
+    let name = name_of(p, t)
+    match name {
+        "Bool" | "Int" | "Map" | "Natural" | "NonZero" | "Positive" | "Str" | "list" | "~" => return true,
+        _ => {},
+    }
+    if p.tys.all[t].size > MAX_TYPE_SIZE { return false }
+    let text = text_of_type(p, t)
+    let key: str = "$depth $text"
+    if p.inhabited.lookup(key) is .Some(known) { return known }
+    if p.inhabited.len() >= MAX_SEARCH { return false }
+    // A tuple of itself cannot happen, but while it is being found out it has no value.
+    p.inhabited.insert(key.clone(), false)
+    let found: bool = false
+    if name == "tup" {
+        found = p.all_can(args_of(p, t), depth)?
+    } else {
+        let args: u64 = p.tys.all[t].args.len()
+        let known: bool = if p.defs.get_view(name) is .Some(d) { d.params.len() == args } else { false }
+        if !known { bad_shape("there is no type $name of $args arguments")? }
+        if depth > 0 {
+            for c in p.ctors(t) {
+                if p.all_can(c.fields, depth - 1)? {
+                    found = true
+                    break
+                }
+            }
+        }
+    }
+    p.inhabited.insert(move key, found)
+    found
+}
+
+fn Property.all_can(mut p: Property, types: Vec<u64>, depth: u64) -> bool fails { Failed } {
+    for t in types {
+        if !p.can(t, depth)? { return false }
+    }
+    true
+}
+
+// The depth of the type's simplest value, and MAX_DEPTH + 1 when there is none within MAX_DEPTH.
+fn Property.depth(mut p: Property, t: u64) -> u64 fails { Failed } {
+    if p.depths.lookup(t) is .Some(d) { return d }
+    let found: u64 = MAX_DEPTH + 1
+    for d in 0..=MAX_DEPTH {
+        if p.can(t, d)? {
+            found = d
+            break
+        }
+    }
+    p.depths.insert(t, found)
+    found
+}
+
+// Why the property's values cannot be made, if they cannot.
+fn Property.check(mut p: Property) -> Option<str> fails { Failed } {
+    for i in 0..p.types.len() {
+        if p.depth(p.types[i])? > MAX_DEPTH {
+            return .Some("no value of the type of ${p.vars[i]} can be made: every way to build one needs another first")
+        }
+    }
+    .None
+}
+
+// Reads the checker's type: Var (tag 0) of a number, or Named (tag 1) of a name and arguments. What is more than MAX_TYPE_SIZE names down is not read.
+fn read_type(mut tys: Types, h: heap.Heap, v: heap.Value, depth: u64) -> u64 fails { Failed } {
+    if depth > MAX_TYPE_SIZE { return tys.unread() }
+    let name = string_of(h, value_of(h, v, 2, 0)?)?
+    let args: Vec<u64> = []
+    for a in list_of(h, value_of(h, v, 2, 1)?)? {
+        args.push(read_type(mut tys, h, a, depth + 1)?)
+    }
+    tys.make(name, move args)
+}
+
+// Reads the checker's definitions of types, by their keys.
+fn read_defs(mut tys: Types, h: heap.Heap, v: heap.Value) -> Map<str, Definition> fails { Failed } {
+    let defs: Map<str, Definition> = Map.new()
+    for item in list_of(h, v)? {
+        // core.l3's PDef: key, parameters, whether it is a record, constructors.
+        let record: bool = field(h, item, 4, 2)? is .Int(n) && n == 1
+        let params: Vec<str> = []
+        for param in list_of(h, field(h, item, 4, 1)?)? {
+            params.push("'${string_of(h, param)?}")
+        }
+        let ctors: Vec<Ctor> = []
+        for c in list_of(h, field(h, item, 4, 3)?)? {
+            let name = string_of(h, field(h, c, 3, 0)?)?
+            let fields: Vec<u64> = []
+            for t in list_of(h, field(h, c, 3, 1)?)? {
+                fields.push(read_type(mut tys, h, t, 0)?)
+            }
+            let names: Vec<str> = []
+            for n in list_of(h, field(h, c, 3, 2)?)? {
+                names.push(string_of(h, n)?)
+            }
+            ctors.push(Ctor { name: name.clone(), fields: move fields, names: move names })
+        }
+        // A record has one constructor, with a name for each field.
+        if record && (ctors.len() != 1 || ctors[0].names.len() != ctors[0].fields.len()) {
+            bad_shape("a record type has ${ctors.len()} constructors")?
+        }
+        let key = string_of(h, field(h, item, 4, 0)?)?
+        defs.insert(key.clone(), Definition { params: move params, record: record, ctors: move ctors })
+    }
+    defs
+}
+
+// Reads the checker's Prop: variables and the definitions they reach. None for a plain test.
+fn read_property(h: heap.Heap, v: heap.Value) -> Option<Property> fails { Failed } {
+    let variables = field(h, v, 4, 0)?
+    if variables is .Nil { return .None }
+    let tys: Types = Types.new()
+    let defs = read_defs(mut tys, h, field(h, v, 4, 1)?)?
+    let vars: Vec<str> = []
+    let types: Vec<u64> = []
+    for item in list_of(h, variables)? {
+        vars.push(string_of(h, field(h, item, 2, 0)?)?)
+        types.push(read_type(mut tys, h, field(h, item, 2, 1)?, 0)?)
+    }
+    .Some(Property { vars: move vars, types: move types, defs: move defs, tys: move tys, depths: Map.new(), inhabited: Map.new() })
+}

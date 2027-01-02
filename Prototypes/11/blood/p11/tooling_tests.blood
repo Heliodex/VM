@@ -1,0 +1,146 @@
+namespace p11
+
+// The seed and the library are in the binary as text (../gen-embedded.sh), which must be what is in ../../fast.
+test "the built-in files are those of the Go tooling" {
+    provide { std.sys.Host } {
+        try {
+            let dir: str = repository()?
+            assert built_in_seed()?.view_of() == std.sys.Fs.read("$dir/fast/testdata/l3seed.p11")?.view_of()
+            let files: u64 = 0
+            for entry in std.sys.Fs.list("$dir/fast/std")? {
+                files += 1
+                let name: str = entry.name[0..(entry.name.len() - 3)].clone()
+                let found = std_file(name)?
+                let .Some(data) = found else {
+                    assert false
+                    continue
+                }
+                assert data.view_of() == std.sys.Fs.read("$dir/fast/std/$name.l3")?.view_of()
+            }
+            assert files == 8
+        } catch {
+            Failed { why } => {
+                dbg(why)
+                assert false
+            },
+            e => {
+                assert false
+            }
+        }
+    }
+}
+
+// The values Go's rand.New(rand.NewPCG(1, 2)) gives.
+test "random numbers are Go's" {
+    let r: Rng = Rng { hi: 1, lo: 2 }
+    let bounds: [u64; 7] = [20, 8, 28, 1000, 1099511627776, 70, 12345678901234567]
+    let want: [u64; 7] = [15, 4, 21, 796, 656239327568, 2, 6171750010923308]
+    for i in 0..7 {
+        assert r.below(bounds[i]) == want[i]
+    }
+}
+
+test "durations and paths are Go's" {
+    assert duration_text(1) == "1ns"
+    assert duration_text(1500) == "1.5µs"
+    assert duration_text(300_000_000) == "300ms"
+    assert duration_text(90_000_000_000) == "1m30s"
+    assert duration_text(3_720_000_000_000) == "1h2m0s"
+    assert parse_duration("1h2m") == .Some((false, 3_720_000_000_000))
+    assert parse_duration("-1.5s") == .Some((true, 1_500_000_000))
+    assert parse_duration("0") == .Some((false, 0))
+    assert parse_duration("10") == .None
+    assert parse_duration("") == .None
+    assert relative_path("a/b", "a/c.l3") == .Some("../c.l3")
+    assert relative_path("./sub/..", "./a.l3") == .Some("a.l3")
+    assert relative_path("/", "x") == .None
+    assert relative_path("a", "a/b/c.l3") == .Some("b/c.l3")
+    assert dir_of("a.l3") == "."
+    assert dir_of("a/b/c.l3") == "a/b"
+    assert dir_of("/c.l3") == "/"
+}
+
+fn test_machine_for_values() -> machine.Machine fails { Failed } {
+    machine.Machine.new(no_program()?, machine.Limits {})
+}
+
+test "values are kept and read" {
+    provide { std.sys.Host } {
+        try {
+            let m: machine.Machine = test_machine_for_values()?
+            let small = m.int(-3)
+            let large = host(try m.integer(std.bigint.BigInt.one().shl(100).neg()))?
+            let text = host(try m.bytes(std.bytes.of_str("é\n")))?
+            let empty = host(try m.block([]))?
+            let all = host(try m.block([small, large, text, empty, m.int(std.i64.MAX), m.int(std.i64.MIN)]))?
+            let kept: Option<Vec<u8>> = encode_value(m.heap(), m.value(all))
+            let .Some(bytes) = kept else {
+                assert false
+                return
+            }
+            let read = decode_value(mut m, bytes.view_of())?
+            assert m.show(read) == m.show(all)
+            // Cut short, or with more after it, it is not a value.
+            let refused: u64 = 0
+            let mark = m.mark()
+            for n in 0..bytes.len() {
+                try { let _ = decode_value(mut m, bytes.view_of()[0..n])? } catch {
+                    Failed { why } => {
+                        refused += 1
+                        m.release(mark)
+                    }
+                }
+            }
+            assert refused == bytes.len()
+        } catch {
+            Failed { why } => {
+                dbg(why)
+                assert false
+            }
+        }
+    }
+}
+
+// The tests of a program as the command runs them, on all processors, with and without what is kept.
+fn reports(source: str, dir: str, keep: bool) -> str needs { std.sys.Fs, std.sys.Clock, std.tasks.Tasks } fails { std.sys.IoError, Failed } {
+    std.sys.write_text("$dir/a.l3", source)?
+    let cache: Cache = Cache { dir: "$dir/cache", compiler: [1] }
+    let kept: Option<view Cache> = .None
+    if keep { kept = .Some(cache) }
+    let s = Stages.from_seed(built_in_seed()?, machine.Limits {})?
+    let c = compile(mut s, kept, Files { root: dir.clone() }, "a.l3")?
+    let out: str = ""
+    for r in c.run_tests(kept, RunLimits { time_ns: 60_000_000_000, stack: 1_048_576 })? {
+        out.push("${r.file} ${r.total}:")
+        for f in r.failures {
+            out.push(" ${f.line} ${f.status} ${f.values};")
+        }
+    }
+    out
+}
+
+test "tests and properties" {
+    provide { std.sys.Host } {
+        provide { std.tasks.PoolTasks } {
+            try {
+                let folder = std.r#test.TempDir.with_prefix("p11")?
+                let dir: str = folder.path().clone()
+                defer { folder.close() catch { _ => assert false } }
+                let source: str = "test 1 == 1\ntest 1 == 2\ntest for n : Int\n\tn < 100\ndown : Int -> Int\ndown n = down (n + 1) + 1\ntest down 0 == 1\n"
+                let want: str = "a.l3 4: 2 value ; 3 value n = 100; 7 host_limit ;"
+                assert reports(source, dir, false)? == want
+                // What is not kept for the run that stopped is kept for none of the file's.
+                assert reports(source, dir, true)? == want
+                assert reports(source, dir, true)? == want
+            } catch {
+                Failed { why } => {
+                    dbg(why)
+                    assert false
+                },
+                e => {
+                    assert false
+                }
+            }
+        }
+    }
+}

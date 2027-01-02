@@ -1,0 +1,104 @@
+// Durations as Go's time package reads and writes them, which the flags and the messages of the command do.
+namespace p11
+
+const MICRO: u64 = 1_000
+const MILLI: u64 = 1_000_000
+const SECOND: u64 = 1_000_000_000
+
+// A number of `ns` as so many units of `unit`, with the fraction written without the zeros that end it.
+fn decimal(ns: u64, unit: u64) -> str {
+    let out: str = "${ns / unit}"
+    let rest: u64 = ns % unit
+    if rest == 0 { return out }
+    out.push(".")
+    let scale: u64 = unit / 10
+    while rest > 0 {
+        out.push("${rest / scale}")
+        rest %= scale
+        scale /= 10
+    }
+    out
+}
+
+/// A duration of so many nanoseconds as Go's Duration.String writes it.
+pub fn duration_text(ns: u64) -> str {
+    if ns == 0 { return "0s" }
+    if ns < MICRO { return "${ns}ns" }
+    if ns < MILLI { return "${decimal(ns, MICRO)}µs" }
+    if ns < SECOND { return "${decimal(ns, MILLI)}ms" }
+    let minute: u64 = 60 * SECOND
+    let seconds: str = "${decimal(ns % minute, SECOND)}s"
+    let minutes: u64 = ns / minute
+    if minutes == 0 { return seconds }
+    let hours: u64 = minutes / 60
+    if hours == 0 { return "${minutes}m$seconds" }
+    "${hours}h${minutes % 60}m$seconds"
+}
+
+// The unit that starts at `at`, and how long its name is.
+fn unit_at(s: str, at: u64) -> Option<(u64, u64)> {
+    let rest = s[at..s.len()]
+    // The two ways of writing the micro sign.
+    if rest.starts_with("µs") { return .Some((MICRO, "µs".len())) }
+    if rest.starts_with("μs") { return .Some((MICRO, "μs".len())) }
+    if rest.starts_with("ns") { return .Some((1, 2)) }
+    if rest.starts_with("us") { return .Some((MICRO, 2)) }
+    if rest.starts_with("ms") { return .Some((MILLI, 2)) }
+    if rest.starts_with("s") { return .Some((SECOND, 1)) }
+    if rest.starts_with("m") { return .Some((60 * SECOND, 1)) }
+    if rest.starts_with("h") { return .Some((3600 * SECOND, 1)) }
+    .None
+}
+
+fn digit_at(s: str, at: u64) -> bool {
+    at < s.len() && s.byte(at) >= '0' && s.byte(at) <= '9'
+}
+
+/// What Go's time.ParseDuration reads: whether it is below 0, and how many nanoseconds. None for what is no duration, or too large.
+pub fn parse_duration(s: str) -> Option<(bool, u64)> {
+    let most: u64 = 9_223_372_036_854_775_807
+    let at: u64 = 0
+    let negative: bool = false
+    if s.starts_with("-") || s.starts_with("+") {
+        negative = s.starts_with("-")
+        at = 1
+    }
+    if s[at..s.len()] == "0" { return .Some((false, 0)) }
+    if at >= s.len() { return .None }
+    let total: u64 = 0
+    while at < s.len() {
+        let whole: u64 = 0
+        let digits: u64 = 0
+        while digit_at(s, at) {
+            if whole > most / 10 { return .None }
+            whole = whole * 10 + (s.byte(at) - '0').to_u64()
+            digits += 1
+            at += 1
+        }
+        let fraction: u64 = 0
+        let scale: u64 = 1
+        if at < s.len() && s.byte(at) == '.' {
+            at += 1
+            while digit_at(s, at) {
+                // Digits past what can count are passed over.
+                if scale <= most / 100 {
+                    fraction = fraction * 10 + (s.byte(at) - '0').to_u64()
+                    scale *= 10
+                }
+                digits += 1
+                at += 1
+            }
+        }
+        if digits == 0 || at >= s.len() { return .None }
+        let (unit, length) = unit_at(s, at) ?? return .None
+        at += length
+        if whole > most / unit { return .None }
+        let part: u64 = whole * unit
+        if fraction > 0 {
+            part += (fraction.to_f64() * (unit.to_f64() / scale.to_f64())).to_u64()
+        }
+        if part > most - total { return .None }
+        total += part
+    }
+    .Some((negative && total > 0, total))
+}

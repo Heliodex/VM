@@ -1,0 +1,6 @@
+Package {
+    name: "tool"
+    version: "0.1.0"
+    entry: "tool.main"
+    deps: [Dep { name: "machine" }, Dep { name: "p11" }]
+}

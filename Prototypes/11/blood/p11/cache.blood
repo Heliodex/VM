@@ -1,0 +1,112 @@
+// The cache (../../fast/cache.go): a folder of what was compiled, each entry under a key made from the compiler and the texts it is made from. An entry is bytes, after a checksum.
+namespace p11
+
+// What an entry holds: changed when that does. A change to the compiler changes the key by itself.
+const CACHE_VERSION: u8 = 1
+const CHECKSUM_BYTES: u64 = 32
+
+/// A folder of compiled files, as one program sees it.
+pub struct Cache {
+    pub dir: str
+    // The hash of the program that compiles: nothing another one kept is read.
+    pub compiler: Vec<u8>
+}
+
+// A hash of parts, each with its length, so that no two lists of parts hash the same bytes.
+fn add_part(mut h: std.crypto.Sha256, part: [u8]) {
+    let length: std.bytes.Bytes = std.bytes.Bytes.new()
+    push_uvarint(mut length, part.len())
+    h.update(length.view_of())
+    h.update(part)
+}
+
+fn hex_of(b: [u8]) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(2 * b.len())
+    for x in b {
+        out.push_byte(std.enc.hex_digit_lower((x >> 4).to_u64()))
+        out.push_byte(std.enc.hex_digit_lower((x & 15).to_u64()))
+    }
+    out.to_str() ?? ""
+}
+
+fn digest(mut h: std.crypto.Sha256) -> Vec<u8> {
+    let sum: [u8; 32] = h.finish()
+    let out: Vec<u8> = []
+    for i in 0..32 {
+        out.push(sum[i])
+    }
+    out
+}
+
+// The key of what is of this kind and is made from these parts.
+fn Cache.key(c: Cache, kind: str, parts: Vec<str>) -> str {
+    let h: std.crypto.Sha256 = std.crypto.Sha256.new()
+    add_part(mut h, [CACHE_VERSION])
+    add_part(mut h, c.compiler)
+    add_part(mut h, std.bytes.of_str(kind))
+    for p in parts {
+        add_part(mut h, std.bytes.of_str(p))
+    }
+    hex_of(digest(mut h))
+}
+
+// What an entry starts with: a hash of its key and bytes, so that one cut short, changed or renamed is not read as another.
+fn checksum(key: str, b: [u8]) -> Vec<u8> {
+    let h: std.crypto.Sha256 = std.crypto.Sha256.new()
+    add_part(mut h, std.bytes.of_str(key))
+    add_part(mut h, b)
+    digest(mut h)
+}
+
+// The entry under a key. One that is missing or damaged is made again.
+fn Cache.get(c: Cache, key: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    try {
+        let all = std.sys.Fs.read("${c.dir}/$key")?
+        if all.len() < CHECKSUM_BYTES { return .None }
+        let body: Vec<u8> = all.view_of()[CHECKSUM_BYTES..].to_vec()
+        if checksum(key, body).view_of() != all.view_of()[0..CHECKSUM_BYTES] { return .None }
+        .Some(move body)
+    } catch {
+        std.sys.IoError { kind, path } => .None
+    }
+}
+
+fn store(dir: str, key: str, all: Vec<u8>) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(dir)?
+    std.sys.Fs.write_atomic("$dir/$key", all.view_of())?
+}
+
+// Stores an entry, which is written elsewhere and renamed, so that no reader sees part of one. A cache that cannot be written only costs time, so errors are dropped.
+fn Cache.put(c: Cache, key: str, b: [u8]) needs { std.sys.Fs } {
+    let all: Vec<u8> = checksum(key, b)
+    for x in b {
+        all.push(x)
+    }
+    // Whether it was stored is of no matter.
+    let _stored: bool = (try store(c.dir, key, all)).is_ok()
+}
+
+// The folder of the user's cache, as Go's os.UserCacheDir has it.
+fn user_cache_dir() -> Option<str> needs { std.sys.Env } {
+    let xdg: str = std.sys.Env.var("XDG_CACHE_HOME") ?? ""
+    if !xdg.is_empty() {
+        if !xdg.starts_with("/") { return .None }
+        return .Some(clean_path("$xdg/p11"))
+    }
+    let home: str = std.sys.Env.var("HOME") ?? ""
+    if home.is_empty() { return .None }
+    .Some(clean_path("$home/.cache/p11"))
+}
+
+/// The user's cache, or None when there is nowhere for it or the running program cannot be read: without knowing which compiler this is, nothing kept can be trusted.
+pub fn user_cache() -> Option<Cache> needs { std.sys.Env, std.sys.Fs } {
+    let dir = user_cache_dir() ?? return .None
+    try {
+        let program = std.sys.Fs.read("/proc/self/exe")?
+        let h: std.crypto.Sha256 = std.crypto.Sha256.new()
+        h.update(program.view_of())
+        .Some(Cache { dir: dir.clone(), compiler: digest(mut h) })
+    } catch {
+        std.sys.IoError { kind, path } => .None
+    }
+}

@@ -17,9 +17,13 @@ const STAGES: u64 = 6
 const LINE_FILES: u64 = 1_000_000
 const POSITION_LINES: u64 = 100_000
 
-/// The stage programs, in one machine, whose program number is the stage's.
+/// The stage programs, in one machine and heap. Each is decoded when it is first run.
 pub struct Stages {
     priv m: machine.Machine
+    // The stages in the binary format.
+    priv sections: Vec<Vec<u8>>
+    // Each stage's number in the machine, once it is there.
+    priv numbers: Vec<Option<u64>>
     priv ns: u64
 }
 
@@ -29,49 +33,63 @@ pub fn Stages.machine_ns(s: Stages) -> u64 {
 }
 
 // The stages' programs in a seed: each a length and the program in the binary format.
-fn seed_programs(seed: [u8]) -> Vec<machine.Program> fails { Failed } {
-    let out: Vec<machine.Program> = []
+fn seed_sections(seed: [u8]) -> Vec<Vec<u8>> fails { Failed } {
+    let out: Vec<Vec<u8>> = []
     let at: u64 = 0
     for i in 0..STAGES {
-        let n: u64 = 0
-        loop (shift: u64 = 0) {
-            if at >= seed.len() || shift > 56 { failed("L3 stages: the file ends early")? }
-            let b = seed[at]
-            at += 1
-            n |= (b & 127).to_u64() << shift
-            if b < 128 { break }
-            continue(shift + 7)
-        }
-        if n > seed.len() - at { failed("L3 stages: the file ends early")? }
-        let p = try { machine.decode(seed[at..(at + n)])? } catch {
-            machine.Refused { why } => {
-                fail Failed { why: "${stage_name(i)}: $why" }
+        let n = try { read_uvarint(seed, mut at)? } catch {
+            Failed { why } => {
+                fail Failed { why: "L3 stages: the file ends early" }
             }
         }
-        out.push(move p)
+        if n > seed.len() - at { failed("L3 stages: the file ends early")? }
+        out.push(seed[at..(at + n)].to_vec())
         at += n
     }
     out
 }
 
+// A program that gives its input, for a machine that has no stage yet.
+fn no_program() -> machine.Program fails { Failed } {
+    let b: machine.Builder = machine.Builder.new()
+    let entry = b.def(1)
+    let x = b.local(0)
+    b.body(entry, x)
+    try { b.finish(entry)? } catch {
+        machine.Refused { why } => {
+            fail Failed { why: why.clone() }
+        }
+    }
+}
+
 /// The stages that a seed holds.
 pub fn Stages.from_seed(seed: [u8], limits: machine.Limits) -> Stages fails { Failed } {
-    // Taken off from the end, and then again, so that a stage's number in the machine is its own.
-    let from_end = seed_programs(seed)?
-    let rest: Vec<machine.Program> = []
-    while true {
-        let p = from_end.pop() ?? break
-        rest.push(move p)
+    let sections = seed_sections(seed)?
+    let m: machine.Machine = machine.Machine.new(no_program()?, limits)
+    let numbers: Vec<Option<u64>> = []
+    for i in 0..STAGES {
+        numbers.push(.None)
     }
-    let first = rest.pop() ?? {
-        fail Failed { why: "no stages" }
+    Stages { m: move m, sections: move sections, numbers: move numbers, ns: 0 }
+}
+
+// Makes stage `which` the program that runs.
+fn Stages.select(mut s: Stages, which: u64) fails { Failed } {
+    if s.numbers[which] is .None {
+        let section: Vec<u8> = std.mem.take(mut s.sections[which])
+        let p = try { machine.decode(section)? } catch {
+            machine.Refused { why } => {
+                fail Failed { why: "${stage_name(which)}: $why" }
+            }
+        }
+        s.numbers[which] = .Some(s.m.add(move p))
     }
-    let m: machine.Machine = machine.Machine.new(move first, limits)
-    while true {
-        let p = rest.pop() ?? break
-        let _ = m.add(move p)
+    let n = s.numbers[which] ?? 0
+    try { s.m.select(n)? } catch {
+        machine.Stop { status, why, at } => {
+            fail Failed { why: why.clone() }
+        }
     }
-    Stages { m: move m, ns: 0 }
 }
 
 fn held_bytes(mut s: Stages, data: Vec<u8>) -> machine.Held fails { Failed } {
@@ -109,7 +127,7 @@ fn definition_line(h: heap.Heap, decls: heap.Value, file: u64, name: str) -> u64
 pub fn entry_program(mut s: Stages, files: Files, path: str, name: str) -> machine.Program needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
     let mark = s.m.mark()
     let l: Loading = Loading.new()
-    let units = load_all(mut s, mut l, files, path)?
+    let units = load_all(mut s, mut l, .None, files, path)?
     // The file compiled is the last of them.
     let last: u64 = l.units.len() - 1
     let line = definition_line(s.m.heap(), s.m.value(l.units[last].decls), last, name)?
@@ -140,9 +158,9 @@ pub fn entry_program(mut s: Stages, files: Files, path: str, name: str) -> machi
     let group_tag = s.m.int(group.to_i64())
     let named = held_block(mut s, [group_tag, held_members, new_body])?
     let lifted = run_stage(mut s, LIFT, named)?
-    let p = link(s.m.heap(), s.m.value(lifted))?
+    let linked = link(s.m.heap(), s.m.value(lifted))?
     s.m.release(mark)
-    p
+    linked.program.clone()
 }
 
 fn push_uvarint(mut out: std.bytes.Bytes, n: u64) {
@@ -171,24 +189,156 @@ pub fn self_seed(mut s: Stages, files: Files) -> Vec<u8> needs { std.sys.Fs, std
     std.bytes.Bytes.into_vec(move out)
 }
 
-/// A program compiled, and whether it has a main.
+/// A test: its file and line and, for a property, what its values are made from.
+pub struct Test {
+    pub file: str
+    pub line: u64
+    // Among the tests of every file, as the program numbers them.
+    priv index: u64
+    // The key of its file's results, with a cache.
+    priv results: str
+    priv property: Option<Property>
+    // None for a test that no comparison makes.
+    priv compared: Option<Comparisons>
+}
+
+/// A program compiled and linked. Its entry takes the pair (which . argument): which is -1 to run main, on the argument, or the number of a test.
 pub struct Compiled {
     pub program: machine.Program
     pub has_main: bool
+    // Those of every file but the standard library's, in the order the files were loaded.
+    pub tests: Vec<Test>
+    priv files: Vec<str>
+    // Where each definition of the program is written (link).
+    priv lines: Vec<u64>
 }
 
-/// Compiles the program whose file is at path (ending .l3). Its entry takes the pair (which . argument): which is -1 to run main, on the argument, or the number of a test.
-pub fn compile(mut s: Stages, files: Files, path: str) -> Compiled needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
-    let mark = s.m.mark()
-    let l: Loading = Loading.new()
-    let units = load_all(mut s, mut l, files, path)?
+// The program's tests, but the standard library's, and the key of each file's results.
+fn tests_of(s: Stages, l: Loading, cache: Option<view Cache>) -> Vec<Test> fails { Failed } {
+    // The key of a file's results is made of its text and the keys of those it uses, which come before it.
+    let results: Map<str, str> = Map.new()
+    let out: Vec<Test> = []
+    let index: u64 = 0
+    for u in l.units {
+        let key: str = ""
+        if cache is .Some(c) {
+            let parts: Vec<str> = [u.path.clone(), "${u.std}", u.key.clone()]
+            for used in u.uses {
+                parts.push(results.lookup(used) ?? "")
+            }
+            key = c.key("l3 results", parts)
+            results.insert(u.path.clone(), key.clone())
+        }
+        for decl in list_of(s.m.heap(), s.m.value(u.decls))? {
+            // ast.l3's Decl: a test is tag 4, of a TestDecl: variables, expression, position.
+            if tag_of(s.m.heap(), decl)? != 4 { continue }
+            index += 1
+            if u.std { continue }
+            let at = field(s.m.heap(), value_of(s.m.heap(), decl, 1, 0)?, 3, 2)?
+            let t: Test = Test {
+                file: "${u.path}.l3",
+                line: number_of(at)? / POSITION_LINES,
+                index: index - 1,
+                results: key.clone(),
+                property: .None,
+                compared: .None,
+            }
+            out.push(move t)
+        }
+    }
+    out
+}
+
+// Checks and lowers the files, and lifts them into the entry that is kept: (1 when there is a main, else 0 . (what each test's values are made from . the lift stage's output)).
+fn build_module(mut s: Stages, units: machine.Held) -> machine.Held needs { std.sys.Clock } fails { Failed } {
     let checked = stage_result(mut s, CHECK, units)?
     // core.l3's Checked is a record: definitions, main, tests, properties.
     let main = field(s.m.heap(), s.m.value(checked), 4, 1)?
-    let has_main: bool = main is .Int(n) && n >= 0
+    let has_main: bool = match main {
+        .Int(n) => n >= 0,
+        .Big(r) => !s.m.heap().big(r).is_neg(),
+        _ => {
+            bad_shape("the number of main is no number")?
+            false
+        },
+    }
     let code = run_stage(mut s, LOWER, checked)?
     let lifted = run_stage(mut s, LIFT, code)?
-    let program = link(s.m.heap(), s.m.value(lifted))?
+    let flag = s.m.int(if has_main { 1 } else { 0 })
+    // Checking is a record of 4 fields, as `checked` is.
+    let props = s.m.item(checked, 3)
+    held_block(mut s, [flag, props, lifted])?
+}
+
+/// Compiles the program whose file is at path (ending .l3), keeping what it compiles in the cache, when there is one.
+pub fn compile(mut s: Stages, cache: Option<view Cache>, files: Files, path: str) -> Compiled needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let mark = s.m.mark()
+    let l: Loading = Loading.new()
+    let units = load_all(mut s, mut l, cache, files, path)?
+    let tests = tests_of(s, l, cache)?
+    let key: str = ""
+    let found: Option<machine.Held> = .None
+    if cache is .Some(c) {
+        // Every file that was read, in the order they were loaded, with whether it is the library's: the root's path is the last.
+        let parts: Vec<str> = []
+        for u in l.units {
+            parts.push(u.path.clone())
+            parts.push("${u.std}")
+            parts.push(u.key.clone())
+        }
+        key = c.key("l3 program", parts)
+        if c.get(key) is .Some(kept) {
+            let before = s.m.mark()
+            try { found = .Some(decode_value(mut s.m, kept.view_of())?) } catch {
+                Failed { why } => s.m.release(before)
+            }
+        }
+    }
+    let entry: machine.Held = if found is .Some(e) {
+        e
+    } else {
+        let made = build_module(mut s, units)?
+        if cache is .Some(c) {
+            if encode_value(s.m.heap(), s.m.value(made)) is .Some(b) {
+                c.put(key, b.view_of())
+            }
+        }
+        made
+    }
+    let has_main: bool = field(s.m.heap(), s.m.value(entry), 3, 0)? is .Int(n) && n == 1
+    let props = list_of(s.m.heap(), field(s.m.heap(), s.m.value(entry), 3, 1)?)?
+    for i in 0..tests.len() {
+        let index: u64 = tests[i].index
+        if index >= props.len() { bad_shape("test $index has no property")? }
+        // core.l3's Prop: variables, their definitions, comparisons, the definitions those are written by.
+        let sites = field(s.m.heap(), props[index], 4, 2)?
+        let defs = field(s.m.heap(), props[index], 4, 3)?
+        tests[i].compared = read_comparisons(s.m.heap(), sites, defs)?
+        let property = read_property(s.m.heap(), props[index])?
+        if property is .Some(p) {
+            let p2: Property = p.clone()
+            if p2.check()? is .Some(why) {
+                failed("${tests[i].file}: line ${tests[i].line}: $why")?
+            }
+            tests[i].property = .Some(move p2)
+        }
+    }
+    let linked = link(s.m.heap(), field(s.m.heap(), s.m.value(entry), 3, 2)?)?
     s.m.release(mark)
-    Compiled { program: move program, has_main: has_main }
+    let files_of: Vec<str> = []
+    for u in l.units {
+        files_of.push("${u.path}.l3")
+    }
+    Compiled {
+        program: linked.program.clone(),
+        has_main: has_main,
+        tests: move tests,
+        files: move files_of,
+        lines: linked.lines.clone(),
+    }
+}
+
+/// A program that was written and read again, which is run as one that has a main and no tests.
+pub fn written_program(move program: machine.Program) -> Compiled {
+    Compiled { program: move program, has_main: true, tests: [], files: [], lines: [] }
 }

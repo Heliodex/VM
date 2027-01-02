@@ -1,0 +1,199 @@
+// p11 compiles and runs L3 programs (../../l3/SPEC.md): the Blood edition of ../../fast/cmd/p11, with the same flags, output and exit status.
+//
+//	p11 [-root dir] file.l3       runs the tests of the program's files
+//	p11 [-root dir] file.l3 arg   runs main on the argument, which may be "", and does what it says on the standard input and output
+//	p11 -fmt file.l3 ...          rewrites the files as L3's formatter writes them (../../l3/FORMAT.md)
+//	p11 -fmt-check file.l3 ...    writes the names of those it would change, and fails if there are any
+namespace tool
+
+const USAGE: str = "usage: p11 [-root dir] [-nocache] [-timeout d] [-stack-mb n] file.l3 [argument]\n       p11 -fmt|-fmt-check file.l3 ..."
+
+fn report(why: str) -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("p11: $why")
+    1
+}
+
+fn usage() -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln(USAGE)
+    2
+}
+
+// The standard output, which is written before anything is written to the standard error, so that the two keep their order.
+fn out(line: str) needs { std.sys.Stdio } {
+    // As Go's command does, it goes on when the output cannot be written: the exit status says what the tests did.
+    let _written: bool = (try std.sys.Stdio.write_out("$line\n")).is_ok()
+}
+
+// The bytes of line `line` of a text, from 1.
+fn line_of(text: [u8], line: u64) -> Option<[u8]> from { text } {
+    if line == 0 { return .None }
+    let at: u64 = 1
+    let from: u64 = 0
+    for i in 0..text.len() {
+        if text[i] == '\n' {
+            if at == line { return .Some(text[from..i]) }
+            at += 1
+            from = i + 1
+        }
+    }
+    if at == line { return .Some(text[from..text.len()]) }
+    .None
+}
+
+// The text of a file of the program, which may have changed since it was compiled, and may be gone.
+fn text_of(files: p11.Files, file: str) -> Vec<u8> needs { std.sys.Fs } {
+    let root: str = files.root.clone()
+    if !root.is_empty() && !root.ends_with("/") { root.push("/") }
+    try { std.sys.Fs.read("$root$file")? } catch {
+        std.sys.IoError { kind, path } => []
+    }
+}
+
+fn str_of(b: [u8]) -> str {
+    std.text.from_utf8_slice(b) ?? ""
+}
+
+// A line of a file, trimmed, or "" when there is none.
+fn source(files: p11.Files, file: str, line: u64) -> str needs { std.sys.Fs } {
+    let text = text_of(files, file)
+    let found = line_of(text.view_of(), line) ?? return ""
+    str_of(found).trim().clone()
+}
+
+// Writes the comparison of a failed test on the line of this number. Its source is shown too where it is not all on that line, with a mark under its operator.
+fn write_compared(files: p11.Files, file: str, line: u64, c: p11.Compared) needs { std.sys.Fs, std.sys.Stdio } {
+    if c.line != line || !c.alone {
+        let text = text_of(files, file)
+        if line_of(text.view_of(), c.line) is .Some(found) {
+            let end: u64 = found.len()
+            while end > 0 && found[end - 1] == '\r' {
+                end -= 1
+            }
+            let start: u64 = 0
+            while start < end && (found[start] == '\t' || found[start] == ' ') {
+                start += 1
+            }
+            let head: str = "    line ${c.line}: "
+            out("$head${str_of(found[start..end])}")
+            if head.len() + c.column >= 1 + start {
+                let at: u64 = head.len() + c.column - 1 - start
+                if at >= head.len() {
+                    let mark: std.bytes.Bytes = std.bytes.Bytes.new()
+                    for i in 0..at {
+                        mark.push_byte(' ')
+                    }
+                    mark.push_byte('^')
+                    out(mark.to_str() ?? "")
+                }
+            }
+        }
+    }
+    let first: str = "${p11.side_name(c.part, 0)}:"
+    let second: str = "${p11.side_name(c.part, 1)}:"
+    out("    ${padded(first)}${c.left}")
+    out("    ${padded(second)}${c.right}")
+    if c.differ > 0 { out("    (they differ from character ${c.differ})") }
+}
+
+// %-8s.
+fn padded(name: str) -> str {
+    let out: str = name.clone()
+    while out.len() < 8 {
+        out.push(" ")
+    }
+    out
+}
+
+fn places(files: p11.Files, at: Vec<p11.Place>) needs { std.sys.Fs, std.sys.Stdio } {
+    for p in at {
+        let text = source(files, p.file, p.line)
+        if !text.is_empty() {
+            std.sys.Stdio.eprintln("  in ${p.file} line ${p.line}: $text")
+        } else if p.line > 0 {
+            std.sys.Stdio.eprintln("  in ${p.file} line ${p.line}")
+        }
+    }
+}
+
+// With no argument the tests of the program's files are run, but the standard library's; with one, its main is run on it.
+fn run_l3(files: p11.Files, name: str, argument: Option<Vec<u8>>, limits: p11.RunLimits, no_cache: bool) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.tasks.Tasks } fails { p11.Failed } {
+    let cache: Option<p11.Cache> = if no_cache { .None } else { p11.user_cache() }
+    let s = p11.Stages.from_seed(p11.built_in_seed()?, machine.Limits {})?
+    let kept: Option<view p11.Cache> = .None
+    if cache is .Some(c) { kept = .Some(c) }
+    let c = p11.compile(mut s, kept, files, name)?
+    if argument is .Some(arg) {
+        let a = p11.act(c, arg.view_of(), machine.Limits { stack: limits.stack })?
+        if !a.status.is_empty() {
+            std.sys.Stdio.eprintln("p11: ${a.status} ${a.message}")
+            places(files, c.places(a.at))
+            return 1
+        }
+        if a.failed {
+            let _written: bool = (try std.sys.Stdio.write_err_bytes(a.why.view_of())).is_ok()
+            return 1
+        }
+        return 0
+    }
+    let total: u64 = 0
+    let passed: u64 = 0
+    for r in c.run_tests(kept, limits)? {
+        total += r.total
+        passed += r.total - r.failures.len()
+        for f in r.failures {
+            let why: str = "is False"
+            if f.status == "timeout" {
+                why = "timed out: ${f.message}"
+            } else if f.status != "value" {
+                why = "stopped: ${f.status} ${f.message}"
+            }
+            if !f.values.is_empty() { why = "failed for ${f.values}: it $why" }
+            out("${r.file} line ${f.line}: the test $why: ${source(files, r.file, f.line)}")
+            if f.compared is .Some(compared) { write_compared(files, r.file, f.line, compared) }
+            places(files, f.at)
+        }
+    }
+    out("$passed of $total tests pass")
+    if passed < total { 1 } else { 0 }
+}
+
+fn command(args: Vec<str>, raw: Vec<std.bytes.Bytes>) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock, std.tasks.Tasks } {
+    let f = try { parse_flags(args)? } catch {
+        Refusal { message, help } => {
+            if !help { std.sys.Stdio.eprintln(message) }
+            std.sys.Stdio.eprintln(USAGE)
+            return if help { 0 } else { 2 }
+        }
+    }
+    let count: u64 = args.len() - f.rest
+    if f.format || f.check_format {
+        if count < 1 || f.format && f.check_format { return usage() }
+        return format_files(args.view_of()[f.rest..], f.check_format)
+    }
+    let most: i64 = 9_223_372_036_854_775_807 >> 20
+    if count < 1 || count > 2 || f.timeout_ns == 0 || f.timeout_negative || f.stack_mb <= 0 || f.stack_mb > most {
+        return usage()
+    }
+    let path: str = args[f.rest].clone()
+    let root: str = if f.root.is_empty() { p11.dir_of(path) } else { f.root.clone() }
+    let found: Option<str> = p11.relative_path(root, path)
+    let .Some(name) = found else { return report("$path is not under the root $root") }
+    if name.starts_with("..") { return report("$path is not under the root $root") }
+    if !name.ends_with(".l3") { return report("$path does not end in .l3") }
+    // The argument of the program may be any bytes, which it is then told.
+    let argument: Option<Vec<u8>> = .None
+    if count == 2 {
+        let all: u64 = raw.len() - 1
+        argument = .Some(raw[all].view_of().to_vec())
+    }
+    let limits: p11.RunLimits = p11.RunLimits { time_ns: f.timeout_ns, stack: f.stack_mb.to_u64() << 20 }
+    try { run_l3(p11.Files { root: root.clone() }, name, argument, limits, f.no_cache)? } catch {
+        p11.Failed { why } => report(why)
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    provide { std.tasks.PoolTasks } {
+        command(std.os.args(), std.os.args_bytes())
+    }
+}

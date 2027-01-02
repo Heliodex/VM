@@ -118,6 +118,19 @@ pub fn Machine.block(mut m: Machine, items: [Held]) -> Held fails { Stop } {
     m.made(v)?
 }
 
+/// A map of each key to the value of the same number, a later one replacing an equal earlier one. None when a key has a function or a map in it.
+pub fn Machine.map(mut m: Machine, keys: [Held], vals: [Held]) -> Option<Held> fails { Stop } {
+    assert keys.len() == vals.len()
+    let tree: heap.Tree = .Empty
+    for i in 0..keys.len() {
+        let key = m.value(keys[i])
+        if !is_key(m.vm.heap, mut m.vm.todo, key) { return .None }
+        let val = m.value(vals[i])
+        tree = put(mut m.vm.heap, mut m.vm.todo, tree, key, val)
+    }
+    .Some(m.made(heap.map_value(tree))?)
+}
+
 /// The list of the items: `[]` or `[head, tail]`.
 pub fn Machine.list(mut m: Machine, items: [Held]) -> Held fails { Stop } {
     let list = m.block([])?
@@ -147,6 +160,24 @@ pub fn Machine.apply(mut m: Machine, f: Held, args: [Held]) -> Held needs { std.
             fail Stop { status: status, why: why.clone(), at: at.clone() }
         }
     }
+}
+
+/// Applies the program's entry to the arguments, the first of which is its input.
+pub fn Machine.run(mut m: Machine, args: [Held]) -> Held needs { std.sys.Clock } fails { Stop } {
+    let entry = m.hold(.Func(m.programs[m.current].entry.to_u32()))
+    m.apply(entry, args)?
+}
+
+/// Starts over with the same program: nothing is held and no top-level value is computed, and a run that did not give a value no longer stops another.
+pub fn Machine.reset(mut m: Machine) {
+    m.release(0)
+    m.over = false
+    load(mut m.vm, m.programs[m.current])
+}
+
+/// The time each run from now on may take.
+pub fn Machine.set_time_limit(mut m: Machine, ns: Option<u64>) {
+    m.vm.time_limit = ns
 }
 
 /// Applies the program's entry to the input.

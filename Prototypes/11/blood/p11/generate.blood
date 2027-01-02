@@ -1,0 +1,301 @@
+// Making up the values of a property's variables (../../fast/generate.go). The random numbers are Go's PCG, so that both commands try the same values.
+namespace p11
+
+// math/rand/v2's PCG, and Rand's IntN.
+@derive(Copy)
+struct Rng {
+    hi: u64
+    lo: u64
+}
+
+fn Rng.next(mut r: Rng) -> u64 {
+    let mul_hi: u64 = 2549297995355413924
+    let mul_lo: u64 = 4865540595714422341
+    let product = std.u64.mul_wide(r.lo, mul_lo)
+    let hi: u64 = product.hi.wrapping_add(r.hi.wrapping_mul(mul_lo)).wrapping_add(r.lo.wrapping_mul(mul_hi))
+    let lo: u64 = product.lo.wrapping_add(1442695040888963407)
+    let carry: u64 = if lo < product.lo { 1 } else { 0 }
+    hi = hi.wrapping_add(6364136223846793005).wrapping_add(carry)
+    r.lo = lo
+    r.hi = hi
+    let x: u64 = hi
+    x ^= x >> 32
+    x = x.wrapping_mul(0xda942042e4dd58b5)
+    x ^= x >> 48
+    x.wrapping_mul(lo | 1)
+}
+
+// A number from 0 up to n, which is not 0.
+fn Rng.below(mut r: Rng, n: u64) -> u64 {
+    if n & (n - 1) == 0 { return r.next() & (n - 1) }
+    let w = std.u64.mul_wide(r.next(), n)
+    if w.lo < n {
+        let threshold: u64 = (0u64.wrapping_sub(n)) % n
+        while w.lo < threshold {
+            w = std.u64.mul_wide(r.next(), n)
+        }
+    }
+    w.hi
+}
+
+// The characters of a Str: plain ones first, then some that are awkward.
+const RUNES: [u32; 28] = [
+    97, 98, 99, 65, 122, 48, 49, 57, 32, 44, 45, 46, 39, 34, 92, 10, 9, 13, 0, 0xe9, 0xc9, 0x3bb, 0x4e2d, 0x2019, 0x2028, 0xffff, 0x1f600, 0x10ffff,
+]
+
+fn push_rune(mut out: Vec<u8>, c: u32) {
+    if c < 0x80 {
+        out.push(c.to_u8())
+    } else if c < 0x800 {
+        out.push((0xc0 | (c >> 6)).to_u8())
+        out.push((0x80 | (c & 63)).to_u8())
+    } else if c < 0x10000 {
+        out.push((0xe0 | (c >> 12)).to_u8())
+        out.push((0x80 | ((c >> 6) & 63)).to_u8())
+        out.push((0x80 | (c & 63)).to_u8())
+    } else {
+        out.push((0xf0 | (c >> 18)).to_u8())
+        out.push((0x80 | ((c >> 12) & 63)).to_u8())
+        out.push((0x80 | ((c >> 6) & 63)).to_u8())
+        out.push((0x80 | (c & 63)).to_u8())
+    }
+}
+
+// The characters of UTF-8 text.
+fn runes_of(s: [u8]) -> Vec<u32> {
+    let out: Vec<u32> = []
+    let i: u64 = 0
+    while i < s.len() {
+        let b = s[i]
+        let n: u64 = if b < 0x80 { 1 } else if b < 0xe0 { 2 } else if b < 0xf0 { 3 } else { 4 }
+        let c: u32 = b.to_u32() & (if n == 1 { 127 } else if n == 2 { 31 } else if n == 3 { 15 } else { 7 })
+        for k in 1..n {
+            c = (c << 6) | (s[i + k].to_u32() & 63)
+        }
+        out.push(c)
+        i += n
+    }
+    out
+}
+
+fn text_of_runes(runes: [u32]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for c in runes {
+        push_rune(mut out, c)
+    }
+    out
+}
+
+// A value made before, and its size.
+struct Seen {
+    v: Val
+    size: i64
+}
+
+struct Generator {
+    rng: Rng
+    // How many more parts a value may have before only the simplest ones are made.
+    budget: i64
+    // Values made before, by their type, to be used again.
+    seen: Map<u64, u64>
+    pools: Vec<Vec<Seen>>
+}
+
+// A value and how many parts it has.
+struct Made {
+    v: Val
+    size: i64
+}
+
+fn Generator.int(mut g: Generator) -> Val {
+    let which = g.rng.below(20)
+    match which {
+        0 | 1 | 2 | 3 => .Int(0),
+        4 | 5 | 6 => .Int(-1),
+        7 | 8 => .Int(1),
+        9 | 10 | 11 | 12 | 13 => .Int(g.rng.below(21).to_i64() - 10),
+        14 | 15 => .Int(g.rng.below(2_001).to_i64() - 1_000),
+        16 => .Int(RUNES[g.rng.below(28)].to_i64()),
+        17 => {
+            let edges: [i64; 5] = [2147483647, -2147483648, 4294967296, 9223372036854775807, -9223372036854775807 - 1]
+            .Int(edges[g.rng.below(5)])
+        },
+        _ => {
+            // Past an i64.
+            let shift: u64 = 63 + g.rng.below(70)
+            let more: u64 = g.rng.below(1_000)
+            let n = std.bigint.BigInt.one().shl(shift).add(std.bigint.BigInt.from_u64(more))
+            if g.rng.below(2) == 0 { big_val(n.neg()) } else { big_val(move n) }
+        },
+    }
+}
+
+fn Generator.length(mut g: Generator) -> u64 {
+    if g.budget <= 0 { return 0 }
+    if g.rng.below(5) == 0 { return 0 }
+    1 + g.rng.below(std.num.min(g.budget, 8).to_u64())
+}
+
+// The simplest value of a type, which has one.
+fn Property.simplest(mut p: Property, t: u64) -> Val fails { Failed } {
+    match name_of(p, t) {
+        "Bool" | "Int" | "Natural" => return .Int(0),
+        "NonZero" | "Positive" => return .Int(1),
+        "Str" => return .Str([]),
+        "list" | "~" => return .List([]),
+        "Map" => return .Map([]),
+        "tup" => {
+            let parts: Vec<Val> = []
+            for a in args_of(p, t) {
+                parts.push(p.simplest(a)?)
+            }
+            return .Rec(move parts)
+        },
+        _ => {},
+    }
+    let d = p.depth(t)?
+    let ctors = p.ctors(t)
+    for i in 0..ctors.len() {
+        if d > 0 && p.all_can(ctors[i].fields.clone(), d - 1)? {
+            let parts: Vec<Val> = []
+            for f in ctors[i].fields {
+                parts.push(p.simplest(f)?)
+            }
+            return p.build(t, i, move parts)
+        }
+    }
+    bad_shape("a type has no value")?
+    .Int(0)
+}
+
+// The value of constructor i of t. A record is its fields alone.
+fn Property.build(p: Property, t: u64, i: u64, move parts: Vec<Val>) -> Val {
+    if is_record(p, t) { return .Rec(move parts) }
+    .Ctor(i, move parts)
+}
+
+// A value of a sign type made of an integer: its size, or the integer itself where only 0 is not wanted.
+fn signed(move v: Val, name: str) -> Val {
+    let out: Val = move v
+    if name != "NonZero" && sign_of(out) < 0 { out = big_val(integer_of(out).neg()) }
+    if name != "Natural" && sign_of(out) == 0 { return .Int(1) }
+    move out
+}
+
+// A value of t no deeper than depth, which t must have one within; its parts are counted.
+fn Generator.value(mut g: Generator, mut p: Property, t: u64, depth: u64) -> Made fails { Failed } {
+    let named: bool = !text_of_type(p, t).is_empty()
+    // A value made before, so that equal values meet.
+    if named && g.seen.lookup(t) is .Some(pool) && !g.pools[pool].is_empty() && g.rng.below(6) == 0 {
+        let at = g.rng.below(g.pools[pool].len())
+        let size: i64 = g.pools[pool][at].size
+        if size <= std.num.max(g.budget, 1) {
+            g.budget -= size
+            return Made { v: g.pools[pool][at].v.clone(), size: size }
+        }
+    }
+    g.budget -= 1
+    let made = g.fresh(mut p, t, depth)?
+    if named {
+        if g.seen.lookup(t) is .None {
+            g.pools.push([])
+            g.seen.insert(t, g.pools.len() - 1)
+        }
+        let pool: u64 = g.seen.lookup(t) ?? 0
+        let kept: Seen = Seen { v: made.v.clone(), size: made.size }
+        if g.pools[pool].len() < MAX_SEEN {
+            g.pools[pool].push(move kept)
+        } else {
+            let at = g.rng.below(MAX_SEEN)
+            g.pools[pool][at] = move kept
+        }
+    }
+    made
+}
+
+// A value for each of the types of a tuple's or a constructor's parts: with no depth left it takes the type's simplest.
+fn Generator.parts(mut g: Generator, mut p: Property, types: Vec<u64>, depth: u64) -> (Vec<Val>, i64) fails { Failed } {
+    let out: Vec<Val> = []
+    let total: i64 = 0
+    for t in types {
+        if g.budget <= 0 {
+            out.push(p.simplest(t)?)
+            total += 1
+        } else {
+            let made = g.value(mut p, t, depth)?
+            out.push(made.v.clone())
+            total += made.size
+        }
+    }
+    (move out, total)
+}
+
+fn Generator.fresh(mut g: Generator, mut p: Property, t: u64, depth: u64) -> Made fails { Failed } {
+    let name = name_of(p, t)
+    match name {
+        "Int" => return Made { v: g.int(), size: 1 },
+        "Natural" | "NonZero" | "Positive" => return Made { v: signed(g.int(), name), size: 1 },
+        "~" => return Made { v: .List([]), size: 1 },
+        "Bool" => return Made { v: .Int(g.rng.below(2).to_i64()), size: 1 },
+        "Str" => {
+            let n = g.length()
+            let runes: Vec<u32> = []
+            for i in 0..n {
+                if i > 0 && g.rng.below(4) == 0 {
+                    let earlier: u32 = runes[g.rng.below(i)]
+                    runes.push(earlier)
+                } else {
+                    runes.push(RUNES[g.rng.below(28)])
+                }
+            }
+            g.budget -= (n / 2).to_i64()
+            return Made { v: .Str(text_of_runes(runes)), size: 1 + (n / 2).to_i64() }
+        },
+        "list" => {
+            let item = arg_of(p, t, 0)
+            // A list of a type that has no value here is empty.
+            if !p.can(item, depth)? { return Made { v: .List([]), size: 1 } }
+            let items: Vec<Val> = []
+            let total: i64 = 1
+            let n = g.length()
+            for i in 0..n {
+                if g.budget <= 0 { break }
+                let made = g.value(mut p, item, depth)?
+                items.push(made.v.clone())
+                total += made.size
+            }
+            return Made { v: .List(move items), size: total }
+        },
+        "Map" => {
+            let key = arg_of(p, t, 0)
+            let val = arg_of(p, t, 1)
+            if !p.can(key, depth)? || !p.can(val, depth)? { return Made { v: .Map([]), size: 1 } }
+            let entries: Vec<(Val, Val)> = []
+            let total: i64 = 1
+            let n = g.length()
+            for i in 0..n {
+                if g.budget <= 0 { break }
+                let k = g.value(mut p, key, depth)?
+                let v = g.value(mut p, val, depth)?
+                put_entry(mut entries, k.v.clone(), v.v.clone())
+                total += k.size + v.size
+            }
+            return Made { v: .Map(move entries), size: total }
+        },
+        "tup" => {
+            let (parts, total) = g.parts(mut p, args_of(p, t), depth)?
+            return Made { v: .Rec(parts.clone()), size: total + 1 }
+        },
+        _ => {},
+    }
+    let ctors = p.ctors(t)
+    let possible: Vec<u64> = []
+    for i in 0..ctors.len() {
+        if depth > 0 && p.all_can(ctors[i].fields.clone(), depth - 1)? { possible.push(i) }
+    }
+    // The depth of the simplest value is within depth, so there is one.
+    if g.budget <= 0 || possible.is_empty() { return Made { v: p.simplest(t)?, size: 1 } }
+    let i: u64 = possible[g.rng.below(possible.len())]
+    let (parts, total) = g.parts(mut p, ctors[i].fields.clone(), depth - 1)?
+    Made { v: p.build(t, i, parts.clone()), size: total + 1 }
+}

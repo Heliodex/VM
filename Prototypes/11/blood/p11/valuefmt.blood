@@ -1,0 +1,158 @@
+// The format the cache keeps the compiler's values in (../../fast/valuefmt.go), which is no part of the machine. A value is a tag byte and:
+//
+//	small: a signed varint
+//	big: a count and the decimal digits
+//	bytes: a count and the bytes
+//	block: a count and the items
+//
+// A count is an unsigned varint. Functions and maps have no form: the compiler gives none. Nothing recurses, so a value of any depth can be written and read.
+namespace p11
+
+const TAG_SMALL: u8 = 0
+const TAG_BIG: u8 = 1
+const TAG_BYTES: u8 = 2
+const TAG_BLOCK: u8 = 3
+
+/// The bytes of a value, and None for one with a function or a map in it.
+pub fn encode_value(h: heap.Heap, v: heap.Value) -> Option<Vec<u8>> {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let todo: Vec<heap.Value> = [v]
+    while true {
+        let next = todo.pop() ?? break
+        match next {
+            .Int(n) => {
+                out.push_byte(TAG_SMALL)
+                // Zigzag: 0, -1, 1, -2, …, as Go's AppendVarint has it.
+                let doubled: u64 = if n < 0 { (-(n + 1)).to_u64() * 2 + 1 } else { n.to_u64() * 2 }
+                push_uvarint(mut out, doubled)
+            },
+            .Big(r) => {
+                let digits: str = h.big(r).to_str()
+                out.push_byte(TAG_BIG)
+                push_uvarint(mut out, digits.len())
+                out.push_str(digits)
+            },
+            .Bytes(b) => {
+                let data = h.bytes_view(b)
+                out.push_byte(TAG_BYTES)
+                push_uvarint(mut out, data.len())
+                out.push_bytes(data)
+            },
+            .Nil => {
+                out.push_byte(TAG_BLOCK)
+                push_uvarint(mut out, 0)
+            },
+            .Block(r) => {
+                let n: u64 = h.block_len(r)
+                out.push_byte(TAG_BLOCK)
+                push_uvarint(mut out, n)
+                for i in 0..n {
+                    todo.push(h.item(r, n - 1 - i))
+                }
+            },
+            _ => return .None,
+        }
+    }
+    .Some(std.bytes.Bytes.into_vec(move out))
+}
+
+fn cut() -> () fails { Failed } {
+    failed("the bytes end before the value is complete")?
+}
+
+fn read_uvarint(s: [u8], mut at: u64) -> u64 fails { Failed } {
+    let n: u64 = 0
+    loop (shift: u64 = 0) {
+        if at >= s.len() || shift > 63 { cut()? }
+        let b = s[at]
+        at += 1
+        n |= (b & 127).to_u64() << shift
+        if b < 128 { break }
+        continue(shift + 7)
+    }
+    n
+}
+
+// A block whose items are being read: how many it has, and where the first is among the values held.
+@derive(Copy)
+struct OpenBlock {
+    want: u64
+    from: u64
+}
+
+fn host<T: std.Copy>(r: Result<T, machine.Stop>) -> T fails { Failed } {
+    match r {
+        .Ok(v) => v,
+        .Err(stop) => {
+            fail Failed { why: stop.why.clone() }
+        },
+    }
+}
+
+/// Reads bytes that must be exactly one value, into the machine.
+pub fn decode_value(mut m: machine.Machine, s: [u8]) -> machine.Held fails { Failed } {
+    let open: Vec<OpenBlock> = []
+    // The items of the open blocks, which are the values held since the mark.
+    let items: Vec<machine.Held> = []
+    let mark: u64 = m.mark()
+    let at: u64 = 0
+    while true {
+        if at >= s.len() { cut()? }
+        let tag = s[at]
+        at += 1
+        let v: machine.Held = if tag == TAG_SMALL {
+            let z = read_uvarint(s, mut at)?
+            let half: i64 = (z >> 1).to_i64()
+            m.int(if z & 1 == 1 { -half - 1 } else { half })
+        } else {
+            let n = read_uvarint(s, mut at)?
+            if n > s.len() - at { cut()? }
+            if tag == TAG_BLOCK {
+                if n > 0 {
+                    open.push(OpenBlock { want: n, from: items.len() })
+                    continue
+                }
+                host(try m.block([]))?
+            } else {
+                let data: [u8] = s[at..(at + n)]
+                at += n
+                if tag == TAG_BYTES {
+                    host(try m.bytes(data))?
+                } else if tag == TAG_BIG {
+                    let digits = try { std.text.from_utf8_slice(data)? } catch {
+                        std.Malformed {} => {
+                            fail Failed { why: "a number is not text" }
+                        }
+                    }
+                    let big = try { std.bigint.BigInt.parse(digits)? } catch {
+                        std.Malformed {} => {
+                            fail Failed { why: "a number is not one" }
+                        }
+                    }
+                    host(try m.integer(move big))?
+                } else {
+                    failed("tag $tag is not a value")?
+                    break
+                }
+            }
+        }
+        // A value that is complete is an item of the block around it, which may complete that.
+        let done: machine.Held = v
+        while true {
+            if open.is_empty() {
+                if at < s.len() { failed("there are bytes after the value")? }
+                return m.reset_to(mark, done)
+            }
+            items.push(done)
+            let top: OpenBlock = open[open.len() - 1]
+            if items.len() - top.from < top.want { break }
+            let made = host(try m.block(items.view_of()[top.from..]))?
+            let below: u64 = mark + top.from
+            done = m.reset_to(below, made)
+            items.truncate(top.from)
+            open.truncate(open.len() - 1)
+        }
+    }
+    failed("no value")?
+    m.int(0)
+}

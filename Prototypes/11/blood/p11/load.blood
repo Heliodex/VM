@@ -1,55 +1,72 @@
 // Finding the files a program is made of, and parsing them (../../fast/files.go).
 namespace p11
 
-/// Where files are read from: the program's folder, and that of the standard library.
+/// Where a program's files are read from: its folder. The standard library is in the binary.
 pub struct Files {
     pub root: str
-    pub std_root: str
 }
 
-// A file that is loaded, and its declarations.
-@derive(Copy)
+/// A file that is loaded: its declarations, and with a cache the key of those.
 struct Unit {
-    decls: machine.Held
+    path: str
     std: bool
-    path: u64
+    decls: machine.Held
+    key: str
+    uses: Vec<str>
 }
 
-// A file whose uses are being loaded: the declarations still to be looked at are from `next`.
+// A file whose uses are being loaded: the declarations still to be looked at are those that name the uses from `next`.
 struct Open {
     unit: Unit
     // The names the declarations use, in order.
-    uses: Vec<str>
+    names: Vec<str>
     next: u64
 }
 
 struct Loading {
-    paths: Vec<str>
     // False while a file's uses are being loaded.
     done: Map<str, bool>
     units: Vec<Unit>
 }
 
 fn Loading.new() -> Loading {
-    Loading { paths: [], done: Map.new(), units: [] }
+    Loading { done: Map.new(), units: [] }
 }
 
-fn read_file(path: str) -> Option<str> needs { std.sys.Fs } fails { Failed } {
-    try {
-        if !std.sys.Fs.exists(path)? { return .None }
-        .Some(std.sys.Fs.read_text(path)?)
-    } catch {
+// The bytes of a file, and None when it cannot be read.
+fn read_file(files: Files, path: str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    let root: str = files.root.clone()
+    if !root.is_empty() && !root.ends_with("/") { root.push("/") }
+    try { .Some(std.sys.Fs.read("$root$path")?) } catch {
+        std.sys.IoError { .. } => .None
+    }
+}
+
+fn embedded(data: str) -> Vec<u8> fails { Failed } {
+    try { std.enc.base64_decode_vec(std.bytes.of_str(data), std.enc.Base64.Standard)? } catch {
         std.Malformed {} => {
-            fail Failed { why: "$path is not UTF-8" }
-        },
-        e => {
-            fail Failed { why: "cannot read $path" }
+            fail Failed { why: "the program's own files are damaged" }
         }
     }
 }
 
-fn join_path(root: str, path: str) -> str {
-    if root.is_empty() || root.ends_with("/") { "$root$path" } else { "$root/$path" }
+/// The seed that is built into the program.
+pub fn built_in_seed() -> Vec<u8> fails { Failed } {
+    embedded(SEED_BASE64)?
+}
+
+fn std_file(name: str) -> Option<Vec<u8>> fails { Failed } {
+    let data = std_base64(name) ?? return .None
+    .Some(embedded(data)?)
+}
+
+// UTF-8 text as a Str.
+fn source_text(b: [u8]) -> str fails { Failed } {
+    try { std.text.from_utf8_slice(b)? } catch {
+        std.Malformed { at } => {
+            fail Failed { why: "the source is not UTF-8: the byte at offset $at is not part of a character" }
+        }
+    }
 }
 
 // The names of the files that a file's declarations use.
@@ -64,20 +81,15 @@ fn uses_of(h: heap.Heap, decls: heap.Value) -> Vec<str> fails { Failed } {
 
 // Runs stage `which` on the input.
 fn run_stage(mut s: Stages, which: u64, input: machine.Held) -> machine.Held needs { std.sys.Clock } fails { Failed } {
+    s.select(which)?
     try {
-        s.m.select(which)?
         let timer = std.time.Timer.start()
         let v = s.m.start(input)?
         s.ns += timer.elapsed_ns()
         v
     } catch {
         machine.Stop { status, why, at } => {
-            let kind: str = match status {
-                .Error => "error",
-                .Timeout => "timeout",
-                .HostLimit => "host_limit",
-            }
-            fail Failed { why: "the ${stage_name(which)} stage is $kind: $why" }
+            fail Failed { why: "the ${stage_name(which)} stage is ${status_name(status)}: $why" }
         }
     }
 }
@@ -94,69 +106,99 @@ fn stage_result(mut s: Stages, which: u64, input: machine.Held) -> machine.Held 
     s.m.item(v, 1)
 }
 
-// The declarations of a file's text.
-fn parse(mut s: Stages, text: str) -> machine.Held needs { std.sys.Clock } fails { Failed } {
+// The declarations of a file's text, and the key they are kept under. A file that does not parse is not kept.
+fn parse(mut s: Stages, cache: Option<view Cache>, text: str) -> (machine.Held, str) needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let key: str = ""
+    if cache is .Some(c) {
+        key = c.key("l3 file", [text.clone()])
+        if c.get(key) is .Some(kept) {
+            let mark = s.m.mark()
+            let found = try { decode_value(mut s.m, kept.view_of())? } catch {
+                Failed { why } => {
+                    s.m.release(mark)
+                    return parse_anew(mut s, cache, text, key)?
+                }
+            }
+            return (found, move key)
+        }
+    }
+    parse_anew(mut s, cache, text, key)?
+}
+
+fn parse_anew(mut s: Stages, cache: Option<view Cache>, text: str, key: str) -> (machine.Held, str) needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
     let mark = s.m.mark()
     let source = held_bytes(mut s, std.bytes.of_str(text))?
     let tokens = stage_result(mut s, LEX, source)?
-    let decls = stage_result(mut s, PARSE, tokens)?
-    s.m.reset_to(mark, decls)
+    let found = stage_result(mut s, PARSE, tokens)?
+    let decls = s.m.reset_to(mark, found)
+    if cache is .Some(c) {
+        if encode_value(s.m.heap(), s.m.value(decls)) is .Some(b) {
+            c.put(key, b.view_of())
+        }
+    }
+    (decls, key.clone())
 }
 
 // Reads and parses a file, and the prelude before it. None for a file that is loaded.
-fn open(mut s: Stages, mut l: Loading, files: Files, path: str, name: str) -> Option<Open> needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
+fn open(mut s: Stages, mut l: Loading, cache: Option<view Cache>, files: Files, path: str, name: str) -> Option<Open> needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
     if l.done.lookup(path) is .Some(done) {
         if !done { failed("$name uses itself, directly or not")? }
         return .None
     }
-    let std_text = read_file(join_path(files.std_root, "$path.l3"))?
-    let user_text = read_file(join_path(files.root, "$path.l3"))?
-    let is_std: bool = std_text.is_some()
-    if is_std && user_text.is_some() && !name.is_empty() {
+    let std_data = std_file(path)?
+    let user_data = read_file(files, "$path.l3")
+    let is_std: bool = std_data.is_some()
+    if is_std && user_data.is_some() && !name.is_empty() {
         failed("$path.l3 has the name of a file of the standard library")?
     }
-    let text: str = ""
-    if std_text is .Some(t) {
-        text = t.clone()
-    } else if user_text is .Some(t) {
-        text = t.clone()
+    let data: Vec<u8> = []
+    if std_data is .Some(d) {
+        data = d.clone()
+    } else if user_data is .Some(d) {
+        data = d.clone()
     } else {
         failed("cannot find $path.l3")?
     }
     l.done.insert(path.clone(), false)
     // Every file has the prelude before it. The prelude uses nothing, so this goes one deep.
-    if path != "prelude" { load_file(mut s, mut l, files, "prelude", "prelude")? }
-    let decls = try { parse(mut s, text)? } catch {
+    if path != "prelude" { load_file(mut s, mut l, cache, files, "prelude", "prelude")? }
+    let (decls, key) = try {
+        let text = source_text(data)?
+        parse(mut s, cache, text)?
+    } catch {
         Failed { why } => {
             fail Failed { why: "$path.l3: $why" }
         }
     }
-    let uses = uses_of(s.m.heap(), s.m.value(decls))?
-    l.paths.push(path.clone())
-    .Some(Open { unit: Unit { decls: decls, std: is_std, path: l.paths.len() - 1 }, uses: move uses, next: 0 })
+    let names = uses_of(s.m.heap(), s.m.value(decls))?
+    let uses: Vec<str> = []
+    if path != "prelude" { uses.push("prelude") }
+    let unit: Unit = Unit { path: path.clone(), std: is_std, decls: decls, key: key.clone(), uses: move uses }
+    .Some(Open { unit: move unit, names: move names, next: 0 })
 }
 
 // Loads a file and, before it, those it uses. path has no .l3. The files whose uses are being loaded are kept in a row, not on the stack.
-fn load_file(mut s: Stages, mut l: Loading, files: Files, path: str, name: str) needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
-    let first = open(mut s, mut l, files, path, name)?
+fn load_file(mut s: Stages, mut l: Loading, cache: Option<view Cache>, files: Files, path: str, name: str) needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let first = open(mut s, mut l, cache, files, path, name)?
     let stack: Vec<Open> = []
     if first is .Some(o) {
         stack.push(move o)
     }
     while !stack.is_empty() {
         let top: u64 = stack.len() - 1
-        if stack[top].next < stack[top].uses.len() {
-            let used: str = stack[top].uses[stack[top].next].clone()
+        if stack[top].next < stack[top].names.len() {
+            let used: str = stack[top].names[stack[top].next].clone()
             stack[top].next += 1
             let found = try {
                 if used == "prelude" { failed("prelude is not a file that can be used")? }
-                open(mut s, mut l, files, used, used)?
+                stack[top].unit.uses.push(used.clone())
+                open(mut s, mut l, cache, files, used, used)?
             } catch {
                 Failed { why } => {
                     // It says which files led to it.
                     let chain: str = ""
                     for o in stack {
-                        chain.push("${l.paths[o.unit.path]}.l3: ")
+                        chain.push("${o.unit.path}.l3: ")
                     }
                     fail Failed { why: "$chain$why" }
                 }
@@ -165,23 +207,22 @@ fn load_file(mut s: Stages, mut l: Loading, files: Files, path: str, name: str) 
                 stack.push(move o)
             }
         } else {
-            let unit: Unit = stack[top].unit
-            l.done.insert(l.paths[unit.path].clone(), true)
-            l.units.push(unit)
-            stack.truncate(top)
+            let o = stack.pop() ?? break
+            l.done.insert(o.unit.path.clone(), true)
+            l.units.push(o.unit.clone())
         }
     }
 }
 
 // Loads the file at path (ending .l3) and those it uses, and gives them as the checker takes them.
-fn load_all(mut s: Stages, mut l: Loading, files: Files, path: str) -> machine.Held needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
+fn load_all(mut s: Stages, mut l: Loading, cache: Option<view Cache>, files: Files, path: str) -> machine.Held needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
     if !path.ends_with(".l3") { failed("$path does not end in .l3")? }
     let stem: str = path[0..(path.len() - 3)].clone()
-    load_file(mut s, mut l, files, stem, "")?
+    load_file(mut s, mut l, cache, files, stem, "")?
     let units: Vec<machine.Held> = []
     for u in l.units {
         // ast.l3's Unit.
-        let p = held_bytes(mut s, std.bytes.of_str(l.paths[u.path]))?
+        let p = held_bytes(mut s, std.bytes.of_str(u.path))?
         let flag = s.m.int(if u.std { 1 } else { 0 })
         units.push(held_block(mut s, [p, flag, u.decls])?)
     }

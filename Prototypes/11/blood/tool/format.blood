@@ -1,0 +1,64 @@
+// p11 -fmt and -fmt-check (../../fast/cmd/p11/format.go).
+namespace tool
+
+// Why a file could not be read or written, as Go words it.
+fn io_why(action: str, path: str, e: std.sys.IoError) -> str {
+    let words: str = match e.kind {
+        .NotFound => "no such file or directory",
+        .Denied => "permission denied",
+        .IsDir => "is a directory",
+        .NotDir => "not a directory",
+        .NotPermitted => "operation not permitted",
+        _ => "the file system refused it",
+    }
+    "$action $path: $words"
+}
+
+fn fail_io(action: str, path: str, e: std.sys.IoError) -> () fails { p11.Failed } {
+    fail p11.Failed { why: io_why(action, path, e) }
+}
+
+// Whether formatting changes the file, which it then does unless check is set.
+fn format_file(mut s: p11.Stages, path: str, check: bool) -> bool needs { std.sys.Fs, std.sys.Clock } fails { p11.Failed } {
+    // Go asks about the file before it reads it, and says so.
+    let was: Vec<u8> = []
+    try {
+        let _ = std.sys.Fs.lstat(path)?
+    } catch {
+        e => fail_io("stat", path, e)?
+    }
+    try { was = std.sys.Fs.read(path)? } catch {
+        e => fail_io(if e.kind is .IsDir { "read" } else { "open" }, path, e)?
+    }
+    let is = p11.formatted(mut s, was.view_of())?
+    if std.bytes.of_str(is).view_of() == was.view_of() { return false }
+    if check { return true }
+    try { std.sys.write_text(path, is)? } catch {
+        e => fail_io("open", path, e)?
+    }
+    true
+}
+
+// Formats each file in place, or with check writes the names of those that are not formatted. A file that cannot be formatted is left as it is, and the command fails.
+fn format_files(paths: [str], check: bool) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } {
+    let bad: bool = false
+    try {
+        let s = p11.Stages.from_seed(p11.built_in_seed()?, machine.Limits {})?
+        for path in paths {
+            try {
+                if format_file(mut s, path, check)? && check {
+                    out(path)
+                    bad = true
+                }
+            } catch {
+                p11.Failed { why } => {
+                    std.sys.Stdio.eprintln("p11: $path: $why")
+                    bad = true
+                }
+            }
+        }
+    } catch {
+        p11.Failed { why } => return report(why)
+    }
+    if bad { 1 } else { 0 }
+}

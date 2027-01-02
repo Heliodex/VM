@@ -1,0 +1,268 @@
+// Formatting L3 (../../l3/FORMAT.md, ../../fast/format.go). The formatter is written in L3 and is in the seed beside the compiler's stages. What it gives is not trusted: it is parsed, and compared with what it was given.
+namespace p11
+
+// The tag of ast.l3's Expr for brackets.
+const EXPR_BRACKETS: u64 = 20
+
+// The records of ast.l3 that are not the one value of a constructor, whose fields are read in the same way.
+fn record_of(kind: str) -> Option<str> {
+    match kind {
+        "AliasDecl" => .Some("(i s [s] Syn i)"),
+        "Arm" => .Some("(Pat [Expr] Expr i)"),
+        "ConstDecl" => .Some("(i s i i)"),
+        "Def" => .Some("(i s [(s s i)] Syn [Pat] Expr i)"),
+        "TestDecl" => .Some("([(s Syn i)] Expr i)"),
+        "TypeDecl" => .Some("(i s [s] TBody i)"),
+        _ => .None,
+    }
+}
+
+// The values of each constructor of the types of ast.l3, in order: i is an Int, s a Str, a name of a type, [x] a list and (x y) a tuple; o is an Option, which is carried as it is.
+fn syntax_of(kind: str, tag: u64) -> str fails { Failed } {
+    let all: Vec<str> = match kind {
+        "Decl" => ["s s i", "TypeDecl", "AliasDecl", "Def", "TestDecl", "ConstDecl"],
+        "Expr" => [
+            "i i",
+            "i i",
+            "s i",
+            "s i",
+            "s s i",
+            "s s i",
+            "[Expr] i",
+            "[Expr] i",
+            "Expr [Expr] i",
+            "s Expr Expr i",
+            "Expr i",
+            "Expr s i",
+            "s s [(s Expr i)] i",
+            "Expr [(s Expr i)] i",
+            "[Pat] Expr i",
+            "Pat Expr Expr i",
+            "Expr Expr Expr i",
+            "Expr [Arm] i",
+            "Expr Pat i",
+            "s i",
+            "Expr i",
+            "Expr Expr i",
+            "[Expr] i",
+            "[(s Expr i)] i",
+            "Expr s Expr s Expr i i",
+            "Expr Expr i",
+            "i",
+            "Expr i",
+            "Expr i",
+            "i",
+        ],
+        "Pat" => [
+            "i",
+            "s i",
+            "i i",
+            "i i",
+            "s i",
+            "[Pat] i",
+            "[Pat] i",
+            "Pat Pat i",
+            "s s [Pat] i",
+            "s s [(s Pat i)] i",
+            "[Pat] i",
+            "Pat s i",
+            "Pat i",
+            "s Pat i",
+            "Pat Pat i",
+        ],
+        "Syn" => ["s i", "s s [Syn] i", "Syn i", "[Syn] i", "Syn Syn i"],
+        "TBody" => ["[(s [Syn] i)]", "[(s Syn i)]"],
+        _ => [],
+    }
+    if tag >= all.len() { bad_shape("there is no constructor $tag of $kind")? }
+    all[tag].clone()
+}
+
+// Splits a list of types at the spaces outside brackets.
+fn type_list(s: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let depth: i64 = 0
+    let start: u64 = 0
+    for i in 0..=s.len() {
+        let b: u8 = if i < s.len() { s.byte(i) } else { ' ' }
+        if b == '(' || b == '[' {
+            depth += 1
+        } else if b == ')' || b == ']' {
+            depth -= 1
+        } else if b == ' ' && depth == 0 {
+            out.push(s[start..i].clone())
+            start = i + 1
+        }
+    }
+    out
+}
+
+fn unbracketed(h: heap.Heap, kind: str, v: heap.Value) -> heap.Value fails { Failed } {
+    let x: heap.Value = v
+    while kind == "Expr" {
+        if tag_of(h, x)? != EXPR_BRACKETS { break }
+        x = value_of(h, x, 2, 0)?
+    }
+    x
+}
+
+// Two values of a type of ast.l3 that are still to be compared.
+struct Pair {
+    kind: str
+    a: heap.Value
+    b: heap.Value
+}
+
+// The items of a block that should have n of them, but for the first `skip`.
+fn parts_from(h: heap.Heap, v: heap.Value, n: u64, constructor: bool) -> Vec<heap.Value> fails { Failed } {
+    let out: Vec<heap.Value> = []
+    for i in 0..n {
+        out.push(if constructor { value_of(h, v, n, i)? } else { field(h, v, n, i)? })
+    }
+    out
+}
+
+// Whether two values of a type of ast.l3 are the same syntax: positions, which are the Ints that end a constructor, record or tuple, are not looked at, and brackets, which the parser keeps round marks, are as what is in them. What is left to compare is kept in a row, not on the stack.
+fn same_syntax(h: heap.Heap, kind: str, a: heap.Value, b: heap.Value) -> bool fails { Failed } {
+    let todo: Vec<Pair> = [Pair { kind: kind.clone(), a: a, b: b }]
+    while true {
+        let pair = todo.pop() ?? break
+        let k: str = pair.kind.clone()
+        if k == "i" {
+            // The Ints of the parser are small.
+            if pair.a is .Int(x) && pair.b is .Int(y) && x == y { continue }
+            return false
+        }
+        if k == "s" {
+            if text_of(h, pair.a)? != text_of(h, pair.b)? { return false }
+            continue
+        }
+        if k.starts_with("[") {
+            let x = list_of(h, pair.a)?
+            let y = list_of(h, pair.b)?
+            if x.len() != y.len() { return false }
+            let item: str = k[1..(k.len() - 1)].clone()
+            for i in 0..x.len() {
+                todo.push(Pair { kind: item.clone(), a: x[i], b: y[i] })
+            }
+            continue
+        }
+        let types: Vec<str> = []
+        let x: Vec<heap.Value> = []
+        let y: Vec<heap.Value> = []
+        let record: Option<str> = if k.starts_with("(") { .Some(k.clone()) } else { record_of(k) }
+        if record is .Some(r) {
+            types = type_list(r[1..(r.len() - 1)])
+            x = parts_from(h, pair.a, types.len(), false)?
+            y = parts_from(h, pair.b, types.len(), false)?
+        } else {
+            let first = unbracketed(h, k, pair.a)?
+            let second = unbracketed(h, k, pair.b)?
+            let tag = tag_of(h, first)?
+            if tag != tag_of(h, second)? { return false }
+            types = type_list(syntax_of(k, tag)?)
+            x = parts_from(h, first, types.len(), true)?
+            y = parts_from(h, second, types.len(), true)?
+        }
+        // An Int expression or pattern is its number and then its position.
+        let n: u64 = types.len()
+        while n > 0 && types[n - 1] == "i" {
+            n -= 1
+        }
+        for i in 0..n {
+            todo.push(Pair { kind: types[i].clone(), a: x[i], b: y[i] })
+        }
+    }
+    true
+}
+
+// The uses of some declarations, each as its names, in order, and the other declarations.
+fn split_decls(h: heap.Heap, v: heap.Value) -> (Vec<str>, Vec<heap.Value>) fails { Failed } {
+    let uses: Vec<str> = []
+    let others: Vec<heap.Value> = []
+    for d in list_of(h, v)? {
+        if tag_of(h, d)? == 0 {
+            uses.push("${string_of(h, value_of(h, d, 3, 0)?)?} ${string_of(h, value_of(h, d, 3, 1)?)?}")
+        } else {
+            others.push(d)
+        }
+    }
+    uses.sort()
+    (move uses, move others)
+}
+
+// Whether two files declare the same, their uses in any order.
+fn same_decls(h: heap.Heap, a: heap.Value, b: heap.Value) -> bool fails { Failed } {
+    let (uses_a, others_a) = split_decls(h, a)?
+    let (uses_b, others_b) = split_decls(h, b)?
+    if uses_a.len() != uses_b.len() || others_a.len() != others_b.len() { return false }
+    for i in 0..uses_a.len() {
+        if uses_a[i] != uses_b[i] { return false }
+    }
+    for i in 0..others_a.len() {
+        if !same_syntax(h, "Decl", others_a[i], others_b[i])? { return false }
+    }
+    true
+}
+
+fn blank(b: u8) -> bool {
+    b == ' ' || b == '\t' || b == '\r'
+}
+
+// The texts of a source's comments, sorted, each without the space round its text.
+fn comments_of(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for line in text.split("\n") {
+        let from: u64 = 0
+        while from < line.len() && blank(line.byte(from)) {
+            from += 1
+        }
+        if from >= line.len() || line.byte(from) != ';' { continue }
+        from += 1
+        let to: u64 = line.len()
+        while from < to && blank(line.byte(from)) {
+            from += 1
+        }
+        while to > from && blank(line.byte(to - 1)) {
+            to -= 1
+        }
+        out.push(line[from..to].clone())
+    }
+    out.sort()
+    out
+}
+
+/// A source of L3 written as the formatter writes it, which parses to what the source does and has its comments, or why there is none.
+pub fn formatted(mut s: Stages, source: [u8]) -> str needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let text = source_text(source)?
+    let mark = s.m.mark()
+    let given = held_bytes(mut s, std.bytes.of_str(text))?
+    let result = stage_result(mut s, FORMAT, given)?
+    let out = string_of(s.m.heap(), s.m.value(result))?
+    s.m.release(mark)
+    // A source that is written as the formatter writes it, which is the usual one, says the same as itself: there is nothing to compare.
+    if out == text { return out }
+    let (was, _) = parse(mut s, .None, text)?
+    let is = try {
+        let (found, _) = parse(mut s, .None, out)?
+        found
+    } catch {
+        Failed { why } => {
+            fail Failed { why: "the formatter is at fault: what it wrote does not parse: $why" }
+        }
+    }
+    if !same_decls(s.m.heap(), s.m.value(was), s.m.value(is))? {
+        failed("the formatter is at fault: what it wrote means something else")?
+    }
+    let before = comments_of(text)
+    let after = comments_of(out)
+    let kept: bool = before.len() == after.len()
+    if kept {
+        for i in 0..before.len() {
+            if before[i] != after[i] { kept = false }
+        }
+    }
+    if !kept { failed("the formatter is at fault: it did not keep the comments")? }
+    s.m.release(mark)
+    out
+}

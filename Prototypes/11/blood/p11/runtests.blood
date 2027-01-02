@@ -1,0 +1,398 @@
+// Running the tests of a program (../../fast/runtests.go, property.go), on all processors: each test is pure and has a machine to itself while it runs, and the reports are put together in the order Go's command gives them.
+namespace p11
+
+// The most functions a run that stops reports.
+const MAX_PLACES: u64 = 4
+// The most bytes that the live values of all the runs that go on at once may take; one that needs more than its share is run again by itself.
+const VALUES_LIMIT: u64 = 4_294_967_296
+
+/// Where a function is written.
+@derive(std.Json)
+pub struct Place {
+    pub file: str
+    pub line: u64
+}
+
+/// A test that did not pass: its line, how its run ended, the values a property failed for, and where a run that stopped was.
+@derive(std.Json)
+pub struct Failure {
+    pub line: u64
+    // "value", "error", "timeout" or "host_limit".
+    pub status: str
+    pub message: str
+    pub values: str
+    pub at: Vec<Place>
+    // The comparison that was False, where the test's value is that of one.
+    pub compared: Option<Compared>
+}
+
+/// What the tests of one file gave.
+@derive(std.Json)
+pub struct Report {
+    pub file: str
+    pub total: u64
+    pub failures: Vec<Failure>
+}
+
+/// What the command may set for a run of the tests.
+@derive(Copy)
+pub struct RunLimits {
+    // The time a test may take; a property's runs, the shrinking of a failure included, share it.
+    pub time_ns: u64
+    // The most bytes the stack of each run may hold.
+    pub stack: u64
+}
+
+/// The functions a run that did not give a value was in whose lines are known, the innermost first, each line once.
+pub fn Compiled.places(c: Compiled, at: Vec<u64>) -> Vec<Place> {
+    let seen: Vec<u64> = []
+    let out: Vec<Place> = []
+    for d in at {
+        let line: u64 = c.lines[d]
+        let file: u64 = line / LINE_FILES
+        if out.len() < MAX_PLACES && line > 0 && !seen.contains(line) && file < c.files.len() {
+            seen.push(line)
+            out.push(Place { file: c.files[file].clone(), line: line % LINE_FILES })
+        }
+    }
+    out
+}
+
+// How one run of a test ended.
+struct Outcome {
+    // Empty when it gave True.
+    status: str
+    message: str
+    at: Vec<u64>
+    compared: Option<Compared>
+    // Set when the comparison could not be read.
+    unread: bool
+}
+
+fn passing() -> Outcome {
+    Outcome { status: "", message: "", at: [], compared: .None, unread: false }
+}
+
+fn Outcome.passed(o: Outcome) -> bool { o.status.is_empty() }
+
+// The runs of one test, which share its time.
+struct Runner {
+    timer: std.time.Timer
+    limit: u64
+    // Among the tests of every file, as the program numbers them.
+    index: u64
+    comparisons: Option<Comparisons>
+    // Whether some run failed because the values of all the runs that go on at once are limited.
+    out_of_values: bool
+}
+
+fn Runner.late(r: Runner) -> bool needs { std.sys.Clock } {
+    r.timer.elapsed_ns() >= r.limit
+}
+
+fn stopped(status: str, why: str, at: Vec<u64>) -> Outcome {
+    Outcome { status: status.clone(), message: why.clone(), at: at.clone(), compared: .None, unread: false }
+}
+
+// Runs the test, or the property on these values.
+fn Runner.run(mut r: Runner, mut m: machine.Machine, args: Vec<Val>) -> Outcome needs { std.sys.Clock } fails { Failed } {
+    m.reset()
+    if r.late() { return stopped("timeout", "", []) }
+    m.set_time_limit(.Some(r.limit - r.timer.elapsed_ns()))
+    let index = m.int(r.index.to_i64())
+    let nil = host(try m.block([]))?
+    // The entry gives the property's function, which takes the values.
+    let held: Vec<machine.Held> = [host(try m.block([index, nil]))?]
+    for a in args {
+        held.push(push_val(mut m, a)?)
+    }
+    let value: Option<machine.Held> = .None
+    let out: Outcome = passing()
+    match try m.run(held.view_of()) {
+        .Ok(v) => value = .Some(v),
+        .Err(stop) => {
+            if stop.why.starts_with("the run's values") { r.out_of_values = true }
+            out = stopped(status_name(stop.status), stop.why, stop.at)
+        },
+    }
+    let .Some(v) = value else { return out }
+    if m.shape(v) is .Int(n) && n == 1 { return out }
+    out = stopped("value", "", [])
+    if r.comparisons is .Some(c) {
+        let known: Comparisons = Comparisons { sites: c.sites.clone(), writer: c.writer.clone() }
+        try { out.compared = compare_of(mut known, m.heap(), m.value(v))? } catch {
+            Failed { why } => {
+                out.message = why.clone()
+                out.unread = true
+            }
+        }
+    }
+    out
+}
+
+// The text of the values of a property's variables.
+fn values_text(mut m: machine.Machine, mut p: Property, args: Vec<Val>) -> str fails { Failed } {
+    let out: str = ""
+    for i in 0..args.len() {
+        if i > 0 { out.push(", ") }
+        let v = push_val(mut m, args[i])?
+        out.push(p.vars[i])
+        out.push(" = ")
+        let text = written(mut p, m.heap(), m.value(v), p.types[i], UNLIMITED, UNLIMITED)?
+        out.push(std.text.from_utf8_slice(text.view_of()) ?? "")
+    }
+    out
+}
+
+// A failure that is being made simpler.
+struct Search {
+    args: Vec<Val>
+    out: Outcome
+    runs: u64
+    // Whether the time ended the shrinking.
+    cut: bool
+}
+
+fn Search.spent(mut s: Search, r: Runner) -> bool needs { std.sys.Clock } {
+    s.cut = s.cut || r.late()
+    s.cut || s.runs >= MAX_SHRINKS
+}
+
+// Takes these values in place of those it has when they fail the same way.
+fn Search.try_values(mut s: Search, mut r: Runner, mut m: machine.Machine, move next: Vec<Val>) -> bool needs { std.sys.Clock } fails { Failed } {
+    let o = r.run(mut m, next)?
+    s.runs += 1
+    if o.passed() || o.status != s.out.status { return false }
+    s.args = move next
+    s.out = move o
+    true
+}
+
+fn Search.step(mut s: Search, mut r: Runner, mut m: machine.Machine, mut p: Property) -> bool needs { std.sys.Clock } fails { Failed } {
+    for i in 0..p.types.len() {
+        let t: u64 = p.types[i]
+        for smaller in p.shrink(s.args[i], t)? {
+            if s.spent(r) { return false }
+            if s.try_values(mut r, mut m, replaced(s.args, i, smaller))? { return true }
+        }
+    }
+    // Variables that hold equal values may only fail while they stay equal.
+    for i in 0..p.types.len() {
+        let t: u64 = p.types[i]
+        let text = text_of_type(p, t)
+        let equal: Vec<u64> = []
+        for j in (i + 1)..p.types.len() {
+            if text_of_type(p, p.types[j]) == text && same_val(s.args[i], s.args[j]) { equal.push(j) }
+        }
+        if equal.is_empty() { continue }
+        for smaller in p.shrink(s.args[i], t)? {
+            if s.spent(r) { return false }
+            let next = replaced(s.args, i, smaller)
+            for j in equal {
+                next[j] = smaller.clone()
+            }
+            if s.try_values(mut r, mut m, move next)? { return true }
+        }
+    }
+    false
+}
+
+// What came of a test, when it did not pass.
+struct Ran {
+    out: Outcome
+    // The values a property failed for.
+    values: str
+    // Whether the clock stopped something, so that the outcome may be another one elsewhere, and must not be kept.
+    clocked: bool
+}
+
+// Tries the property on values from a fixed seed, and gives a passing outcome, or that of the simplest failure found.
+fn Runner.property(mut r: Runner, mut m: machine.Machine, mut p: Property) -> Ran needs { std.sys.Clock } fails { Failed } {
+    let g: Generator = Generator { rng: Rng { hi: 1, lo: 2 }, budget: 0, seen: Map.new(), pools: [] }
+    for n in 0..PROPERTY_RUNS {
+        g.budget = 2 + (n / 4).to_i64()
+        let args: Vec<Val> = []
+        for i in 0..p.types.len() {
+            let t: u64 = p.types[i]
+            let depth: u64 = std.num.max(p.depth(t)?, 2 + n / 20)
+            let made = g.value(mut p, t, depth)?
+            args.push(made.v.clone())
+        }
+        let out = r.run(mut m, args)?
+        if out.passed() { continue }
+        // A run that the clock stopped is not shrunk: there is no time for it.
+        let late: bool = out.status == "timeout"
+        let s: Search = Search { args: move args, out: move out, runs: 0, cut: false }
+        if !late {
+            while s.step(mut r, mut m, mut p)? {}
+            s.cut = s.cut || r.late()
+        }
+        m.reset()
+        let values = values_text(mut m, mut p, s.args)?
+        return Ran { out: s.out.clone(), values: move values, clocked: s.cut }
+    }
+    Ran { out: passing(), values: "", clocked: false }
+}
+
+// What one test came to.
+struct Done {
+    // Its place among Compiled.tests.
+    at: u64
+    failure: Option<Failure>
+    // Whether the report it is in may be kept.
+    keep: bool
+    out_of_values: bool
+}
+
+fn run_test(c: Compiled, mut m: machine.Machine, i: u64, limits: RunLimits) -> Done needs { std.sys.Clock } fails { Failed } {
+    let comparisons: Option<Comparisons> = .None
+    if c.tests[i].compared is .Some(known) {
+        comparisons = .Some(Comparisons { sites: known.sites.clone(), writer: known.writer.clone() })
+    }
+    let r: Runner = Runner {
+        timer: std.time.Timer.start(),
+        limit: limits.time_ns,
+        index: c.tests[i].index,
+        comparisons: move comparisons,
+        out_of_values: false,
+    }
+    let ran: Ran = Ran { out: passing(), values: "", clocked: false }
+    if c.tests[i].property is .Some(property) {
+        let p: Property = property.clone()
+        ran = r.property(mut m, mut p)?
+    } else {
+        ran = Ran { out: r.run(mut m, [])?, values: "", clocked: false }
+    }
+    if ran.out.passed() { return Done { at: i, failure: .None, keep: true, out_of_values: r.out_of_values } }
+    let message: str = ran.out.message.clone()
+    let clocked: bool = ran.clocked
+    if ran.out.status == "timeout" {
+        message = "it was not over after ${duration_text(limits.time_ns)}; -timeout raises the limit"
+        clocked = true
+    }
+    let failure: Failure = Failure {
+        line: c.tests[i].line,
+        status: ran.out.status.clone(),
+        message: move message,
+        values: ran.values.clone(),
+        at: c.places(ran.out.at),
+        compared: ran.out.compared.clone(),
+    }
+    // A run that the host's own limit or the clock stopped may end otherwise on another machine.
+    let keep: bool = ran.out.status != "host_limit" && !clocked && !ran.out.unread
+    Done { at: i, failure: .Some(move failure), keep: keep, out_of_values: r.out_of_values }
+}
+
+fn test_machine(c: Compiled, limits: RunLimits, values: u64) -> machine.Machine {
+    machine.Machine.new(c.program.clone(), machine.Limits { stack: limits.stack, values: values })
+}
+
+// What a worker has done, or why it could not.
+struct Worked {
+    done: Vec<Done>
+    failed: str
+}
+
+// Runs the tests of `jobs` that no other worker has taken.
+fn work(c: Compiled, jobs: Vec<u64>, next: std.sync.Atomic<u64>, limits: RunLimits, values: u64) -> Worked needs { std.sys.Clock } {
+    let m: machine.Machine = test_machine(c, limits, values)
+    let done: Vec<Done> = []
+    while true {
+        let k = next.fetch_add(1, std.sync.Ordering.Relaxed)
+        if k >= jobs.len() { break }
+        try { done.push(run_test(c, mut m, jobs[k], limits)?) } catch {
+            Failed { why } => return Worked { done: move done, failed: why.clone() }
+        }
+    }
+    Worked { done: move done, failed: "" }
+}
+
+// Runs these tests, and gives what they came to by their places among the tests.
+fn run_jobs(c: Compiled, jobs: Vec<u64>, limits: RunLimits) -> Map<u64, Done> needs { std.tasks.Tasks, std.sys.Clock } fails { Failed } {
+    let out: Map<u64, Done> = Map.new()
+    if jobs.is_empty() { return out }
+    let width: u64 = std.num.min(std.tasks.Tasks.width(), jobs.len())
+    let share: u64 = VALUES_LIMIT / width
+    let next: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
+    let workers: Vec<u64> = []
+    for w in 0..width {
+        workers.push(w)
+    }
+    let results = std.tasks.par_map(workers) { _ => work(c, jobs, next, limits, share) }
+    for r in results {
+        if !r.failed.is_empty() { fail Failed { why: r.failed.clone() } }
+        for d in r.done {
+            out.insert(d.at, d.clone())
+        }
+    }
+    // A test that needed more than its share of the memory is run again with all of it.
+    if width > 1 {
+        for i in jobs {
+            let again: bool = if out.get_view(i) is .Some(d) { d.out_of_values } else { false }
+            if again {
+                let m: machine.Machine = test_machine(c, limits, VALUES_LIMIT)
+                out.insert(i, run_test(c, mut m, i, limits)?)
+            }
+        }
+    }
+    out
+}
+
+// The report that is kept for a file's results.
+fn kept_report(cache: Option<view Cache>, key: str) -> Option<Report> needs { std.sys.Fs } {
+    let .Some(c) = cache else { return .None }
+    let data = c.get(key) ?? return .None
+    try { .Some(std.json.decode<Report>(std.text.from_utf8_slice(data.view_of())?)?) } catch {
+        std.Malformed {} => .None,
+        std.json.Bad {} => .None
+    }
+}
+
+/// Runs the tests of the program's files, but the standard library's, in the order the files were loaded: those of a file come after those of the files it uses.
+pub fn Compiled.run_tests(c: Compiled, cache: Option<view Cache>, limits: RunLimits) -> Vec<Report> needs { std.tasks.Tasks, std.sys.Fs, std.sys.Clock } fails { Failed } {
+    // Each file's report as far as it is known, and where its tests end.
+    let kept: Vec<Option<Report>> = []
+    let ends: Vec<u64> = []
+    let jobs: Vec<u64> = []
+    let first: u64 = 0
+    while first < c.tests.len() {
+        let end: u64 = first + 1
+        while end < c.tests.len() && c.tests[end].file == c.tests[first].file {
+            end += 1
+        }
+        let report = kept_report(cache, c.tests[first].results)
+        if report is .None {
+            for i in first..end {
+                jobs.push(i)
+            }
+        }
+        kept.push(move report)
+        ends.push(end)
+        first = end
+    }
+    let done = run_jobs(c, jobs, limits)?
+    let out: Vec<Report> = []
+    let from: u64 = 0
+    for f in 0..ends.len() {
+        let end: u64 = ends[f]
+        if kept[f] is .Some(r) {
+            out.push(r.clone())
+        } else {
+            let failures: Vec<Failure> = []
+            let keep: bool = true
+            for i in from..end {
+                if done.get_view(i) is .Some(d) {
+                    keep = keep && d.keep
+                    if d.failure is .Some(x) { failures.push(x.clone()) }
+                }
+            }
+            let report: Report = Report { file: c.tests[from].file.clone(), total: end - from, failures: move failures }
+            if cache is .Some(k) && keep {
+                k.put(c.tests[from].results, std.bytes.of_str(std.json.encode(report)).view_of())
+            }
+            out.push(move report)
+        }
+        from = end
+    }
+    out
+}
