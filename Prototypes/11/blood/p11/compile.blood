@@ -20,6 +20,12 @@ const POSITION_LINES: u64 = 100_000
 /// The stage programs, in one machine, whose program number is the stage's.
 pub struct Stages {
     priv m: machine.Machine
+    priv ns: u64
+}
+
+/// The time the stages have run for, without what is done between them.
+pub fn Stages.machine_ns(s: Stages) -> u64 {
+    s.ns
 }
 
 // The stages' programs in a seed: each a length and the program in the binary format.
@@ -65,7 +71,7 @@ pub fn Stages.from_seed(seed: [u8], limits: machine.Limits) -> Stages fails { Fa
         let p = rest.pop() ?? break
         let _ = m.add(move p)
     }
-    Stages { m: move m }
+    Stages { m: move m, ns: 0 }
 }
 
 fn held_bytes(mut s: Stages, data: Vec<u8>) -> machine.Held fails { Failed } {

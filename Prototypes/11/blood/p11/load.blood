@@ -66,7 +66,10 @@ fn uses_of(h: heap.Heap, decls: heap.Value) -> Vec<str> fails { Failed } {
 fn run_stage(mut s: Stages, which: u64, input: machine.Held) -> machine.Held needs { std.sys.Clock } fails { Failed } {
     try {
         s.m.select(which)?
-        s.m.start(input)?
+        let timer = std.time.Timer.start()
+        let v = s.m.start(input)?
+        s.ns += timer.elapsed_ns()
+        v
     } catch {
         machine.Stop { status, why, at } => {
             let kind: str = match status {
@@ -145,8 +148,19 @@ fn load_file(mut s: Stages, mut l: Loading, files: Files, path: str, name: str) 
         if stack[top].next < stack[top].uses.len() {
             let used: str = stack[top].uses[stack[top].next].clone()
             stack[top].next += 1
-            if used == "prelude" { failed("prelude is not a file that can be used")? }
-            let found = open(mut s, mut l, files, used, used)?
+            let found = try {
+                if used == "prelude" { failed("prelude is not a file that can be used")? }
+                open(mut s, mut l, files, used, used)?
+            } catch {
+                Failed { why } => {
+                    // It says which files led to it.
+                    let chain: str = ""
+                    for o in stack {
+                        chain.push("${l.paths[o.unit.path]}.l3: ")
+                    }
+                    fail Failed { why: "$chain$why" }
+                }
+            }
             if found is .Some(o) {
                 stack.push(move o)
             }

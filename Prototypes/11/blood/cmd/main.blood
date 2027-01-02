@@ -78,16 +78,22 @@ fn command(args: [str], dir: str) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.s
             let r = repo(dir)?
             let s = p11.Stages.from_seed(r.seed, machine.Limits {})?
             let times: Vec<u64> = []
+            let inside: u64 = std.u64.MAX
             for i in 0..=runs {
+                let before: u64 = s.machine_ns()
                 let timer = std.time.Timer.start()
                 let next = p11.self_seed(mut s, r.files)?
-                if i > 0 { times.push(timer.elapsed_ns()) }
+                if i > 0 {
+                    times.push(timer.elapsed_ns())
+                    inside = std.num.min(inside, s.machine_ns() - before)
+                }
                 if next.view_of() != r.seed.view_of() {
                     std.sys.Stdio.eprintln("NOT the seed")
                     return 1
                 }
             }
             report(mut times)
+            std.sys.Stdio.eprintln("MACHINE $inside")
             0
         },
         "time-exec" => {

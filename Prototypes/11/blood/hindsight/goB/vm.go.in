@@ -6,6 +6,7 @@ package machine
 import (
 	"math"
 	"math/big"
+	"slices"
 	"time"
 )
 
@@ -19,6 +20,7 @@ const (
 	tPap
 	tEmpty
 	tMap
+	tMoved
 )
 
 // bval is a value: an integer in n, or a handle in x. Bytes are the buffer x, from the low half of n, of the length in the high half.
@@ -53,48 +55,45 @@ const (
 )
 
 func (h *bheap) setLimits() {
-	h.cellLimit = min(max(bMinCells, 3*len(h.cells)), h.max/16)
+	h.cellLimit = min(max(bMinCells, 2*len(h.cells)), h.max/16)
 	h.dataLimit = min(max(bMinData, 3*h.data), h.max)
 }
 
 func (h *bheap) wantsGC() bool { return len(h.cells) >= h.cellLimit || h.data >= h.dataLimit }
 func (h *bheap) size() int     { return len(h.cells)*16 + h.data + (len(h.bufs)+len(h.bigs))*32 }
 func (h *bheap) idx(at uint32) int { return int(at - h.base) }
-func (h *bheap) open(n int) uint32 {
-	at := h.base + uint32(len(h.cells))
-	h.cells = append(h.cells, bint(int64(n)))
-	return at
-}
-func (h *bheap) count(at uint32) int        { return int(h.cells[h.idx(at)].n) }
-func (h *bheap) cell(at uint32, i int) bval { return h.cells[h.idx(at)+1+i] }
-func (h *bheap) block(items []bval) uint32 {
-	at := h.open(len(items))
+func (h *bheap) here() uint32        { return h.base + uint32(len(h.cells)) }
+func (h *bheap) cell(at uint32, i int) bval { return h.cells[h.idx(at)+i] }
+
+// A block's and a partial application's values say how many cells they have, in n.
+func (h *bheap) block(items []bval) bval {
+	at := h.here()
 	h.cells = append(h.cells, items...)
-	return at
+	return bval{k: tBlock, x: at, n: int64(len(items))}
 }
-func (h *bheap) block2(a, b bval) uint32 {
-	at := h.open(2)
+func (h *bheap) block2(a, b bval) bval {
+	at := h.here()
 	h.cells = append(h.cells, a, b)
-	return at
+	return bval{k: tBlock, x: at, n: 2}
 }
-func (h *bheap) item(at uint32, i int) bval {
-	if i >= h.count(at) {
+func (h *bheap) item(v bval, i int) bval {
+	if i >= int(v.n) {
 		panic("item")
 	}
-	return h.cell(at, i)
+	return h.cell(v.x, i)
 }
-func (h *bheap) pap(def uint32, had bval, args []bval) uint32 {
+func (h *bheap) pap(def uint32, had bval, args []bval) bval {
 	held := 0
 	if had.k == tPap {
-		held = h.count(had.x) - 1
+		held = int(had.n) - 1
 	}
-	at := h.open(1 + held + len(args))
+	at := h.here()
 	h.cells = append(h.cells, bref(tFunc, def))
 	for i := range held {
 		h.cells = append(h.cells, h.cell(had.x, i+1))
 	}
 	h.cells = append(h.cells, args...)
-	return at
+	return bval{k: tPap, x: at, n: int64(1 + held + len(args))}
 }
 func (h *bheap) bytes(b []byte) bval {
 	buf := h.bufBase + uint32(len(h.bufs))
@@ -148,8 +147,10 @@ func (h *bheap) collect() *bcollector {
 
 func (c *bcollector) keep(h *bheap, v bval) bval {
 	switch v.k {
-	case tBlock, tPap, tMap:
-		v.x = c.object(h, v.x)
+	case tBlock, tPap:
+		v.x = c.object(h, v.x, int(v.n))
+	case tMap:
+		v.x = c.object(h, v.x, 6)
 	case tBytes:
 		i := v.x - h.bufBase
 		if c.bufTo[i] == bnone {
@@ -170,19 +171,15 @@ func (c *bcollector) keep(h *bheap, v bval) bval {
 	return v
 }
 
-func (c *bcollector) object(h *bheap, at uint32) uint32 {
+func (c *bcollector) object(h *bheap, at uint32, n int) uint32 {
 	i := h.idx(at)
-	hd := h.cells[i]
-	switch hd.k {
-	case tBlock:
+	if hd := h.cells[i]; hd.k == tMoved {
 		return hd.x
-	case tInt:
-		nw := c.base + uint32(len(c.to))
-		c.to = append(c.to, h.cells[i:i+int(hd.n)+1]...)
-		h.cells[i] = bref(tBlock, nw)
-		return nw
 	}
-	panic("object")
+	nw := c.base + uint32(len(c.to))
+	c.to = append(c.to, h.cells[i:i+n]...)
+	h.cells[i] = bref(tMoved, nw)
+	return nw
 }
 
 func (c *bcollector) finish(h *bheap) {
@@ -194,6 +191,9 @@ func (c *bcollector) finish(h *bheap) {
 	h.bigs, h.bigBase = c.bigs, c.bigBase
 	h.data = c.data
 	h.setLimits()
+	if h.cellLimit > cap(h.cells) {
+		h.cells = slices.Grow(h.cells, h.cellLimit+64-len(h.cells))
+	}
 }
 
 // ---- code ----
@@ -244,6 +244,13 @@ const (
 	oIfEqK
 	oSwitch
 	oLookup
+	oMove2
+	oCons
+	oField2
+	oEqK
+	oIfNil
+	oIfFieldEqK
+	oFieldSwitch
 )
 
 type binstr struct {
@@ -267,7 +274,13 @@ type bmodule struct {
 	code   []binstr
 	defs   []bcode
 	tables []btable
-	lits   []Value
+	// A literal, or the numbers of the constants a block is of.
+	lits []bconst
+}
+
+type bconst struct {
+	lit   Value
+	items []uint32
 }
 
 const bNoLabel = math.MaxUint32
@@ -280,7 +293,7 @@ type bjob struct {
 }
 
 type btask struct {
-	kind int // 0 form, 1 emit, 2 bind, 3 push, 4 pop
+	kind int // 0 form, 1 emit, 2 bind, 3 push, 4 pop, 5 branch
 	job  bjob
 	in   binstr
 	x    uint32
@@ -293,6 +306,8 @@ type bgen struct {
 	env       []uint32
 	arity     int
 	regs      uint32
+	barrier   int
+	constant  map[*Node]uint32
 }
 
 func (g *bgen) label() uint32 {
@@ -337,9 +352,141 @@ func (g *bgen) bind(l uint32) { g.seq = append(g.seq, btask{kind: 2, x: l}) }
 func (g *bgen) push(r uint32) { g.seq = append(g.seq, btask{kind: 3, x: r}) }
 func (g *bgen) pop()          { g.seq = append(g.seq, btask{kind: 4}) }
 
-func (g *bgen) lit(v Value) uint32 {
-	g.m.lits = append(g.m.lits, v)
-	return uint32(len(g.m.lits) - 1)
+// constantOf is the number of the constant a form is, made once.
+func (g *bgen) constantOf(root *Node) (uint32, bool) {
+	if k, ok := g.constant[root]; ok {
+		return k, k != bNoLabel
+	}
+	todo := []*Node{root}
+	for len(todo) > 0 {
+		n := todo[len(todo)-1]
+		if _, ok := g.constant[n]; ok {
+			todo = todo[:len(todo)-1]
+			continue
+		}
+		switch n.Op {
+		case OpLit:
+			g.constant[n] = uint32(len(g.m.lits))
+			g.m.lits = append(g.m.lits, bconst{lit: n.Lit})
+		case OpMake:
+			ready := true
+			for _, k := range n.Kids {
+				if _, ok := g.constant[k]; !ok {
+					todo = append(todo, k)
+					ready = false
+				}
+			}
+			if !ready {
+				continue
+			}
+			items := make([]uint32, 0, len(n.Kids))
+			for _, k := range n.Kids {
+				if g.constant[k] != bNoLabel {
+					items = append(items, g.constant[k])
+				}
+			}
+			if len(items) == len(n.Kids) {
+				g.constant[n] = uint32(len(g.m.lits))
+				g.m.lits = append(g.m.lits, bconst{items: items})
+			} else {
+				g.constant[n] = bNoLabel
+			}
+		default:
+			g.constant[n] = bNoLabel
+		}
+		todo = todo[:len(todo)-1]
+	}
+	k := g.constant[root]
+	return k, k != bNoLabel
+}
+
+func (g *bgen) branchTask(n *Node, depth, target uint32) {
+	g.seq = append(g.seq, btask{kind: 5, job: bjob{n: n, depth: depth}, x: target})
+}
+
+// branch jumps to target when the condition is false.
+func (g *bgen) branch(n *Node, depth, target uint32) {
+	switch n.Op {
+	case OpIf:
+		c, t, e := n.Kids[0], n.Kids[1], n.Kids[2]
+		if isSmallLit(e) {
+			if e.Lit == Small(0) {
+				g.branchTask(c, depth, target)
+				g.branchTask(t, depth, target)
+			} else {
+				done := g.label()
+				g.branchTask(c, depth, done)
+				g.branchTask(t, depth, target)
+				g.bind(done)
+			}
+			return
+		}
+		other, done := g.label(), g.label()
+		g.branchTask(c, depth, other)
+		g.branchTask(t, depth, target)
+		g.emit(oJump, done)
+		g.bind(other)
+		g.branchTask(e, depth, target)
+		g.bind(done)
+		return
+	case OpLit:
+		if isSmallLit(n) {
+			if n.Lit == Small(0) {
+				g.emit(oJump, target)
+			}
+			return
+		}
+	case OpPrim:
+		if n.Prim == primLt || n.Prim == primEq {
+			x, y := n.Kids[0], n.Kids[1]
+			eq := n.Prim == primEq
+			if eq && y.Op == OpMake && len(y.Kids) == 0 {
+				a, _ := g.operand(x, depth)
+				g.emit(oIfNil, a, target)
+				return
+			}
+			if eq && x.Op == OpField {
+				if k, ok := g.constantOf(y); ok {
+					a, _ := g.operand(x.Kids[0], depth)
+					g.emit(oIfFieldEqK, a, uint32(min(x.Index, math.MaxUint32)), k, target)
+					return
+				}
+			}
+			a, next := g.operand(x, depth)
+			if k, ok := g.constantOf(y); eq && ok {
+				g.emit(oIfEqK, a, k, target)
+			} else if isSmallLit(y) {
+				k, _ := g.constantOf(y)
+				g.emit(oIfLtK, a, k, target)
+			} else {
+				b, _ := g.operand(y, next)
+				if eq {
+					g.emit(oIfEq, a, b, target)
+				} else {
+					g.emit(oIfLt, a, b, target)
+				}
+			}
+			return
+		}
+	}
+	r, _ := g.operand(n, depth)
+	g.emit(oJz, r, target)
+}
+
+// add puts an instruction at the end of the code, merged with the last where no jump arrives between them.
+func (g *bgen) add(in binstr) {
+	if last := len(g.m.code) - 1; last+1 > g.barrier {
+		p := g.m.code[last]
+		if p.op == oMove && in.op == oMove {
+			g.m.code[last] = binstr{oMove2, p.a, p.b, in.a, in.b}
+			return
+		}
+		if p.op == oField && in.op == oField && p.b == in.b && p.a != p.b && p.c < 65536 && in.c < 65536 {
+			g.m.code[last] = binstr{oField2, p.a, p.b, in.a, p.c<<16 | in.c}
+			return
+		}
+	}
+	g.m.code = append(g.m.code, in)
 }
 
 func isSmallLit(n *Node) bool {
@@ -359,7 +506,8 @@ func (g *bgen) compile(defs []*Def, j bjob) {
 	g.reserve(dst + 1)
 	switch n.Op {
 	case OpLit:
-		g.emit(oConst, dst, g.lit(n.Lit))
+		k, _ := g.constantOf(n)
+		g.emit(oConst, dst, k)
 	case OpLocal:
 		r := g.slot(n.Index)
 		if j.tail {
@@ -403,27 +551,7 @@ func (g *bgen) compile(defs []*Def, j bjob) {
 		return
 	case OpIf:
 		other := g.label()
-		c := n.Kids[0]
-		if c.Op == OpPrim && (c.Prim == primLt || c.Prim == primEq) {
-			a, next := g.operand(c.Kids[0], depth)
-			if isSmallLit(c.Kids[1]) {
-				op := oIfLtK
-				if c.Prim == primEq {
-					op = oIfEqK
-				}
-				g.emit(op, a, g.lit(c.Kids[1].Lit), other)
-			} else {
-				b, _ := g.operand(c.Kids[1], next)
-				op := oIfLt
-				if c.Prim == primEq {
-					op = oIfEq
-				}
-				g.emit(op, a, b, other)
-			}
-		} else {
-			r, _ := g.operand(c, depth)
-			g.emit(oJz, r, other)
-		}
+		g.branch(n.Kids[0], depth, other)
 		g.form(n.Kids[1], dst, depth, j.tail, j.fall)
 		done := g.label()
 		if !j.tail {
@@ -455,8 +583,15 @@ func (g *bgen) compile(defs []*Def, j bjob) {
 			g.emit(bPrimOps[n.Prim], dst, a, b, c)
 		default:
 			a, next := g.operand(n.Kids[0], depth)
+			if n.Prim == primEq {
+				if k, ok := g.constantOf(n.Kids[1]); ok {
+					g.emit(oEqK, dst, a, k)
+					break
+				}
+			}
 			if k, ok := bKOps[n.Prim]; ok && isSmallLit(n.Kids[1]) {
-				g.emit(k, dst, a, g.lit(n.Kids[1].Lit))
+				x, _ := g.constantOf(n.Kids[1])
+				g.emit(k, dst, a, x)
 			} else {
 				b, _ := g.operand(n.Kids[1], next)
 				g.emit(bPrimOps[n.Prim], dst, a, b)
@@ -465,6 +600,12 @@ func (g *bgen) compile(defs []*Def, j bjob) {
 	case OpMake:
 		if len(n.Kids) == 0 {
 			g.emit(oNil, dst)
+		} else if k, ok := g.constantOf(n); ok {
+			g.emit(oConst, dst, k)
+		} else if len(n.Kids) == 2 {
+			a, next := g.operand(n.Kids[0], depth)
+			b, _ := g.operand(n.Kids[1], next)
+			g.emit(oCons, dst, a, b)
 		} else {
 			g.row(n.Kids, depth)
 			g.emit(oMake, dst, depth, uint32(len(n.Kids)))
@@ -473,9 +614,14 @@ func (g *bgen) compile(defs []*Def, j bjob) {
 		a, _ := g.operand(n.Kids[0], depth)
 		g.emit(oField, dst, a, uint32(min(n.Index, math.MaxUint32)))
 	case OpSwitch:
-		s, _ := g.operand(n.Kids[0], depth)
 		t := uint32(len(g.m.tables))
-		g.emit(oSwitch, s, t)
+		if sub := n.Kids[0]; sub.Op == OpField {
+			s, _ := g.operand(sub.Kids[0], depth)
+			g.emit(oFieldSwitch, s, uint32(min(sub.Index, math.MaxUint32)), t)
+		} else {
+			s, _ := g.operand(sub, depth)
+			g.emit(oSwitch, s, t)
+		}
 		dflt, done := g.label(), g.label()
 		var tgts []uint32
 		for i := range n.Labels {
@@ -524,11 +670,12 @@ func (g *bgen) compile(defs []*Def, j bjob) {
 
 func bcompile(defs []*Def) *bmodule {
 	m := &bmodule{code: []binstr{{op: oHalt}}}
-	g := &bgen{m: m}
+	g := &bgen{m: m, constant: map[*Node]uint32{}}
 	for _, d := range defs {
 		first := uint32(d.Arity)
 		start := uint32(len(m.code))
 		g.arity, g.regs, g.env = d.Arity, first+1, g.env[:0]
+		g.barrier = len(m.code)
 		g.todo = append(g.todo, btask{job: bjob{d.body, first, first + 1, true, bNoLabel}})
 		for len(g.todo) > 0 {
 			t := g.todo[len(g.todo)-1]
@@ -541,9 +688,16 @@ func bcompile(defs []*Def) *bmodule {
 				}
 				g.seq = g.seq[:0]
 			case 1:
-				m.code = append(m.code, t.in)
+				g.add(t.in)
 			case 2:
 				g.labels[t.x] = uint32(len(m.code))
+				g.barrier = len(m.code)
+			case 5:
+				g.branch(t.job.n, t.job.depth, t.x)
+				for i := len(g.seq) - 1; i >= 0; i-- {
+					g.todo = append(g.todo, g.seq[i])
+				}
+				g.seq = g.seq[:0]
 			case 3:
 				g.env = append(g.env, t.x)
 			case 4:
@@ -561,6 +715,10 @@ func bcompile(defs []*Def) *bmodule {
 			in.b = g.labels[in.b]
 		case oIfLt, oIfEq, oIfLtK, oIfEqK:
 			in.c = g.labels[in.c]
+		case oIfNil:
+			in.b = g.labels[in.b]
+		case oIfFieldEqK:
+			in.d = g.labels[in.d]
 		}
 	}
 	for i := range m.tables {
@@ -587,6 +745,36 @@ func bcompile(defs []*Def) *bmodule {
 }
 
 // ---- the machine ----
+
+func (vm *bvm) itemOf(v bval, i uint32) bval {
+	if v.k != tBlock || int64(i) >= v.n {
+		panic("field")
+	}
+	return vm.heap.cells[vm.heap.idx(v.x)+int(i)]
+}
+
+// arm is where a switch on v goes.
+func (t *btable) arm(v bval) uint32 {
+	if v.k == tInt {
+		if v.n >= 0 && v.n < int64(len(t.dense)) {
+			return t.dense[v.n]
+		}
+		for lo, hi := 0, len(t.labels); lo < hi && v.n >= 0; {
+			mid := (lo + hi) / 2
+			if int64(t.labels[mid]) == v.n {
+				return t.tgts[mid]
+			}
+			if int64(t.labels[mid]) < v.n {
+				lo = mid + 1
+			} else {
+				hi = mid
+			}
+		}
+	} else if v.k != tBig {
+		panic("switch")
+	}
+	return t.other
+}
 
 type bframe struct {
 	pc, def, base, top, dst, memo, nextra uint32
@@ -678,7 +866,7 @@ func (vm *bvm) enter(m *bmodule, cur *bframe, at, n, dst int, tail bool) bstep {
 		def = callee.x
 	case tPap:
 		def = vm.heap.cell(callee.x, 0).x
-		held = vm.heap.count(callee.x) - 1
+		held = int(callee.n) - 1
 	default:
 		panic("call of no function")
 	}
@@ -686,7 +874,7 @@ func (vm *bvm) enter(m *bmodule, cur *bframe, at, n, dst int, tail bool) bstep {
 	have := held + n
 	if have < code.arity {
 		vm.room((have + 2) * 16)
-		v := bref(tPap, vm.heap.pap(def, callee, vm.regs[at+1:at+1+n]))
+		v := vm.heap.pap(def, callee, vm.regs[at+1:at+1+n])
 		if tail {
 			return bstep{value: v}
 		}
@@ -741,7 +929,7 @@ func (vm *bvm) give(m *bmodule, cur *bframe, v bval) {
 		case tFunc:
 			want = m.defs[v.x].arity
 		case tPap:
-			want = m.defs[vm.heap.cell(v.x, 0).x].arity - (vm.heap.count(v.x) - 1)
+			want = m.defs[vm.heap.cell(v.x, 0).x].arity - (int(v.n) - 1)
 		default:
 			panic("call of no function")
 		}
@@ -825,7 +1013,7 @@ func brank(v bval) int {
 
 func (vm *bvm) blockLen(v bval) int {
 	if v.k == tBlock {
-		return vm.heap.count(v.x)
+		return int(v.n)
 	}
 	return 0
 }
@@ -869,7 +1057,7 @@ func (vm *bvm) order(a, b bval) int {
 			common := min(m, n)
 			for back := range common {
 				k := common - 1 - back
-				vm.todo = append(vm.todo, vm.heap.item(a.x, k), vm.heap.item(b.x, k))
+				vm.todo = append(vm.todo, vm.heap.item(a, k), vm.heap.item(b, k))
 			}
 		} else {
 			c := 0
@@ -944,13 +1132,13 @@ func (vm *bvm) equal(a, b bval) bool {
 			if b.k != tBlock {
 				return false
 			}
-			n := vm.heap.count(a.x)
-			if n != vm.heap.count(b.x) {
+			n := int(a.n)
+			if n != int(b.n) {
 				return false
 			}
 			for back := range n {
 				k := n - 1 - back
-				vm.pending = append(vm.pending, [2]bval{vm.heap.item(a.x, k), vm.heap.item(b.x, k)})
+				vm.pending = append(vm.pending, [2]bval{vm.heap.item(a, k), vm.heap.item(b, k)})
 			}
 		default:
 			panic("equal of maps: not in Go B")
@@ -981,7 +1169,7 @@ func (vm *bvm) tsize(t bval) int64 {
 func (vm *bvm) node(k, v, l, r bval) bval {
 	h := 1 + max(vm.height(l), vm.height(r))
 	n := 1 + vm.tsize(l) + vm.tsize(r)
-	at := vm.heap.open(6)
+	at := vm.heap.here()
 	vm.heap.cells = append(vm.heap.cells, k, v, l, r, bint(h), bint(n))
 	return bref(tMap, at)
 }
@@ -1100,8 +1288,8 @@ func (vm *bvm) entries(t bval) bval {
 	}
 	list := bnil
 	for i := len(nodes) - 1; i >= 0; i-- {
-		pair := bref(tBlock, vm.heap.block2(vm.heap.cell(nodes[i].x, 0), vm.heap.cell(nodes[i].x, 1)))
-		list = bref(tBlock, vm.heap.block2(pair, list))
+		pair := vm.heap.block2(vm.heap.cell(nodes[i].x, 0), vm.heap.cell(nodes[i].x, 1))
+		list = vm.heap.block2(pair, list)
 	}
 	return list
 }
@@ -1110,7 +1298,7 @@ func (vm *bvm) next(rest *bval) (bval, bool) {
 	if rest.k == tNil {
 		return bnil, false
 	}
-	if rest.k != tBlock || vm.heap.count(rest.x) != 2 {
+	if rest.k != tBlock || rest.n != 2 {
 		panic("not a list")
 	}
 	item := vm.heap.cell(rest.x, 0)
@@ -1361,30 +1549,41 @@ func (vm *bvm) run(m *bmodule, cur *bframe, first int) bval {
 		case oJump:
 			cur.pc = in.a
 		case oSwitch:
-			v := vm.regs[base+int(in.a)]
-			t := &m.tables[in.b]
-			if v.k == tInt {
-				if v.n >= 0 && v.n < int64(len(t.dense)) {
-					cur.pc = t.dense[v.n]
-				} else {
-					cur.pc = t.other
-					for lo, hi := 0, len(t.labels); lo < hi && v.n >= 0; {
-						mid := (lo + hi) / 2
-						if int64(t.labels[mid]) == v.n {
-							cur.pc = t.tgts[mid]
-							break
-						}
-						if int64(t.labels[mid]) < v.n {
-							lo = mid + 1
-						} else {
-							hi = mid
-						}
-					}
-				}
-			} else if v.k == tBig {
-				cur.pc = t.other
+			cur.pc = m.tables[in.b].arm(vm.regs[base+int(in.a)])
+		case oFieldSwitch:
+			cur.pc = m.tables[in.c].arm(vm.itemOf(vm.regs[base+int(in.a)], in.b))
+		case oMove2:
+			vm.regs[base+int(in.a)] = vm.regs[base+int(in.b)]
+			vm.regs[base+int(in.c)] = vm.regs[base+int(in.d)]
+		case oCons:
+			vm.room(3 * 16)
+			vm.regs[base+int(in.a)] = vm.heap.block2(vm.regs[base+int(in.b)], vm.regs[base+int(in.c)])
+			vm.safepoint(cur.top)
+		case oField2:
+			v := vm.regs[base+int(in.b)]
+			vm.regs[base+int(in.a)] = vm.itemOf(v, in.d>>16)
+			vm.regs[base+int(in.c)] = vm.itemOf(v, in.d&65535)
+		case oEqK:
+			vm.regs[base+int(in.a)] = btruth(vm.equal(vm.regs[base+int(in.b)], vm.consts[in.c]))
+		case oIfNil:
+			switch v := vm.regs[base+int(in.a)]; v.k {
+			case tNil:
+			case tFunc, tPap:
+				panic("equal of a function")
+			default:
+				cur.pc = in.b
+			}
+		case oIfFieldEqK:
+			x := vm.itemOf(vm.regs[base+int(in.a)], in.b)
+			y := vm.consts[in.c]
+			var yes bool
+			if x.k == tInt && y.k == tInt {
+				yes = x.n == y.n
 			} else {
-				panic("switch")
+				yes = vm.equal(x, y)
+			}
+			if !yes {
+				cur.pc = in.d
 			}
 		case oLookup:
 			t := vm.regs[base+int(in.a)]
@@ -1398,15 +1597,10 @@ func (vm *bvm) run(m *bmodule, cur *bframe, first int) bval {
 		case oMake:
 			at := base + int(in.b)
 			vm.room((int(in.c) + 1) * 16)
-			vm.regs[base+int(in.a)] = bref(tBlock, vm.heap.block(vm.regs[at:at+int(in.c)]))
+			vm.regs[base+int(in.a)] = vm.heap.block(vm.regs[at : at+int(in.c)])
 			vm.safepoint(cur.top)
 		case oField:
-			v := vm.regs[base+int(in.b)]
-			if v.k == tBlock && int(in.c) < vm.heap.count(v.x) {
-				vm.regs[base+int(in.a)] = vm.heap.item(v.x, int(in.c))
-			} else {
-				panic("field")
-			}
+			vm.regs[base+int(in.a)] = vm.itemOf(vm.regs[base+int(in.b)], in.c)
 		case oEntries:
 			vm.regs[base+int(in.a)] = vm.entries(vm.regs[base+int(in.b)])
 			vm.safepoint(cur.top)
@@ -1448,7 +1642,7 @@ func (vm *bvm) run(m *bmodule, cur *bframe, first int) bval {
 		case oPartial:
 			at := base + int(in.c)
 			vm.room((int(in.d) + 2) * 16)
-			vm.regs[base+int(in.a)] = bref(tPap, vm.heap.pap(in.b, bnil, vm.regs[at:at+int(in.d)]))
+			vm.regs[base+int(in.a)] = vm.heap.pap(in.b, bnil, vm.regs[at:at+int(in.d)])
 			vm.safepoint(cur.top)
 		case oCallDef:
 			code := &m.defs[in.a]
@@ -1498,9 +1692,13 @@ func (vm *bvm) run(m *bmodule, cur *bframe, first int) bval {
 	}
 }
 
-// RunB runs a program on the input [-1, <>] and shows the result as the Go machine's values, for comparison.
-func RunB(p *Program) (Value, time.Duration) {
-	m := bcompile(p.Defs)
+// RunB runs a program on an input, and gives the result as the Go machine's values, and the time the run took, without the making of code and the turning of values into and out of the heap.
+func RunB(p *Program, input Value) (Value, time.Duration) {
+	m, ok := bcompiled[p]
+	if !ok {
+		m = bcompile(p.Defs)
+		bcompiled[p] = m
+	}
 	vm := &bvm{
 		heap:       bheap{max: 4 << 30},
 		regs:       make([]bval, 4096),
@@ -1509,29 +1707,68 @@ func RunB(p *Program) (Value, time.Duration) {
 		stackLimit: 1 << 30,
 	}
 	vm.heap.setLimits()
-	for _, l := range m.lits {
-		switch x := l.(type) {
+	for _, c := range m.lits {
+		switch x := c.lit.(type) {
 		case Small:
 			vm.consts = append(vm.consts, bint(int64(x)))
 		case Bytes:
 			vm.consts = append(vm.consts, vm.heap.bytes([]byte(x)))
 		case *big.Int:
 			vm.consts = append(vm.consts, vm.heap.int(x))
+		case nil:
+			if len(c.items) == 0 {
+				vm.consts = append(vm.consts, bnil)
+				continue
+			}
+			items := make([]bval, len(c.items))
+			for i, k := range c.items {
+				items[i] = vm.consts[k]
+			}
+			vm.consts = append(vm.consts, vm.heap.block(items))
 		}
 	}
-	empty := vm.heap.bytes(nil)
-	input := bref(tBlock, vm.heap.block2(bint(-1), empty))
+	vm.regs[1] = vm.imported(input, map[*Value]bval{})
 	vm.regs[0] = bref(tFunc, uint32(p.Entry))
-	vm.regs[1] = input
 	cur := &bframe{top: 2, def: bNoLabel, memo: bNoLabel}
 	start := time.Now()
 	out := vm.run(m, cur, 1)
 	took := time.Since(start)
-	return vm.export(out), took
+	return vm.export(out, map[uint32]Value{}), took
 }
 
-// export is a value of the heap as a value of the Go machine, for the comparison of results.
-func (vm *bvm) export(v bval) Value {
+var bcompiled = map[*Program]*bmodule{}
+
+// imported is a value of the Go machine in the heap, what is shared shared.
+func (vm *bvm) imported(v Value, seen map[*Value]bval) bval {
+	switch x := v.(type) {
+	case Small:
+		return bint(int64(x))
+	case *big.Int:
+		return vm.heap.int(x)
+	case Bytes:
+		return vm.heap.bytes([]byte(x))
+	}
+	items, ok := Items(v)
+	if !ok {
+		panic("an input that is not data")
+	}
+	if len(items) == 0 {
+		return bnil
+	}
+	if b, ok := seen[&items[0]]; ok {
+		return b
+	}
+	out := make([]bval, len(items))
+	for i, item := range items {
+		out[i] = vm.imported(item, seen)
+	}
+	b := vm.heap.block(out)
+	seen[&items[0]] = b
+	return b
+}
+
+// export is a value of the heap as a value of the Go machine.
+func (vm *bvm) export(v bval, seen map[uint32]Value) Value {
 	switch v.k {
 	case tInt:
 		return Small(v.n)
@@ -1542,11 +1779,16 @@ func (vm *bvm) export(v bval) Value {
 	case tNil:
 		return Nil
 	case tBlock:
-		items := make([]Value, vm.heap.count(v.x))
-		for i := range items {
-			items[i] = vm.export(vm.heap.cell(v.x, i))
+		if x, ok := seen[v.x]; ok {
+			return x
 		}
-		return BlockOf(items...)
+		items := make([]Value, v.n)
+		for i := range items {
+			items[i] = vm.export(vm.heap.cell(v.x, i), seen)
+		}
+		x := BlockOf(items...)
+		seen[v.x] = x
+		return x
 	}
 	panic("a result that is not data")
 }

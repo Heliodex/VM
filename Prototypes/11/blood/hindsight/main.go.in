@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"math"
@@ -26,9 +27,20 @@ func main() {
 	profile := flag.String("cpuprofile", "", "a CPU profile of B, with -only-b")
 	onlyA := flag.String("only-a", "", "run A once on this program, for its memory")
 	only := flag.String("only-b", "", "run B once on this program and print the nanoseconds")
+	self := flag.String("self", "", "time the self-compile: a, b, or ab for both")
 	runs := flag.Int("runs", 5, "runs of each")
 	flag.Parse()
 	debug.SetGCPercent(200) // as p11 does
+	if *self != "" {
+		if *profile != "" {
+			f, err := os.Create(*profile)
+			check(err)
+			check(pprof.StartCPUProfile(f))
+			defer pprof.StopCPUProfile()
+		}
+		selfCompile(*self, *runs)
+		return
+	}
 	if *onlyA != "" {
 		data, err := os.ReadFile(*onlyA)
 		check(err)
@@ -51,7 +63,7 @@ func main() {
 		best := time.Hour
 		for range *runs {
 			runtime.GC()
-			_, took := machine.RunB(p)
+			_, took := machine.RunB(p, empty())
 			best = min(best, took)
 		}
 		fmt.Println(best.Nanoseconds())
@@ -96,7 +108,7 @@ func main() {
 		var got machine.Value
 		for range *runs {
 			runtime.GC()
-			v, took := machine.RunB(c.Program)
+			v, took := machine.RunB(c.Program, empty())
 			got, best = v, min(best, took)
 		}
 		if fmt.Sprint(got) != fmt.Sprint(want.Value) && !same(got, want.Value) {
@@ -123,6 +135,51 @@ func main() {
 		fmt.Printf(" %9.1f", mean(i))
 	}
 	fmt.Printf(" %6.2f %6.2f\n", mean(1)/mean(0), mean(2)/mean(1))
+}
+
+func empty() machine.Value {
+	return machine.BlockOf(machine.Small(-1), machine.Bytes(""))
+}
+
+// selfCompile times the compiler compiling itself: the time of the runs of the stages, and that of the whole.
+func selfCompile(which string, runs int) {
+	// B's values are turned into A's and back between its stages, which is garbage that A does not make: P11_GOGC says how much of it to let pile up.
+	if n, err := strconv.Atoi(os.Getenv("P11_GOGC")); err == nil {
+		debug.SetGCPercent(n)
+	}
+	seed, err := os.ReadFile("fast/testdata/l3seed.p11")
+	check(err)
+	for _, m := range which {
+		var inside time.Duration
+		if m == 'a' {
+			fast.Machine = func(p *machine.Program, input machine.Value) machine.Outcome {
+				start := time.Now()
+				o := machine.Run(p, machine.Limits{}, input)
+				inside += time.Since(start)
+				return o
+			}
+		} else {
+			fast.Machine = func(p *machine.Program, input machine.Value) machine.Outcome {
+				v, took := machine.RunB(p, input)
+				inside += took
+				return machine.Outcome{Status: "value", Value: v}
+			}
+		}
+		whole, least := time.Hour, time.Hour
+		for i := range runs + 1 {
+			inside = 0
+			start := time.Now()
+			out, err := fast.SelfSeed("l3/compiler/")
+			check(err)
+			if !bytes.Equal(out, seed) {
+				panic("not the seed")
+			}
+			if i > 0 {
+				whole, least = min(whole, time.Since(start)), min(least, inside)
+			}
+		}
+		fmt.Printf("%c: in the machine %.3f s, whole %.3f s\n", m, least.Seconds(), whole.Seconds())
+	}
 }
 
 func same(a, b machine.Value) bool {
