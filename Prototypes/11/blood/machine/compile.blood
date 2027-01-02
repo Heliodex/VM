@@ -221,6 +221,19 @@ fn is_empty_make(ast: Ast, node: NodeId) -> bool {
 fn Gen.branch(mut g: Gen, ast: Ast, node: NodeId, depth: u32, target: u32) fails { Refused } {
     match ast.nodes[node.at.to_u64()] {
         .If(c, t, e) => {
+            if ast.nodes[e.at.to_u64()] is .Lit(l) && ast.lits[l.to_u64()] is .Int(n) {
+                // `c and t`: both go to the same place when false. `not c or t` needs no jump to get past the other branch.
+                if n == 0 {
+                    g.seq.push(.Branch(c, depth, target))
+                    g.seq.push(.Branch(t, depth, target))
+                } else {
+                    let done = g.label()
+                    g.seq.push(.Branch(c, depth, done))
+                    g.seq.push(.Branch(t, depth, target))
+                    g.seq.push(.Bind(done))
+                }
+                return
+            }
             let other = g.label()
             let done = g.label()
             g.seq.push(.Branch(c, depth, other))
