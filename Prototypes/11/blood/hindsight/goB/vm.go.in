@@ -1,0 +1,1552 @@
+// Go B of the hindsight measurement: the design of ../../machine (Blood) in Go. The same register bytecode and superinstructions, the same pointer-free 16-byte values, the same heap addressed from a base and the same copying collector, and the same checks of the stack, the values and the calls. It is overlaid on a copy of fast/machine (../run.sh), whose reader and forms it uses.
+//
+// Only what the benchmarks need is whole: an error panics, and maps and large integers are as in the Blood machine.
+package machine
+
+import (
+	"math"
+	"math/big"
+	"time"
+)
+
+const (
+	tInt uint32 = iota
+	tBig
+	tBytes
+	tNil
+	tBlock
+	tFunc
+	tPap
+	tEmpty
+	tMap
+)
+
+// bval is a value: an integer in n, or a handle in x. Bytes are the buffer x, from the low half of n, of the length in the high half.
+type bval struct {
+	k, x uint32
+	n    int64
+}
+
+var bnil = bval{k: tNil}
+
+func bint(n int64) bval   { return bval{k: tInt, n: n} }
+func bref(k, at uint32) bval { return bval{k: k, x: at} }
+func bbytes(buf, from, n uint32) bval {
+	return bval{k: tBytes, x: buf, n: int64(uint64(from) | uint64(n)<<32)}
+}
+
+type bheap struct {
+	cells               []bval
+	base                uint32
+	bufs                [][]byte
+	bufBase             uint32
+	bigs                []*big.Int
+	bigBase             uint32
+	data                int
+	cellLimit, dataLimit int
+	max                 int
+}
+
+const (
+	bMinCells = 524288
+	bMinData  = 4194304
+)
+
+func (h *bheap) setLimits() {
+	h.cellLimit = min(max(bMinCells, 3*len(h.cells)), h.max/16)
+	h.dataLimit = min(max(bMinData, 3*h.data), h.max)
+}
+
+func (h *bheap) wantsGC() bool { return len(h.cells) >= h.cellLimit || h.data >= h.dataLimit }
+func (h *bheap) size() int     { return len(h.cells)*16 + h.data + (len(h.bufs)+len(h.bigs))*32 }
+func (h *bheap) idx(at uint32) int { return int(at - h.base) }
+func (h *bheap) open(n int) uint32 {
+	at := h.base + uint32(len(h.cells))
+	h.cells = append(h.cells, bint(int64(n)))
+	return at
+}
+func (h *bheap) count(at uint32) int        { return int(h.cells[h.idx(at)].n) }
+func (h *bheap) cell(at uint32, i int) bval { return h.cells[h.idx(at)+1+i] }
+func (h *bheap) block(items []bval) uint32 {
+	at := h.open(len(items))
+	h.cells = append(h.cells, items...)
+	return at
+}
+func (h *bheap) block2(a, b bval) uint32 {
+	at := h.open(2)
+	h.cells = append(h.cells, a, b)
+	return at
+}
+func (h *bheap) item(at uint32, i int) bval {
+	if i >= h.count(at) {
+		panic("item")
+	}
+	return h.cell(at, i)
+}
+func (h *bheap) pap(def uint32, had bval, args []bval) uint32 {
+	held := 0
+	if had.k == tPap {
+		held = h.count(had.x) - 1
+	}
+	at := h.open(1 + held + len(args))
+	h.cells = append(h.cells, bref(tFunc, def))
+	for i := range held {
+		h.cells = append(h.cells, h.cell(had.x, i+1))
+	}
+	h.cells = append(h.cells, args...)
+	return at
+}
+func (h *bheap) bytes(b []byte) bval {
+	buf := h.bufBase + uint32(len(h.bufs))
+	h.data += len(b)
+	h.bufs = append(h.bufs, b)
+	return bbytes(buf, 0, uint32(len(b)))
+}
+func (h *bheap) view(v bval) []byte {
+	from, n := uint32(v.n), uint32(uint64(v.n)>>32)
+	return h.bufs[v.x-h.bufBase][from : from+n]
+}
+func (h *bheap) int(x *big.Int) bval {
+	if x.IsInt64() {
+		return bint(x.Int64())
+	}
+	at := h.bigBase + uint32(len(h.bigs))
+	h.data += x.BitLen() / 8
+	h.bigs = append(h.bigs, x)
+	return bref(tBig, at)
+}
+func (h *bheap) big(at uint32) *big.Int { return h.bigs[at-h.bigBase] }
+
+type bcollector struct {
+	to                       []bval
+	base, bufBase, bigBase   uint32
+	bufs                     [][]byte
+	bufTo, bigTo             []uint32
+	bigs                     []*big.Int
+	data                     int
+}
+
+const bnone = math.MaxUint32
+
+func (h *bheap) collect() *bcollector {
+	c := &bcollector{
+		to:      make([]bval, 0, len(h.cells)/2),
+		base:    h.base + uint32(len(h.cells)),
+		bufBase: h.bufBase + uint32(len(h.bufs)),
+		bigBase: h.bigBase + uint32(len(h.bigs)),
+		bufTo:   make([]uint32, len(h.bufs)),
+		bigTo:   make([]uint32, len(h.bigs)),
+	}
+	for i := range c.bufTo {
+		c.bufTo[i] = bnone
+	}
+	for i := range c.bigTo {
+		c.bigTo[i] = bnone
+	}
+	return c
+}
+
+func (c *bcollector) keep(h *bheap, v bval) bval {
+	switch v.k {
+	case tBlock, tPap, tMap:
+		v.x = c.object(h, v.x)
+	case tBytes:
+		i := v.x - h.bufBase
+		if c.bufTo[i] == bnone {
+			c.bufTo[i] = c.bufBase + uint32(len(c.bufs))
+			c.data += len(h.bufs[i])
+			c.bufs = append(c.bufs, h.bufs[i])
+		}
+		v.x = c.bufTo[i]
+	case tBig:
+		i := v.x - h.bigBase
+		if c.bigTo[i] == bnone {
+			c.bigTo[i] = c.bigBase + uint32(len(c.bigs))
+			c.data += h.bigs[i].BitLen() / 8
+			c.bigs = append(c.bigs, h.bigs[i])
+		}
+		v.x = c.bigTo[i]
+	}
+	return v
+}
+
+func (c *bcollector) object(h *bheap, at uint32) uint32 {
+	i := h.idx(at)
+	hd := h.cells[i]
+	switch hd.k {
+	case tBlock:
+		return hd.x
+	case tInt:
+		nw := c.base + uint32(len(c.to))
+		c.to = append(c.to, h.cells[i:i+int(hd.n)+1]...)
+		h.cells[i] = bref(tBlock, nw)
+		return nw
+	}
+	panic("object")
+}
+
+func (c *bcollector) finish(h *bheap) {
+	for i := 0; i < len(c.to); i++ {
+		c.to[i] = c.keep(h, c.to[i])
+	}
+	h.cells, h.base = c.to, c.base
+	h.bufs, h.bufBase = c.bufs, c.bufBase
+	h.bigs, h.bigBase = c.bigs, c.bigBase
+	h.data = c.data
+	h.setLimits()
+}
+
+// ---- code ----
+
+type bop uint8
+
+const (
+	oHalt bop = iota
+	oMove
+	oConst
+	oFunc
+	oTop
+	oNil
+	oEmpty
+	oAdd
+	oSub
+	oMul
+	oDiv
+	oMod
+	oLt
+	oEq
+	oAt
+	oRemove
+	oAddK
+	oSubK
+	oMulK
+	oDivK
+	oModK
+	oEntries
+	oLength
+	oJoin
+	oPack
+	oPut
+	oSlice
+	oMake
+	oField
+	oCall
+	oTailCall
+	oCallDef
+	oTailCallDef
+	oPartial
+	oRet
+	oJump
+	oJz
+	oIfLt
+	oIfEq
+	oIfLtK
+	oIfEqK
+	oSwitch
+	oLookup
+)
+
+type binstr struct {
+	op         bop
+	a, b, c, d uint32
+}
+
+type btable struct {
+	other  uint32
+	dense  []uint32
+	labels []int
+	tgts   []uint32
+}
+
+type bcode struct {
+	start       uint32
+	arity, regs int
+}
+
+type bmodule struct {
+	code   []binstr
+	defs   []bcode
+	tables []btable
+	lits   []Value
+}
+
+const bNoLabel = math.MaxUint32
+
+type bjob struct {
+	n          *Node
+	dst, depth uint32
+	tail       bool
+	fall       uint32
+}
+
+type btask struct {
+	kind int // 0 form, 1 emit, 2 bind, 3 push, 4 pop
+	job  bjob
+	in   binstr
+	x    uint32
+}
+
+type bgen struct {
+	m         *bmodule
+	labels    []uint32
+	todo, seq []btask
+	env       []uint32
+	arity     int
+	regs      uint32
+}
+
+func (g *bgen) label() uint32 {
+	g.labels = append(g.labels, 0)
+	return uint32(len(g.labels) - 1)
+}
+func (g *bgen) reserve(d uint32) { g.regs = max(g.regs, d) }
+func (g *bgen) slot(s int) uint32 {
+	if s < g.arity {
+		return uint32(s)
+	}
+	return g.env[s-g.arity]
+}
+func (g *bgen) form(n *Node, dst, depth uint32, tail bool, fall uint32) {
+	g.seq = append(g.seq, btask{job: bjob{n, dst, depth, tail, fall}})
+}
+func (g *bgen) operand(n *Node, depth uint32) (uint32, uint32) {
+	if n.Op == OpLocal {
+		return g.slot(n.Index), depth
+	}
+	g.reserve(depth + 1)
+	g.form(n, depth, depth+1, false, bNoLabel)
+	return depth, depth + 1
+}
+func (g *bgen) row(kids []*Node, depth uint32) {
+	for i, k := range kids {
+		at := depth + uint32(i)
+		g.form(k, at, at+1, false, bNoLabel)
+	}
+	g.reserve(depth + uint32(len(kids)))
+}
+func (g *bgen) emit(op bop, x ...uint32) {
+	var in binstr
+	in.op = op
+	f := [4]*uint32{&in.a, &in.b, &in.c, &in.d}
+	for i, v := range x {
+		*f[i] = v
+	}
+	g.seq = append(g.seq, btask{kind: 1, in: in})
+}
+func (g *bgen) bind(l uint32) { g.seq = append(g.seq, btask{kind: 2, x: l}) }
+func (g *bgen) push(r uint32) { g.seq = append(g.seq, btask{kind: 3, x: r}) }
+func (g *bgen) pop()          { g.seq = append(g.seq, btask{kind: 4}) }
+
+func (g *bgen) lit(v Value) uint32 {
+	g.m.lits = append(g.m.lits, v)
+	return uint32(len(g.m.lits) - 1)
+}
+
+func isSmallLit(n *Node) bool {
+	if n.Op != OpLit {
+		return false
+	}
+	_, ok := n.Lit.(Small)
+	return ok
+}
+
+var bPrimOps = map[int]bop{primAdd: oAdd, primSub: oSub, primMul: oMul, primDiv: oDiv, primMod: oMod, primLt: oLt, primEq: oEq, primAt: oAt, primRemove: oRemove, primEntries: oEntries, primLength: oLength, primJoin: oJoin, primPack: oPack, primPut: oPut, primSlice: oSlice}
+var bKOps = map[int]bop{primAdd: oAddK, primSub: oSubK, primMul: oMulK, primDiv: oDivK, primMod: oModK}
+
+func (g *bgen) compile(defs []*Def, j bjob) {
+	n, dst, depth := j.n, j.dst, j.depth
+	g.reserve(depth)
+	g.reserve(dst + 1)
+	switch n.Op {
+	case OpLit:
+		g.emit(oConst, dst, g.lit(n.Lit))
+	case OpLocal:
+		r := g.slot(n.Index)
+		if j.tail {
+			g.emit(oRet, r)
+			return
+		}
+		g.emit(oMove, dst, r)
+	case OpGlobal:
+		if n.Def.Arity > 0 {
+			g.emit(oFunc, dst, uint32(n.Def.Index))
+		} else {
+			g.emit(oTop, dst, uint32(n.Def.Index))
+		}
+	case OpCall:
+		f, args := n.Kids[0], n.Kids[1:]
+		na := uint32(len(args))
+		if f.Op == OpGlobal && f.Def.Arity > 0 && len(args) <= f.Def.Arity {
+			def := uint32(f.Def.Index)
+			g.row(args, depth)
+			switch {
+			case len(args) < f.Def.Arity:
+				g.emit(oPartial, dst, def, depth, na)
+				if j.tail {
+					g.emit(oRet, dst)
+				}
+			case j.tail:
+				g.emit(oTailCallDef, def, depth)
+			default:
+				g.emit(oCallDef, def, depth, dst)
+			}
+			return
+		}
+		g.form(f, depth, depth+1, false, bNoLabel)
+		g.reserve(depth + 1)
+		g.row(args, depth+1)
+		if j.tail {
+			g.emit(oTailCall, depth, na)
+		} else {
+			g.emit(oCall, depth, na, dst)
+		}
+		return
+	case OpIf:
+		other := g.label()
+		c := n.Kids[0]
+		if c.Op == OpPrim && (c.Prim == primLt || c.Prim == primEq) {
+			a, next := g.operand(c.Kids[0], depth)
+			if isSmallLit(c.Kids[1]) {
+				op := oIfLtK
+				if c.Prim == primEq {
+					op = oIfEqK
+				}
+				g.emit(op, a, g.lit(c.Kids[1].Lit), other)
+			} else {
+				b, _ := g.operand(c.Kids[1], next)
+				op := oIfLt
+				if c.Prim == primEq {
+					op = oIfEq
+				}
+				g.emit(op, a, b, other)
+			}
+		} else {
+			r, _ := g.operand(c, depth)
+			g.emit(oJz, r, other)
+		}
+		g.form(n.Kids[1], dst, depth, j.tail, j.fall)
+		done := g.label()
+		if !j.tail {
+			g.emit(oJump, done)
+		}
+		g.bind(other)
+		g.form(n.Kids[2], dst, depth, j.tail, j.fall)
+		if !j.tail {
+			g.bind(done)
+		}
+		return
+	case OpLet:
+		r, next := g.operand(n.Kids[0], depth)
+		g.push(r)
+		g.form(n.Kids[1], dst, next, j.tail, j.fall)
+		g.pop()
+		return
+	case OpPrim:
+		switch n.Prim {
+		case primEmpty:
+			g.emit(oEmpty, dst)
+		case primEntries, primLength, primJoin, primPack:
+			a, _ := g.operand(n.Kids[0], depth)
+			g.emit(bPrimOps[n.Prim], dst, a)
+		case primPut, primSlice:
+			a, d1 := g.operand(n.Kids[0], depth)
+			b, d2 := g.operand(n.Kids[1], d1)
+			c, _ := g.operand(n.Kids[2], d2)
+			g.emit(bPrimOps[n.Prim], dst, a, b, c)
+		default:
+			a, next := g.operand(n.Kids[0], depth)
+			if k, ok := bKOps[n.Prim]; ok && isSmallLit(n.Kids[1]) {
+				g.emit(k, dst, a, g.lit(n.Kids[1].Lit))
+			} else {
+				b, _ := g.operand(n.Kids[1], next)
+				g.emit(bPrimOps[n.Prim], dst, a, b)
+			}
+		}
+	case OpMake:
+		if len(n.Kids) == 0 {
+			g.emit(oNil, dst)
+		} else {
+			g.row(n.Kids, depth)
+			g.emit(oMake, dst, depth, uint32(len(n.Kids)))
+		}
+	case OpField:
+		a, _ := g.operand(n.Kids[0], depth)
+		g.emit(oField, dst, a, uint32(min(n.Index, math.MaxUint32)))
+	case OpSwitch:
+		s, _ := g.operand(n.Kids[0], depth)
+		t := uint32(len(g.m.tables))
+		g.emit(oSwitch, s, t)
+		dflt, done := g.label(), g.label()
+		var tgts []uint32
+		for i := range n.Labels {
+			here := g.label()
+			tgts = append(tgts, here)
+			g.bind(here)
+			g.form(n.Kids[i+1], dst, depth, j.tail, dflt)
+			if !j.tail {
+				g.emit(oJump, done)
+			}
+		}
+		g.bind(dflt)
+		g.form(n.Kids[len(n.Kids)-1], dst, depth, j.tail, j.fall)
+		if !j.tail {
+			g.bind(done)
+		}
+		g.m.tables = append(g.m.tables, btable{other: dflt, labels: n.Labels, tgts: tgts})
+		return
+	case OpFall:
+		g.emit(oJump, j.fall)
+		return
+	case OpLookup:
+		a, d1 := g.operand(n.Kids[0], depth)
+		b, d2 := g.operand(n.Kids[1], d1)
+		g.reserve(d2 + 1)
+		g.emit(oLookup, a, b, d2)
+		other, done := g.label(), g.label()
+		g.emit(oJump, other)
+		g.push(d2)
+		g.form(n.Kids[2], dst, d2+1, j.tail, j.fall)
+		g.pop()
+		if !j.tail {
+			g.emit(oJump, done)
+		}
+		g.bind(other)
+		g.form(n.Kids[3], dst, d2, j.tail, j.fall)
+		if !j.tail {
+			g.bind(done)
+		}
+		return
+	}
+	if j.tail {
+		g.emit(oRet, dst)
+	}
+}
+
+func bcompile(defs []*Def) *bmodule {
+	m := &bmodule{code: []binstr{{op: oHalt}}}
+	g := &bgen{m: m}
+	for _, d := range defs {
+		first := uint32(d.Arity)
+		start := uint32(len(m.code))
+		g.arity, g.regs, g.env = d.Arity, first+1, g.env[:0]
+		g.todo = append(g.todo, btask{job: bjob{d.body, first, first + 1, true, bNoLabel}})
+		for len(g.todo) > 0 {
+			t := g.todo[len(g.todo)-1]
+			g.todo = g.todo[:len(g.todo)-1]
+			switch t.kind {
+			case 0:
+				g.compile(defs, t.job)
+				for i := len(g.seq) - 1; i >= 0; i-- {
+					g.todo = append(g.todo, g.seq[i])
+				}
+				g.seq = g.seq[:0]
+			case 1:
+				m.code = append(m.code, t.in)
+			case 2:
+				g.labels[t.x] = uint32(len(m.code))
+			case 3:
+				g.env = append(g.env, t.x)
+			case 4:
+				g.env = g.env[:len(g.env)-1]
+			}
+		}
+		m.defs = append(m.defs, bcode{start, d.Arity, int(g.regs)})
+	}
+	for i := range m.code {
+		in := &m.code[i]
+		switch in.op {
+		case oJump:
+			in.a = g.labels[in.a]
+		case oJz:
+			in.b = g.labels[in.b]
+		case oIfLt, oIfEq, oIfLtK, oIfEqK:
+			in.c = g.labels[in.c]
+		}
+	}
+	for i := range m.tables {
+		t := &m.tables[i]
+		t.other = g.labels[t.other]
+		for k := range t.tgts {
+			t.tgts[k] = g.labels[t.tgts[k]]
+		}
+		top := 0
+		if len(t.labels) > 0 {
+			top = t.labels[len(t.labels)-1] + 1
+		}
+		if top <= 1024 && top <= 8*len(t.labels) {
+			t.dense = make([]uint32, top)
+			for k := range t.dense {
+				t.dense[k] = t.other
+			}
+			for k, l := range t.labels {
+				t.dense[l] = t.tgts[k]
+			}
+		}
+	}
+	return m
+}
+
+// ---- the machine ----
+
+type bframe struct {
+	pc, def, base, top, dst, memo, nextra uint32
+}
+
+type bvm struct {
+	heap       bheap
+	regs       []bval
+	frames     []bframe
+	extra      []bval
+	globals    []bval
+	state      []uint8 // of a top-level value: unset, busy, done
+	consts     []bval
+	todo       []bval
+	pending    [][2]bval
+	stackLimit int
+	calls      uint64
+}
+
+func (vm *bvm) collect(top int) {
+	c := vm.heap.collect()
+	for i := range min(top, len(vm.regs)) {
+		vm.regs[i] = c.keep(&vm.heap, vm.regs[i])
+	}
+	for i := range vm.consts {
+		vm.consts[i] = c.keep(&vm.heap, vm.consts[i])
+	}
+	for i := range vm.extra {
+		vm.extra[i] = c.keep(&vm.heap, vm.extra[i])
+	}
+	for i := range vm.globals {
+		if vm.state[i] == 2 {
+			vm.globals[i] = c.keep(&vm.heap, vm.globals[i])
+		}
+	}
+	c.finish(&vm.heap)
+	vm.room(0)
+}
+
+func (vm *bvm) safepoint(top uint32) {
+	if vm.heap.wantsGC() {
+		vm.collect(int(top))
+	}
+}
+
+func (vm *bvm) room(more int) {
+	if vm.heap.size()+more > vm.heap.max {
+		panic("values over their limit")
+	}
+}
+
+func (vm *bvm) fit(end int) {
+	if end*16+len(vm.frames)*32+len(vm.extra)*16 > vm.stackLimit {
+		panic("stack over its limit")
+	}
+	if end >= len(vm.regs) {
+		vm.grow(end)
+	}
+}
+
+//go:noinline
+func (vm *bvm) grow(end int) {
+	for len(vm.regs) <= end {
+		vm.regs = append(vm.regs, bnil)
+	}
+}
+
+var bLate time.Duration = 1 << 62
+var bStart = time.Now()
+
+func (vm *bvm) tick() {
+	vm.calls++
+	if vm.calls&4095 == 0 && bLate < 1<<62 && time.Since(bStart) > bLate {
+		panic("timeout")
+	}
+}
+
+type bstep struct {
+	value bval
+	run   bool
+}
+
+func (vm *bvm) enter(m *bmodule, cur *bframe, at, n, dst int, tail bool) bstep {
+	callee := vm.regs[at]
+	var def uint32
+	held := 0
+	switch callee.k {
+	case tFunc:
+		def = callee.x
+	case tPap:
+		def = vm.heap.cell(callee.x, 0).x
+		held = vm.heap.count(callee.x) - 1
+	default:
+		panic("call of no function")
+	}
+	code := &m.defs[def]
+	have := held + n
+	if have < code.arity {
+		vm.room((have + 2) * 16)
+		v := bref(tPap, vm.heap.pap(def, callee, vm.regs[at+1:at+1+n]))
+		if tail {
+			return bstep{value: v}
+		}
+		vm.regs[dst] = v
+		vm.safepoint(cur.top)
+		return bstep{run: true}
+	}
+	more := have - code.arity
+	taken := n - more
+	base := at + 1
+	if tail {
+		base = int(cur.base)
+	}
+	vm.fit(base + max(code.regs, have))
+	for back := range more {
+		vm.extra = append(vm.extra, vm.regs[at+n-back])
+	}
+	copy(vm.regs[base+held:base+held+taken], vm.regs[at+1:at+1+taken])
+	for k := range held {
+		vm.regs[base+k] = vm.heap.cell(callee.x, k+1)
+	}
+	for k := code.arity; k < code.regs; k++ {
+		vm.regs[base+k] = bnil
+	}
+	end := uint32(base + code.regs)
+	if tail {
+		below := uint32(0)
+		if len(vm.frames) > 0 {
+			below = vm.frames[len(vm.frames)-1].top
+		}
+		cur.pc, cur.def, cur.top = code.start, def, max(below, end)
+		cur.nextra += uint32(more)
+	} else {
+		f := *cur
+		f.dst = uint32(dst)
+		vm.frames = append(vm.frames, f)
+		*cur = bframe{pc: code.start, def: def, base: uint32(base), top: max(cur.top, end), memo: bNoLabel, nextra: uint32(more)}
+	}
+	return bstep{run: true}
+}
+
+func (vm *bvm) popFrame(cur *bframe) {
+	n := len(vm.frames) - 1
+	*cur = vm.frames[n]
+	vm.frames = vm.frames[:n]
+}
+
+func (vm *bvm) give(m *bmodule, cur *bframe, v bval) {
+	for cur.nextra > 0 {
+		var want int
+		switch v.k {
+		case tFunc:
+			want = m.defs[v.x].arity
+		case tPap:
+			want = m.defs[vm.heap.cell(v.x, 0).x].arity - (vm.heap.count(v.x) - 1)
+		default:
+			panic("call of no function")
+		}
+		n := min(int(cur.nextra), want)
+		base := int(cur.base)
+		vm.fit(base + n + 1)
+		vm.regs[base] = v
+		for k := range n {
+			l := len(vm.extra) - 1
+			vm.regs[base+1+k] = vm.extra[l]
+			vm.extra = vm.extra[:l]
+		}
+		cur.nextra -= uint32(n)
+		cur.top = max(cur.top, uint32(base+n+1))
+		s := vm.enter(m, cur, base, n, 0, true)
+		if s.run {
+			return
+		}
+		v = s.value
+	}
+	if cur.memo != bNoLabel {
+		vm.globals[cur.memo], vm.state[cur.memo] = v, 2
+	}
+	vm.popFrame(cur)
+	vm.regs[cur.dst] = v
+	vm.safepoint(cur.top)
+}
+
+func (vm *bvm) bigOf(v bval) *big.Int {
+	switch v.k {
+	case tInt:
+		return big.NewInt(v.n)
+	case tBig:
+		return vm.heap.big(v.x)
+	}
+	panic("not an integer")
+}
+
+func (vm *bvm) slow(top uint32, dst int, op int, a, b bval) {
+	x, y, z := vm.bigOf(a), vm.bigOf(b), new(big.Int)
+	switch op {
+	case 0:
+		z.Add(x, y)
+	case 1:
+		z.Sub(x, y)
+	case 2:
+		vm.room((x.BitLen() + y.BitLen()) / 8)
+		z.Mul(x, y)
+	default:
+		r := new(big.Int)
+		z.QuoRem(x, y, r)
+		down := r.Sign() != 0 && r.Sign() != y.Sign()
+		if op == 3 {
+			if down {
+				z.Sub(z, big.NewInt(1))
+			}
+		} else {
+			if down {
+				r.Add(r, y)
+			}
+			z = r
+		}
+	}
+	vm.regs[dst] = vm.heap.int(z)
+	vm.safepoint(top)
+}
+
+func brank(v bval) int {
+	switch v.k {
+	case tInt, tBig:
+		return 0
+	case tBytes:
+		return 1
+	case tNil, tBlock:
+		return 2
+	case tFunc, tPap:
+		return 3
+	}
+	return 4
+}
+
+func (vm *bvm) blockLen(v bval) int {
+	if v.k == tBlock {
+		return vm.heap.count(v.x)
+	}
+	return 0
+}
+
+func (vm *bvm) cmpInt(a, b bval) int {
+	if a.k == tInt && b.k == tInt {
+		if a.n < b.n {
+			return -1
+		} else if a.n > b.n {
+			return 1
+		}
+		return 0
+	}
+	return vm.bigOf(a).Cmp(vm.bigOf(b))
+}
+
+func (vm *bvm) order(a, b bval) int {
+	if a.k == tBytes && b.k == tBytes {
+		return bytesCompare(vm.heap.view(a), vm.heap.view(b))
+	}
+	if a.k == tInt && b.k == tInt {
+		return vm.cmpInt(a, b)
+	}
+	vm.todo = vm.todo[:0]
+	for {
+		ka, kb := brank(a), brank(b)
+		if ka >= 3 || kb >= 3 {
+			panic("no order")
+		}
+		if ka != kb {
+			if ka < kb {
+				return -1
+			}
+			return 1
+		}
+		if ka == 2 {
+			m, n := vm.blockLen(a), vm.blockLen(b)
+			if m != n {
+				vm.todo = append(vm.todo, bint(int64(m)), bint(int64(n)))
+			}
+			common := min(m, n)
+			for back := range common {
+				k := common - 1 - back
+				vm.todo = append(vm.todo, vm.heap.item(a.x, k), vm.heap.item(b.x, k))
+			}
+		} else {
+			c := 0
+			if ka == 1 {
+				c = bytesCompare(vm.heap.view(a), vm.heap.view(b))
+			} else {
+				c = vm.cmpInt(a, b)
+			}
+			if c != 0 {
+				return c
+			}
+		}
+		if len(vm.todo) == 0 {
+			return 0
+		}
+		l := len(vm.todo)
+		a, b = vm.todo[l-2], vm.todo[l-1]
+		vm.todo = vm.todo[:l-2]
+	}
+}
+
+func bytesCompare(x, y []byte) int {
+	n := min(len(x), len(y))
+	for i := range n {
+		if x[i] != y[i] {
+			if x[i] < y[i] {
+				return -1
+			}
+			return 1
+		}
+	}
+	return compareLen(len(x), len(y))
+}
+
+func compareLen(a, b int) int {
+	if a < b {
+		return -1
+	} else if a > b {
+		return 1
+	}
+	return 0
+}
+
+func (vm *bvm) equal(a, b bval) bool {
+	vm.pending = vm.pending[:0]
+	for {
+		ka, kb := brank(a), brank(b)
+		if ka == 3 || kb == 3 {
+			panic("equal of a function")
+		}
+		if ka != kb {
+			return false
+		}
+		switch a.k {
+		case tInt:
+			if b.k != tInt || a.n != b.n {
+				return false
+			}
+		case tBig:
+			if vm.cmpInt(a, b) != 0 {
+				return false
+			}
+		case tBytes:
+			if string(vm.heap.view(a)) != string(vm.heap.view(b)) {
+				return false
+			}
+		case tNil:
+			if b.k != tNil {
+				return false
+			}
+		case tBlock:
+			if b.k != tBlock {
+				return false
+			}
+			n := vm.heap.count(a.x)
+			if n != vm.heap.count(b.x) {
+				return false
+			}
+			for back := range n {
+				k := n - 1 - back
+				vm.pending = append(vm.pending, [2]bval{vm.heap.item(a.x, k), vm.heap.item(b.x, k)})
+			}
+		default:
+			panic("equal of maps: not in Go B")
+		}
+		if len(vm.pending) == 0 {
+			return true
+		}
+		l := len(vm.pending) - 1
+		a, b = vm.pending[l][0], vm.pending[l][1]
+		vm.pending = vm.pending[:l]
+	}
+}
+
+// ---- maps ----
+
+func (vm *bvm) height(t bval) int64 {
+	if t.k == tMap {
+		return vm.heap.cell(t.x, 4).n
+	}
+	return 0
+}
+func (vm *bvm) tsize(t bval) int64 {
+	if t.k == tMap {
+		return vm.heap.cell(t.x, 5).n
+	}
+	return 0
+}
+func (vm *bvm) node(k, v, l, r bval) bval {
+	h := 1 + max(vm.height(l), vm.height(r))
+	n := 1 + vm.tsize(l) + vm.tsize(r)
+	at := vm.heap.open(6)
+	vm.heap.cells = append(vm.heap.cells, k, v, l, r, bint(h), bint(n))
+	return bref(tMap, at)
+}
+func (vm *bvm) parts(t bval) (k, v, l, r bval) {
+	return vm.heap.cell(t.x, 0), vm.heap.cell(t.x, 1), vm.heap.cell(t.x, 2), vm.heap.cell(t.x, 3)
+}
+func (vm *bvm) balance(k, v, l, r bval) bval {
+	hl, hr := vm.height(l), vm.height(r)
+	if hl > hr+1 {
+		lk, lv, ll, lr := vm.parts(l)
+		if vm.height(ll) >= vm.height(lr) {
+			low := vm.node(k, v, lr, r)
+			return vm.node(lk, lv, ll, low)
+		}
+		mk, mv, ml, mr := vm.parts(lr)
+		a := vm.node(lk, lv, ll, ml)
+		b := vm.node(k, v, mr, r)
+		return vm.node(mk, mv, a, b)
+	}
+	if hr > hl+1 {
+		rk, rv, rl, rr := vm.parts(r)
+		if vm.height(rr) >= vm.height(rl) {
+			low := vm.node(k, v, l, rl)
+			return vm.node(rk, rv, low, rr)
+		}
+		mk, mv, ml, mr := vm.parts(rl)
+		a := vm.node(k, v, l, ml)
+		b := vm.node(rk, rv, mr, rr)
+		return vm.node(mk, mv, a, b)
+	}
+	return vm.node(k, v, l, r)
+}
+func (vm *bvm) put(t, key, val bval) bval {
+	if t.k != tMap {
+		return vm.node(key, val, bval{k: tEmpty}, bval{k: tEmpty})
+	}
+	c := vm.order(key, vm.heap.cell(t.x, 0))
+	k, v, l, r := vm.parts(t)
+	if c < 0 {
+		nw := vm.put(l, key, val)
+		return vm.balance(k, v, nw, r)
+	}
+	if c > 0 {
+		nw := vm.put(r, key, val)
+		return vm.balance(k, v, l, nw)
+	}
+	return vm.node(key, val, l, r)
+}
+func (vm *bvm) get(t, key bval) (bval, bool) {
+	for t.k == tMap {
+		c := vm.order(key, vm.heap.cell(t.x, 0))
+		if c == 0 {
+			return vm.heap.cell(t.x, 1), true
+		}
+		if c < 0 {
+			t = vm.heap.cell(t.x, 2)
+		} else {
+			t = vm.heap.cell(t.x, 3)
+		}
+	}
+	return bnil, false
+}
+func (vm *bvm) takeLeast(t bval) (bval, bval) {
+	k, v, l, r := vm.parts(t)
+	if l.k != tMap {
+		return t, r
+	}
+	least, rest := vm.takeLeast(l)
+	return least, vm.balance(k, v, rest, r)
+}
+func (vm *bvm) remove(t, key bval) bval {
+	if t.k != tMap {
+		return t
+	}
+	c := vm.order(key, vm.heap.cell(t.x, 0))
+	k, v, l, r := vm.parts(t)
+	if c < 0 {
+		nw := vm.remove(l, key)
+		if nw == l {
+			return t
+		}
+		return vm.balance(k, v, nw, r)
+	}
+	if c > 0 {
+		nw := vm.remove(r, key)
+		if nw == r {
+			return t
+		}
+		return vm.balance(k, v, l, nw)
+	}
+	if r.k != tMap {
+		return l
+	}
+	if l.k != tMap {
+		return r
+	}
+	next, rest := vm.takeLeast(r)
+	nk, nv := vm.heap.cell(next.x, 0), vm.heap.cell(next.x, 1)
+	return vm.balance(nk, nv, l, rest)
+}
+func (vm *bvm) entries(t bval) bval {
+	var nodes, path []bval
+	down := func(t bval) {
+		for t.k == tMap {
+			path = append(path, t)
+			t = vm.heap.cell(t.x, 2)
+		}
+	}
+	vm.room(int(vm.tsize(t)) * 6 * 16)
+	down(t)
+	for len(path) > 0 {
+		n := path[len(path)-1]
+		path = path[:len(path)-1]
+		down(vm.heap.cell(n.x, 3))
+		nodes = append(nodes, n)
+	}
+	list := bnil
+	for i := len(nodes) - 1; i >= 0; i-- {
+		pair := bref(tBlock, vm.heap.block2(vm.heap.cell(nodes[i].x, 0), vm.heap.cell(nodes[i].x, 1)))
+		list = bref(tBlock, vm.heap.block2(pair, list))
+	}
+	return list
+}
+
+func (vm *bvm) next(rest *bval) (bval, bool) {
+	if rest.k == tNil {
+		return bnil, false
+	}
+	if rest.k != tBlock || vm.heap.count(rest.x) != 2 {
+		panic("not a list")
+	}
+	item := vm.heap.cell(rest.x, 0)
+	*rest = vm.heap.cell(rest.x, 1)
+	return item, true
+}
+
+func (vm *bvm) join(list bval) bval {
+	total := 0
+	rest := list
+	for it, ok := vm.next(&rest); ok; it, ok = vm.next(&rest) {
+		if it.k != tBytes {
+			panic("join")
+		}
+		total += int(uint64(it.n) >> 32)
+	}
+	vm.room(total)
+	out := make([]byte, 0, total)
+	rest = list
+	for it, ok := vm.next(&rest); ok; it, ok = vm.next(&rest) {
+		out = append(out, vm.heap.view(it)...)
+	}
+	return vm.heap.bytes(out)
+}
+
+func (vm *bvm) pack(list bval) bval {
+	total := 0
+	rest := list
+	for it, ok := vm.next(&rest); ok; it, ok = vm.next(&rest) {
+		if it.k != tInt || it.n < 0 || it.n > 255 {
+			panic("pack")
+		}
+		total++
+	}
+	vm.room(total)
+	out := make([]byte, 0, total)
+	rest = list
+	for it, ok := vm.next(&rest); ok; it, ok = vm.next(&rest) {
+		out = append(out, byte(it.n))
+	}
+	return vm.heap.bytes(out)
+}
+
+func btruth(b bool) bval {
+	if b {
+		return bint(1)
+	}
+	return bint(0)
+}
+
+func (vm *bvm) run(m *bmodule, cur *bframe, first int) bval {
+	vm.enter(m, cur, 0, first, 0, false)
+	for {
+		in := m.code[cur.pc]
+		cur.pc++
+		base := int(cur.base)
+		switch in.op {
+		case oHalt:
+			return vm.regs[0]
+		case oMove:
+			vm.regs[base+int(in.a)] = vm.regs[base+int(in.b)]
+		case oConst:
+			vm.regs[base+int(in.a)] = vm.consts[in.b]
+		case oFunc:
+			vm.regs[base+int(in.a)] = bref(tFunc, in.b)
+		case oTop:
+			d := in.b
+			switch vm.state[d] {
+			case 2:
+				vm.regs[base+int(in.a)] = vm.globals[d]
+			case 1:
+				panic("depends on itself")
+			default:
+				code := &m.defs[d]
+				at := int(cur.top)
+				vm.fit(at + code.regs)
+				for k := range code.regs {
+					vm.regs[at+k] = bnil
+				}
+				vm.state[d] = 1
+				f := *cur
+				f.dst = uint32(base + int(in.a))
+				vm.frames = append(vm.frames, f)
+				*cur = bframe{pc: code.start, def: d, base: uint32(at), top: uint32(at + code.regs), memo: d}
+				vm.tick()
+			}
+		case oNil:
+			vm.regs[base+int(in.a)] = bnil
+		case oEmpty:
+			vm.regs[base+int(in.a)] = bval{k: tEmpty}
+		case oAdd:
+			x := vm.regs[base+int(in.b)]
+			y := vm.regs[base+int(in.c)]
+			if r := x.n + y.n; x.k == tInt && y.k == tInt && (r > x.n) == (y.n > 0) {
+				vm.regs[base+int(in.a)] = bint(r)
+			} else {
+				vm.slow(cur.top, base+int(in.a), 0, x, y)
+			}
+		case oAddK:
+			x := vm.regs[base+int(in.b)]
+			y := vm.consts[in.c]
+			if r := x.n + y.n; x.k == tInt && y.k == tInt && (r > x.n) == (y.n > 0) {
+				vm.regs[base+int(in.a)] = bint(r)
+			} else {
+				vm.slow(cur.top, base+int(in.a), 0, x, y)
+			}
+		case oSub:
+			x := vm.regs[base+int(in.b)]
+			y := vm.regs[base+int(in.c)]
+			if r := x.n - y.n; x.k == tInt && y.k == tInt && (r < x.n) == (y.n > 0) {
+				vm.regs[base+int(in.a)] = bint(r)
+			} else {
+				vm.slow(cur.top, base+int(in.a), 1, x, y)
+			}
+		case oSubK:
+			x := vm.regs[base+int(in.b)]
+			y := vm.consts[in.c]
+			if r := x.n - y.n; x.k == tInt && y.k == tInt && (r < x.n) == (y.n > 0) {
+				vm.regs[base+int(in.a)] = bint(r)
+			} else {
+				vm.slow(cur.top, base+int(in.a), 1, x, y)
+			}
+		case oMul:
+			x := vm.regs[base+int(in.b)]
+			y := vm.regs[base+int(in.c)]
+			if x.k == tInt && y.k == tInt && x.n >= -(1<<31) && x.n < 1<<31 && y.n >= -(1<<31) && y.n < 1<<31 {
+				vm.regs[base+int(in.a)] = bint(x.n * y.n)
+			} else {
+				vm.slow(cur.top, base+int(in.a), 2, x, y)
+			}
+		case oMulK:
+			x := vm.regs[base+int(in.b)]
+			y := vm.consts[in.c]
+			if x.k == tInt && y.k == tInt && x.n >= -(1<<31) && x.n < 1<<31 && y.n >= -(1<<31) && y.n < 1<<31 {
+				vm.regs[base+int(in.a)] = bint(x.n * y.n)
+			} else {
+				vm.slow(cur.top, base+int(in.a), 2, x, y)
+			}
+		case oDiv:
+			x := vm.regs[base+int(in.b)]
+			y := vm.regs[base+int(in.c)]
+			if x.k == tInt && y.k == tInt && y.n > 0 {
+				q := x.n / y.n
+				if x.n%y.n < 0 {
+					q--
+				}
+				vm.regs[base+int(in.a)] = bint(q)
+			} else {
+				vm.slow(cur.top, base+int(in.a), 3, x, y)
+			}
+		case oDivK:
+			x := vm.regs[base+int(in.b)]
+			y := vm.consts[in.c]
+			if x.k == tInt && y.k == tInt && y.n > 0 {
+				q := x.n / y.n
+				if x.n%y.n < 0 {
+					q--
+				}
+				vm.regs[base+int(in.a)] = bint(q)
+			} else {
+				vm.slow(cur.top, base+int(in.a), 3, x, y)
+			}
+		case oMod:
+			x := vm.regs[base+int(in.b)]
+			y := vm.regs[base+int(in.c)]
+			if x.k == tInt && y.k == tInt && y.n > 0 {
+				r := x.n % y.n
+				if r < 0 {
+					r += y.n
+				}
+				vm.regs[base+int(in.a)] = bint(r)
+			} else {
+				vm.slow(cur.top, base+int(in.a), 4, x, y)
+			}
+		case oModK:
+			x := vm.regs[base+int(in.b)]
+			y := vm.consts[in.c]
+			if x.k == tInt && y.k == tInt && y.n > 0 {
+				r := x.n % y.n
+				if r < 0 {
+					r += y.n
+				}
+				vm.regs[base+int(in.a)] = bint(r)
+			} else {
+				vm.slow(cur.top, base+int(in.a), 4, x, y)
+			}
+		case oLt:
+			vm.regs[base+int(in.a)] = btruth(vm.order(vm.regs[base+int(in.b)], vm.regs[base+int(in.c)]) < 0)
+		case oEq:
+			vm.regs[base+int(in.a)] = btruth(vm.equal(vm.regs[base+int(in.b)], vm.regs[base+int(in.c)]))
+		case oIfLt:
+			x := vm.regs[base+int(in.a)]
+			y := vm.regs[base+int(in.b)]
+			var yes bool
+			if x.k == tInt && y.k == tInt {
+				yes = x.n < y.n
+			} else {
+				yes = vm.order(x, y) < 0
+			}
+			if !yes {
+				cur.pc = in.c
+			}
+		case oIfLtK:
+			x := vm.regs[base+int(in.a)]
+			y := vm.consts[in.b]
+			var yes bool
+			if x.k == tInt && y.k == tInt {
+				yes = x.n < y.n
+			} else {
+				yes = vm.order(x, y) < 0
+			}
+			if !yes {
+				cur.pc = in.c
+			}
+		case oIfEq:
+			x := vm.regs[base+int(in.a)]
+			y := vm.regs[base+int(in.b)]
+			var yes bool
+			if x.k == tInt && y.k == tInt {
+				yes = x.n == y.n
+			} else {
+				yes = vm.equal(x, y)
+			}
+			if !yes {
+				cur.pc = in.c
+			}
+		case oIfEqK:
+			x := vm.regs[base+int(in.a)]
+			y := vm.consts[in.b]
+			var yes bool
+			if x.k == tInt && y.k == tInt {
+				yes = x.n == y.n
+			} else {
+				yes = vm.equal(x, y)
+			}
+			if !yes {
+				cur.pc = in.c
+			}
+		case oJz:
+			v := vm.regs[base+int(in.a)]
+			if v.k == tInt {
+				if v.n == 0 {
+					cur.pc = in.b
+				}
+			} else if v.k != tBig {
+				panic("if")
+			}
+		case oJump:
+			cur.pc = in.a
+		case oSwitch:
+			v := vm.regs[base+int(in.a)]
+			t := &m.tables[in.b]
+			if v.k == tInt {
+				if v.n >= 0 && v.n < int64(len(t.dense)) {
+					cur.pc = t.dense[v.n]
+				} else {
+					cur.pc = t.other
+					for lo, hi := 0, len(t.labels); lo < hi && v.n >= 0; {
+						mid := (lo + hi) / 2
+						if int64(t.labels[mid]) == v.n {
+							cur.pc = t.tgts[mid]
+							break
+						}
+						if int64(t.labels[mid]) < v.n {
+							lo = mid + 1
+						} else {
+							hi = mid
+						}
+					}
+				}
+			} else if v.k == tBig {
+				cur.pc = t.other
+			} else {
+				panic("switch")
+			}
+		case oLookup:
+			t := vm.regs[base+int(in.a)]
+			if t.k != tMap && t.k != tEmpty {
+				panic("not a map")
+			}
+			if v, ok := vm.get(t, vm.regs[base+int(in.b)]); ok {
+				vm.regs[base+int(in.c)] = v
+				cur.pc++
+			}
+		case oMake:
+			at := base + int(in.b)
+			vm.room((int(in.c) + 1) * 16)
+			vm.regs[base+int(in.a)] = bref(tBlock, vm.heap.block(vm.regs[at:at+int(in.c)]))
+			vm.safepoint(cur.top)
+		case oField:
+			v := vm.regs[base+int(in.b)]
+			if v.k == tBlock && int(in.c) < vm.heap.count(v.x) {
+				vm.regs[base+int(in.a)] = vm.heap.item(v.x, int(in.c))
+			} else {
+				panic("field")
+			}
+		case oEntries:
+			vm.regs[base+int(in.a)] = vm.entries(vm.regs[base+int(in.b)])
+			vm.safepoint(cur.top)
+		case oLength:
+			v := vm.regs[base+int(in.b)]
+			if v.k != tBytes {
+				panic("length")
+			}
+			vm.regs[base+int(in.a)] = bint(int64(uint64(v.n) >> 32))
+		case oAt:
+			s, i := vm.regs[base+int(in.b)], vm.regs[base+int(in.c)]
+			b := vm.heap.view(s)
+			if s.k != tBytes || i.k != tInt {
+				panic("at")
+			}
+			vm.regs[base+int(in.a)] = bint(int64(b[i.n]))
+		case oSlice:
+			s, i, j := vm.regs[base+int(in.b)], vm.regs[base+int(in.c)], vm.regs[base+int(in.d)]
+			if s.k != tBytes || i.k != tInt || j.k != tInt || i.n < 0 || j.n < i.n || j.n > int64(uint64(s.n)>>32) {
+				panic("slice")
+			}
+			vm.regs[base+int(in.a)] = bbytes(s.x, uint32(s.n)+uint32(i.n), uint32(j.n-i.n))
+		case oJoin:
+			vm.regs[base+int(in.a)] = vm.join(vm.regs[base+int(in.b)])
+			vm.safepoint(cur.top)
+		case oPack:
+			vm.regs[base+int(in.a)] = vm.pack(vm.regs[base+int(in.b)])
+			vm.safepoint(cur.top)
+		case oPut:
+			t := vm.regs[base+int(in.b)]
+			vm.room(2048)
+			vm.regs[base+int(in.a)] = vm.put(t, vm.regs[base+int(in.c)], vm.regs[base+int(in.d)])
+			vm.safepoint(cur.top)
+		case oRemove:
+			t := vm.regs[base+int(in.b)]
+			vm.room(2048)
+			vm.regs[base+int(in.a)] = vm.remove(t, vm.regs[base+int(in.c)])
+			vm.safepoint(cur.top)
+		case oPartial:
+			at := base + int(in.c)
+			vm.room((int(in.d) + 2) * 16)
+			vm.regs[base+int(in.a)] = bref(tPap, vm.heap.pap(in.b, bnil, vm.regs[at:at+int(in.d)]))
+			vm.safepoint(cur.top)
+		case oCallDef:
+			code := &m.defs[in.a]
+			callee := base + int(in.b)
+			vm.fit(callee + code.regs)
+			for k := code.arity; k < code.regs; k++ {
+				vm.regs[callee+k] = bnil
+			}
+			f := *cur
+			f.dst = uint32(base + int(in.c))
+			vm.frames = append(vm.frames, f)
+			*cur = bframe{pc: code.start, def: in.a, base: uint32(callee), top: max(cur.top, uint32(callee+code.regs)), memo: bNoLabel}
+			vm.tick()
+		case oTailCallDef:
+			code := &m.defs[in.a]
+			vm.fit(base + code.regs)
+			for k := range code.arity {
+				vm.regs[base+k] = vm.regs[base+int(in.b)+k]
+			}
+			for k := code.arity; k < code.regs; k++ {
+				vm.regs[base+k] = bnil
+			}
+			below := uint32(0)
+			if len(vm.frames) > 0 {
+				below = vm.frames[len(vm.frames)-1].top
+			}
+			cur.pc, cur.def, cur.top = code.start, in.a, max(below, uint32(base+code.regs))
+			vm.tick()
+		case oCall:
+			vm.enter(m, cur, base+int(in.a), int(in.b), base+int(in.c), false)
+			vm.tick()
+		case oTailCall:
+			s := vm.enter(m, cur, base+int(in.a), int(in.b), 0, true)
+			if !s.run {
+				vm.give(m, cur, s.value)
+			}
+			vm.tick()
+		case oRet:
+			v := vm.regs[base+int(in.a)]
+			if cur.nextra == 0 && cur.memo == bNoLabel {
+				vm.popFrame(cur)
+				vm.regs[cur.dst] = v
+			} else {
+				vm.give(m, cur, v)
+			}
+		}
+	}
+}
+
+// RunB runs a program on the input [-1, <>] and shows the result as the Go machine's values, for comparison.
+func RunB(p *Program) (Value, time.Duration) {
+	m := bcompile(p.Defs)
+	vm := &bvm{
+		heap:       bheap{max: 4 << 30},
+		regs:       make([]bval, 4096),
+		globals:    make([]bval, len(p.Defs)),
+		state:      make([]uint8, len(p.Defs)),
+		stackLimit: 1 << 30,
+	}
+	vm.heap.setLimits()
+	for _, l := range m.lits {
+		switch x := l.(type) {
+		case Small:
+			vm.consts = append(vm.consts, bint(int64(x)))
+		case Bytes:
+			vm.consts = append(vm.consts, vm.heap.bytes([]byte(x)))
+		case *big.Int:
+			vm.consts = append(vm.consts, vm.heap.int(x))
+		}
+	}
+	empty := vm.heap.bytes(nil)
+	input := bref(tBlock, vm.heap.block2(bint(-1), empty))
+	vm.regs[0] = bref(tFunc, uint32(p.Entry))
+	vm.regs[1] = input
+	cur := &bframe{top: 2, def: bNoLabel, memo: bNoLabel}
+	start := time.Now()
+	out := vm.run(m, cur, 1)
+	took := time.Since(start)
+	return vm.export(out), took
+}
+
+// export is a value of the heap as a value of the Go machine, for the comparison of results.
+func (vm *bvm) export(v bval) Value {
+	switch v.k {
+	case tInt:
+		return Small(v.n)
+	case tBig:
+		return Integer(new(big.Int).Set(vm.heap.big(v.x)))
+	case tBytes:
+		return Bytes(vm.heap.view(v))
+	case tNil:
+		return Nil
+	case tBlock:
+		items := make([]Value, vm.heap.count(v.x))
+		for i := range items {
+			items[i] = vm.export(vm.heap.cell(v.x, i))
+		}
+		return BlockOf(items...)
+	}
+	panic("a result that is not data")
+}

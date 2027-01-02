@@ -1,0 +1,164 @@
+// Times three machines on the benchmarks of ../../l3/bench, on the same programs: A the Go machine as it is, B the Blood design in Go (goB), and C the Blood machine (../run). Built by run.sh in a scratch copy.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"runtime/pprof"
+	"strconv"
+	"strings"
+	"time"
+
+	"proto11/fast"
+	"proto11/fast/machine"
+)
+
+func main() {
+	blood := flag.String("run", "", "blood/run, built")
+	wrap := flag.String("wrap", "", "a second build of blood/run to time, such as with wrapping arithmetic")
+	goB := flag.String("also", "", "a second build of this command to time B with, such as with -gcflags=-B")
+	profile := flag.String("cpuprofile", "", "a CPU profile of B, with -only-b")
+	onlyA := flag.String("only-a", "", "run A once on this program, for its memory")
+	only := flag.String("only-b", "", "run B once on this program and print the nanoseconds")
+	runs := flag.Int("runs", 5, "runs of each")
+	flag.Parse()
+	debug.SetGCPercent(200) // as p11 does
+	if *onlyA != "" {
+		data, err := os.ReadFile(*onlyA)
+		check(err)
+		p, err := machine.DecodeProgram(data)
+		check(err)
+		machine.Run(p, machine.Limits{}, machine.BlockOf(machine.Small(-1), machine.Bytes("")))
+		return
+	}
+	if *only != "" {
+		data, err := os.ReadFile(*only)
+		check(err)
+		p, err := machine.DecodeProgram(data)
+		check(err)
+		if *profile != "" {
+			f, err := os.Create(*profile)
+			check(err)
+			check(pprof.StartCPUProfile(f))
+			defer pprof.StopCPUProfile()
+		}
+		best := time.Hour
+		for range *runs {
+			runtime.GC()
+			_, took := machine.RunB(p)
+			best = min(best, took)
+		}
+		fmt.Println(best.Nanoseconds())
+		return
+	}
+	dir, err := os.MkdirTemp("", "p11hindsight")
+	check(err)
+	defer os.RemoveAll(dir)
+	stages, err := fast.SeedStages()
+	check(err)
+	names, _ := filepath.Glob("l3/bench/*.l3")
+	columns := []string{"A Go", "B Go", "C Blood"}
+	if *goB != "" {
+		columns = append(columns, "B -B")
+	}
+	if *wrap != "" {
+		columns = append(columns, "C wrap")
+	}
+	fmt.Printf("%-9s", "ms")
+	for _, c := range columns {
+		fmt.Printf(" %9s", c)
+	}
+	fmt.Printf(" %6s %6s\n", "B/A", "C/B")
+	sums := make([]float64, len(columns))
+	for _, path := range names {
+		name := strings.TrimSuffix(filepath.Base(path), ".l3")
+		c, err := fast.Compile(stages, fast.FileLoader(filepath.Dir(path)), filepath.Base(path))
+		check(err)
+		file := filepath.Join(dir, name+".p11")
+		check(os.WriteFile(file, machine.EncodeProgram(c.Program), 0o644))
+		ms := make([]float64, 0, len(columns))
+		best := time.Hour
+		var want machine.Outcome
+		for range *runs {
+			runtime.GC()
+			start := time.Now()
+			want = machine.Run(c.Program, machine.Limits{}, machine.BlockOf(machine.Small(-1), machine.Bytes("")))
+			best = min(best, time.Since(start))
+		}
+		ms = append(ms, float64(best.Nanoseconds())/1e6)
+		best = time.Hour
+		var got machine.Value
+		for range *runs {
+			runtime.GC()
+			v, took := machine.RunB(c.Program)
+			got, best = v, min(best, took)
+		}
+		if fmt.Sprint(got) != fmt.Sprint(want.Value) && !same(got, want.Value) {
+			fmt.Println(name, "B gives", got, "not", want.Value)
+		}
+		ms = append(ms, float64(best.Nanoseconds())/1e6)
+		ms = append(ms, command(*blood, file, "[-1, <>]", strconv.Itoa(*runs)))
+		if *goB != "" {
+			ms = append(ms, command(*goB, "-only-b", file, "-runs", strconv.Itoa(*runs)))
+		}
+		if *wrap != "" {
+			ms = append(ms, command(*wrap, file, "[-1, <>]", strconv.Itoa(*runs)))
+		}
+		fmt.Printf("%-9s", name)
+		for i, x := range ms {
+			sums[i] += math.Log(x)
+			fmt.Printf(" %9.1f", x)
+		}
+		fmt.Printf(" %6.2f %6.2f\n", ms[1]/ms[0], ms[2]/ms[1])
+	}
+	fmt.Printf("%-9s", "geomean")
+	mean := func(i int) float64 { return math.Exp(sums[i] / float64(len(names))) }
+	for i := range columns {
+		fmt.Printf(" %9.1f", mean(i))
+	}
+	fmt.Printf(" %6.2f %6.2f\n", mean(1)/mean(0), mean(2)/mean(1))
+}
+
+func same(a, b machine.Value) bool {
+	x, ok := machine.Items(a)
+	y, ok2 := machine.Items(b)
+	if ok != ok2 {
+		return false
+	}
+	if !ok {
+		return a == b
+	}
+	if len(x) != len(y) {
+		return false
+	}
+	for i := range x {
+		if !same(x[i], y[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// command runs a program that prints nanoseconds first, and gives milliseconds.
+func command(name string, args ...string) float64 {
+	cmd := exec.Command(name, args...)
+	cmd.Stderr = os.Stderr
+	out, err := cmd.Output()
+	check(err)
+	first, _, _ := strings.Cut(strings.TrimSpace(string(out)), "\t")
+	ns, err := strconv.ParseInt(first, 10, 64)
+	check(err)
+	return float64(ns) / 1e6
+}
+
+func check(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
