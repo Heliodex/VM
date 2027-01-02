@@ -1,0 +1,5 @@
+# Build outputs, stores and profiles
+.blood/
+target/
+build/
+*.p11

@@ -1,0 +1,130 @@
+// Arithmetic beyond an i64, order, maps and the primitives on bytes.
+namespace vm
+
+fn big(h: Heap, v: Value) -> std.bigint.BigInt fails { Trap } {
+    match v {
+        .Int(n) => std.bigint.BigInt.from_i64(n),
+        .Big(at) => h.bigs[at.to_u64()].clone(),
+        _ => {
+            bad("not an integer")?
+            std.bigint.BigInt.zero()
+        },
+    }
+}
+
+// A result that fits an i64 is always an Int.
+fn integer(mut h: Heap, move n: std.bigint.BigInt) -> Value {
+    let x: Option<i64> = try n.to_i64_checked()
+    if x is .Some(small) { return .Int(small) }
+    h.bigs.push(move n)
+    .Big((h.bigs.len() - 1).to_u32())
+}
+
+// The operations 0 to 4 when either side is big or the result does not fit.
+@inline(never)
+pub fn slow_arith(mut h: Heap, op: u64, a: Value, b: Value) -> Value fails { Trap } {
+    let x = big(h, a)?
+    let y = big(h, b)?
+    if op >= 3 && y.is_zero() { bad("division by zero")? }
+    let r: std.bigint.BigInt = match op {
+        0 => x.add(y),
+        1 => x.sub(y),
+        2 => x.mul(y),
+        _ => {
+            // BigInt rounds towards zero; L3 rounds down.
+            let (q, m) = x.div_rem(y) catch { std.DivByZero => (std.bigint.BigInt.zero(), std.bigint.BigInt.zero()) }
+            let round: bool = !m.is_zero() && m.is_neg() != y.is_neg()
+            if op == 3 {
+                if round { q.sub(std.bigint.BigInt.one()) } else { q }
+            } else {
+                if round { m.add(y) } else { m }
+            }
+        },
+    }
+    integer(mut h, move r)
+}
+
+fn rank(v: Value) -> u64 fails { Trap } {
+    match v {
+        .Int(_) | .Big(_) => 0,
+        .Bytes(_, _, _) => 1,
+        .Nil | .Block(_) => 2,
+        _ => {
+            bad("a function or a map has no order")?
+            3
+        },
+    }
+}
+
+fn sign(a: u64, b: u64) -> i64 {
+    if a < b { -1 } else if a > b { 1 } else { 0 }
+}
+
+pub fn size_of_block(h: Heap, v: Value) -> u64 {
+    match v {
+        .Block(at) => if h.cells[at.to_u64()] is .Hdr(n) { n.to_u64() } else { 0 },
+        _ => 0,
+    }
+}
+
+pub fn part(h: Heap, buf: u32, from: u32, n: u32) -> [u8] from { h } {
+    h.bytes[buf.to_u64()].view_of()[from.to_u64()..(from.to_u64() + n.to_u64())]
+}
+
+// -1, 0 or 1. What is still to be compared is kept in a row, not on the stack.
+pub fn compare(h: Heap, mut todo: Vec<Value>, first: Value, second: Value) -> i64 fails { Trap } {
+    todo.clear()
+    let a: Value = first
+    let b: Value = second
+    while true {
+        if a is .Int(x) {
+            if b is .Int(y) {
+                if x != y { return if x < y { -1 } else { 1 } }
+            } else {
+                let ka = rank(a)?
+                let kb = rank(b)?
+                if ka != kb { return sign(ka, kb) }
+                return match big(h, a)?.cmp(big(h, b)?) { .Less => -1, .Equal => 0, .Greater => 1 }
+            }
+        } else {
+            let ka = rank(a)?
+            let kb = rank(b)?
+            if ka != kb { return sign(ka, kb) }
+            match a {
+                .Big(_) => {
+                    let c: i64 = match big(h, a)?.cmp(big(h, b)?) { .Less => -1, .Equal => 0, .Greater => 1 }
+                    if c != 0 { return c }
+                },
+                .Bytes(i, from, m) => {
+                    if b is .Bytes(j, other, n) {
+                        let x = part(h, i, from, m)
+                        let y = part(h, j, other, n)
+                        for k in 0..std.num.min(x.len(), y.len()) {
+                            if x[k] != y[k] { return if x[k] < y[k] { -1 } else { 1 } }
+                        }
+                        if m != n { return sign(m.to_u64(), n.to_u64()) }
+                    }
+                },
+                _ => {
+                    // Blocks: the items, the first on top, and then the lengths.
+                    let m = size_of_block(h, a)
+                    let n = size_of_block(h, b)
+                    let common = std.num.min(m, n)
+                    if m != n {
+                        todo.push(.Int(m.to_i64()))
+                        todo.push(.Int(n.to_i64()))
+                    }
+                    for back in 0..common {
+                        let k: u64 = common - back
+                        if a is .Block(p) { todo.push(h.cells[p.to_u64() + k]) }
+                        if b is .Block(q) { todo.push(h.cells[q.to_u64() + k]) }
+                    }
+                },
+            }
+        }
+        if todo.is_empty() { break }
+        b = todo.pop() ?? .Nil
+        a = todo.pop() ?? .Nil
+    }
+    0
+}
