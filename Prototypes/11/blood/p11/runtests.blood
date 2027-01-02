@@ -83,7 +83,7 @@ struct Runner {
     index: u64
     comparisons: Option<Comparisons>
     // Whether some run failed because the values of all the runs that go on at once are limited.
-    out_of_values: bool
+    crowded: bool
 }
 
 fn Runner.late(r: Runner) -> bool needs { std.sys.Clock } {
@@ -111,7 +111,7 @@ fn Runner.run(mut r: Runner, mut m: machine.Machine, args: Vec<Val>) -> Outcome 
     match try m.run(held.view_of()) {
         .Ok(v) => value = .Some(v),
         .Err(stop) => {
-            if stop.why.starts_with("the run's values") { r.out_of_values = true }
+            if stop.why.starts_with("the run's values") || stop.why.starts_with("the run's stack") { r.crowded = true }
             out = stopped(status_name(stop.status), stop.why, stop.at)
         },
     }
@@ -241,7 +241,7 @@ struct Done {
     failure: Option<Failure>
     // Whether the report it is in may be kept.
     keep: bool
-    out_of_values: bool
+    crowded: bool
 }
 
 fn run_test(c: Compiled, mut m: machine.Machine, i: u64, limits: RunLimits) -> Done needs { std.sys.Clock } fails { Failed } {
@@ -254,7 +254,7 @@ fn run_test(c: Compiled, mut m: machine.Machine, i: u64, limits: RunLimits) -> D
         limit: limits.time_ns,
         index: c.tests[i].index,
         comparisons: move comparisons,
-        out_of_values: false,
+        crowded: false,
     }
     let ran: Ran = Ran { out: passing(), values: "", clocked: false }
     if c.tests[i].property is .Some(property) {
@@ -263,7 +263,7 @@ fn run_test(c: Compiled, mut m: machine.Machine, i: u64, limits: RunLimits) -> D
     } else {
         ran = Ran { out: r.run(mut m, [])?, values: "", clocked: false }
     }
-    if ran.out.passed() { return Done { at: i, failure: .None, keep: true, out_of_values: r.out_of_values } }
+    if ran.out.passed() { return Done { at: i, failure: .None, keep: true, crowded: r.crowded } }
     let message: str = ran.out.message.clone()
     let clocked: bool = ran.clocked
     if ran.out.status == "timeout" {
@@ -280,11 +280,12 @@ fn run_test(c: Compiled, mut m: machine.Machine, i: u64, limits: RunLimits) -> D
     }
     // A run that the host's own limit or the clock stopped may end otherwise on another machine.
     let keep: bool = ran.out.status != "host_limit" && !clocked && !ran.out.unread
-    Done { at: i, failure: .Some(move failure), keep: keep, out_of_values: r.out_of_values }
+    Done { at: i, failure: .Some(move failure), keep: keep, crowded: r.crowded }
 }
 
-fn test_machine(c: Compiled, limits: RunLimits, values: u64) -> machine.Machine {
-    machine.Machine.new(c.program.clone(), machine.Limits { stack: limits.stack, values: values })
+// A machine for one of `width` that run at once, which share the limits on memory: however many processors there are, the tests together may hold no more than one test alone.
+fn test_machine(c: Compiled, limits: RunLimits, width: u64) -> machine.Machine {
+    machine.Machine.new(c.program.clone(), machine.Limits { stack: limits.stack / width, values: VALUES_LIMIT / width })
 }
 
 // What a worker has done, or why it could not.
@@ -294,8 +295,8 @@ struct Worked {
 }
 
 // Runs the tests of `jobs` that no other worker has taken.
-fn work(c: Compiled, jobs: Vec<u64>, next: std.sync.Atomic<u64>, limits: RunLimits, values: u64) -> Worked needs { std.sys.Clock } {
-    let m: machine.Machine = test_machine(c, limits, values)
+fn work(c: Compiled, jobs: Vec<u64>, next: std.sync.Atomic<u64>, limits: RunLimits, width: u64) -> Worked needs { std.sys.Clock } {
+    let m: machine.Machine = test_machine(c, limits, width)
     let done: Vec<Done> = []
     while true {
         let k = next.fetch_add(1, std.sync.Ordering.Relaxed)
@@ -312,25 +313,24 @@ fn run_jobs(c: Compiled, jobs: Vec<u64>, limits: RunLimits) -> Map<u64, Done> ne
     let out: Map<u64, Done> = Map.new()
     if jobs.is_empty() { return out }
     let width: u64 = std.num.min(std.tasks.Tasks.width(), jobs.len())
-    let share: u64 = VALUES_LIMIT / width
     let next: std.sync.Atomic<u64> = std.sync.Atomic.new(0)
     let workers: Vec<u64> = []
     for w in 0..width {
         workers.push(w)
     }
-    let results = std.tasks.par_map(workers) { _ => work(c, jobs, next, limits, share) }
+    let results = std.tasks.par_map(workers) { _ => work(c, jobs, next, limits, width) }
     for r in results {
         if !r.failed.is_empty() { fail Failed { why: r.failed.clone() } }
         for d in r.done {
             out.insert(d.at, d.clone())
         }
     }
-    // A test that needed more than its share of the memory is run again with all of it.
+    // A test that needed more than its share of the memory is run again, alone, with all of it.
     if width > 1 {
         for i in jobs {
-            let again: bool = if out.get_view(i) is .Some(d) { d.out_of_values } else { false }
+            let again: bool = if out.get_view(i) is .Some(d) { d.crowded } else { false }
             if again {
-                let m: machine.Machine = test_machine(c, limits, VALUES_LIMIT)
+                let m: machine.Machine = test_machine(c, limits, 1)
                 out.insert(i, run_test(c, mut m, i, limits)?)
             }
         }

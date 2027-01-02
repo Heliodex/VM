@@ -168,3 +168,33 @@ test "a run on given input" {
         }
     }
 }
+
+// Of the tests that run at once each has its share of the stack, and one that needs more is run again with all of it.
+test "a deep test beside others passes" {
+    provide { std.sys.Host } {
+        provide { std.tasks.PoolTasks } {
+            try {
+                let folder = std.r#test.TempDir.with_prefix("p11")?
+                let dir: str = folder.path().clone()
+                defer { folder.close() catch { _ => assert false } }
+                // Some 2.5 MB of stack each, under a limit of 3 MB: more than a share of it wherever two run at once.
+                let source: str = "down : Int -> Int\ndown n =\n\tif n == 0 then\n\t\t0\n\telse\n\t\tdown (n - 1) + 1\ntest down 30000 == 30000\ntest down 30001 == 30001\n"
+                std.sys.write_text("$dir/a.l3", source)?
+                let s = Stages.from_seed(built_in_seed()?, machine.Limits {})?
+                let c = compile(mut s, .None, Files { root: dir.clone() }, "a.l3")?
+                for r in c.run_tests(.None, RunLimits { time_ns: 60_000_000_000, stack: 3_145_728 })? {
+                    assert r.total == 2
+                    assert r.failures.is_empty()
+                }
+            } catch {
+                Failed { why } => {
+                    dbg(why)
+                    assert false
+                },
+                e => {
+                    assert false
+                }
+            }
+        }
+    }
+}
