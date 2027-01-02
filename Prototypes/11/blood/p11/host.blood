@@ -1,0 +1,180 @@
+// The host of a program (../../fast/host.go): main gives a Step of std/io.l3, which is acted out here, one Step at a time. Only the Step at hand is held, so that a program may go on for any number of them.
+namespace p11
+
+// The constructors of io.l3's Step, by tag.
+const STEP_DONE: u64 = 0
+const STEP_FAIL: u64 = 1
+const STEP_WRITE: u64 = 2
+const STEP_READ: u64 = 3
+const STEP_READ_ALL: u64 = 4
+
+/// How a program that was acted out ended: at Done, or at Fail with this text.
+pub struct Acted {
+    pub failed: bool
+    pub why: str
+}
+
+// Output that is written out before more of the input is waited for, and at the end.
+struct Writing {
+    out: std.bytes.Bytes
+    // Whether all of it is kept, for a caller that wants it.
+    keep: bool
+}
+
+fn Writing.flush(mut w: Writing) needs { std.sys.Stdio } fails { Failed } {
+    if w.keep || w.out.is_empty() { return }
+    try { std.sys.Stdio.write_out(w.out.view_of())? } catch {
+        e => {
+            fail Failed { why: "writing the output" }
+        }
+    }
+    w.out.clear()
+}
+
+// What a program reads: what has been read and not yet given is from `at`.
+struct Reading {
+    data: std.bytes.Bytes
+    at: u64
+    ended: bool
+    lines: u64
+}
+
+// Reads more, and gives whether there was any.
+fn Reading.more(mut r: Reading, mut w: Writing) -> bool needs { std.sys.Stdio } fails { Failed } {
+    if r.ended { return false }
+    w.flush()?
+    let n = try { std.sys.Stdio.read_in(mut r.data)? } catch {
+        e => {
+            fail Failed { why: "reading the input" }
+        }
+    }
+    if n == 0 { r.ended = true }
+    n > 0
+}
+
+fn valid_text(b: [u8], why: str) fails { Failed } {
+    try { std.bytes.validate_utf8(b)? } catch {
+        std.Malformed {} => {
+            failed(why)?
+        }
+    }
+}
+
+// The next line, without its newline, and None at the end.
+fn Reading.line(mut r: Reading, mut w: Writing) -> Option<Vec<u8>> needs { std.sys.Stdio } fails { Failed } {
+    // What has been looked through for a newline.
+    let seen: u64 = r.at
+    while true {
+        let data = r.data.view_of()
+        let end: u64 = seen
+        while end < data.len() && data[end] != '\n' {
+            end += 1
+        }
+        let found: bool = end < data.len()
+        seen = end
+        if !found {
+            if r.more(mut w)? { continue }
+            if r.at >= r.data.len() { return .None }
+        }
+        let line: Vec<u8> = r.data.view_of()[r.at..seen].to_vec()
+        r.at = if found { seen + 1 } else { seen }
+        r.lines += 1
+        valid_text(line, "line ${r.lines} is not valid UTF-8")?
+        return .Some(move line)
+    }
+    .None
+}
+
+// All that has not been read.
+fn Reading.rest(mut r: Reading, mut w: Writing) -> Vec<u8> needs { std.sys.Stdio } fails { Failed } {
+    while r.more(mut w)? {}
+    let all: Vec<u8> = r.data.view_of()[r.at..].to_vec()
+    r.at = r.data.len()
+    valid_text(all, "the text is not valid UTF-8")?
+    all
+}
+
+fn held(mut m: machine.Machine, r: Result<machine.Held, machine.Stop>) -> machine.Held fails { Failed } {
+    match r {
+        .Ok(h) => h,
+        .Err(stop) => {
+            let kind: str = match stop.status {
+                .Error => "error",
+                .Timeout => "timeout",
+                .HostLimit => "host_limit",
+            }
+            fail Failed { why: "$kind: ${stop.why}" }
+        },
+    }
+}
+
+/// Runs main of a compiled program on the argument, and acts out the Step it gives, on the standard input and output.
+pub fn act(c: Compiled, arg: [u8], limits: machine.Limits) -> Acted needs { std.sys.Stdio, std.sys.Clock } fails { Failed } {
+    let r: Reading = Reading { data: std.bytes.Bytes.new(), at: 0, ended: false, lines: 0 }
+    let w: Writing = Writing { out: std.bytes.Bytes.new(), keep: false }
+    drive(c, arg, limits, mut r, mut w)?
+}
+
+/// As act, with an empty argument, this input, and the output given back. A program that ends in Fail is a failure.
+pub fn run_on(c: Compiled, input: [u8], limits: machine.Limits) -> Vec<u8> needs { std.sys.Stdio, std.sys.Clock } fails { Failed } {
+    let data: std.bytes.Bytes = std.bytes.Bytes.with_capacity(input.len())
+    data.push_bytes(input)
+    let r: Reading = Reading { data: move data, at: 0, ended: true, lines: 0 }
+    let w: Writing = Writing { out: std.bytes.Bytes.new(), keep: true }
+    let a = drive(c, std.bytes.of_str(""), limits, mut r, mut w)?
+    if a.failed { failed("the program failed: ${a.why}")? }
+    std.mem.take(mut w.out).view_of().to_vec()
+}
+
+fn drive(c: Compiled, arg: [u8], limits: machine.Limits, mut r: Reading, mut w: Writing) -> Acted needs { std.sys.Stdio, std.sys.Clock } fails { Failed } {
+    if !c.has_main { failed("the file has no pub main")? }
+    valid_text(arg, "the argument: the text is not valid UTF-8")?
+    let m: machine.Machine = machine.Machine.new(c.program.clone(), limits)
+    let which = m.int(-1)
+    let text = held(mut m, try m.bytes(arg))?
+    let input = held(mut m, try m.block([which, text]))?
+    let first = held(mut m, try m.start(input))?
+    let step = m.reset_to(0, first)
+    while true {
+        let v = m.value(step)
+        let tag = tag_of(m.heap(), v)?
+        match tag {
+            0 => break,
+            1 => {
+                let why = string_of(m.heap(), value_of(m.heap(), m.value(step), 1, 0)?)?
+                w.flush()?
+                return Acted { failed: true, why: move why }
+            },
+            2 => {
+                let s = value_of(m.heap(), v, 2, 0)?
+                let .Bytes(b) = s else {
+                    bad_shape("a value is no Str")?
+                    break
+                }
+                w.out.push_bytes(m.heap().bytes_view(b))
+                if w.out.len() >= 65536 { w.flush()? }
+                step = m.reset_to(0, m.item(step, 2))
+            },
+            3 | 4 => {
+                let _ = value_of(m.heap(), v, 1, 0)?
+                let next = m.item(step, 1)
+                let given: machine.Held = if tag == 4 {
+                    let all = r.rest(mut w)?
+                    held(mut m, try m.bytes(all))?
+                } else if r.line(mut w)? is .Some(line) {
+                    let some = m.int(0)
+                    let text = held(mut m, try m.bytes(line))?
+                    held(mut m, try m.block([some, text]))?
+                } else {
+                    let none = m.int(1)
+                    held(mut m, try m.block([none]))?
+                }
+                let out = held(mut m, try m.apply(next, [given]))?
+                step = m.reset_to(0, out)
+            },
+            _ => bad_shape("a Step has tag $tag")?,
+        }
+    }
+    w.flush()?
+    Acted { failed: false, why: "" }
+}

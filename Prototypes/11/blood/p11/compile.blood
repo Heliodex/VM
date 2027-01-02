@@ -1,0 +1,188 @@
+// The compiler (../../fast/compile.go, boot.go): the stages written in L3, run from a seed.
+namespace p11
+
+const LEX: u64 = 0
+const PARSE: u64 = 1
+const CHECK: u64 = 2
+const LOWER: u64 = 3
+const LIFT: u64 = 4
+const FORMAT: u64 = 5
+
+// The stages of a seed, in the order they are in it.
+fn stage_name(i: u64) -> str {
+    ["lex", "parse", "check", "lower", "lift", "format"][i].clone()
+}
+
+const STAGES: u64 = 6
+const LINE_FILES: u64 = 1_000_000
+const POSITION_LINES: u64 = 100_000
+
+/// The stage programs, in one machine, whose program number is the stage's.
+pub struct Stages {
+    priv m: machine.Machine
+}
+
+// The stages' programs in a seed: each a length and the program in the binary format.
+fn seed_programs(seed: [u8]) -> Vec<machine.Program> fails { Failed } {
+    let out: Vec<machine.Program> = []
+    let at: u64 = 0
+    for i in 0..STAGES {
+        let n: u64 = 0
+        loop (shift: u64 = 0) {
+            if at >= seed.len() || shift > 56 { failed("L3 stages: the file ends early")? }
+            let b = seed[at]
+            at += 1
+            n |= (b & 127).to_u64() << shift
+            if b < 128 { break }
+            continue(shift + 7)
+        }
+        if n > seed.len() - at { failed("L3 stages: the file ends early")? }
+        let p = try { machine.decode(seed[at..(at + n)])? } catch {
+            machine.Refused { why } => {
+                fail Failed { why: "${stage_name(i)}: $why" }
+            }
+        }
+        out.push(move p)
+        at += n
+    }
+    out
+}
+
+/// The stages that a seed holds.
+pub fn Stages.from_seed(seed: [u8], limits: machine.Limits) -> Stages fails { Failed } {
+    // Taken off from the end, and then again, so that a stage's number in the machine is its own.
+    let from_end = seed_programs(seed)?
+    let rest: Vec<machine.Program> = []
+    while true {
+        let p = from_end.pop() ?? break
+        rest.push(move p)
+    }
+    let first = rest.pop() ?? {
+        fail Failed { why: "no stages" }
+    }
+    let m: machine.Machine = machine.Machine.new(move first, limits)
+    while true {
+        let p = rest.pop() ?? break
+        let _ = m.add(move p)
+    }
+    Stages { m: move m }
+}
+
+fn held_bytes(mut s: Stages, data: Vec<u8>) -> machine.Held fails { Failed } {
+    try { s.m.bytes(data)? } catch {
+        machine.Stop { status, why, at } => {
+            fail Failed { why: why.clone() }
+        }
+    }
+}
+
+fn held_block(mut s: Stages, items: [machine.Held]) -> machine.Held fails { Failed } {
+    try { s.m.block(items)? } catch {
+        machine.Stop { status, why, at } => {
+            fail Failed { why: why.clone() }
+        }
+    }
+}
+
+// The line that the checker gives the pub function of this name among a file's declarations. file is the file's number among those checked together.
+fn definition_line(h: heap.Heap, decls: heap.Value, file: u64, name: str) -> u64 fails { Failed } {
+    for d in list_of(h, decls)? {
+        // ast.l3's Decl: a definition is tag 3, of one record of 7 fields, of which pub is 0, the name 1, the parameters 4 and the position 6.
+        if tag_of(h, d)? != 3 { continue }
+        let def = value_of(h, d, 1, 0)?
+        if string_of(h, field(h, def, 7, 1)?)? != name { continue }
+        if field(h, def, 7, 0)? is .Int(n) && n == 0 { failed("$name is not pub")? }
+        if list_of(h, field(h, def, 7, 4)?)?.len() != 1 { failed("$name is not written with one parameter")? }
+        return file * LINE_FILES + number_of(field(h, def, 7, 6)?)? / POSITION_LINES
+    }
+    failed("there is no definition of $name")?
+    0
+}
+
+/// Compiles the file at path, and those it uses, into a program that is its pub function of this name, which takes one argument. It is run as a stage is.
+pub fn entry_program(mut s: Stages, files: Files, path: str, name: str) -> machine.Program needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let mark = s.m.mark()
+    let l: Loading = Loading.new()
+    let units = load_all(mut s, mut l, files, path)?
+    // The file compiled is the last of them.
+    let last: u64 = l.units.len() - 1
+    let line = definition_line(s.m.heap(), s.m.value(l.units[last].decls), last, name)?
+    let checked = stage_result(mut s, CHECK, units)?
+    let code = run_stage(mut s, LOWER, checked)?
+    // The definitions are numbered in the checker's order, each with the line it is on.
+    let found: Option<u64> = .None
+    let number: u64 = 0
+    for d in list_of(s.m.heap(), field(s.m.heap(), s.m.value(checked), 4, 0)?)? {
+        if field(s.m.heap(), d, 2, 1)? is .Int(n) && n.to_u64() == line {
+            if found.is_some() { failed("$path: more than one definition is on the line of $name")? }
+            found = .Some(number)
+        }
+        number += 1
+    }
+    let .Some(which) = found else {
+        fail Failed { why: "$path: the checker gave no definition of $name" }
+    }
+    // The lowered code is one mutual group of its members and its body, and the body is the variable for the member that the program is. The last member is variable 0.
+    let group = tag_of(s.m.heap(), s.m.value(code))?
+    let members = value_of(s.m.heap(), s.m.value(code), 2, 0)?
+    let body = tag_of(s.m.heap(), value_of(s.m.heap(), s.m.value(code), 2, 1)?)?
+    let count: u64 = list_of(s.m.heap(), members)?.len()
+    let held_members = s.m.item(code, 1)
+    let body_tag = s.m.int(body.to_i64())
+    let variable = s.m.int((count - 1 - which).to_i64())
+    let new_body = held_block(mut s, [body_tag, variable])?
+    let group_tag = s.m.int(group.to_i64())
+    let named = held_block(mut s, [group_tag, held_members, new_body])?
+    let lifted = run_stage(mut s, LIFT, named)?
+    let p = link(s.m.heap(), s.m.value(lifted))?
+    s.m.release(mark)
+    p
+}
+
+fn push_uvarint(mut out: std.bytes.Bytes, n: u64) {
+    let x: u64 = n
+    while x >= 128 {
+        out.push_byte((x & 127).to_u8() | 128)
+        x >>= 7
+    }
+    out.push_byte(x.to_u8())
+}
+
+/// Compiles the compiler written in L3, in the folder of `files`, with these stages, and gives it as a seed.
+pub fn self_seed(mut s: Stages, files: Files) -> Vec<u8> needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..STAGES {
+        let name: str = stage_name(i)
+        let p = try { entry_program(mut s, files, "$name.l3", name)? } catch {
+            Failed { why } => {
+                fail Failed { why: "$name: $why" }
+            }
+        }
+        let bytes = machine.encode(p)
+        push_uvarint(mut out, bytes.len())
+        out.push_bytes(bytes)
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+/// A program compiled, and whether it has a main.
+pub struct Compiled {
+    pub program: machine.Program
+    pub has_main: bool
+}
+
+/// Compiles the program whose file is at path (ending .l3). Its entry takes the pair (which . argument): which is -1 to run main, on the argument, or the number of a test.
+pub fn compile(mut s: Stages, files: Files, path: str) -> Compiled needs { std.sys.Fs, std.sys.Clock } fails { Failed } {
+    let mark = s.m.mark()
+    let l: Loading = Loading.new()
+    let units = load_all(mut s, mut l, files, path)?
+    let checked = stage_result(mut s, CHECK, units)?
+    // core.l3's Checked is a record: definitions, main, tests, properties.
+    let main = field(s.m.heap(), s.m.value(checked), 4, 1)?
+    let has_main: bool = main is .Int(n) && n >= 0
+    let code = run_stage(mut s, LOWER, checked)?
+    let lifted = run_stage(mut s, LIFT, code)?
+    let program = link(s.m.heap(), s.m.value(lifted))?
+    s.m.release(mark)
+    Compiled { program: move program, has_main: has_main }
+}

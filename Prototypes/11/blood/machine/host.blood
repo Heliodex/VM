@@ -10,9 +10,10 @@ pub struct Held {
     priv serial: u32
 }
 
-/// A program and a run of it.
+/// Programs and a run of one of them at a time, over one heap.
 pub struct Machine {
-    priv program: Program
+    priv programs: Vec<Program>
+    priv current: u64
     priv vm: Vm
     // The serial number of each held value, so that a Held that was released is not read as what took its place.
     priv serials: Vec<u32>
@@ -23,7 +24,40 @@ pub struct Machine {
 
 pub fn Machine.new(move program: Program, limits: Limits) -> Machine {
     let vm = Vm.new(program, limits)
-    Machine { program: move program, vm: move vm, serials: [], next: 0, over: false }
+    Machine { programs: [move program], current: 0, vm: move vm, serials: [], next: 0, over: false }
+}
+
+/// Another program the machine can run, as `select` names it. The first, of `new`, is 0.
+pub fn Machine.add(mut m: Machine, move program: Program) -> u64 {
+    m.programs.push(move program)
+    m.programs.len() - 1
+}
+
+/// Makes program `which` the one that runs. Held values stay, but a function among them is of the program that made it and must not be applied to another. Top-level values are computed again.
+pub fn Machine.select(mut m: Machine, which: u64) fails { Stop } {
+    assert !m.over
+    m.current = which
+    load(mut m.vm, m.programs[which])
+    safepoint(mut m.vm, 0)?
+}
+
+/// The value a Held stands for, until the next thing that changes the machine: read it with `heap`. Keeping it past that is caught when it is read (see heap).
+pub fn Machine.value(m: Machine, h: Held) -> heap.Value {
+    let i: u64 = h.slot.to_u64()
+    assert m.serials[i] == h.serial
+    m.vm.held[i]
+}
+
+/// The heap, to read values in.
+pub fn Machine.heap(m: Machine) -> view heap.Heap from { m } {
+    m.vm.heap
+}
+
+/// Lets go of every value held since the mark but h, which is held again.
+pub fn Machine.reset_to(mut m: Machine, mark: u64, h: Held) -> Held {
+    let v = m.value(h)
+    m.release(mark)
+    m.hold(v)
 }
 
 pub fn Machine.collections(m: Machine) -> u64 {
@@ -43,12 +77,6 @@ fn Machine.made(mut m: Machine, v: heap.Value) -> Held fails { Stop } {
     let h = m.hold(v)
     safepoint(mut m.vm, 0)?
     h
-}
-
-fn Machine.value(m: Machine, h: Held) -> heap.Value {
-    let i: u64 = h.slot.to_u64()
-    assert m.serials[i] == h.serial
-    m.vm.held[i]
 }
 
 /// How many values are held, for `release`.
@@ -111,7 +139,7 @@ pub fn Machine.apply(mut m: Machine, f: Held, args: [Held]) -> Held needs { std.
         slots.push(a.slot.to_u64())
     }
     try {
-        let v = apply(mut m.vm, m.program.module, f.slot.to_u64(), slots)?
+        let v = apply(mut m.vm, m.programs[m.current].module, f.slot.to_u64(), slots)?
         m.made(v)?
     } catch {
         Stop { status, why, at } => {
@@ -123,7 +151,7 @@ pub fn Machine.apply(mut m: Machine, f: Held, args: [Held]) -> Held needs { std.
 
 /// Applies the program's entry to the input.
 pub fn Machine.start(mut m: Machine, input: Held) -> Held needs { std.sys.Clock } fails { Stop } {
-    let entry = m.hold(.Func(m.program.entry.to_u32()))
+    let entry = m.hold(.Func(m.programs[m.current].entry.to_u32()))
     m.apply(entry, [input])?
 }
 

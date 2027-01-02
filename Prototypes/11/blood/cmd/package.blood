@@ -1,0 +1,6 @@
+Package {
+    name: "cmd"
+    version: "0.1.0"
+    entry: "cmd.main"
+    deps: [Dep { name: "machine" }, Dep { name: "p11" }]
+}

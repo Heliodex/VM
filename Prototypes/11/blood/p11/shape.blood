@@ -1,0 +1,88 @@
+// The values the compiler's stages give, read here. The compiler lays them out so: a tuple or record is the block of its fields, but of one the value itself, and a constructor the block of its tag and then its values (../../fast/shape.go). A list is `[]` or `[head, tail]`.
+namespace p11
+
+/// Why something could not be done: a file, a stage's own message, or a value of the compiler's that is not what it should be.
+pub struct Failed {
+    pub why: str
+}
+
+fn failed(why: str) -> () fails { Failed } {
+    fail Failed { why: why.clone() }
+}
+
+fn bad_shape(why: str) -> () fails { Failed } {
+    failed("the compiler gave what cannot be read: $why")?
+}
+
+// The number of items of a block, which `[]` is of none.
+fn size_of(h: heap.Heap, v: heap.Value) -> Option<u64> {
+    match v {
+        .Nil => .Some(0),
+        .Block(r) => .Some(h.block_len(r)),
+        _ => .None,
+    }
+}
+
+// Item i of a block that has it.
+fn part(h: heap.Heap, v: heap.Value, i: u64) -> heap.Value {
+    let .Block(r) = v else {
+        assert false
+        return v
+    }
+    h.item(r, i)
+}
+
+// Field i of a record of n fields.
+fn field(h: heap.Heap, v: heap.Value, n: u64, i: u64) -> heap.Value fails { Failed } {
+    if n == 1 { return v }
+    if size_of(h, v) != .Some(n) { bad_shape("a record of $n fields is not one")? }
+    part(h, v, i)
+}
+
+// Value i of a constructor that has n of them.
+fn value_of(h: heap.Heap, v: heap.Value, n: u64, i: u64) -> heap.Value fails { Failed } {
+    if size_of(h, v) != .Some(n + 1) { bad_shape("a constructor of $n values is not one")? }
+    part(h, v, i + 1)
+}
+
+fn tag_of(h: heap.Heap, v: heap.Value) -> u64 fails { Failed } {
+    if v is .Block(r) {
+        if h.item(r, 0) is .Int(t) && t >= 0 { return t.to_u64() }
+    }
+    bad_shape("a value is no constructor")?
+    0
+}
+
+// A whole number from 0 up.
+fn number_of(v: heap.Value) -> u64 fails { Failed } {
+    if v is .Int(n) && n >= 0 { return n.to_u64() }
+    bad_shape("a value is no number from 0 up")?
+    0
+}
+
+fn text_of(h: heap.Heap, v: heap.Value) -> Vec<u8> fails { Failed } {
+    if v is .Bytes(b) { return h.bytes_view(b).to_vec() }
+    bad_shape("a value is no Str")?
+    []
+}
+
+fn string_of(h: heap.Heap, v: heap.Value) -> str fails { Failed } {
+    try { std.text.from_utf8(text_of(h, v)?)? } catch {
+        std.Malformed {} => {
+            fail Failed { why: "the compiler gave a Str that is not UTF-8" }
+        },
+        f => fail f
+    }
+}
+
+fn list_of(h: heap.Heap, v: heap.Value) -> Vec<heap.Value> fails { Failed } {
+    let out: Vec<heap.Value> = []
+    let rest: heap.Value = v
+    while true {
+        if rest is .Nil { break }
+        if size_of(h, rest) != .Some(2) { bad_shape("a value is no list")? }
+        out.push(part(h, rest, 0))
+        rest = part(h, rest, 1)
+    }
+    out
+}

@@ -1,0 +1,192 @@
+// The linker (../../fast/link.go): the lift stage gives a program as (export . (count . definitions)) (../../l3/compiler/lift.l3), and link makes the program the machine runs of it, whose entry applies the definition numbered export to the input.
+namespace p11
+
+// The constructors of lift.l3's type Form, by tag.
+const FM_LIT: u64 = 0
+const FM_ARG: u64 = 1
+const FM_GLOBAL: u64 = 2
+const FM_CALL: u64 = 3
+const FM_IF: u64 = 4
+const FM_LET: u64 = 5
+const FM_PRIM: u64 = 6
+const FM_MAKE: u64 = 7
+const FM_FIELD: u64 = 8
+const FM_SWITCH: u64 = 9
+const FM_FALL: u64 = 10
+const FM_BYTES: u64 = 11
+const FM_LOOKUP: u64 = 12
+
+// A form whose parts are to be built first, and how to make it of them.
+@derive(Copy)
+enum Shape {
+    Call
+    If
+    Let
+    Prim(u64)
+    Make
+    Field(u64)
+    // Where its labels are, in Linker.labels.
+    Switch(u64)
+    Lookup
+}
+
+@derive(Copy)
+enum Work {
+    Read(heap.Value)
+    // The last n results are the parts.
+    Build(Shape, u64)
+}
+
+struct Linker {
+    todo: Vec<Work>
+    done: Vec<machine.NodeId>
+    labels: Vec<Vec<u64>>
+    defs: u64
+}
+
+fn Linker.def(l: Linker, i: u64) -> u64 fails { Failed } {
+    if i >= l.defs { bad_shape("definition $i does not exist")? }
+    i
+}
+
+// Puts on what is to be done the parts, first on top, and then the form of them.
+fn Linker.later(mut l: Linker, shape: Shape, parts: [heap.Value]) {
+    let n: u64 = parts.len()
+    l.todo.push(.Build(shape, n))
+    for back in 0..n {
+        l.todo.push(.Read(parts[n - 1 - back]))
+    }
+}
+
+fn Linker.switch_of(mut l: Linker, h: heap.Heap, subject: heap.Value, cases: heap.Value, other: heap.Value) fails { Failed } {
+    let rows: Vec<(u64, heap.Value)> = []
+    for c in list_of(h, cases)? {
+        rows.push((number_of(field(h, c, 2, 0)?)?, field(h, c, 2, 1)?))
+    }
+    rows.sort_by { a, b => if a.0 < b.0 { Ordering.Less } else if a.0 > b.0 { Ordering.Greater } else { Ordering.Equal } }
+    let labels: Vec<u64> = []
+    let parts: Vec<heap.Value> = [subject]
+    for r in rows {
+        labels.push(r.0)
+        parts.push(r.1)
+    }
+    parts.push(other)
+    l.labels.push(move labels)
+    l.later(.Switch(l.labels.len() - 1), parts)
+}
+
+// Reads one form: a leaf is built at once, and of any other the parts are left to be read.
+fn Linker.read(mut l: Linker, mut b: machine.Builder, h: heap.Heap, v: heap.Value) fails { Failed } {
+    let tag = tag_of(h, v)?
+    match tag {
+        0 => {
+            let lit = value_of(h, v, 1, 0)?
+            match lit {
+                .Int(n) => l.done.push(b.int(n)),
+                .Big(r) => l.done.push(b.integer(h.big(r).to_owned())),
+                .Bytes(s) => l.done.push(b.bytes(h.bytes_view(s))),
+                _ => bad_shape("a literal is no constant")?,
+            }
+        },
+        1 => l.done.push(b.local(number_of(value_of(h, v, 1, 0)?)?)),
+        2 => l.done.push(b.global(l.def(number_of(value_of(h, v, 1, 0)?)?)?)),
+        3 => {
+            let parts: Vec<heap.Value> = [value_of(h, v, 2, 0)?]
+            for a in list_of(h, value_of(h, v, 2, 1)?)? {
+                parts.push(a)
+            }
+            l.later(.Call, parts)
+        },
+        4 => l.later(.If, [value_of(h, v, 3, 0)?, value_of(h, v, 3, 1)?, value_of(h, v, 3, 2)?]),
+        5 => l.later(.Let, [value_of(h, v, 2, 0)?, value_of(h, v, 2, 1)?]),
+        6 => {
+            let n = number_of(value_of(h, v, 2, 0)?)?
+            l.later(.Prim(n), list_of(h, value_of(h, v, 2, 1)?)?)
+        },
+        7 => l.later(.Make, list_of(h, value_of(h, v, 1, 0)?)?),
+        8 => {
+            let item = number_of(value_of(h, v, 2, 0)?)?
+            l.later(.Field(item), [value_of(h, v, 2, 1)?])
+        },
+        9 => l.switch_of(h, value_of(h, v, 3, 0)?, value_of(h, v, 3, 1)?, value_of(h, v, 3, 2)?)?,
+        10 => l.done.push(b.fall()),
+        11 => l.done.push(b.bytes(text_of(h, value_of(h, v, 1, 0)?)?)),
+        12 => l.later(.Lookup, [value_of(h, v, 4, 0)?, value_of(h, v, 4, 1)?, value_of(h, v, 4, 2)?, value_of(h, v, 4, 3)?]),
+        _ => bad_shape("a form has tag $tag")?,
+    }
+}
+
+fn Linker.build(mut l: Linker, mut b: machine.Builder, shape: Shape, n: u64) fails { Failed } {
+    let from: u64 = l.done.len() - n
+    let parts: [machine.NodeId] = l.done.view_of()[from..]
+    let node: machine.NodeId = match shape {
+        .Call => {
+            if n < 1 { bad_shape("a call of nothing")? }
+            b.call(parts[0], parts[1..])
+        },
+        .If => b.cond(parts[0], parts[1], parts[2]),
+        .Let => b.bind(parts[0], parts[1]),
+        .Prim(p) => try { b.primitive(p, parts)? } catch {
+            machine.Refused { why } => {
+                fail Failed { why: why.clone() }
+            }
+        },
+        .Make => b.block(parts),
+        .Field(item) => b.field(item, parts[0]),
+        .Switch(at) => b.select(parts[0], l.labels[at], parts[1..(n - 1)], parts[n - 1]),
+        .Lookup => b.lookup(parts[0], parts[1], parts[2], parts[3]),
+    }
+    l.done.truncate(from)
+    l.done.push(node)
+}
+
+// A form of any depth: what is left to read is kept in a row.
+fn Linker.form(mut l: Linker, mut b: machine.Builder, h: heap.Heap, root: heap.Value) -> machine.NodeId fails { Failed } {
+    l.todo.push(.Read(root))
+    while true {
+        let w = l.todo.pop() ?? break
+        match w {
+            .Read(v) => l.read(mut b, h, v)?,
+            .Build(shape, n) => l.build(mut b, shape, n)?,
+        }
+    }
+    l.done.pop() ?? l.done[0]
+}
+
+/// The program of the lift stage's output.
+pub fn link(h: heap.Heap, v: heap.Value) -> machine.Program fails { Failed } {
+    let export = number_of(field(h, v, 3, 0)?)?
+    let count = number_of(field(h, v, 3, 1)?)?
+    let defs = list_of(h, field(h, v, 3, 2)?)?
+    if count != defs.len() { bad_shape("$count definitions are ${defs.len()}")? }
+    let b: machine.Builder = machine.Builder.new()
+    let l: Linker = Linker { todo: [], done: [], labels: [], defs: count }
+    let seen: Vec<bool> = Vec.filled<bool>(count, false)
+    let arities: Vec<u64> = Vec.filled<u64>(count, 0)
+    let bodies: Vec<heap.Value> = Vec.filled<heap.Value>(count, .Nil)
+    for d in defs {
+        // (number, arity, line, body)
+        let i = number_of(field(h, d, 4, 0)?)?
+        if i >= count || seen[i] { bad_shape("definition $i is past the table, or twice in it")? }
+        seen[i] = true
+        arities[i] = number_of(field(h, d, 4, 1)?)?
+        bodies[i] = field(h, d, 4, 3)?
+    }
+    for i in 0..count {
+        let _ = b.def(arities[i])
+    }
+    for i in 0..count {
+        let node = l.form(mut b, h, bodies[i])?
+        b.body(i, node)
+    }
+    let entry = b.def(1)
+    let f = b.global(l.def(export)?)
+    let x = b.local(0)
+    let body = b.call(f, [x])
+    b.body(entry, body)
+    try { b.finish(entry)? } catch {
+        machine.Refused { why } => {
+            fail Failed { why: why.clone() }
+        }
+    }
+}

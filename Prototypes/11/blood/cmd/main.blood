@@ -1,0 +1,142 @@
+// The tooling of ../p11 as a command, for running and timing it.
+//
+//	p11b [-repo DIR] seed [OUT]          compiles the compiler with the seed, and says whether the result is the seed
+//	p11b [-repo DIR] build FILE.l3 OUT   compiles a program and writes it
+//	p11b exec PROG [ARG]                 acts out the main of a written program
+//	p11b [-repo DIR] time N              compiles the compiler once unmeasured and N times measured; writes the median and least ns
+//	p11b time-exec PROG N                the same for a written program, acted out on the standard input
+//
+// DIR is Prototypes/11, where the seed, the library and the compiler are; the default is ".".
+namespace cmd
+
+struct Repo {
+    seed: Vec<u8>
+    files: p11.Files
+}
+
+fn repo(dir: str) -> Repo needs { std.sys.Fs } fails { std.sys.IoError } {
+    Repo {
+        seed: std.sys.Fs.read("$dir/fast/testdata/l3seed.p11")?,
+        files: p11.Files { root: "$dir/l3/compiler", std_root: "$dir/fast/std" },
+    }
+}
+
+fn usage() -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("usage: p11b [-repo DIR] seed [OUT] | build FILE.l3 OUT | exec PROG [ARG] | time N")
+    2
+}
+
+fn run_seed(r: Repo) -> Vec<u8> needs { std.sys.Fs, std.sys.Clock } fails { p11.Failed } {
+    let s = p11.Stages.from_seed(r.seed, machine.Limits {})?
+    p11.self_seed(mut s, r.files)?
+}
+
+fn written(path: str) -> p11.Compiled needs { std.sys.Fs } fails { std.sys.IoError, machine.Refused } {
+    p11.Compiled { program: machine.decode(std.sys.Fs.read(path)?)?, has_main: true }
+}
+
+fn report(mut times: Vec<u64>) needs { std.sys.Stdio } {
+    times.sort()
+    std.sys.Stdio.eprintln("PERF ${times[times.len() / 2]} ${times[0]}")
+}
+
+fn command(args: [str], dir: str) -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, machine.Refused, p11.Failed } {
+    if args.is_empty() { return usage() }
+    match args[0] {
+        "seed" => {
+            let r = repo(dir)?
+            let next = run_seed(r)?
+            if args.len() > 1 { std.sys.Fs.write(args[1], next)? }
+            let same: bool = next.view_of() == r.seed.view_of()
+            std.sys.Stdio.write_out("${next.len()} bytes, ${if same { "the seed" } else { "NOT the seed" }}\n")?
+            if same { 0 } else { 1 }
+        },
+        "build" => {
+            if args.len() != 3 { return usage() }
+            let r = repo(dir)?
+            let s = p11.Stages.from_seed(r.seed, machine.Limits {})?
+            let cut: u64 = last_slash(args[1])
+            let files: p11.Files = p11.Files { root: args[1][0..cut].clone(), std_root: r.files.std_root.clone() }
+            let c = p11.compile(mut s, files, args[1][cut..].clone())?
+            std.sys.Fs.write(args[2], machine.encode(c.program))?
+            0
+        },
+        "exec" => {
+            if args.len() < 2 { return usage() }
+            let c = written(args[1])?
+            let arg: str = if args.len() > 2 { args[2].clone() } else { "" }
+            let a = p11.act(c, std.bytes.of_str(arg), machine.Limits {})?
+            if a.failed {
+                std.sys.Stdio.eprintln(a.why)
+                return 1
+            }
+            0
+        },
+        "time" => {
+            if args.len() != 2 { return usage() }
+            let runs: u64 = std.num.parse_u64(args[1]) ?? 1
+            let r = repo(dir)?
+            let s = p11.Stages.from_seed(r.seed, machine.Limits {})?
+            let times: Vec<u64> = []
+            for i in 0..=runs {
+                let timer = std.time.Timer.start()
+                let next = p11.self_seed(mut s, r.files)?
+                if i > 0 { times.push(timer.elapsed_ns()) }
+                if next.view_of() != r.seed.view_of() {
+                    std.sys.Stdio.eprintln("NOT the seed")
+                    return 1
+                }
+            }
+            report(mut times)
+            0
+        },
+        "time-exec" => {
+            if args.len() != 3 { return usage() }
+            let c = written(args[1])?
+            let runs: u64 = std.num.parse_u64(args[2]) ?? 1
+            let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?
+            let times: Vec<u64> = []
+            for i in 0..=runs {
+                let timer = std.time.Timer.start()
+                p11.run_on(c, input, machine.Limits {})?
+                if i > 0 { times.push(timer.elapsed_ns()) }
+            }
+            report(mut times)
+            0
+        },
+        _ => usage(),
+    }
+}
+
+// Where the file's name starts in a path.
+fn last_slash(path: str) -> u64 {
+    let at: u64 = 0
+    for i in 0..path.len() {
+        if path.byte(i) == '/' { at = i + 1 }
+    }
+    at
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } {
+    let args = std.os.args()
+    let dir: str = "."
+    let from: u64 = 0
+    if args.len() >= 2 && args[0] == "-repo" {
+        dir = args[1].clone()
+        from = 2
+    }
+    try { command(args.view_of()[from..], dir)? } catch {
+        p11.Failed { why } => {
+            std.sys.Stdio.eprintln("p11b: $why")
+            1
+        },
+        machine.Refused { why } => {
+            std.sys.Stdio.eprintln("p11b: $why")
+            1
+        },
+        e => {
+            std.sys.Stdio.eprintln("p11b: the input or output failed")
+            1
+        }
+    }
+}

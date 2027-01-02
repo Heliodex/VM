@@ -1,3 +1,3 @@
 Workspace {
-    members: ["machine", "run"]
+    members: ["machine", "p11", "cmd", "run"]
 }

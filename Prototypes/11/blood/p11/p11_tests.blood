@@ -1,0 +1,23 @@
+namespace p11
+
+// The seed is a fixed point: run from it, the compiler compiles its own sources (../../l3/compiler) to it, byte for byte (../../fast/seed_test.go).
+test "the seed compiles the compiler to itself" {
+    provide { std.sys.Host } {
+        try {
+            // Tests run in the package's folder or above it.
+            let dir: str = if std.sys.Fs.exists("../../fast/testdata/l3seed.p11")? { "../.." } else { ".." }
+            let seed = std.sys.Fs.read("$dir/fast/testdata/l3seed.p11")?
+            let s = Stages.from_seed(seed, machine.Limits {})?
+            let next = self_seed(mut s, Files { root: "$dir/l3/compiler", std_root: "$dir/fast/std" })?
+            assert next.view_of() == seed.view_of()
+        } catch {
+            Failed { why } => {
+                dbg(why)
+                assert false
+            },
+            e => {
+                assert false
+            }
+        }
+    }
+}

@@ -122,6 +122,15 @@ fn primitive_node(mut b: Builder, n: u64, parts: [NodeId]) -> NodeId {
     }
 }
 
+/// The form of primitive number n (../../SPEC.md section 5) on its parts.
+pub fn Builder.primitive(mut b: Builder, n: u64, parts: [NodeId]) -> NodeId fails { Refused } {
+    let .Some(arity) = primitive_parts(n) else {
+        fail Refused { why: "primitive $n does not exist" }
+    }
+    if parts.len() != arity { refuse("primitive $n takes $arity parts")? }
+    primitive_node(mut b, n, parts)
+}
+
 fn close(mut b: Builder, o: Open, parts: [NodeId]) -> NodeId {
     match o.tag {
         3 => b.call(parts[0], parts[1..]),

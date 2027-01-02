@@ -85,22 +85,13 @@ pub struct Vm {
 }
 
 fn Vm.new(p: Program, limits: Limits) -> Vm {
-    let h: heap.Heap = heap.Heap.new(limits.values, limits.stress)
-    let consts: Vec<heap.Value> = []
-    for l in p.ast.lits {
-        consts.push(match l {
-            .Int(n) => .Int(n),
-            .Big(n) => h.int(n.clone()),
-            .Bytes(b) => .Bytes(h.bytes(b.clone())),
-        })
-    }
-    Vm {
-        heap: move h,
+    let vm: Vm = Vm {
+        heap: heap.Heap.new(limits.values, limits.stress),
         regs: Vec.filled<heap.Value>(4096, .Nil),
         frames: [],
         extra: [],
-        globals: Vec.filled<Global>(p.defs.len(), .Unset),
-        consts: move consts,
+        globals: [],
+        consts: [],
         held: [],
         todo: [],
         pending: [],
@@ -109,6 +100,22 @@ fn Vm.new(p: Program, limits: Limits) -> Vm {
         call_limit: limits.calls,
         calls: 0,
     }
+    load(mut vm, p)
+    vm
+}
+
+// Makes the constants and the row of top-level values of a program. Nothing collects here.
+fn load(mut vm: Vm, p: Program) {
+    vm.consts.clear()
+    for l in p.ast.lits {
+        let v: heap.Value = match l {
+            .Int(n) => .Int(n),
+            .Big(n) => vm.heap.int(n.clone()),
+            .Bytes(b) => .Bytes(vm.heap.bytes(b.clone())),
+        }
+        vm.consts.push(v)
+    }
+    vm.globals = Vec.filled<Global>(p.defs.len(), .Unset)
 }
 
 // ---- the collector's roots ----
