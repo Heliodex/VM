@@ -766,3 +766,73 @@ The machine has little more to give in its present shape: perhaps 10% on some pr
 - **Allocating and collecting the program's own values**: 25 to 40% of the self-compile, words and maps. Only the program, or `GOGC`, moves it.
 
 So for the self-compile the next gain is in the compiler, written in L3: it makes about 13 million blocks. Fewer of them (matched tuples and `Some` that are built to be taken apart, small functions put in place where the types are known, fewer lists rebuilt between passes) would do more than anything in `machine/`.
+
+## A round on simplicity
+
+Asked for: a simpler machine without giving the speed back, with the choices noted.
+
+**The result is modest.** `machine/` without tests went from 2,969 to 2,740 lines (2,161 to 1,977 without comments and blank lines), and runs as fast as before. Most of the saving is not in the fast paths: nearly all of those are needed.
+
+### What each special case is worth
+
+How much slower (%) the machine as it was (e55c2bc) got with one taken out, everything else in place. All variants ran in turn in one process, without the profile. One variant on one small benchmark still varies by 10 to 17% with where its functions land in memory, so figures of that size say little; the control row is the same machine twice.
+
+| Taken out | self | words | json | others of 10% or more | Now |
+| --- | --- | --- | --- | --- | --- |
+| (control) | 0 | -1 | -3 | integers +10 | |
+| `make` of constants made once | 2 | 20 | 24 | switch +52, partial +48, sort +38 | kept |
+| `eq` with `[]` | -3 | 17 | 24 | switch +45, sort +34, partial +24 | kept |
+| tail call of a named function | 3 | 12 | 18 | loop +58, switch +29, bytes +28 | kept |
+| arithmetic in place | 2 | 6 | 6 | fib +71, closures +47, loop +36 | kept |
+| conditions that make no value | 1 | 6 | 8 | fib +35, loop +32 | kept |
+| call of a named function | -5 | 10 | 6 | fib +29 | kept |
+| its shapes for 1 and 2 arguments | -7 | 7 | -6 | fib +18 | kept |
+| tail shapes for 1 to 3 arguments | -1 | 11 | 0 | loop +14 | kept |
+| tail arguments on Go's stack (4 to 8) | -3 | 7 | -5 | text +19 | kept |
+| unknown callee written straight into its frame | 2 | 1 | -6 | closures +15 | kept |
+| `make` of two | -2 | 0 | -6 | closures +15 | kept |
+| `let` of a head or tail | -8 | 3 | 4 | switch +20 | kept |
+| `let` of head and tail at once | -1 | 5 | -1 | switch +15 | **removed** |
+| switch table | -4 | -1 | -7 | switch +12 | kept: json 12% with the profile |
+| field of a slot | -4 | 3 | 5 | switch +14 | kept |
+| arithmetic, comparison of a slot and a constant | 3 | 7 | -1 | fib +21, switch +16 | kept |
+| comparison with a constant | -3 | 8 | -3 | fib +21 | kept |
+| slice to the end of bytes | -3 | 1 | -8 | none, but walking a `Str` is 35% slower | kept, and `walk.l3` measures it |
+| integers boxed once | 1 | -1 | -1 | fib +34, closures +16 | kept |
+| a loop's frame used again | 4 | 2 | -4 | loop +26, integers +21 | kept |
+| a call with too few arguments | -7 | 4 | 1 | fib +15 (noise) | kept |
+| keys of bytes or integers compared at once | -2 | 11 | -4 | maps +13 | kept |
+| integers compared at once inside a walk of keys | -5 | 2 | -5 | fib +25 (noise) | **removed** |
+| bytes compared at once by `eq` | -2 | 1 | -1 | switch +21 (noise) | **removed** |
+| one allocation for a small block | 2 | 9 | -4 | none, but 15% more allocations in `alloc` | kept |
+| one allocation for a function of 1 or 2 | 0 | 6 | -3 | noise | **removed** |
+| integer fast paths inside `lt` and `eq` themselves | | | | unreachable but for the forms' own | **removed** |
+
+**Small ones add up.** Twenty of those that each looked cheap, taken out together, cost 20 to 50% on most benchmarks (self 21%, words 13%, json 38%). So "under 5% alone" is not a reason to remove one here.
+
+### What was changed
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| A `call` has at least one argument; a program with none is refused. | A call of nothing did nothing but check for a function. The compiler never wrote one. | Allow it. | `shape` in `check.go`, `called` in `run.go`, SPEC 3, 4.1, 8.3 |
+| A switch is written `09 n label… subject body… default`. | A reader knows how many forms follow after one step, so it needs a list of forms to read and nothing else: 60 lines less. | Labels between the bodies, as before. | `encode.go`, `decode.go`, SPEC 8; the seed must be written again with the new writer |
+| `Run` takes `Limits{Late, Stack}`; the `StackLimit` global is gone. | No state shared by runs, and the tests of the limit run beside others. | The global. | `run.go`, `Compiled.Stack` |
+| `-stack-mb` sets the stack of the program's runs, no longer that of the compiler's stages. | Follows from the above; they have the usual 1 GB. | Pass it to the compiler too. | `stageRun` in `compile.go` |
+| The primitives are a table of arity and function, and one form applies any of them. | Each primitive is said once. | A switch, and a function for each arity. | `prim.go` |
+| `add` to `mod` have one overflow check (`small`) and one path past it (`calculate`). | There were two of each. | | `int.go` |
+| `compile.go` is split: forms, `call.go`, `operator.go`. | 783 lines in one file. | | |
+
+The seed was written again by reading it with the old reader and writing it with the new one.
+
+Before (e55c2bc) and after, both built with their own profile, medians of alternating rounds: every benchmark is within 6% either way or better (closures and integers about 13% faster), except `switch` at about +10%, which is the `let` of head and tail at once. The self-compile is +3%, words +1%, json +2%. Memory is as it was; `partial` makes 9% more allocations.
+
+### Tried and dropped
+
+**Operands instead of shapes.** Each part that a form uses was an `operand`: a slot, read in place, or a function. One inlined `get` then stood for all the shapes for slots, in calls, fields, `make`, `switch`, arithmetic and comparisons. It was clearly simpler, and 5 to 30% slower with the profile, with `deep` at 474 MB for 271: every form pays for the test, and its frame of Go grows. Constants as a third case of `get` do not fit Go's budget for putting a function in place (81 of 80), and generic functions over kinds of operands call through a table.
+
+**Fewer forms or primitives.** All 12 forms and 16 primitives are reached by the compiler and the library. `if` is a `switch` on 0 and `lookup` serves only `map.get` and `map.has`, but both would cost more in the compiler or in allocations than they save.
+
+### What is left
+
+- **Simplicity:** the machine cannot be made much shorter as closures over interface values and keep its speed. About 200 lines of it are repetitions by shape (`call.go`, `comparison`); `go generate` would shorten the source, not what there is to understand.
+- **Speed:** little. The earlier estimate stands: perhaps 10% on some programs by yet more shapes, and the next real gain for the self-compile is in the compiler, which makes 13 million blocks.
