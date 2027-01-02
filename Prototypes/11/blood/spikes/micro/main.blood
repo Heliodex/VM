@@ -1,0 +1,153 @@
+// One loop, i += 3 and n -= 1 until n is 0, on three makings of an interpreter.
+namespace micro
+
+@derive(Copy)
+pub enum Value {
+    Int(i64)
+    Nil
+    Block(u32)
+    Bytes(u32, u32, u32)
+}
+
+// The same in 8 bytes: an integer is odd. The field is private, so nothing else can make one.
+@derive(Copy)
+pub struct Word {
+    priv bits: u64
+}
+
+@overflow(wrap)
+fn Word.int(n: i64) -> Word { Word { bits: (n.to_u64() << 1) | 1 } }
+
+@derive(Copy)
+pub enum Op { AddK, SubK, JumpZero, Jump, Halt }
+
+@derive(Copy)
+pub struct Instr {
+    pub op: Op
+    pub a: u32
+    pub b: u32
+    pub c: u32
+}
+
+fn program() -> Vec<Instr> {
+    [
+        Instr { op: Op.JumpZero, a: 0, b: 0, c: 4 },
+        Instr { op: Op.AddK, a: 1, b: 1, c: 3 },
+        Instr { op: Op.SubK, a: 0, b: 0, c: 1 },
+        Instr { op: Op.Jump, a: 0, b: 0, c: 0 },
+        Instr { op: Op.Halt, a: 1, b: 0, c: 0 },
+    ]
+}
+
+@inline(never)
+fn wide(code: [Instr], mut r: Vec<Value>) -> i64 {
+    let pc: u64 = 0
+    while true {
+        let i = code[pc]
+        pc += 1
+        match i.op {
+            .AddK => {
+                if r[i.b.to_u64()] is .Int(x) {
+                    r[i.a.to_u64()] = .Int(x + i.c.to_i64())
+                }
+            },
+            .SubK => {
+                if r[i.b.to_u64()] is .Int(x) {
+                    r[i.a.to_u64()] = .Int(x - i.c.to_i64())
+                }
+            },
+            .JumpZero => if r[i.a.to_u64()] is .Int(x) && x == 0 { pc = i.c.to_u64() },
+            .Jump => pc = i.c.to_u64(),
+            .Halt => return if r[i.a.to_u64()] is .Int(x) { x } else { 0 },
+        }
+    }
+    0
+}
+
+@inline(never)
+fn narrow(code: [Instr], mut r: Vec<Word>) -> i64 {
+    let pc: u64 = 0
+    while true {
+        let i = code[pc]
+        pc += 1
+        match i.op {
+            .AddK => {
+                let w = r[i.b.to_u64()].bits
+                if w & 1 == 1 {
+                    // 2x+1 and 2k add with one add, whose overflow is that of the 63 bits.
+                    r[i.a.to_u64()] = Word { bits: (w.to_i64() + (i.c.to_i64() << 1)).to_u64() }
+                }
+            },
+            .SubK => {
+                let w = r[i.b.to_u64()].bits
+                if w & 1 == 1 {
+                    r[i.a.to_u64()] = Word { bits: (w.to_i64() - (i.c.to_i64() << 1)).to_u64() }
+                }
+            },
+            .JumpZero => if r[i.a.to_u64()].bits == 1 { pc = i.c.to_u64() },
+            .Jump => pc = i.c.to_u64(),
+            .Halt => return r[i.a.to_u64()].bits.to_i64() >> 1,
+        }
+    }
+    0
+}
+
+// Dispatch through stored functions, which is what stands in for closures.
+pub struct Threaded {
+    pub f: fn(mut [Value], Instr, u64) -> u64
+    pub i: Instr
+}
+
+fn add_k(mut r: [Value], i: Instr, pc: u64) -> u64 {
+    if r[i.b.to_u64()] is .Int(x) {
+        r[i.a.to_u64()] = .Int(x + i.c.to_i64())
+    }
+    pc + 1
+}
+
+fn sub_k(mut r: [Value], i: Instr, pc: u64) -> u64 {
+    if r[i.b.to_u64()] is .Int(x) {
+        r[i.a.to_u64()] = .Int(x - i.c.to_i64())
+    }
+    pc + 1
+}
+
+fn jump_zero(mut r: [Value], i: Instr, pc: u64) -> u64 {
+    if r[i.a.to_u64()] is .Int(x) && x == 0 { i.c.to_u64() } else { pc + 1 }
+}
+
+fn jump(mut r: [Value], i: Instr, pc: u64) -> u64 { i.c.to_u64() }
+
+@inline(never)
+fn threaded(code: [Threaded], mut r: Vec<Value>) -> i64 {
+    let pc: u64 = 0
+    while pc < code.len() - 1 {
+        let run = code[pc].f
+        pc = run(mut r.items.slice_mut(0, 2), code[pc].i, pc)
+    }
+    if r[1] is .Int(x) { x } else { 0 }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let n: i64 = 50_000_000
+    let code = program()
+    let best: Vec<u64> = [std.u64.MAX, std.u64.MAX, std.u64.MAX]
+    for _ in 0..5 {
+        let t = std.time.Timer.start()
+        let a = wide(code, mut [Value.Int(n), Value.Int(0)])
+        best[0] = std.num.min(best[0], t.elapsed_ns())
+        let t2 = std.time.Timer.start()
+        let b = narrow(code, mut [Word.int(n), Word.int(0)])
+        best[1] = std.num.min(best[1], t2.elapsed_ns())
+        let stored: Vec<Threaded> = []
+        for i in code {
+            let f: fn(mut [Value], Instr, u64) -> u64 = match i.op { .AddK => add_k, .SubK => sub_k, .JumpZero => jump_zero, _ => jump }
+            stored.push(Threaded { f: f, i: i })
+        }
+        let t3 = std.time.Timer.start()
+        let c = threaded(stored, mut [Value.Int(n), Value.Int(0)])
+        best[2] = std.num.min(best[2], t3.elapsed_ns())
+        assert a == 3 * n && b == 3 * n && c == 3 * n
+    }
+    std.sys.Stdio.write_out("200M instructions, ms: enum values ${best[0] / 1_000_000}, tagged u64 ${best[1] / 1_000_000}, fn pointers ${best[2] / 1_000_000}\n")?
+}

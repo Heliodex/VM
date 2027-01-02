@@ -464,9 +464,10 @@ pub fn run(mut vm: Vm, m: Module, input: Value) -> Value fails { Trap } {
                 continue
             }
         }
-        // In place of the next instruction when a call in tail position gave a function of its arguments.
-        let ins = if returning { Instr { op: Op.Fall, a: 0, b: 0, c: 0 } } else { m.code[pc] }
-        if !returning { pc += 1 }
+        if !returning && !calling {
+        while true {
+        let ins = m.code[pc]
+        pc += 1
         let a: u64 = ins.a.to_u64()
         let b: u64 = ins.b.to_u64()
         let c: u64 = ins.c.to_u64()
@@ -645,6 +646,7 @@ pub fn run(mut vm: Vm, m: Module, input: Value) -> Value fails { Trap } {
                     dst = base + c
                     tail = false
                     calling = true
+                    break
                 }
             },
             .TailCall => {
@@ -667,12 +669,26 @@ pub fn run(mut vm: Vm, m: Module, input: Value) -> Value fails { Trap } {
                     nargs = b
                     tail = true
                     calling = true
+                    break
                 }
             },
             .Ret => {
                 out = vm.stack[base + a]
-                returning = true
+                if nextra == 0 && memo == NONE && !vm.frames.is_empty() {
+                    let f = vm.frames.pop() ?? Frame { pc: 0, base: 0, top: 0, dst: 0, memo: 0, nextra: 0 }
+                    pc = f.pc.to_u64()
+                    base = f.base.to_u64()
+                    top = f.top.to_u64()
+                    memo = f.memo
+                    nextra = f.nextra
+                    vm.stack[f.dst.to_u64()] = out
+                } else {
+                    returning = true
+                    break
+                }
             },
+        }
+        }
         }
         if returning {
             if nextra > 0 {

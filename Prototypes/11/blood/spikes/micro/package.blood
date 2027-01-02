@@ -1,0 +1,5 @@
+Package {
+    name: "micro"
+    version: "0.1.0"
+    entry: "micro.main"
+}
