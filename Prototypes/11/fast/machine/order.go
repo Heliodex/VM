@@ -40,6 +40,24 @@ func isKey(v Value) bool {
 
 // order is -1, 0 or 1 as a comes before, is the same as or comes after b (SPEC.md section 5.1). It is false when the comparison reaches a function or a map, which have no order; no key holds one.
 func order(a, b Value) (int, bool) {
+	// Most keys are bytes or integers, which need none of what follows.
+	if x, ok := a.(Bytes); ok {
+		if y, ok := b.(Bytes); ok {
+			return strings.Compare(string(x), string(y)), true
+		}
+	}
+
+	if x, ok := a.(Small); ok {
+		if y, ok := b.(Small); ok {
+			return compare(x, y), true
+		}
+	}
+
+	return orderWalked(a, b)
+}
+
+// orderWalked is order of any two values.
+func orderWalked(a, b Value) (int, bool) {
 	var room [8]valuePair
 
 	for todo := room[:0]; ; {
@@ -106,6 +124,18 @@ func order(a, b Value) (int, bool) {
 
 // equal compares two values, and gives whether they are equal, or an error message when the comparison reaches a function (SPEC.md section 5.2). It visits the items of blocks in order, and stops at the first difference, so a value after the difference is not reached.
 func equal(a, b Value) (bool, string) {
+	// Bytes are compared by name and by key, and need none of what follows.
+	if x, ok := a.(Bytes); ok {
+		if y, ok := b.(Bytes); ok {
+			return x == y, ""
+		}
+	}
+
+	return equalWalked(a, b)
+}
+
+// equalWalked is equal of any two values.
+func equalWalked(a, b Value) (bool, string) {
 	// Most comparisons need no more room than this.
 	var room [8]valuePair
 
