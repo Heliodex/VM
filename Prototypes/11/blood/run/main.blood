@@ -1,0 +1,147 @@
+// Runs programs of ../../SPEC.md for ../hindsight to compare with the Go machine.
+//
+//	run LIST           each line of LIST is "file<tab>input"; writes "status<tab>value or message<tab>where" for each
+//	run FILE INPUT N   times N runs; writes the best nanoseconds and the outcome
+//
+// RUN_STRESS=1 collects after every allocation.
+namespace run
+
+struct Text {
+    s: str
+    at: u64
+}
+
+fn Text.peek(mut t: Text) -> u8 {
+    while t.at < t.s.len() && (t.s.byte(t.at) == ' ' || t.s.byte(t.at) == ',') {
+        t.at += 1
+    }
+    if t.at < t.s.len() { t.s.byte(t.at) } else { 0 }
+}
+
+fn hex_digit(c: u8) -> u8 {
+    if c >= '0' && c <= '9' { c - '0' } else { c - 'a' + 10 }
+}
+
+// A value written as `Machine.show` writes it, but for functions and maps.
+fn value_of(mut m: machine.Machine, mut t: Text) -> machine.Held fails { machine.Stop } {
+    let c = t.peek()
+    if c == '[' {
+        t.at += 1
+        let items: Vec<machine.Held> = []
+        while t.peek() != ']' {
+            items.push(value_of(mut m, mut t)?)
+        }
+        t.at += 1
+        return m.block(items)?
+    }
+    if c == '<' {
+        t.at += 1
+        let data: Vec<u8> = []
+        while t.peek() != '>' {
+            data.push(hex_digit(t.s.byte(t.at)) * 16 + hex_digit(t.s.byte(t.at + 1)))
+            t.at += 2
+        }
+        t.at += 1
+        return m.bytes(data)?
+    }
+    let from: u64 = t.at
+    while t.at < t.s.len() && t.s.byte(t.at) != ',' && t.s.byte(t.at) != ']' {
+        t.at += 1
+    }
+    let n = try { std.bigint.BigInt.parse(t.s[from..t.at])? } catch {
+        std.Malformed {} => std.bigint.BigInt.zero()
+    }
+    m.integer(move n)?
+}
+
+fn status_name(s: machine.Status) -> str {
+    match s {
+        .Error => "error",
+        .Timeout => "timeout",
+        .HostLimit => "host_limit",
+    }
+}
+
+struct Result {
+    text: str
+    ns: u64
+}
+
+fn one(p: machine.Program, input: str, limits: machine.Limits) -> Result needs { std.sys.Clock } {
+    let m: machine.Machine = machine.Machine.new(p.clone(), limits)
+    let ns: u64 = 0
+    let text: str = try {
+        let t: Text = Text { s: input.clone(), at: 0 }
+        let x = value_of(mut m, mut t)?
+        let timer = std.time.Timer.start()
+        let v = m.start(x)?
+        ns = timer.elapsed_ns()
+        let shown = m.show(v)
+        "value\t$shown\t"
+    } catch {
+        machine.Stop { status, why, at } => {
+            let where_: str = ""
+            for d in at {
+                where_.push("$d ")
+            }
+            "${status_name(status)}\t$why\t$where_"
+        }
+    }
+    Result { text: move text, ns: ns }
+}
+
+fn load(path: str) -> machine.Program needs { std.sys.Fs } fails { std.sys.IoError, machine.Refused } {
+    machine.decode(std.sys.Fs.read(path)?)?
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env, std.sys.Clock } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let stress: bool = std.sys.Env.var("RUN_STRESS").is_some()
+    let limits: machine.Limits = machine.Limits { stress: stress }
+    if args.len() == 3 {
+        let runs: u64 = std.num.parse_u64(args[2]) ?? 1
+        try {
+            let p = load(args[0])?
+            let best: u64 = std.u64.MAX
+            let text: str = ""
+            for _ in 0..runs {
+                let r = one(p, args[1], limits)
+                best = std.num.min(best, r.ns)
+                text = r.text.clone()
+            }
+            std.sys.Stdio.write_out("$best\t$text\n")?
+        } catch {
+            machine.Refused { why } => {
+                std.sys.Stdio.eprintln("refused: $why")
+                return 1
+            },
+            _ => ?,
+        }
+        return 0
+    }
+    if args.len() != 1 {
+        std.sys.Stdio.eprintln("usage: run LIST | run FILE INPUT RUNS")
+        return 2
+    }
+    // Time and stack limits that no run should meet unless it does not end.
+    let bounded: machine.Limits = machine.Limits {
+        stress: stress,
+        time_ns: .Some(if stress { 20_000_000_000 } else { 2_000_000_000 }),
+        stack: 67_108_864,
+        values: 536_870_912,
+    }
+    let list = try { std.sys.Fs.read_text(args[0])? } catch {
+        std.Malformed {} => return 2,
+        e => fail e
+    }
+    for line in list.lines() {
+        let cells = line.split("\t")
+        if cells.len() < 2 { continue }
+        let text: str = try { one(load(cells[0])?, cells[1], bounded).text.clone() } catch {
+            machine.Refused { why } => "refused\t$why\t",
+            _ => ?,
+        }
+        std.sys.Stdio.write_out("$text\n")?
+    }
+    0
+}

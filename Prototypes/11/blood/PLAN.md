@@ -16,6 +16,8 @@ Why not what Go does (a Go closure for each form): Blood's stored functions (`fn
 
 ## What the spikes measured
 
+(The spikes were removed in stage 1, when `machine/` replaced them. They are in git at `4dfef06`.)
+
 `spikes/vm` is a whole machine but for limits and error places, about 1,500 lines. It reads the binary programs that `spikes/dump` makes from `../l3/bench` with the real compiler, so both machines run the same bytes, and all 13 give the same results. It also gives them with the collector made to run very often.
 
 Milliseconds, best of 5, one run after the other on a shared 4-core x86-64 machine. Go: `go1.28rc1`, with `default.pgo`, `GOGC=200`. Blood: 0.0.30, `--release`, no PGO (it does not link here), integer overflow checked. Times are the run alone, without decoding or compiling. Repeats of Go moved by up to 20%.

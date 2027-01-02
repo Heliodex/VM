@@ -83,6 +83,14 @@ test "maps against std.Map" (seed: u64) {
     assert t is .Empty
 }
 
+// bytes_test.go's TestBytesKeyed: bytes are keys, alone and inside blocks, and compare as values.
+test "bytes as keys" {
+    let m = "(put (put (empty) <62> 2) <61> 1)"
+    assert run_of(["1 (lookup $m <62> x1 0)"], "0")? == "2"
+    assert run_of(["1 (entries $m)"], "0")? == "[[<61>, 1], [[<62>, 2], []]]"
+    assert run_of(["1 (let (make <> <00 e9> x0) (lookup (put (empty) x1 1) x1 (eq x1 x1) 9))"], "<78 78 78>")? == "1"
+}
+
 test "reader refuses" {
     assert why_not(unhex("00 01 01 02 01 00")).contains("does not exist")
     assert why_not(unhex("00 ff ff ff 7f")).contains("end before")
