@@ -7,6 +7,9 @@ For the final report. Add to it as the work goes on. Blood 0.0.30 (`#b47e811c`),
 | | What | Run |
 | --- | --- | --- |
 | `machine/` | The machine of `../SPEC.md`, a Blood package | `blood test --release machine` |
+| `p11/` | The tooling so far (stage 2): the stages from the seed, finding files, the linker, the host of `io.Step` | `blood test --release p11` |
+| `cmd/` | A command on it: `seed`, `build`, `exec`, `time` | `cd cmd && blood build -o /tmp/p11b`, then from `Prototypes/11`: `/tmp/p11b seed` |
+| `perf/` | Go: times and peak memory of the Go tooling and the Blood one; `sample.py`, a sampler with gdb | its first lines |
 | `run/` | A command that runs program files, for the comparisons | `cd run && blood build -o /tmp/run` |
 | `diff/` | Go: the Blood machine against the Go one, on random programs and the benchmarks | from `Prototypes/11`: `go run ./blood/diff -run /tmp/run -random 20000` (`-stress`, `-bench`) |
 | `hindsight/` | The hindsight measurement of `PLAN.md` | from `Prototypes/11`: `sh blood/hindsight/run.sh` |
@@ -17,6 +20,10 @@ For the final report. Add to it as the work goes on. Blood 0.0.30 (`#b47e811c`),
 | --- | --- | --- | --- | --- |
 | 1 (2027-01-02, about 06:27–06:45 UTC) | 0: trial and plan | about 20 minutes | Blood 1,600 (spikes), Go 150, docs | Includes learning the language. The VM type-checked after one round of about 10 errors, and 11 of the 13 benchmarks ran right the first time. |
 | 2 (2027-01-02, about 06:44–08:00 UTC) | 1: the machine, comparisons, hindsight | about 80 minutes, over 30 of them waiting on comparisons and timings | Blood 3,100 (machine) and 1,250 (tests and `run`), Go 2,400 (`diff`, `hindsight`, of which Go B 1,550) | Machine and ported tests committed after 16 minutes. The plan had said 2–3 h and 2,500–3,000 + 1,800 lines. |
+
+| 3 (2027-01-02, about 08:00–09:30 UTC) | 2: load and self-compile; performance; hindsight again | about 90 minutes, some 40 of them waiting on timings and comparisons | Blood 1,050 (`p11`, `cmd`, tests) and about 250 in `machine/`, Go 500 (`perf`, Go B and hindsight) | The fixed point was reached at the first run, about 5 minutes in. The plan had said 1–3 h and 1,000–1,300 lines. |
+
+How stage 2 went: three rounds of type errors (the namespace is `heap`, not `machine.heap`; one view that escaped; a doc comment my own edit misplaced), then the seed came out byte for byte. One difference from Go was found later, by a new test: the loader did not say which files led to an error. The rest of the session was speed and memory.
 
 How stage 1 went: the machine type-checked after four rounds of errors (about 20 in all, none about ownership but one: a `view` cloned where an owner was wanted). The first seven tests passed at their first run, and the first 2,000 random programs matched Go with no difference. Of the bugs found, all the author's:
 
@@ -30,6 +37,7 @@ No bug was found by the differential runs after the tests passed.
 As `PLAN.md`, with these choices:
 
 - **The heap is a namespace of its own (`heap`)**, and handles have private fields, so no other code can make one. There is a type for each kind: `BlockRef`, `PapRef`, `MapRef`, `BytesRef`, `BigRef`. `Value` is 16 bytes.
+- **Blocks and partial applications have no header** (since stage 2): the handle has the address and the length. A map node is six cells. A collected object's first cell becomes `Moved`.
 - **Handles are addresses from a moving base**, not indices. A collection starts the new store where the old one ended (mod 2^32).
 - **Collections happen only at safe points**, after an instruction that allocated has put its result in a register. Nothing that allocates collects.
 - **Primitives are in the forms** (`Prim1`, `Prim2`, `Prim3`), so a wrong number of operands cannot be written.
@@ -62,7 +70,7 @@ As `PLAN.md`, with these choices:
 ## Differences from the Go machine
 
 - Errors' messages are the same texts. Values, errors and the definitions in `at` matched on all compared programs.
-- `make` of constants allocates each time (Go makes it once).
+- A `make` of constants is made once, when the program is loaded, as in Go (since stage 2).
 - The stack is counted in the machine's own bytes (32 a waiting call, 16 a register), so the same limit allows a different depth.
 - The limit on values is new. Its default is 4 GB.
 - `call` of a named function with all or too few arguments has instructions of its own.
@@ -145,6 +153,78 @@ Peak resident memory of one run, MB (B keeps old heaps until Go's collector runs
 
 The Blood machine takes more than Go's on `bytes`, `maps` and others, and a third of it on `deep`. Stage 5 asks for "no worse than Go's": the heap's smallest sizes (8 MB of cells, 4 MB of data) and the two spaces held during a collection are the places to look. A recursion that never ends stops at the 1 GB stack limit with a peak of 1,042 MB, in 0.8 s.
 
+## Stage 2: the self-compile
+
+The Blood tooling compiles `../l3/compiler` from the committed seed to that seed, byte for byte (`p11/p11_tests.blood`). It runs all the stages in one machine with one heap (`Machine.add` and `select`), and the host reads their results where they are (`Machine.value` and `heap`), which nothing can move while it holds the heap. Not in it yet: the cache and `valuefmt` (the seed is programs, not values, so stage 2 needs neither), tests and properties, and the standard library in the binary (it is read from `fast/std`).
+
+### What was optimised
+
+Found with `perf/sample.py` and an instrumented copy that counts instructions and pairs. Self-compile, seconds and peak MB:
+
+| Change | Time | Peak MB | Applies to Go? |
+| --- | ---: | ---: | --- |
+| as stage 1 left it | 2.67 | 112 | |
+| a `make` of constants is one constant; fused instructions (`Move2`, `Cons`, `Field2`, `EqK`, `IfNil`, `IfFieldEqK`, `FieldSwitch`); a condition that is an `if` jumps from its branches. 227M instructions to 147M | 2.09 | 65 | A folds constants already. The rest is for a bytecode: ported to B. |
+| `and`/`or` without jumps round the other branch | 2.00 | | B |
+| blocks and partial applications have no header: the handle has the length. A list cell is 32 bytes, not 48 | 1.97 | | A's slices do this already. Ported to B. |
+| a collection when twice the live cells are in use, not three times; the store reserved up to there; the to-space sized by what lived last | 2.00 | 50 | A's is `GOGC`. Ported to B. |
+
+Tried and not kept: the program counter in a local (no change).
+
+### Go and Blood
+
+`go run ./blood/perf`, medians of 7 runs after one uncounted, each case in a process of its own, Go as `fast`'s `TestPerf` runs it (with its cache), Blood from a written program. 4 shared cores. **Go's times moved by up to 2 times between runs of the whole comparison, Blood's by a few per cent**, so both ends are given: three runs gave geometric means Go/Blood of 2.57, 1.84 and 2.59.
+
+| | Go s | Blood s | Go / Blood | Go MB | Blood MB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| self | 3.0–3.6 | 1.98–2.01 | 1.5–1.8 | 60 | 50 |
+| words | 0.47–0.71 | 0.31 | 1.5–2.3 | 40 | 56 |
+| json | 0.27–0.37 | 0.22 | 1.2–1.7 | 39 | 101 |
+| fib | 0.11 | 0.125 | 0.85 | 24 | 7 |
+| deep | 0.94–1.03 | 0.23 | 4.1–4.6 | 270–350 | 41 |
+| loop | 2.0–2.6 | 1.27 | 1.6–2.0 | 23 | 7 |
+| alloc | 0.36–0.71 | 0.17 | 2.0–4.1 | 23 | 26 |
+| maps | 0.35–0.58 | 0.20 | 1.7–2.9 | 24 | 26 |
+| bytes | 0.85–1.29 | 0.40 | 2.1–3.2 | 26 | 40 |
+| integers | 0.26–0.47 | 0.09 | 2.9–5.2 | 24 | 8 |
+| closures | 0.16–0.24 | 0.10 | 1.6–2.3 | 23 | 18 |
+| switch | 0.20–0.34 | 0.097 | 2.1–3.5 | 23 | 23 |
+| sort | 1.6–2.7 | 1.13 | 1.4–2.4 | 24 | 26 |
+| text | 0.46–0.57 | 0.23 | 2.0–2.5 | 23 | 22 |
+| partial | 0.30–0.41 | 0.15 | 1.9–2.7 | 23 | 18 |
+| walk | 0.39–0.67 | 0.14–0.17 | 2.8–4.0 | 23 | 7 |
+
+### Memory
+
+Blood's allocator here is glibc's. After the first large buffer is freed, glibc serves buffers up to that size from one heap, which fragments as the stores of a few sizes come and go. With `MALLOC_MMAP_THRESHOLD_=4194304` every large store is mapped and unmapped on its own:
+
+| | self | words | json | deep | bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| default: s, MB | 2.00, 50 | 0.31, 56 | 0.22, 101 | 0.23, 41 | 0.41, 41 |
+| threshold fixed: s, MB | 2.28, 32 | 0.36, 40 | 0.21, 45 | 0.28, 33 | 0.47, 21 |
+| Go: MB | 60 | 40 | 39 | 300 | 26 |
+
+So with it, peak memory is no worse than Go's (json 45 against 39 is the most), at about 10% of the time. It is left at the default. Setting it from inside would need `mallopt` through FFI. A store made of fixed-size pieces would likely get both; not tried.
+
+A correction to the message of commit "the to-space is sized by what lived last time": `Vec.with_capacity` and `reserve` do **not** write what they reserve (checked with a small program). What made larger reservations cost memory was the fragmentation above.
+
+### Where the code sits matters
+
+`loop` takes 1.27 s in `cmd`'s binary and 1.90 s in `run`'s, repeatably, from the same machine's source. The likely cause is where the frame that the loop keeps writing ends up (on the stack, against the heap), but this was not established: there is no `perf` here to ask. `hindsight/` times C with `run`, so its `loop` is the slow one.
+
+### Hindsight, again
+
+`sh blood/hindsight/run.sh 7`, with Go B given the same improvements. Machine alone, best of 7, ms:
+
+| | A Go | B Go | C Blood | B/A | C/B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| the 13 benchmarks, geometric mean | 371 | 302 | 234 | 0.82 | 0.77 |
+| self-compile, time in the machine | 2,966 | 3,191 | 1,954 | 1.08 | 0.61 |
+
+B's self-compile runs the stages in Go B and turns each result into Go's values and back for the Go tooling, and Go's collector pays for that inside B's time. With `P11_GOGC=1000`, which lets that garbage pile up, A was 2.51 s and B 2.49 s. So **on the self-compile the design gives Go nothing (B/A about 1), and the same design in Blood takes 0.61 to 0.78 of Go's time.** On the benchmarks the design is worth something since the improvements (B/A 0.82; it was about 1), mostly `deep`, `integers` and `walk`, and C/B stayed the same, 0.77.
+
+Peak memory of the self-compile: A 74 MB, B 134 (both forms of the values at once: not comparable), C 50.
+
 ## Blood so far
 
 ### Friction
@@ -178,6 +258,11 @@ The Blood machine takes more than Go's on `bytes`, `maps` and others, and a thir
 16. **No bytes to and from `std.bigint`.** Magnitudes are converted by halving, with shifts.
 17. Lint calls `let _ = try v.pop()` a swallowed failure; `truncate` says it better.
 
+18. Stage 2: a `view` of a `str` slice passed on as a `str` is refused where the function keeps it (`view_escapes`), and the hint is clear.
+19. A `defer` that closes a `linear` value that `fails` needs a `catch` that does something: `() ` alone is a lint finding.
+20. No way to put a file into the binary (nothing like `include_str!` or `go:embed`), as far as the guide shows.
+21. No control of the allocator, and the profiler's `--heap-live` gives only a total at exit.
+
 ### Tools that were missing or broke
 
 - `blood profile --lines` needs `perf`, and `--sample` needs `libprof.so`, which releases do not ship. So no sampling profile at all here; only `--static` (traps, spills, frame sizes) and `--asm` (good, with source lines).
@@ -188,7 +273,7 @@ The Blood machine takes more than Go's on `bytes`, `maps` and others, and a thir
 
 ### Bugs in Blood
 
-None found yet: no compiler crash, no miscompile, over about 6,000 lines of Blood (with the spikes).
+None found yet: no compiler crash, no miscompile, over about 7,000 lines of Blood (with the spikes). `--heap-live` reported a peak of 115 MB where the process's own was 94, which was not looked into.
 
 ### What is good, against Go
 
@@ -199,13 +284,18 @@ None found yet: no compiler crash, no miscompile, over about 6,000 lines of Bloo
 - Integer overflow traps by default, and a function can opt out.
 - `std.bigint` is whole (with division) and in `std`.
 - Failures in signatures (`fails { Stop }`) read better than the Go machine's `panic(stopRun{...})` and `recover`.
+- A program written against the checker tends to be right: the linker, loader and driver gave the seed at their first run.
+- Exhaustive `match` made the one change of representation (`Moved`, for headerless objects) a list of the six places to change.
+- Borrowing shows that reading the heap from outside is safe: while a view of it is held, nothing can collect.
+- Without tuning, the loop in Blood (LLVM) is ahead of the same loop in Go by a quarter or more.
 - Tests run in parallel and the whole suite takes about 10 s to build and run.
 - `blood guide`, `blood show SYM`, `blood map --sig` answer most questions without reading source. Diagnostics often give the fix, and several errors are reported at once.
 
 ### Less good, against Go
 
 - No way to recover from a trap.
-- The standard tools around the language (profiler, debugger) are far behind Go's.
+- The standard tools around the language (profiler, debugger) are far behind Go's: profiling needed a gdb script and a symbols build, where Go has `pprof` built in.
+- Memory is harder to reason about than with Go's one knob: what a program peaks at depends on glibc.
 - A `Vec` held in a struct is reached through the struct at each use; the interpreter's loop spills much.
 
 ## Packages added

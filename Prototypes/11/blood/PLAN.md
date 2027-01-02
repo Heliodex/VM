@@ -75,7 +75,7 @@ Estimates are of this agent's working time, with lines of Blood. They are rough:
 | | Stage | Done when | Lines | Time |
 | --- | --- | --- | --- | --- |
 | 1 | **The machine**, `blood/machine/`: values, checks of a program, iterative decode and encode, compiler, VM, collector, maps, limits (stack, time, and memory), error places, `Apply` for a host | its tests, ported from `../fast/machine` (19 tests, 1 fuzz), pass, with a mode that collects at every allocation | 2,500–3,000 and 1,800 of tests | 2–3 h |
-| 2 | **Load and self-compile**: read `testdata/l3seed.p11` (`valuefmt`), link, find and load files, act out `io.Step` | the seed compiles `../l3/compiler` to itself, byte for byte the committed seed | 1,000–1,300 | 1–3 h |
+| 2 (done) | **Load and self-compile**: read `testdata/l3seed.p11` (its programs; `valuefmt` is only the cache's, so it moves to stage 3), link, find and load files, act out `io.Step` | the seed compiles `../l3/compiler` to itself, byte for byte the committed seed | 1,000–1,300 | 1–3 h |
 | 3 | **The command**: `p11`'s flags, the cache, the test runner on all processors, properties, generators and shrinking, writing values, the formatter's entry | `p11` in Blood runs every program of `../l3/programs` as the Go one does | 3,000–3,500 | 3–4 h |
 | 4 | **Test parity** | the table below | 10,000–13,000 of tests | 4–7 h |
 | 5 | **Performance** | profiles show no cheap gain; peak memory no worse than Go's | small | 2–4 h |

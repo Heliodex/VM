@@ -364,7 +364,7 @@ pub struct Collector {
 pub fn Heap.collect(mut h: Heap) -> Collector {
     h.collections += 1
     Collector {
-        // Room for what is likely to live, which is judged by the last time: too much costs memory that is not used, and too little a copy.
+        // Room for what is likely to live, judged by what did the last time. The amount was chosen by measuring (../NOTES.md, Memory).
         to: Vec.with_capacity<Value>(h.lived + h.lived / 4 + MIN_CELLS / 8),
         base: h.base.wrapping_add(h.cells.len().to_u32()),
         bufs: [],
