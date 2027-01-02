@@ -94,6 +94,7 @@ Run from this folder:
 | `P11_STRPAT_FULL=1 go test -run StrPatternsRandom` | many more random matches on a `Str`, for some minutes |
 | `P11_MEASURE=1 go test -count=1 -run Measure -v` | time and allocations on the self-compile, words and json |
 | `P11_BENCH=. go test -count=1 -run 'Perf$' -v` | time, allocations and peak memory of each benchmark (`../l3/bench/`, the self-compile, words, json), each in its own process |
+| `P11_PGO=1 go test -trimpath -count=1 -run PGO` | makes `cmd/p11/default.pgo`, the profile of the benchmarks that `go build` and `go run` optimise `p11` by; after a change to the machine. To measure with it, give `go test` `-pgo=$PWD/cmd/p11/default.pgo` |
 
 Go keeps the results and runs a package again only when what it read has changed. `go.mod` is one folder up, so that `../l3/` is in the module and a change to a file there, or a file added or removed, counts. So may a change to any other file beside them, such as a document.
 

@@ -704,3 +704,65 @@ Not tried, and what might be left:
 - **Calls** are a Go call of `invoke` and one of the body's function, with a few stores each. Much less would take generating code, not closures.
 - **Small functions put in place** when a program is loaded would remove calls, and change what `At` reports.
 - **More shapes** of forms with a slot as an operand: a few per cent each, and each is more code.
+
+## A third performance pass
+
+Asked for: a faster and if possible simpler machine, with the choices noted. Nothing of the spec, the format of programs, the compiler or the seed changed.
+
+What was done, each measured by alternating runs:
+
+- **A call that waits keeps less of Go's stack.** What ends a run is out of line, and `invoke` keeps only the run while a body runs: its definition and depth are read again from `running`, and extra arguments say which depth waits for them. Deep recursion peaks at about 300 MB where it did at 330.
+- **Less is counted for a call** (192 bytes, and 96 a level, for 256 and 128), which is still near what Go takes. The usual 1 GB holds about 2.1 million calls of a simple recursion, for 1.6; a runaway one peaks at 1.8 GB, for 1.6.
+- **A tail call whose frame is as long as the caller's uses it again** (a loop): tail loops 16%, words 8%.
+- **`let head = field 0`, `let tail = field 1`** of one block are done at once: words 8%, switch 14%.
+- **A call with too few arguments**, which is how a lambda is made, builds the function straight away, and in one allocation with one or two arguments: the new `partial` benchmark 24%, words 8%.
+- **Integers from -256 to 4095 are boxed once**: tail loops 12%, closures 13%. It costs 96 KB and 0.2 ms at the start of a process. 16,384 gained no more, took 390 KB and 1 ms.
+- **A tail call with four to eight arguments** holds them on Go's stack rather than in `args`: sorting 11%.
+- **Bytes and integers are compared at once**, by `eq`, `lt` and the map: maps 7% to 20%.
+- **`p11` is built with Go's profile-guided optimisation** (`fast/cmd/p11/default.pgo`, made by `P11_PGO=1 go test -trimpath -count=1 -run PGO`): closures 25%, switch and maps 12%, alloc 8%, bytes, json and words 5%; 190 KB of the binary. The profile holds function names, paths inside the module and the Go runtime, and counts.
+
+| Decision | Why | Other option | To change |
+| --- | --- | --- | --- |
+| The profile is a file in the repository, made by a test. | `go build` and `go run` take it without being told. A stale one only optimises less. | Make it at release; or none. | `pgo_test.go` |
+| Benchmarks added: `sort`, `text` (`Str` work) and `partial` (function values made and dropped). | Nothing covered them. | | `l3/bench/`, `perf_test.go` |
+
+Dropped:
+
+| Tried | Measured |
+| --- | --- |
+| A condition that is an `if` (`and`, `or`) made a predicate of its parts | self-compile 3%, others nothing: within noise |
+| A `switch` on item 0 of a slot reading it without a call | nothing, over five rounds |
+| One shape for every tail call of up to eight arguments, without those of one to three | loops and switch 15% slower, so they stay |
+| Putting small functions in place | not built. Calls of definitions of 8 forms or fewer with no call in them are 17% of the self-compile's calls and 37% of words', less those through function values (most of sort's and text's), so a few per cent at most, and `At` would change |
+
+Before (f8b6339) → after, medians of five alternating rounds of three runs under `go test`, the new binary built with the profile (4 cores, load about 2):
+
+| | time s | peak MB | |
+| --- | --- | --- | --- |
+| self-compile | 3.57 → 3.29 | 58 → 58 | −8% |
+| words | 0.72 → 0.66 | 39 → 39 | −8% |
+| json | 0.40 → 0.32 | 39 → 38 | −19% |
+| fib | 0.15 → 0.09 | 28 → 26 | −38% |
+| deep | 0.97 → 1.02 | 330 → 270 | +5% |
+| loop | 3.39 → 2.41 | 28 → 27 | −29% |
+| alloc | 0.72 → 0.60 | 28 → 27 | −17% |
+| maps | 0.65 → 0.50 | 28 → 27 | −23% |
+| bytes | 1.34 → 1.13 | 28 → 27 | −16% |
+| integers | 0.50 → 0.39 | 28 → 27 | −22% |
+| closures | 0.29 → 0.21 | 28 → 27 | −29% |
+| switch | 0.34 → 0.31 | 28 → 27 | −10% |
+| sort | 3.09 → 2.62 | 28 → 27 | −15% |
+| text | 0.63 → 0.50 | 28 → 27 | −22% |
+| partial | 0.43 → 0.34 | 28 → 27 | −21% |
+
+
+The machine is not simpler for this: 200 lines more, most of them further shapes. The one-evaluator structure is as it was.
+
+### What might be left
+
+The machine has little more to give in its present shape: perhaps 10% on some programs, by more shapes of forms (each a few per cent and more code), and nothing large. What a run spends now is:
+
+- **Calls of Go closures**, one for each form, with operands as two-word interface values. Much less would need machine code made at run time, which Go does not do without `unsafe`.
+- **Allocating and collecting the program's own values**: 25 to 40% of the self-compile, words and maps. Only the program, or `GOGC`, moves it.
+
+So for the self-compile the next gain is in the compiler, written in L3: it makes about 13 million blocks. Fewer of them (matched tuples and `Some` that are built to be taken apart, small functions put in place where the types are known, fewer lists rebuilt between passes) would do more than anything in `machine/`.
