@@ -7,8 +7,12 @@ For the final report. Add to it as the work goes on. Blood 0.0.30 (`#b47e811c`),
 | | What | Run |
 | --- | --- | --- |
 | `machine/` | The machine of `../SPEC.md`, a Blood package | `blood test --release machine` |
-| `p11/` | The tooling so far (stage 2): the stages from the seed, finding files, the linker, the host of `io.Step` | `blood test --release p11` |
-| `cmd/` | A command on it: `seed`, `build`, `exec`, `time` | `cd cmd && blood build -o /tmp/p11b`, then from `Prototypes/11`: `/tmp/p11b seed` |
+| `p11/` | The tooling: the stages from the seed, finding files, the linker, the host of `io.Step`, the cache, tests and properties, writing values, the formatter's entry | `blood test --release p11` |
+| `tool/` | The `p11` command, as `../fast/cmd/p11` | `cd tool && blood build -o /tmp/p11`, then `/tmp/p11 FILE.l3` |
+| `cmd/` | A command for the timings of the machine: `seed`, `build`, `exec`, `time` | `cd cmd && blood build -o /tmp/p11b`, then from `Prototypes/11`: `/tmp/p11b seed` |
+| `p11diff/` | Go: the Blood command against the Go one, on the examples, benchmarks, recorded cases, error cases and failing properties | from `Prototypes/11`: `go run ./blood/p11diff -go /tmp/p11go -blood /tmp/p11` |
+| `p11perf/` | Go: times and peak memory of the two commands | from `Prototypes/11`: `go run ./blood/p11perf -go /tmp/p11go -blood /tmp/p11` |
+| `gen-embedded.sh` | Writes `p11/embedded.blood`, the seed and the L3 library as text, after either changes (a test says so) | `sh gen-embedded.sh` |
 | `perf/` | Go: times and peak memory of the Go tooling and the Blood one; `sample.py`, a sampler with gdb | its first lines |
 | `run/` | A command that runs program files, for the comparisons | `cd run && blood build -o /tmp/run` |
 | `diff/` | Go: the Blood machine against the Go one, on random programs and the benchmarks | from `Prototypes/11`: `go run ./blood/diff -run /tmp/run -random 20000` (`-stress`, `-bench`) |
@@ -22,6 +26,9 @@ For the final report. Add to it as the work goes on. Blood 0.0.30 (`#b47e811c`),
 | 2 (2027-01-02, about 06:44–08:00 UTC) | 1: the machine, comparisons, hindsight | about 80 minutes, over 30 of them waiting on comparisons and timings | Blood 3,100 (machine) and 1,250 (tests and `run`), Go 2,400 (`diff`, `hindsight`, of which Go B 1,550) | Machine and ported tests committed after 16 minutes. The plan had said 2–3 h and 2,500–3,000 + 1,800 lines. |
 
 | 3 (2027-01-02, about 08:00–09:30 UTC) | 2: load and self-compile; performance; hindsight again | about 90 minutes, some 40 of them waiting on timings and comparisons | Blood 1,050 (`p11`, `cmd`, tests) and about 250 in `machine/`, Go 500 (`perf`, Go B and hindsight) | The fixed point was reached at the first run, about 5 minutes in. The plan had said 1–3 h and 1,000–1,300 lines. |
+| 4 (2027-01-02, about 09:15–10:40 UTC) | 3: the command | about 85 minutes, some 25 of them waiting on comparisons and timings | Blood 3,700 (about 200 of them tests), Go 820 (`p11diff`, `p11perf`) | The plan had said 3–4 h and 3,000–3,500 lines. |
+
+How stage 3 went: the modules type-checked and the examples ran alike soon after. What the comparison then found, all the author's: the formatter dropped one type `i` where Go drops all that trail; output not yet written was lost when the input could not be read; `ReadAll` of given input (`run_on`, which only the timings use) got nothing. Four of the comparison's own error cases were stopped by the checker or by a stray `str.l3` before they reached what they were for, and agreed all the same; each case that is there for a message now says which words Go must say.
 
 How stage 2 went: three rounds of type errors (the namespace is `heap`, not `machine.heap`; one view that escaped; a doc comment my own edit misplaced), then the seed came out byte for byte. One difference from Go was found later, by a new test: the loader did not say which files led to an error. The rest of the session was speed and memory.
 
@@ -225,6 +232,42 @@ B's self-compile runs the stages in Go B and turns each result into Go's values 
 
 Peak memory of the self-compile: A 74 MB, B 134 (both forms of the values at once: not comparable), C 50.
 
+## Stage 3: the command
+
+`tool/` takes the flags of Go's `p11` and does what it does. `p11diff` runs both on the same files, each with nothing kept and then twice with a cache, and compares output, errors, exit status and the file `-fmt` writes: **2,949 cases, no difference**. The cases are `../l3/programs`, `../l3/bench`, `../fast/testdata`, refusals and stops of each kind, input that is not UTF-8, closed and full outputs, and about 50 failing properties over every kind of type (the values, how they shrink, how they are written).
+
+The differences that remain, none of which a case shows:
+
+- Tests run on all processors; Go runs them one after another. The output has Go's order.
+- So the tests that run at once share the limits on the stack and on values, and one that needs more than its share is run again alone. Without that, four endless recursions peaked at 3.9 GB.
+- A test's time limit is of the clock, and the others run beside it.
+- The stack is counted in this machine's bytes, so the same `-stack-mb` allows another depth. `-stack-mb` stops at 32 GB.
+- Values may take 4 GB; Go has no limit. `GOGC` is not read.
+- The cache is in the same folder, under keys and in formats of its own, and the folder and files have the usual permissions, not Go's 0700 and 0600.
+
+### The two commands
+
+`p11perf`, medians of 15 runs, 4 shared cores. "Kept": a second run, with the cache.
+
+| | Go ms | Blood ms | Go MB | Blood MB |
+| --- | ---: | ---: | ---: | ---: |
+| `-h` | 1.7 | 0.5 | 7 | 6 |
+| one test, nothing kept | 24 | 9 | 22 | 7 |
+| one test, all kept | 5 | 2 | 6 | 6 |
+| json tests, nothing kept | 180 | 99 | 28 | 20 |
+| json tests, all kept | 10 | 4 | 6 | 7 |
+| core tests, nothing kept | 274 | 144 | 42 | 18 |
+| game tests, nothing kept | 762 | 430 | 40 | 61 |
+| the checker's tests, nothing kept | 1,287 | 852 | 64 | 53 |
+| the checker's tests, all kept | 48 | 30 | 19 | 13 |
+| main of fib | 179 | 172 | 25 | 14 |
+| main of loop | 1,938 | 1,319 | 36 | 16 |
+| `-fmt-check` of the checker | 71 | 24 | 26 | 10 |
+
+With slow tests the processors tell: 16 tests of 20 million steps each take Go 21 s, Blood 2.3 s (9.2 s on one core).
+
+The binary is 1.3 MB against Go's 5.4, and builds in about 6 s.
+
 ## Blood so far
 
 ### Friction
@@ -263,6 +306,12 @@ Peak memory of the self-compile: A 74 MB, B 134 (both forms of the values at onc
 20. No way to put a file into the binary (nothing like `include_str!` or `go:embed`), as far as the guide shows.
 21. No control of the allocator, and the profiler's `--heap-live` gives only a total at exit.
 
+22. Stage 3: a package named `cli` clashes with `std.cli`.
+23. `test` is a keyword, so no field has that name.
+24. The text of an `IoError` (the system's message) is had only by interpolating it, `"$e"`, and parts of it are then cut out of that text.
+25. A function that provides `PoolTasks` must be `main`, a test, or hold `Tasks` itself, so threads cannot be made only where they are wanted without the whole chain saying so.
+26. `std.path` has join, parent and normalize, but nothing like `filepath.Rel`; the few path functions were written here to match Go's exactly, as were its durations and `PCG`.
+
 ### Tools that were missing or broke
 
 - `blood profile --lines` needs `perf`, and `--sample` needs `libprof.so`, which releases do not ship. So no sampling profile at all here; only `--static` (traps, spills, frame sizes) and `--asm` (good, with source lines).
@@ -273,7 +322,7 @@ Peak memory of the self-compile: A 74 MB, B 134 (both forms of the values at onc
 
 ### Bugs in Blood
 
-None found yet: no compiler crash, no miscompile, over about 7,000 lines of Blood (with the spikes). `--heap-live` reported a peak of 115 MB where the process's own was 94, which was not looked into.
+None found yet: no compiler crash, no miscompile, over about 11,000 lines of Blood (with the spikes). `--heap-live` reported a peak of 115 MB where the process's own was 94, which was not looked into.
 
 ### What is good, against Go
 
@@ -289,6 +338,7 @@ None found yet: no compiler crash, no miscompile, over about 7,000 lines of Bloo
 - Borrowing shows that reading the heap from outside is safe: while a view of it is held, nothing can collect.
 - Without tuning, the loop in Blood (LLVM) is ahead of the same loop in Go by a quarter or more.
 - Tests run in parallel and the whole suite takes about 10 s to build and run.
+- Stage 3: `par_map` closures may borrow the one compiled program, with no copy and nothing to get wrong; the checker is what says so.
 - `blood guide`, `blood show SYM`, `blood map --sig` answer most questions without reading source. Diagnostics often give the fix, and several errors are reported at once.
 
 ### Less good, against Go
@@ -304,4 +354,4 @@ None. Only `std` (`std.bigint`, `std.sys`, `std.time`, `std.bytes`, `std.num`, `
 
 ## Open questions for the end
 
-- Liking it, and against Go and Luau: still early. To judge after stage 3, when generics, traits, text and file handling have been used in earnest.
+- Liking it, and against Go and Luau. After stage 3: generics, text and files were used in earnest and traits hardly. The tooling reads much as the Go does, longer where bytes and text meet and where failures are caught by kind. To judge at the end.
