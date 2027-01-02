@@ -23,10 +23,10 @@ type Outcome struct {
 // StackLimit is the most bytes the stack of a run may hold: the calls that wait for a value, their frames, and the extra arguments of calls. A run that goes over it ends with the status "host_limit". The values themselves are not counted.
 var StackLimit int64 = 1 << 30
 
-// What is counted for a call: of itself, of each level of forms that waits in it, and of each value in a frame. They are no less than what Go takes (TestStackCounted).
+// What is counted for a call: of itself, of each level of forms that waits in it, and of each value in a frame. They are near what Go takes, which some forms pass and most do not; Go is let take 4 times the limit (room), and TestStackCounted holds what it takes to less.
 const (
-	callBytes = 256
-	levelBytes = 128
+	callBytes = 192
+	levelBytes = 96
 	valueBytes = 16
 )
 
