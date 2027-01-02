@@ -1,0 +1,437 @@
+// The values of the machine and the heap they are in, with its copying collector.
+//
+// A value is 16 bytes and copied freely: an integer, or a handle into one of the heap's stores. Each kind of object has its own handle type, so a partial application cannot be read as a block. The fields of a handle are private to this namespace, so only the heap makes one.
+//
+// A handle's address is not an index. Each store numbers what it holds from a base, and a collection starts the new store where the old one ended (modulo 2^32). So a handle that was made before a collection and kept where the collector did not see it falls outside the store, and reading it traps. It cannot read another value unless the addresses have gone all the way round, which takes 2^32 cells allocated between the two.
+namespace heap
+
+/// A value of the machine (../../SPEC.md section 1).
+@derive(Copy)
+pub enum Value {
+    Int(i64)
+    // An integer that does not fit an i64, and never one that does.
+    Big(BigRef)
+    Bytes(BytesRef)
+    // The block of none, `[]`.
+    Nil
+    // A block of one item or more.
+    Block(BlockRef)
+    // A function with no arguments yet: its definition's number.
+    Func(u32)
+    // A function with some arguments.
+    Pap(PapRef)
+    EmptyMap
+    Map(MapRef)
+}
+
+@derive(Copy)
+pub struct BigRef {
+    priv at: u32
+}
+
+/// A part of a byte buffer: the buffer, where the part starts and how long it is.
+@derive(Copy)
+pub struct BytesRef {
+    priv buf: u32
+    priv from: u32
+    priv len: u32
+}
+
+@derive(Copy, Eq)
+pub struct BlockRef {
+    priv at: u32
+}
+
+@derive(Copy)
+pub struct PapRef {
+    priv at: u32
+}
+
+@derive(Copy)
+pub struct MapRef {
+    priv at: u32
+}
+
+/// A map, which is a persistent AVL tree.
+@derive(Copy)
+pub enum Tree {
+    Empty
+    Node(MapRef)
+}
+
+/// The tree of a value that is a map.
+pub fn tree_of(v: Value) -> Option<Tree> {
+    match v {
+        .EmptyMap => .Some(.Empty),
+        .Map(r) => .Some(.Node(r)),
+        _ => .None,
+    }
+}
+
+pub fn map_value(t: Tree) -> Value {
+    match t {
+        .Empty => .EmptyMap,
+        .Node(r) => .Map(r),
+    }
+}
+
+/// Whether two trees are the very same, not only equal.
+pub fn same_tree(a: Tree, b: Tree) -> bool {
+    match a {
+        .Empty => b is .Empty,
+        .Node(r) => if b is .Node(s) { r.at == s.at } else { false },
+    }
+}
+
+const NONE: u32 = 4294967295
+// The fewest cells and bytes of data that are allocated between two collections.
+const MIN_CELLS: u64 = 524_288
+const MIN_DATA: u64 = 4_194_304
+// What one cell takes, and about what a buffer and a big integer take beside their data.
+const CELL: u64 = 16
+const OWNED: u64 = 32
+
+// An object of n items at `at` is the cell Int(n) and the n cells after it. Blocks, partial applications (the function, then its arguments) and map nodes (key, value, left, right, height, size) are all objects. A cell that the collector has moved holds a Block with the new address.
+pub struct Heap {
+    priv cells: Vec<Value>
+    priv base: u32
+    priv bufs: Vec<Vec<u8>>
+    priv buf_base: u32
+    priv bigs: Vec<std.bigint.BigInt>
+    priv big_base: u32
+    // The bytes that the buffers and big integers hold.
+    priv data: u64
+    priv cell_limit: u64
+    priv data_limit: u64
+    // The most bytes that live values may take.
+    priv max: u64
+    // Whether every allocation is to be followed by a collection.
+    priv stress: bool
+    priv collections: u64
+}
+
+pub fn Heap.new(max: u64, stress: bool) -> Heap {
+    // 2^34 bytes keeps the cells well within the 2^32 addresses.
+    let most: u64 = std.num.min(max, 17_179_869_184)
+    let h: Heap = Heap {
+        cells: [],
+        base: 0,
+        bufs: [],
+        buf_base: 0,
+        bigs: [],
+        big_base: 0,
+        data: 0,
+        cell_limit: 0,
+        data_limit: 0,
+        max: most,
+        stress: stress,
+        collections: 0,
+    }
+    h.set_limits()
+    h
+}
+
+fn Heap.set_limits(mut h: Heap) {
+    if h.stress {
+        h.cell_limit = 0
+        h.data_limit = 0
+        return
+    }
+    h.cell_limit = std.num.min(std.num.max(MIN_CELLS, 3 * h.cells.len()), h.max / CELL)
+    h.data_limit = std.num.min(std.num.max(MIN_DATA, 3 * h.data), h.max)
+}
+
+/// Whether enough has been allocated for a collection to be due.
+@inline
+pub fn Heap.wants_gc(h: Heap) -> bool {
+    h.cells.len() >= h.cell_limit || h.data >= h.data_limit
+}
+
+/// The bytes that values take now, dead ones included.
+pub fn Heap.size(h: Heap) -> u64 {
+    h.cells.len() * CELL + h.data + (h.bufs.len() + h.bigs.len()) * OWNED
+}
+
+/// Whether values of so many more bytes may be made.
+pub fn Heap.room(h: Heap, more: u64) -> bool {
+    h.size() + more <= h.max
+}
+
+pub fn Heap.max_bytes(h: Heap) -> u64 { h.max }
+
+pub fn Heap.collected(h: Heap) -> u64 { h.collections }
+
+@inline
+fn Heap.index(h: Heap, at: u32) -> u64 {
+    at.wrapping_sub(h.base).to_u64()
+}
+
+@inline
+fn Heap.open(mut h: Heap, n: u64) -> u32 {
+    let at: u32 = h.base.wrapping_add(h.cells.len().to_u32())
+    h.cells.push(.Int(n.to_i64()))
+    at
+}
+
+@inline
+fn Heap.count(h: Heap, at: u32) -> u64 {
+    let v = h.cells[h.index(at)]
+    let .Int(n) = v else {
+        assert false
+        return 0
+    }
+    n.to_u64()
+}
+
+@inline
+fn Heap.cell(h: Heap, at: u32, i: u64) -> Value {
+    h.cells[h.index(at) + 1 + i]
+}
+
+// ---- blocks ----
+
+/// A block of the items, of which there is at least one.
+pub fn Heap.block(mut h: Heap, items: [Value]) -> BlockRef {
+    let at = h.open(items.len())
+    for v in items {
+        h.cells.push(v)
+    }
+    BlockRef { at: at }
+}
+
+pub fn Heap.block2(mut h: Heap, a: Value, b: Value) -> BlockRef {
+    let at = h.open(2)
+    h.cells.push(a)
+    h.cells.push(b)
+    BlockRef { at: at }
+}
+
+@inline
+pub fn Heap.block_len(h: Heap, r: BlockRef) -> u64 {
+    h.count(r.at)
+}
+
+/// Item i, which the block has.
+@inline
+pub fn Heap.item(h: Heap, r: BlockRef, i: u64) -> Value {
+    assert i < h.count(r.at)
+    h.cell(r.at, i)
+}
+
+// ---- partial applications ----
+
+/// The function of `def` with the arguments it had and some more.
+pub fn Heap.pap(mut h: Heap, def: u32, had: Option<PapRef>, args: [Value]) -> PapRef {
+    let held: u64 = if had is .Some(p) { h.pap_len(p) } else { 0 }
+    let at = h.open(1 + held + args.len())
+    h.cells.push(.Func(def))
+    if had is .Some(p) {
+        for k in 0..held {
+            let v = h.pap_arg(p, k)
+            h.cells.push(v)
+        }
+    }
+    for v in args {
+        h.cells.push(v)
+    }
+    PapRef { at: at }
+}
+
+pub fn Heap.pap_def(h: Heap, p: PapRef) -> u32 {
+    let v = h.cell(p.at, 0)
+    let .Func(d) = v else {
+        assert false
+        return 0
+    }
+    d
+}
+
+/// How many arguments it holds.
+pub fn Heap.pap_len(h: Heap, p: PapRef) -> u64 {
+    h.count(p.at) - 1
+}
+
+pub fn Heap.pap_arg(h: Heap, p: PapRef, i: u64) -> Value {
+    assert i + 1 < h.count(p.at)
+    h.cell(p.at, i + 1)
+}
+
+// ---- map nodes ----
+
+pub fn Heap.node(mut h: Heap, key: Value, val: Value, left: Tree, right: Tree) -> Tree {
+    let height: i64 = 1 + std.num.max(h.height(left), h.height(right))
+    let size: i64 = 1 + h.tree_size(left) + h.tree_size(right)
+    let at = h.open(6)
+    h.cells.push(key)
+    h.cells.push(val)
+    h.cells.push(map_value(left))
+    h.cells.push(map_value(right))
+    h.cells.push(.Int(height))
+    h.cells.push(.Int(size))
+    .Node(MapRef { at: at })
+}
+
+pub fn Heap.map_key(h: Heap, r: MapRef) -> Value { h.cell(r.at, 0) }
+pub fn Heap.map_val(h: Heap, r: MapRef) -> Value { h.cell(r.at, 1) }
+pub fn Heap.map_left(h: Heap, r: MapRef) -> Tree { tree_of(h.cell(r.at, 2)) ?? .Empty }
+pub fn Heap.map_right(h: Heap, r: MapRef) -> Tree { tree_of(h.cell(r.at, 3)) ?? .Empty }
+
+fn Heap.number(h: Heap, t: Tree, i: u64) -> i64 {
+    if t is .Node(r) {
+        if h.cell(r.at, i) is .Int(n) { return n }
+    }
+    0
+}
+
+pub fn Heap.height(h: Heap, t: Tree) -> i64 { h.number(t, 4) }
+pub fn Heap.tree_size(h: Heap, t: Tree) -> i64 { h.number(t, 5) }
+
+// ---- bytes ----
+
+pub fn Heap.bytes(mut h: Heap, move b: Vec<u8>) -> BytesRef {
+    let len: u32 = b.len().to_u32()
+    assert len.to_u64() == b.len()
+    let buf: u32 = h.buf_base.wrapping_add(h.bufs.len().to_u32())
+    h.data += b.len()
+    h.bufs.push(move b)
+    BytesRef { buf: buf, from: 0, len: len }
+}
+
+@inline
+pub fn Heap.bytes_len(h: Heap, b: BytesRef) -> u64 {
+    b.len.to_u64()
+}
+
+pub fn Heap.bytes_view(h: Heap, b: BytesRef) -> [u8] from { h } {
+    let all = h.bufs[b.buf.wrapping_sub(h.buf_base).to_u64()].view_of()
+    all[b.from.to_u64()..(b.from.to_u64() + b.len.to_u64())]
+}
+
+@inline
+pub fn Heap.byte_at(h: Heap, b: BytesRef, i: u64) -> u8 {
+    assert i < b.len.to_u64()
+    h.bufs[b.buf.wrapping_sub(h.buf_base).to_u64()][b.from.to_u64() + i]
+}
+
+/// Bytes i up to j of b, which has them. Nothing is copied.
+pub fn Heap.part(h: Heap, b: BytesRef, i: u64, j: u64) -> BytesRef {
+    assert i <= j && j <= b.len.to_u64()
+    BytesRef { buf: b.buf, from: b.from + i.to_u32(), len: (j - i).to_u32() }
+}
+
+// ---- integers ----
+
+fn weight(n: std.bigint.BigInt) -> u64 {
+    n.bit_len() / 8
+}
+
+/// The integer n, which is an Int whenever it fits.
+pub fn Heap.int(mut h: Heap, move n: std.bigint.BigInt) -> Value {
+    let small: Option<i64> = try n.to_i64_checked()
+    if small is .Some(x) { return .Int(x) }
+    let at: u32 = h.big_base.wrapping_add(h.bigs.len().to_u32())
+    h.data += weight(n)
+    h.bigs.push(move n)
+    .Big(BigRef { at: at })
+}
+
+pub fn Heap.big(h: Heap, r: BigRef) -> view std.bigint.BigInt from { h } {
+    h.bigs[r.at.wrapping_sub(h.big_base).to_u64()]
+}
+
+// ---- collection ----
+
+// Cheney's algorithm: what the roots refer to is moved, then the moved cells are read in order and what they refer to is moved, until there are no more. Nothing recurses, whatever the shape of the values.
+pub struct Collector {
+    priv to: Vec<Value>
+    priv base: u32
+    priv bufs: Vec<Vec<u8>>
+    priv buf_base: u32
+    priv buf_to: Vec<u32>
+    priv bigs: Vec<std.bigint.BigInt>
+    priv big_base: u32
+    priv big_to: Vec<u32>
+    priv data: u64
+}
+
+/// A collection that has started. Every root must be given to `keep`, and what it gives put back, before `finish`. Between the two nothing else may be done with the heap.
+pub fn Heap.collect(mut h: Heap) -> Collector {
+    h.collections += 1
+    Collector {
+        to: Vec.with_capacity<Value>(h.cells.len() / 2),
+        base: h.base.wrapping_add(h.cells.len().to_u32()),
+        bufs: [],
+        buf_base: h.buf_base.wrapping_add(h.bufs.len().to_u32()),
+        buf_to: Vec.filled<u32>(h.bufs.len(), NONE),
+        bigs: [],
+        big_base: h.big_base.wrapping_add(h.bigs.len().to_u32()),
+        big_to: Vec.filled<u32>(h.bigs.len(), NONE),
+        data: 0,
+    }
+}
+
+/// Moves what v refers to, and gives v as it is to be from now on.
+pub fn Collector.keep(mut c: Collector, mut h: Heap, v: Value) -> Value {
+    match v {
+        .Block(r) => .Block(BlockRef { at: c.object(mut h, r.at) }),
+        .Pap(r) => .Pap(PapRef { at: c.object(mut h, r.at) }),
+        .Map(r) => .Map(MapRef { at: c.object(mut h, r.at) }),
+        .Bytes(b) => {
+            let i: u64 = b.buf.wrapping_sub(h.buf_base).to_u64()
+            if c.buf_to[i] == NONE {
+                c.buf_to[i] = c.buf_base.wrapping_add(c.bufs.len().to_u32())
+                c.data += h.bufs[i].len()
+                c.bufs.push(std.mem.take(mut h.bufs[i]))
+            }
+            .Bytes(BytesRef { buf: c.buf_to[i], from: b.from, len: b.len })
+        },
+        .Big(r) => {
+            let i: u64 = r.at.wrapping_sub(h.big_base).to_u64()
+            if c.big_to[i] == NONE {
+                c.big_to[i] = c.big_base.wrapping_add(c.bigs.len().to_u32())
+                let n = std.mem.take(mut h.bigs[i])
+                c.data += weight(n)
+                c.bigs.push(move n)
+            }
+            .Big(BigRef { at: c.big_to[i] })
+        },
+        .Int(_) | .Nil | .Func(_) | .EmptyMap => v,
+    }
+}
+
+fn Collector.object(mut c: Collector, mut h: Heap, at: u32) -> u32 {
+    let i: u64 = h.index(at)
+    match h.cells[i] {
+        .Block(moved) => moved.at,
+        .Int(n) => {
+            let new: u32 = c.base.wrapping_add(c.to.len().to_u32())
+            for k in 0..(n.to_u64() + 1) {
+                c.to.push(h.cells[i + k])
+            }
+            h.cells[i] = .Block(BlockRef { at: new })
+            new
+        },
+        _ => {
+            assert false
+            0
+        },
+    }
+}
+
+pub fn Collector.finish(mut c: Collector, mut h: Heap) {
+    loop (i: u64 = 0) {
+        if i >= c.to.len() { break }
+        // A header is an Int, which stays as it is.
+        let v = c.keep(mut h, c.to[i])
+        c.to[i] = v
+        continue(i + 1)
+    }
+    h.cells = std.mem.take(mut c.to)
+    h.base = c.base
+    h.bufs = std.mem.take(mut c.bufs)
+    h.buf_base = c.buf_base
+    h.bigs = std.mem.take(mut c.bigs)
+    h.big_base = c.big_base
+    h.data = c.data
+    h.set_limits()
+}

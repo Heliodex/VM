@@ -1,0 +1,205 @@
+// Ports of deep_test.go, and of what counted_test.go is for. No depth or nesting of a program or a value may crash the machine (../../SPEC.md section 7): a recursion on either, left in, is a SIGSEGV at these depths.
+namespace machine
+
+const MILLION: u64 = 1_000_000
+
+// The run of a program without stress, which would take the square of the time here.
+fn plain(move p: Program, input: str, limits: Limits) -> str {
+    provide { std.sys.Clock.Fixed } { outcome_with(move p, input, limits) }
+}
+
+// Values a million deep in the heads of their lists, in the values of their constructors and in their maps: comparing them, taking them as keys and writing them crash nothing.
+fn deep_values(depth: u64) -> Vec<str> {
+    [
+        // The entry: a and b are the same, c differs at the bottom, m is maps nested.
+        "1 (let (call @1 $depth 1) (let (call @1 $depth 1) (let (call @1 $depth 2) (let (call @2 $depth 1) (make (eq x1 x2) (eq x1 x3) (lt x1 x2) (lt x2 x1) (lt x1 x3) (eq x4 x4) (lookup (put (empty) x1 7) x2 x5 0))))))",
+        "2 (if (eq x0 0) x1 (call @1 (sub x0 1) (if (eq (mod x0 2) 0) (make x1 (make)) (make 1 x1))))",
+        "2 (if (eq x0 0) x1 (call @2 (sub x0 1) (put (empty) 0 x1)))",
+    ]
+}
+
+test "a million deep values" {
+    let p = program(deep_values(MILLION), 0)?
+    assert plain(move p, "0", Limits {}) == "[1, 0, 0, 0, 1, 1, 7]"
+}
+
+test "deep values through collections" {
+    assert run_of(deep_values(300), "0")? == "[1, 0, 0, 0, 1, 1, 7]"
+}
+
+test "a value a million deep is written" {
+    let p = program(["1 (call @1 x0 (make))", "2 (if (eq x0 0) x1 (call @1 (sub x0 1) (make 1 x1)))"], 0)?
+    let shown = plain(move p, "$MILLION", Limits {})
+    assert shown.len() == 5 * MILLION + 2 && shown.starts_with("[1, [1, ")
+}
+
+test "a million deep form" {
+    let b: Builder = Builder.new()
+    let d = b.def(1)
+    let body = b.int(0)
+    for _ in 0..MILLION {
+        let one = b.int(1)
+        body = b.prim2(.Add, body, one)
+    }
+    b.body(d, body)
+    let p = b.finish(0)?
+    let written = encode(p)
+    let q = decode(written)?
+    assert encode(q) == written
+    assert plain(move q, "0", Limits {}) == "$MILLION"
+}
+
+const NESTING: u64 = 100_000
+
+fn repeat(mut out: Vec<u8>, part: [u8], times: u64) {
+    for _ in 0..times {
+        for b in part {
+            out.push(b)
+        }
+    }
+}
+
+// Programs nested deeply in each form and in each part that can hold one: they are read, checked, run and written again. `open` goes before the inner form and `end` after it.
+test "deep programs" {
+    // name, open, inner, end, want ("" when the result is not looked at)
+    let cases: Vec<(str, str, str, str, str)> = [
+        ("field", "08 00 07 01", "01 00", "", "7"),
+        ("field of field", "07 01", "01 00", "", ""),
+        ("if condition", "04", "01 00", "00 00 01 00 00 00", ""),
+        ("if branch", "04 00 00 01", "01 00", "00 00 00", "7"),
+        ("let value", "05", "01 00", "01 01", "7"),
+        ("let body", "05 00 00 00", "01 00", "", "7"),
+        ("prim", "06 00", "01 00", "00 00 00", "7"),
+        ("call argument", "03 01 02 01", "01 00", "", "7"),
+        ("call function", "03 01", "02 01", "02 01", "fn 1"),
+        ("switch subject", "09 00", "00 00 00", "00 00 00", "0"),
+        ("switch case", "09 01 00 00 00 00", "01 00", "00 00 00", "7"),
+        ("switch default", "09 00 00 00 00", "01 00", "", "7"),
+        ("fall", "09 01 00 00 00 00", "01 00", "0a", ""),
+        ("lookup found", "0b 06 08 06 07 00 00 00 00 00 00 00 00 00", "01 00", "00 00 00", "7"),
+        ("lookup key", "0b 06 07", "01 00", "00 00 00 01 00", "7"),
+    ]
+    for c in cases {
+        let b: Vec<u8> = unhex("00 02 01")
+        repeat(mut b, unhex(c.1), NESTING)
+        if c.0 == "fall" {
+            // The fall ends up in the innermost default, which is not a fall point of an outer switch, unless it is a case's.
+            repeat(mut b, unhex("0a"), 1)
+            repeat(mut b, unhex("01 00"), NESTING)
+        } else {
+            repeat(mut b, unhex(c.2), 1)
+            repeat(mut b, unhex(c.3), NESTING)
+        }
+        repeat(mut b, unhex("01 01 00 00"), 1)
+        let p = decode(b)?
+        assert encode(p) == b
+        let out = plain(move p, "7", Limits {})
+        assert !out.starts_with("error") && !out.starts_with("host_limit")
+        if c.4 != "" { assert out == c.4 }
+        // Cut short, it is refused, not a crash.
+        assert why_not(b.view_of()[..b.len() / 2]) != ""
+    }
+}
+
+// A frame may be very long, and calls, in tail position or not, go between such frames and short ones.
+test "long frames" {
+    let slots: u64 = 12288
+    let b: Builder = Builder.new()
+    let long = b.def(1)
+    let short = b.def(1)
+    let x = b.local(slots)
+    let zero = b.int(0)
+    let one = b.int(1)
+    let is_zero = b.prim2(.Eq, x, zero)
+    let less = b.prim2(.Sub, x, one)
+    let g = b.global(short)
+    let call = b.call(g, [less])
+    let sum = b.prim2(.Add, one, call)
+    let body = b.cond(is_zero, zero, sum)
+    for back in 0..slots {
+        let slot = b.local(slots - 1 - back)
+        body = b.bind(slot, body)
+    }
+    b.body(long, body)
+    let f = b.global(long)
+    let arg = b.local(0)
+    let tail = b.call(f, [arg])
+    b.body(short, tail)
+    let p = b.finish(short)?
+    assert outcome(p, "20") == "20"
+}
+
+// Each shape of recursion that never ends is stopped at the limit on the stack, whatever it holds while it waits. The Go machine counts what Go's stack takes; here the stack is the machine's own.
+test "every recursion ends in host_limit" {
+    // Definition 0 is the shape, and 1 gives it.
+    let shapes: Vec<str> = [
+        "1 (add 0 (call @0 (add x0 1)))",
+        "1 (make 0 (call @0 (add x0 1)))",
+        "1 (add 0 (call (if 1 @0 @0) (add x0 1)))",
+        "1 (add 0 (call @1 x0 (add x0 1)))",
+        "1 (switch (call @0 (add x0 1)) (5 0) 0)",
+        "1 (put (empty) 0 (call @0 (add x0 1)))",
+        "1 (let x0 (add x1 (call @0 (add x0 1))))",
+        // A partial application that takes the rest.
+        "1 (call (call @2 (add x0 1)) (call @0 (add x0 1)))",
+        // Extra arguments that wait, though every call is a tail call.
+        "1 (call @1 x0 (add x0 1) 0)",
+    ]
+    for shape in shapes {
+        let p = program([shape.clone(), "1 @0", "2 (add x0 x1)"], 0)?
+        let got = plain(move p, "0", Limits { stack: 4_194_304 })
+        assert got.starts_with("host_limit: ") && got.contains("limit of 4 MB")
+    }
+    // A top-level value that is recursive is stopped as a value that depends on itself.
+    let p = program(["1 @1", "0 (add 1 @1)"], 0)?
+    assert plain(move p, "0", Limits { stack: 4_194_304 }).contains("depends on itself")
+    // A loop of tail calls runs in the stack of one, and a deep recursion that ends is within the usual limit.
+    let loop_ = program(["1 (if (eq x0 0) 1 (call @0 (sub x0 1)))"], 0)?
+    assert plain(move loop_, "3000000", Limits { stack: 4096 }) == "1"
+    let sum = program(["1 (if (eq x0 0) 0 (add 1 (call @0 (sub x0 1))))"], 0)?
+    assert plain(move sum, "$MILLION", Limits {}) == "$MILLION"
+}
+
+test "limit on values" {
+    // A list that grows for ever, a number that squares itself, bytes that double, and a map that grows.
+    let shapes: Vec<str> = [
+        "1 (call @0 (make x0 x0))",
+        "1 (call @0 (make 1 x0))",
+        "1 (call @0 (mul x0 x0))",
+        "1 (call @0 (join (make x0 (make x0 (make)))))",
+        "1 (call @1 (empty) x0)",
+    ]
+    let inputs: Vec<str> = ["0", "0", "3", "<00>", "0"]
+    for i in 0..shapes.len() {
+        let p = program([shapes[i].clone(), "2 (call @1 (put x0 x1 x1) (add x1 1))"], 0)?
+        let got = plain(move p, inputs[i], Limits { values: 16_777_216 })
+        assert got.starts_with("host_limit: ")
+    }
+    // The same loop with nothing kept runs for ever in the same memory: three million lists, dropped.
+    let p = program(["1 (if (eq x0 0) 1 (let (make x0 x0) (call @0 (sub x0 1))))"], 0)?
+    assert plain(move p, "3000000", Limits { values: 134_217_728 }) == "1"
+}
+
+test "time limit" {
+    provide { std.sys.Host } {
+        let p = program(["1 (call @0 x0)"], 0)?
+        let got = outcome_with(move p, "0", Limits { time_ns: .Some(30_000_000) })
+        assert got.starts_with("timeout: ")
+    }
+}
+
+// A collection happens after each instruction that allocates, at every depth and with values waiting everywhere.
+test "collect everywhere" {
+    // Partial and extra arguments, top-level values, maps, bytes and large integers, all held across calls.
+    let defs: Vec<str> = [
+        "1 (let (call @1 x0) (let (call @2 40 (empty)) (make x1 x2 @3 (call @4 (join x1) x2))))",
+        "1 (if (eq x0 0) (make) (make (join (make <61> (make (pack (make x0 (make))) (make)))) (call @1 (sub x0 1))))",
+        "2 (if (eq x0 0) x1 (let (mul 18446744073709551616 x0) (call @2 (sub x0 1) (put x1 (make x2 x0) (call @4 (make x0) x2)))))",
+        "0 (put (empty) <00> (call @4 1))",
+        "2 (call (call @5 x0) x1 (make x0 x1))",
+        "1 (call @6 x0)",
+        "3 (make x0 x1 x2)",
+    ]
+    let got = run_of(defs, "30")?
+    assert got.starts_with("[[<61 1e>, [<61 1d>, ")
+}

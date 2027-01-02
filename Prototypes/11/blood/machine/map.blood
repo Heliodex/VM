@@ -1,0 +1,139 @@
+// Maps: persistent AVL trees in the heap, ordered by key. A put shares every subtree it does not change. The recursion is as deep as the tree, which is balanced, so no map can make it deep. None of these collects, so a tree can be held in hand throughout.
+namespace machine
+
+// The keys in increasing order.
+pub struct Walk {
+    priv path: Vec<heap.MapRef>
+}
+
+pub fn Walk.new(h: heap.Heap, t: heap.Tree) -> Walk {
+    let w: Walk = Walk { path: [] }
+    w.down(h, t)
+    w
+}
+
+fn Walk.down(mut w: Walk, h: heap.Heap, t: heap.Tree) {
+    let at: heap.Tree = t
+    while at is .Node(r) {
+        w.path.push(r)
+        at = h.map_left(r)
+    }
+}
+
+/// The node of the next key, or None when there are no more.
+pub fn Walk.next(mut w: Walk, h: heap.Heap) -> Option<heap.MapRef> {
+    let r = w.path.pop() ?? return .None
+    w.down(h, h.map_right(r))
+    .Some(r)
+}
+
+/// The value of a key, which is one (see is_key).
+pub fn get(h: heap.Heap, mut room: Vec<heap.Value>, t: heap.Tree, key: heap.Value) -> Option<heap.Value> {
+    let at: heap.Tree = t
+    while at is .Node(r) {
+        let c = order(h, mut room, key, h.map_key(r)) ?? 0
+        if c == 0 { return .Some(h.map_val(r)) }
+        at = if c < 0 { h.map_left(r) } else { h.map_right(r) }
+    }
+    .None
+}
+
+// A node of these, rotating when one side is two higher than the other.
+fn balance(mut h: heap.Heap, key: heap.Value, val: heap.Value, left: heap.Tree, right: heap.Tree) -> heap.Tree {
+    let l = h.height(left)
+    let r = h.height(right)
+    if l > r + 1 {
+        if left is .Node(n) {
+            let ll = h.map_left(n)
+            let lr = h.map_right(n)
+            let lk = h.map_key(n)
+            let lv = h.map_val(n)
+            if h.height(ll) >= h.height(lr) {
+                let low = h.node(key, val, lr, right)
+                return h.node(lk, lv, ll, low)
+            }
+            if lr is .Node(m) {
+                let a = h.node(lk, lv, ll, h.map_left(m))
+                let b = h.node(key, val, h.map_right(m), right)
+                let mk = h.map_key(m)
+                let mv = h.map_val(m)
+                return h.node(mk, mv, a, b)
+            }
+        }
+    }
+    if r > l + 1 {
+        if right is .Node(n) {
+            let rl = h.map_left(n)
+            let rr = h.map_right(n)
+            let rk = h.map_key(n)
+            let rv = h.map_val(n)
+            if h.height(rr) >= h.height(rl) {
+                let low = h.node(key, val, left, rl)
+                return h.node(rk, rv, low, rr)
+            }
+            if rl is .Node(m) {
+                let a = h.node(key, val, left, h.map_left(m))
+                let b = h.node(rk, rv, h.map_right(m), rr)
+                let mk = h.map_key(m)
+                let mv = h.map_val(m)
+                return h.node(mk, mv, a, b)
+            }
+        }
+    }
+    h.node(key, val, left, right)
+}
+
+/// The map with the key set to val.
+pub fn put(mut h: heap.Heap, mut room: Vec<heap.Value>, t: heap.Tree, key: heap.Value, val: heap.Value) -> heap.Tree {
+    let .Node(r) = t else { return h.node(key, val, .Empty, .Empty) }
+    let c = order(h, mut room, key, h.map_key(r)) ?? 0
+    let k = h.map_key(r)
+    let v = h.map_val(r)
+    let left = h.map_left(r)
+    let right = h.map_right(r)
+    if c < 0 {
+        let new = put(mut h, mut room, left, key, val)
+        return balance(mut h, k, v, new, right)
+    }
+    if c > 0 {
+        let new = put(mut h, mut room, right, key, val)
+        return balance(mut h, k, v, left, new)
+    }
+    h.node(key, val, left, right)
+}
+
+// The node of the least key of a tree that has one, and the tree without it.
+fn take_least(mut h: heap.Heap, r: heap.MapRef) -> (heap.MapRef, heap.Tree) {
+    let left = h.map_left(r)
+    let .Node(l) = left else { return (r, h.map_right(r)) }
+    let (least, rest) = take_least(mut h, l)
+    let k = h.map_key(r)
+    let v = h.map_val(r)
+    let right = h.map_right(r)
+    (least, balance(mut h, k, v, rest, right))
+}
+
+/// The map without the key, which is the very same map when it has no such key.
+pub fn remove(mut h: heap.Heap, mut room: Vec<heap.Value>, t: heap.Tree, key: heap.Value) -> heap.Tree {
+    let .Node(r) = t else { return .Empty }
+    let c = order(h, mut room, key, h.map_key(r)) ?? 0
+    let k = h.map_key(r)
+    let v = h.map_val(r)
+    let left = h.map_left(r)
+    let right = h.map_right(r)
+    if c < 0 {
+        let new = remove(mut h, mut room, left, key)
+        return if heap.same_tree(new, left) { t } else { balance(mut h, k, v, new, right) }
+    }
+    if c > 0 {
+        let new = remove(mut h, mut room, right, key)
+        return if heap.same_tree(new, right) { t } else { balance(mut h, k, v, left, new) }
+    }
+    let .Node(low) = right else { return left }
+    if left is .Empty { return right }
+    // The least key after it takes its place.
+    let (next, rest) = take_least(mut h, low)
+    let nk = h.map_key(next)
+    let nv = h.map_val(next)
+    balance(mut h, nk, nv, left, rest)
+}

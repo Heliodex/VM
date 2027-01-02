@@ -1,0 +1,235 @@
+// The binary format of programs (../../SPEC.md section 8), read. What is left to read is kept in rows, not on the stack, so a form of any depth can be read.
+namespace machine
+
+// The largest position a reader accepts, 2^53 - 1.
+const MAX_POSITION: u64 = 9_007_199_254_740_991
+
+struct Reader {
+    data: Vec<u8>
+    at: u64
+    // The forms that are still to be read. Each takes a byte at least, so no count makes room for more than the bytes can hold.
+    owed: u64
+}
+
+fn Reader.byte(mut r: Reader) -> u8 fails { Refused } {
+    if r.at >= r.data.len() { refuse("binary: the bytes end before the program is complete")? }
+    let b = r.data[r.at]
+    r.at += 1
+    b
+}
+
+// A magnitude in its shortest form: where its groups are.
+fn Reader.magnitude(mut r: Reader) -> (u64, u64) fails { Refused } {
+    let from: u64 = r.at
+    while true {
+        let b = r.byte()?
+        if b < 128 {
+            if b == 0 && r.at - from > 1 { refuse("binary: a number is not in its shortest form")? }
+            break
+        }
+    }
+    (from, r.at)
+}
+
+fn Reader.position(mut r: Reader) -> u64 fails { Refused } {
+    let (from, to) = r.magnitude()?
+    let n: u64 = 0
+    let past: bool = to - from > 8
+    if !past {
+        for i in from..to {
+            n |= (r.data[i] & 127).to_u64() << (7 * (i - from))
+        }
+    }
+    if past || n > MAX_POSITION { refuse("binary: a position is past 2^53 - 1, the largest")? }
+    n
+}
+
+// A position that says how many things follow, each of at least size bytes.
+fn Reader.count(mut r: Reader, size: u64) -> u64 fails { Refused } {
+    let n = r.position()?
+    let left: u64 = r.data.len() - r.at
+    if r.owed > left || n > (left - r.owed) / size {
+        refuse("binary: the bytes end before the program is complete")?
+    }
+    n
+}
+
+fn Reader.constant(mut r: Reader, mut b: Builder) -> NodeId fails { Refused } {
+    let tag = r.byte()?
+    match tag {
+        0 | 1 => {
+            let (from, to) = r.magnitude()?
+            if to - from > MOST_GROUPS { refuse("binary: a constant is too large")? }
+            let x = of_groups(r.data.view_of()[from..to])
+            if tag == 1 {
+                if x.is_zero() { refuse("binary: negative zero is not a value")? }
+                b.integer(x.neg())
+            } else {
+                b.integer(move x)
+            }
+        },
+        2 => {
+            let n = r.count(1)?
+            let from: u64 = r.at
+            r.at += n
+            b.bytes(r.data.view_of()[from..r.at])
+        },
+        _ => {
+            fail Refused { why: "binary: tag $tag is not a constant" }
+        },
+    }
+}
+
+// A form whose parts are being read: what came before them, and where in the results they start.
+@derive(Copy)
+struct Open {
+    tag: u8
+    number: u64
+    labels: u32
+    from: u64
+    parts: u64
+}
+
+fn primitive_parts(n: u64) -> Option<u64> {
+    if n > 15 { return .None }
+    match n {
+        7 => .Some(0),
+        9 | 10 | 13 | 14 => .Some(1),
+        8 | 12 => .Some(3),
+        _ => .Some(2),
+    }
+}
+
+// The form of a primitive, whose number exists, on its parts.
+fn primitive_node(mut b: Builder, n: u64, parts: [NodeId]) -> NodeId {
+    match n {
+        0 => b.prim2(.Add, parts[0], parts[1]),
+        1 => b.prim2(.Sub, parts[0], parts[1]),
+        2 => b.prim2(.Mul, parts[0], parts[1]),
+        3 => b.prim2(.Div, parts[0], parts[1]),
+        4 => b.prim2(.Mod, parts[0], parts[1]),
+        5 => b.prim2(.Lt, parts[0], parts[1]),
+        6 => b.prim2(.Eq, parts[0], parts[1]),
+        7 => b.empty(),
+        8 => b.prim3(.Put, parts[0], parts[1], parts[2]),
+        9 => b.prim1(.Entries, parts[0]),
+        10 => b.prim1(.Length, parts[0]),
+        11 => b.prim2(.At, parts[0], parts[1]),
+        12 => b.prim3(.Slice, parts[0], parts[1], parts[2]),
+        13 => b.prim1(.Join, parts[0]),
+        14 => b.prim1(.Pack, parts[0]),
+        _ => b.prim2(.Remove, parts[0], parts[1]),
+    }
+}
+
+fn close(mut b: Builder, o: Open, parts: [NodeId]) -> NodeId {
+    match o.tag {
+        3 => b.call(parts[0], parts[1..]),
+        4 => b.cond(parts[0], parts[1], parts[2]),
+        5 => b.bind(parts[0], parts[1]),
+        6 => primitive_node(mut b, o.number, parts),
+        7 => b.block(parts),
+        8 => b.field(o.number, parts[0]),
+        9 => {
+            let n = parts.len()
+            let k = b.kids(parts[1..(n - 1)])
+            b.add(.Switch(parts[0], k, o.labels, parts[n - 1]))
+        },
+        _ => b.lookup(parts[0], parts[1], parts[2], parts[3]),
+    }
+}
+
+fn Reader.form(mut r: Reader, mut b: Builder, definitions: u64) -> NodeId fails { Refused } {
+    let results: Vec<NodeId> = []
+    let open: Vec<Open> = []
+    r.owed = 1
+    while true {
+        r.owed -= 1
+        let tag = r.byte()?
+        let number: u64 = 0
+        let labels: u32 = 0
+        let parts: u64 = 0
+        match tag {
+            0 => results.push(r.constant(mut b)?),
+            1 => results.push(b.local(r.position()?)),
+            2 => {
+                let i = r.position()?
+                if i >= definitions { fail Refused { why: "binary: definition $i does not exist" } }
+                results.push(b.global(i))
+            },
+            3 => {
+                let args = r.count(1)?
+                parts = args + 1
+            },
+            4 => parts = 3,
+            5 => parts = 2,
+            6 => {
+                number = r.position()?
+                let .Some(n) = primitive_parts(number) else {
+                    fail Refused { why: "binary: primitive $number does not exist" }
+                }
+                parts = n
+                if n == 0 { results.push(b.empty()) }
+            },
+            7 => {
+                parts = r.count(1)?
+                if parts == 0 { results.push(b.block([])) }
+            },
+            8 => {
+                number = r.position()?
+                parts = 1
+            },
+            9 => {
+                // A case is a label and a form.
+                let cases = r.count(2)?
+                let row: Vec<u64> = Vec.with_capacity<u64>(cases)
+                for _ in 0..cases {
+                    row.push(r.position()?)
+                }
+                b.ast.labels.push(move row)
+                labels = (b.ast.labels.len() - 1).to_u32()
+                parts = cases + 2
+            },
+            10 => results.push(b.fall()),
+            11 => parts = 4,
+            _ => {
+                fail Refused { why: "binary: tag $tag is not a form" }
+            },
+        }
+        if parts > 0 {
+            open.push(Open { tag: tag, number: number, labels: labels, from: results.len(), parts: parts })
+            r.owed += parts
+        }
+        while !open.is_empty() && results.len() - open[open.len() - 1].from == open[open.len() - 1].parts {
+            let o = open.pop() ?? Open { tag: 0, number: 0, labels: 0, from: 0, parts: 0 }
+            let node = close(mut b, o, results.view_of()[o.from..])
+            results.truncate(o.from)
+            results.push(node)
+        }
+        if open.is_empty() { break }
+    }
+    results[0]
+}
+
+/// Reads bytes that must be exactly one program.
+pub fn decode(data: [u8]) -> Program fails { Refused } {
+    if data.len() < 1 || data[0] != 0 { refuse("binary: the bytes are not a program")? }
+    let r: Reader = Reader { data: data.to_vec(), at: 1, owed: 0 }
+    // A definition takes at least three bytes.
+    let n = r.count(3)?
+    let b: Builder = Builder.new()
+    for _ in 0..n {
+        let _ = b.def(0)
+    }
+    for i in 0..n {
+        b.arities[i] = r.position()?
+        b.body(i, r.form(mut b, n)?)
+    }
+    let entry = r.position()?
+    if r.at < data.len() { refuse("binary: there are bytes after the program")? }
+    try { b.finish(entry)? } catch {
+        Refused { why } => {
+            fail Refused { why: if why.starts_with("binary: ") { why.clone() } else { "binary: $why" } }
+        }
+    }
+}

@@ -1,0 +1,270 @@
+// The machine as whoever starts a run sees it (../../SPEC.md section 2).
+//
+// A host never has a value in hand, which the next collection would move. It has a Held, a place in a row that the collector knows and keeps up to date.
+namespace machine
+
+/// A value of a machine, as a host holds it. It is good for the machine that gave it until it is released.
+@derive(Copy)
+pub struct Held {
+    priv slot: u32
+    priv serial: u32
+}
+
+/// A program and a run of it.
+pub struct Machine {
+    priv program: Program
+    priv vm: Vm
+    // The serial number of each held value, so that a Held that was released is not read as what took its place.
+    priv serials: Vec<u32>
+    priv next: u32
+    // Set once a run gives no value: then it is over.
+    priv over: bool
+}
+
+pub fn Machine.new(move program: Program, limits: Limits) -> Machine {
+    let vm = Vm.new(program, limits)
+    Machine { program: move program, vm: move vm, serials: [], next: 0, over: false }
+}
+
+pub fn Machine.collections(m: Machine) -> u64 {
+    m.vm.heap.collected()
+}
+
+fn Machine.hold(mut m: Machine, v: heap.Value) -> Held {
+    let slot: u32 = m.vm.held.len().to_u32()
+    m.next += 1
+    m.vm.held.push(v)
+    m.serials.push(m.next)
+    Held { slot: slot, serial: m.next }
+}
+
+// Holds a value that was just made, and gives the collector its chance.
+fn Machine.made(mut m: Machine, v: heap.Value) -> Held fails { Stop } {
+    let h = m.hold(v)
+    safepoint(mut m.vm, 0)?
+    h
+}
+
+fn Machine.value(m: Machine, h: Held) -> heap.Value {
+    let i: u64 = h.slot.to_u64()
+    assert m.serials[i] == h.serial
+    m.vm.held[i]
+}
+
+/// How many values are held, for `release`.
+pub fn Machine.mark(m: Machine) -> u64 {
+    m.serials.len()
+}
+
+/// Lets go of every value held since the mark.
+pub fn Machine.release(mut m: Machine, mark: u64) {
+    m.serials.truncate(mark)
+    m.vm.held.truncate(mark)
+}
+
+// ---- making values ----
+
+pub fn Machine.int(mut m: Machine, n: i64) -> Held {
+    m.hold(.Int(n))
+}
+
+pub fn Machine.integer(mut m: Machine, move n: std.bigint.BigInt) -> Held fails { Stop } {
+    let v = m.vm.heap.int(move n)
+    m.made(v)?
+}
+
+pub fn Machine.bytes(mut m: Machine, data: [u8]) -> Held fails { Stop } {
+    check_values(m.vm, data.len())?
+    let v: heap.Value = .Bytes(m.vm.heap.bytes(data.to_vec()))
+    m.made(v)?
+}
+
+pub fn Machine.block(mut m: Machine, items: [Held]) -> Held fails { Stop } {
+    if items.is_empty() { return m.hold(.Nil) }
+    check_values(m.vm, (items.len() + 1) * VALUE_BYTES)?
+    let values: Vec<heap.Value> = []
+    for h in items {
+        values.push(m.value(h))
+    }
+    let v: heap.Value = .Block(m.vm.heap.block(values))
+    m.made(v)?
+}
+
+/// The list of the items: `[]` or `[head, tail]`.
+pub fn Machine.list(mut m: Machine, items: [Held]) -> Held fails { Stop } {
+    let list = m.block([])?
+    for i in 0..items.len() {
+        list = m.block([items[items.len() - 1 - i], list])?
+    }
+    list
+}
+
+// ---- running ----
+
+/// Applies a function the host holds to further values, of which there is at least one. The top-level values computed so far are kept. A run that did not give a value is over.
+pub fn Machine.apply(mut m: Machine, f: Held, args: [Held]) -> Held needs { std.sys.Clock } fails { Stop } {
+    assert !m.over && !args.is_empty()
+    let _ = m.value(f)
+    let slots: Vec<u64> = []
+    for a in args {
+        let _ = m.value(a)
+        slots.push(a.slot.to_u64())
+    }
+    try {
+        let v = apply(mut m.vm, m.program.module, f.slot.to_u64(), slots)?
+        m.made(v)?
+    } catch {
+        Stop { status, why, at } => {
+            m.over = true
+            fail Stop { status: status, why: why.clone(), at: at.clone() }
+        }
+    }
+}
+
+/// Applies the program's entry to the input.
+pub fn Machine.start(mut m: Machine, input: Held) -> Held needs { std.sys.Clock } fails { Stop } {
+    let entry = m.hold(.Func(m.program.entry.to_u32()))
+    m.apply(entry, [input])?
+}
+
+// ---- reading values ----
+
+/// What kind of value one is.
+@derive(Copy)
+pub enum Shape {
+    Int(i64)
+    Big
+    Bytes
+    // A block with this many items.
+    Block(u64)
+    Func
+    // A map with this many keys.
+    Map(u64)
+}
+
+pub fn Machine.shape(m: Machine, h: Held) -> Shape {
+    match m.value(h) {
+        .Int(n) => .Int(n),
+        .Big(_) => .Big,
+        .Bytes(_) => .Bytes,
+        .Nil => .Block(0),
+        .Block(r) => .Block(m.vm.heap.block_len(r)),
+        .Func(_) | .Pap(_) => .Func,
+        .EmptyMap => .Map(0),
+        .Map(r) => .Map(m.vm.heap.tree_size(.Node(r)).to_u64()),
+    }
+}
+
+pub fn Machine.big_of(m: Machine, h: Held) -> std.bigint.BigInt {
+    match m.value(h) {
+        .Int(n) => std.bigint.BigInt.from_i64(n),
+        .Big(r) => m.vm.heap.big(r).to_owned(),
+        _ => {
+            assert false
+            std.bigint.BigInt.zero()
+        },
+    }
+}
+
+/// The bytes of a value that is bytes.
+pub fn Machine.bytes_of(m: Machine, h: Held) -> Vec<u8> {
+    let v = m.value(h)
+    let .Bytes(b) = v else {
+        assert false
+        return []
+    }
+    m.vm.heap.bytes_view(b).to_vec()
+}
+
+/// Item i of a block, which it has.
+pub fn Machine.item(mut m: Machine, h: Held, i: u64) -> Held {
+    let v = m.value(h)
+    let .Block(r) = v else {
+        assert false
+        return h
+    }
+    let item = m.vm.heap.item(r, i)
+    m.hold(item)
+}
+
+// What is still to be written of a value: a value, or text between values.
+enum Piece {
+    Of(heap.Value)
+    Text(str)
+}
+
+const DIGITS: str = "0123456789abcdef"
+
+fn put_hex(mut out: std.bytes.Bytes, b: u8) {
+    out.push_byte(DIGITS.byte((b >> 4).to_u64()))
+    out.push_byte(DIGITS.byte((b & 15).to_u64()))
+}
+
+/// A value as ../../SPEC.md writes them: `5`, `<61 62>`, `[1, []]`, maps as `{k: v}` and functions as `fn 3(1, 2)`.
+pub fn Machine.show(m: Machine, h: Held) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let todo: Vec<Piece> = [.Of(m.value(h))]
+    // The pieces of one value, in order.
+    let seq: Vec<Piece> = []
+    while true {
+        let piece = todo.pop() ?? break
+        match piece {
+            .Text(s) => out.push_str(s),
+            .Of(v) => match v {
+                .Int(n) => out.push_i64(n),
+                .Big(r) => out.push_str(m.vm.heap.big(r).to_str()),
+                .Bytes(b) => {
+                    out.push_str("<")
+                    let data = m.vm.heap.bytes_view(b)
+                    for i in 0..data.len() {
+                        if i > 0 { out.push_str(" ") }
+                        put_hex(mut out, data[i])
+                    }
+                    out.push_str(">")
+                },
+                .Nil => out.push_str("[]"),
+                .Func(d) => {
+                    out.push_str("fn ")
+                    out.push_u64(d.to_u64())
+                },
+                .EmptyMap => out.push_str("{}"),
+                .Block(r) => {
+                    seq.push(.Text("["))
+                    for i in 0..m.vm.heap.block_len(r) {
+                        if i > 0 { seq.push(.Text(", ")) }
+                        seq.push(.Of(m.vm.heap.item(r, i)))
+                    }
+                    seq.push(.Text("]"))
+                },
+                .Pap(p) => {
+                    let d = m.vm.heap.pap_def(p)
+                    seq.push(.Text("fn $d("))
+                    for i in 0..m.vm.heap.pap_len(p) {
+                        if i > 0 { seq.push(.Text(", ")) }
+                        seq.push(.Of(m.vm.heap.pap_arg(p, i)))
+                    }
+                    seq.push(.Text(")"))
+                },
+                .Map(r) => {
+                    seq.push(.Text("{"))
+                    let walk: Walk = Walk.new(m.vm.heap, .Node(r))
+                    let first: bool = true
+                    while true {
+                        let n = walk.next(m.vm.heap) ?? break
+                        if !first { seq.push(.Text(", ")) }
+                        first = false
+                        seq.push(.Of(m.vm.heap.map_key(n)))
+                        seq.push(.Text(": "))
+                        seq.push(.Of(m.vm.heap.map_val(n)))
+                    }
+                    seq.push(.Text("}"))
+                },
+            },
+        }
+        while true {
+            let p = seq.pop() ?? break
+            todo.push(move p)
+        }
+    }
+    out.to_str() ?? "?"
+}

@@ -1,0 +1,159 @@
+// The binary format of programs (../../SPEC.md section 8), written. What is still to be written is kept in a row, not on the stack.
+namespace machine
+
+fn prim_number2(op: Op2) -> u8 {
+    match op {
+        .Add => 0,
+        .Sub => 1,
+        .Mul => 2,
+        .Div => 3,
+        .Mod => 4,
+        .Lt => 5,
+        .Eq => 6,
+        .At => 11,
+        .Remove => 15,
+    }
+}
+
+fn prim_number1(op: Op1) -> u8 {
+    match op {
+        .Entries => 9,
+        .Length => 10,
+        .Join => 13,
+        .Pack => 14,
+    }
+}
+
+fn prim_number3(op: Op3) -> u8 {
+    match op {
+        .Put => 8,
+        .Slice => 12,
+    }
+}
+
+fn put_literal(mut out: std.bytes.Bytes, l: Lit) {
+    match l {
+        .Int(n) => {
+            out.push_byte(if n < 0 { 1 } else { 0 })
+            put_magnitude(mut out, std.bigint.BigInt.from_i64(n))
+        },
+        .Big(n) => {
+            out.push_byte(if n.is_neg() { 1 } else { 0 })
+            put_magnitude(mut out, n)
+        },
+        .Bytes(data) => {
+            out.push_byte(2)
+            put_position(mut out, data.len())
+            out.push_bytes(data)
+        },
+    }
+}
+
+// Puts the parts on what is to be written, so that the first comes off first.
+fn later(mut todo: Vec<NodeId>, ast: Ast, k: Kids) {
+    let from: u64 = k.from.to_u64()
+    for back in 0..k.len.to_u64() {
+        todo.push(ast.kids[from + k.len.to_u64() - 1 - back])
+    }
+}
+
+fn put_form(mut out: std.bytes.Bytes, ast: Ast, root: NodeId) {
+    let todo: Vec<NodeId> = [root]
+    while true {
+        let id = todo.pop() ?? break
+        match ast.nodes[id.at.to_u64()] {
+            .Lit(l) => {
+                out.push_byte(0)
+                put_literal(mut out, ast.lits[l.to_u64()])
+            },
+            .Local(slot) => {
+                out.push_byte(1)
+                put_position(mut out, slot)
+            },
+            .Global(def) => {
+                out.push_byte(2)
+                put_position(mut out, def)
+            },
+            .Call(f, args) => {
+                out.push_byte(3)
+                put_position(mut out, args.len.to_u64())
+                later(mut todo, ast, args)
+                todo.push(f)
+            },
+            .If(c, t, e) => {
+                out.push_byte(4)
+                todo.push(e)
+                todo.push(t)
+                todo.push(c)
+            },
+            .Let(v, body) => {
+                out.push_byte(5)
+                todo.push(body)
+                todo.push(v)
+            },
+            .Empty => {
+                out.push_byte(6)
+                out.push_byte(7)
+            },
+            .Prim1(op, x) => {
+                out.push_byte(6)
+                out.push_byte(prim_number1(op))
+                todo.push(x)
+            },
+            .Prim2(op, x, y) => {
+                out.push_byte(6)
+                out.push_byte(prim_number2(op))
+                todo.push(y)
+                todo.push(x)
+            },
+            .Prim3(op, x, y, z) => {
+                out.push_byte(6)
+                out.push_byte(prim_number3(op))
+                todo.push(z)
+                todo.push(y)
+                todo.push(x)
+            },
+            .Make(items) => {
+                out.push_byte(7)
+                put_position(mut out, items.len.to_u64())
+                later(mut todo, ast, items)
+            },
+            .Field(item, of) => {
+                out.push_byte(8)
+                put_position(mut out, item)
+                todo.push(of)
+            },
+            .Switch(subject, cases, labels, other) => {
+                out.push_byte(9)
+                put_position(mut out, cases.len.to_u64())
+                for label in ast.labels[labels.to_u64()] {
+                    put_position(mut out, label)
+                }
+                todo.push(other)
+                later(mut todo, ast, cases)
+                todo.push(subject)
+            },
+            .Fall => out.push_byte(10),
+            .Lookup(m, k, found, missing) => {
+                out.push_byte(11)
+                todo.push(missing)
+                todo.push(found)
+                todo.push(k)
+                todo.push(m)
+            },
+        }
+    }
+}
+
+/// The program in the binary format.
+pub fn encode(p: Program) -> Vec<u8> {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    out.push_byte(0)
+    put_position(mut out, p.defs.len())
+    for i in 0..p.defs.len() {
+        put_position(mut out, p.defs[i].arity)
+        put_form(mut out, p.ast, p.defs[i].body)
+    }
+    put_position(mut out, p.entry)
+    std.bytes.Bytes.into_vec(move out)
+}

@@ -1,0 +1,477 @@
+// Forms to register bytecode, and what makes a body no program. A frame's registers are the arguments, then temporaries given out as a stack. A let's slot is whichever register its value was made in, and reading a slot needs no instruction.
+//
+// The walk keeps what is left to do in a row of tasks, not on the stack, so a body of any depth can be compiled.
+namespace machine
+
+// An instruction. Registers are counted from the frame's base; a jump's target is a place in the code.
+@derive(Copy)
+pub enum Instr {
+    // Gives the value in register 0 of the host's frame: where a run ends.
+    Halt
+    // dst, src
+    Move(u32, u32)
+    // dst, literal
+    Const(u32, u32)
+    // dst, definition of arity 1 or more
+    Func(u32, u32)
+    // dst, definition of arity 0, whose value is computed once
+    Top(u32, u32)
+    // dst
+    Nil(u32)
+    Empty(u32)
+    // dst, a, b
+    Add(u32, u32, u32)
+    Sub(u32, u32, u32)
+    Mul(u32, u32, u32)
+    Div(u32, u32, u32)
+    Mod(u32, u32, u32)
+    Lt(u32, u32, u32)
+    Eq(u32, u32, u32)
+    At(u32, u32, u32)
+    Remove(u32, u32, u32)
+    // dst, a, literal that is an Int
+    AddK(u32, u32, u32)
+    SubK(u32, u32, u32)
+    MulK(u32, u32, u32)
+    DivK(u32, u32, u32)
+    ModK(u32, u32, u32)
+    // dst, a
+    Entries(u32, u32)
+    Length(u32, u32)
+    Join(u32, u32)
+    Pack(u32, u32)
+    // dst, map, key, value
+    Put(u32, u32, u32, u32)
+    // dst, bytes, from, to
+    Slice(u32, u32, u32, u32)
+    // dst, first, count
+    Make(u32, u32, u32)
+    // dst, block, item
+    Field(u32, u32, u32)
+    // The function is at `at` and n arguments follow it: at, n, dst
+    Call(u32, u32, u32)
+    // at, n
+    TailCall(u32, u32)
+    // A call of a named function with all its arguments, which start at `at`: definition, at, dst
+    CallDef(u32, u32, u32)
+    // definition, at
+    TailCallDef(u32, u32)
+    // A named function with fewer arguments than it takes: dst, definition, first, count
+    Partial(u32, u32, u32, u32)
+    Ret(u32)
+    Jump(u32)
+    // condition, target: jumps when it is 0
+    Jz(u32, u32)
+    // a, b, target: jumps when not a < b
+    IfLt(u32, u32, u32)
+    IfEq(u32, u32, u32)
+    // a, literal, target
+    IfLtK(u32, u32, u32)
+    IfEqK(u32, u32, u32)
+    // subject, table
+    Switch(u32, u32)
+    // map, key, dst: with the key, its value goes to dst and the next instruction, a jump to the other branch, is passed over.
+    Lookup(u32, u32, u32)
+}
+
+pub struct Table {
+    pub other: u32
+    // The targets by label, when the labels are small, as those of constructors are.
+    pub dense: Vec<u32>
+    pub labels: Vec<u64>
+    pub targets: Vec<u32>
+}
+
+@derive(Copy)
+pub struct Code {
+    pub start: u32
+    pub arity: u64
+    // How many registers a frame has: the arguments and the temporaries.
+    pub regs: u64
+}
+
+pub struct Module {
+    pub code: Vec<Instr>
+    pub defs: Vec<Code>
+    pub tables: Vec<Table>
+}
+
+const NO_LABEL: u32 = 4294967295
+// Registers are numbered in a u32. A function of more arguments than this can never be given them all, as they would take more memory than there is, so its code is never run.
+const MOST_ARGS: u64 = 268_435_456
+
+// A form to compile, so that register dst holds its value. Temporaries are from depth up. In tail position it ends in a Ret or a tail call. `fall` is the label of the default that a fall would go to.
+@derive(Copy)
+struct Job {
+    node: NodeId
+    dst: u32
+    depth: u32
+    tail: bool
+    fall: u32
+}
+
+@derive(Copy)
+enum Task {
+    Form(Job)
+    Emit(Instr)
+    Bind(u32)
+    // A slot comes into scope, or goes out of it.
+    Push(u32)
+    Pop
+}
+
+struct Gen {
+    code: Vec<Instr>
+    tables: Vec<Table>
+    // Where each label is.
+    labels: Vec<u32>
+    todo: Vec<Task>
+    // The tasks that the form being compiled leaves, in order.
+    seq: Vec<Task>
+    // The register of each let's slot that is in scope.
+    env: Vec<u32>
+    arity: u64
+    regs: u32
+}
+
+fn Gen.label(mut g: Gen) -> u32 {
+    g.labels.push(0)
+    (g.labels.len() - 1).to_u32()
+}
+
+fn Gen.reserve(mut g: Gen, depth: u32) {
+    if depth > g.regs { g.regs = depth }
+}
+
+fn Gen.slot(g: Gen, slot: u64) -> u32 fails { Refused } {
+    if slot < g.arity { return std.num.min(slot, MOST_ARGS).to_u32() }
+    let i: u64 = slot - g.arity
+    if i >= g.env.len() {
+        fail Refused { why: "no slot $slot where there are ${g.arity + g.env.len()}" }
+    }
+    g.env[i]
+}
+
+// The register that will hold the value of a form: a slot's own, or a temporary at depth, which is then compiled. It gives the next temporary too.
+fn Gen.operand(mut g: Gen, ast: Ast, node: NodeId, depth: u32) -> (u32, u32) fails { Refused } {
+    if ast.nodes[node.at.to_u64()] is .Local(slot) {
+        return (g.slot(slot)?, depth)
+    }
+    g.reserve(depth + 1)
+    g.seq.push(.Form(Job { node: node, dst: depth, depth: depth + 1, tail: false, fall: NO_LABEL }))
+    (depth, depth + 1)
+}
+
+// Compiles the parts into registers in a row from depth.
+fn Gen.row(mut g: Gen, ast: Ast, k: Kids, depth: u32) {
+    for i in 0..k.len {
+        let at: u32 = depth + i
+        g.seq.push(.Form(Job { node: ast.kids[(k.from + i).to_u64()], dst: at, depth: at + 1, tail: false, fall: NO_LABEL }))
+    }
+    g.reserve(depth + k.len)
+}
+
+fn Gen.emit(mut g: Gen, i: Instr) {
+    g.seq.push(.Emit(i))
+}
+
+// The literal of a form that is an integer constant that fits an i64.
+fn int_literal(ast: Ast, node: NodeId) -> Option<u32> {
+    if ast.nodes[node.at.to_u64()] is .Lit(l) {
+        if ast.lits[l.to_u64()] is .Int(_) { return .Some(l) }
+    }
+    .None
+}
+
+// A jump taken when the condition is false. A comparison makes no value.
+fn Gen.branch(mut g: Gen, ast: Ast, node: NodeId, depth: u32, target: u32) fails { Refused } {
+    if ast.nodes[node.at.to_u64()] is .Prim2(op, x, y) {
+        if op == .Lt || op == .Eq {
+            let (a, next) = g.operand(ast, x, depth)?
+            if int_literal(ast, y) is .Some(k) {
+                g.emit(if op == .Lt { Instr.IfLtK(a, k, target) } else { Instr.IfEqK(a, k, target) })
+            } else {
+                let (b, _) = g.operand(ast, y, next)?
+                g.emit(if op == .Lt { Instr.IfLt(a, b, target) } else { Instr.IfEq(a, b, target) })
+            }
+            return
+        }
+    }
+    let (c, _) = g.operand(ast, node, depth)?
+    g.emit(.Jz(c, target))
+}
+
+fn arithmetic(op: Op2, dst: u32, a: u32, b: u32) -> Instr {
+    match op {
+        .Add => .Add(dst, a, b),
+        .Sub => .Sub(dst, a, b),
+        .Mul => .Mul(dst, a, b),
+        .Div => .Div(dst, a, b),
+        .Mod => .Mod(dst, a, b),
+        .Lt => .Lt(dst, a, b),
+        .Eq => .Eq(dst, a, b),
+        .At => .At(dst, a, b),
+        .Remove => .Remove(dst, a, b),
+    }
+}
+
+// The instruction that takes a constant as its second operand, if there is one.
+fn with_constant(op: Op2, dst: u32, a: u32, k: u32) -> Option<Instr> {
+    match op {
+        .Add => .Some(.AddK(dst, a, k)),
+        .Sub => .Some(.SubK(dst, a, k)),
+        .Mul => .Some(.MulK(dst, a, k)),
+        .Div => .Some(.DivK(dst, a, k)),
+        .Mod => .Some(.ModK(dst, a, k)),
+        _ => .None,
+    }
+}
+
+fn Gen.call(mut g: Gen, ast: Ast, defs: Vec<Def>, job: Job, f: NodeId, args: Kids) fails { Refused } {
+    if args.len == 0 { refuse("a call with no arguments")? }
+    let n: u32 = args.len
+    let dst = job.dst
+    let depth = job.depth
+    // A function that is named is known now, and so is whether it is given all it takes, or too little for a call, which is how a lambda is made.
+    if ast.nodes[f.at.to_u64()] is .Global(d) {
+        if d < defs.len() && defs[d].arity > 0 && n.to_u64() <= defs[d].arity {
+            let def: u32 = d.to_u32()
+            g.row(ast, args, depth)
+            if n.to_u64() < defs[d].arity {
+                g.emit(.Partial(dst, def, depth, n))
+                if job.tail { g.emit(.Ret(dst)) }
+            } else if job.tail {
+                g.emit(.TailCallDef(def, depth))
+            } else {
+                g.emit(.CallDef(def, depth, dst))
+            }
+            return
+        }
+    }
+    g.seq.push(.Form(Job { node: f, dst: depth, depth: depth + 1, tail: false, fall: NO_LABEL }))
+    g.reserve(depth + 1)
+    g.row(ast, args, depth + 1)
+    g.emit(if job.tail { Instr.TailCall(depth, n) } else { Instr.Call(depth, n, dst) })
+}
+
+fn Gen.cond(mut g: Gen, ast: Ast, job: Job, c: NodeId, t: NodeId, e: NodeId) fails { Refused } {
+    let other = g.label()
+    g.branch(ast, c, job.depth, other)?
+    g.seq.push(.Form(Job { node: t, dst: job.dst, depth: job.depth, tail: job.tail, fall: job.fall }))
+    let done = g.label()
+    if !job.tail { g.emit(.Jump(done)) }
+    g.seq.push(.Bind(other))
+    g.seq.push(.Form(Job { node: e, dst: job.dst, depth: job.depth, tail: job.tail, fall: job.fall }))
+    if !job.tail { g.seq.push(.Bind(done)) }
+}
+
+fn Gen.select(mut g: Gen, ast: Ast, job: Job, subject: NodeId, cases: Kids, labels: u32, other: NodeId) fails { Refused } {
+    let row: Vec<u64> = ast.labels[labels.to_u64()].clone()
+    assert row.len() == cases.len.to_u64()
+    for i in 1..row.len() {
+        if row[i] <= row[i - 1] {
+            refuse("a switch's labels are whole numbers from 0 up, in increasing order")?
+        }
+    }
+    let (s, _) = g.operand(ast, subject, job.depth)?
+    let table: u32 = g.tables.len().to_u32()
+    g.emit(.Switch(s, table))
+    // The default's label, the targets (labels, for now) and the end.
+    let dflt = g.label()
+    let done = g.label()
+    let targets: Vec<u32> = Vec.with_capacity<u32>(row.len())
+    for i in 0..cases.len {
+        let here = g.label()
+        targets.push(here)
+        g.seq.push(.Bind(here))
+        let node = ast.kids[(cases.from + i).to_u64()]
+        g.seq.push(.Form(Job { node: node, dst: job.dst, depth: job.depth, tail: job.tail, fall: dflt }))
+        if !job.tail { g.emit(.Jump(done)) }
+    }
+    g.seq.push(.Bind(dflt))
+    g.seq.push(.Form(Job { node: other, dst: job.dst, depth: job.depth, tail: job.tail, fall: job.fall }))
+    if !job.tail { g.seq.push(.Bind(done)) }
+    g.tables.push(Table { other: dflt, dense: [], labels: move row, targets: move targets })
+}
+
+// Compiles one form, leaving what is to be done in seq.
+fn Gen.form(mut g: Gen, ast: Ast, defs: Vec<Def>, job: Job) fails { Refused } {
+    let dst = job.dst
+    let depth = job.depth
+    g.reserve(depth)
+    g.reserve(dst + 1)
+    match ast.nodes[job.node.at.to_u64()] {
+        .Lit(l) => g.emit(.Const(dst, l)),
+        .Local(slot) => {
+            let r = g.slot(slot)?
+            if job.tail {
+                g.emit(.Ret(r))
+                return
+            }
+            g.emit(.Move(dst, r))
+        },
+        .Global(d) => {
+            if d >= defs.len() { fail Refused { why: "definition $d does not exist" } }
+            g.emit(if defs[d].arity > 0 { Instr.Func(dst, d.to_u32()) } else { Instr.Top(dst, d.to_u32()) })
+        },
+        .Call(f, args) => {
+            g.call(ast, defs, job, f, args)?
+            return
+        },
+        .If(c, t, e) => {
+            g.cond(ast, job, c, t, e)?
+            return
+        },
+        .Let(value, body) => {
+            let (r, next) = g.operand(ast, value, depth)?
+            g.seq.push(.Push(r))
+            g.seq.push(.Form(Job { node: body, dst: dst, depth: next, tail: job.tail, fall: job.fall }))
+            g.seq.push(.Pop)
+            return
+        },
+        .Empty => g.emit(.Empty(dst)),
+        .Prim1(op, x) => {
+            let (a, _) = g.operand(ast, x, depth)?
+            g.emit(match op {
+                .Entries => Instr.Entries(dst, a),
+                .Length => Instr.Length(dst, a),
+                .Join => Instr.Join(dst, a),
+                .Pack => Instr.Pack(dst, a),
+            })
+        },
+        .Prim2(op, x, y) => {
+            let (a, next) = g.operand(ast, x, depth)?
+            let short: Option<Instr> = if int_literal(ast, y) is .Some(k) { with_constant(op, dst, a, k) } else { .None }
+            if short is .Some(i) {
+                g.emit(i)
+            } else {
+                let (b, _) = g.operand(ast, y, next)?
+                g.emit(arithmetic(op, dst, a, b))
+            }
+        },
+        .Prim3(op, x, y, z) => {
+            let (a, d1) = g.operand(ast, x, depth)?
+            let (b, d2) = g.operand(ast, y, d1)?
+            let (c, _) = g.operand(ast, z, d2)?
+            g.emit(if op == .Put { Instr.Put(dst, a, b, c) } else { Instr.Slice(dst, a, b, c) })
+        },
+        .Make(items) => {
+            if items.len == 0 {
+                g.emit(.Nil(dst))
+            } else {
+                g.row(ast, items, depth)
+                g.emit(.Make(dst, depth, items.len))
+            }
+        },
+        .Field(item, of) => {
+            let (a, _) = g.operand(ast, of, depth)?
+            // No block has 2^32 - 1 items, so an item past that is one no block has.
+            g.emit(.Field(dst, a, std.num.min(item, 4294967295).to_u32()))
+        },
+        .Switch(subject, cases, labels, other) => {
+            g.select(ast, job, subject, cases, labels, other)?
+            return
+        },
+        .Fall => {
+            if job.fall == NO_LABEL { refuse("a fall that is not at a fall point")? }
+            g.emit(.Jump(job.fall))
+            return
+        },
+        .Lookup(m, k, found, missing) => {
+            let (a, d1) = g.operand(ast, m, depth)?
+            let (b, d2) = g.operand(ast, k, d1)?
+            g.reserve(d2 + 1)
+            g.emit(.Lookup(a, b, d2))
+            let other = g.label()
+            let done = g.label()
+            g.emit(.Jump(other))
+            g.seq.push(.Push(d2))
+            g.seq.push(.Form(Job { node: found, dst: dst, depth: d2 + 1, tail: job.tail, fall: job.fall }))
+            g.seq.push(.Pop)
+            if !job.tail { g.emit(.Jump(done)) }
+            g.seq.push(.Bind(other))
+            g.seq.push(.Form(Job { node: missing, dst: dst, depth: d2, tail: job.tail, fall: job.fall }))
+            if !job.tail { g.seq.push(.Bind(done)) }
+            return
+        },
+    }
+    if job.tail { g.emit(.Ret(dst)) }
+}
+
+fn Gen.body(mut g: Gen, ast: Ast, defs: Vec<Def>, body: NodeId, arity: u64) -> Code fails { Refused } {
+    let first: u32 = std.num.min(arity, MOST_ARGS).to_u32()
+    let start: u32 = g.code.len().to_u32()
+    g.arity = arity
+    g.regs = first + 1
+    g.env.clear()
+    g.todo.push(.Form(Job { node: body, dst: first, depth: first + 1, tail: true, fall: NO_LABEL }))
+    while true {
+        let task = g.todo.pop() ?? break
+        match task {
+            .Form(job) => {
+                g.form(ast, defs, job)?
+                while true {
+                    let t = g.seq.pop() ?? break
+                    g.todo.push(t)
+                }
+            },
+            .Emit(i) => g.code.push(i),
+            .Bind(l) => g.labels[l.to_u64()] = g.code.len().to_u32(),
+            .Push(r) => g.env.push(r),
+            .Pop => g.env.truncate(g.env.len() - 1),
+        }
+    }
+    let regs: u64 = if arity > MOST_ARGS { arity + g.regs.to_u64() } else { g.regs.to_u64() }
+    Code { start: start, arity: arity, regs: regs }
+}
+
+// Gives the jumps the places of their labels.
+fn Gen.resolve(mut g: Gen) {
+    for i in 0..g.code.len() {
+        let at = g.code[i]
+        g.code[i] = match at {
+            .Jump(l) => .Jump(g.labels[l.to_u64()]),
+            .Jz(c, l) => .Jz(c, g.labels[l.to_u64()]),
+            .IfLt(a, b, l) => .IfLt(a, b, g.labels[l.to_u64()]),
+            .IfEq(a, b, l) => .IfEq(a, b, g.labels[l.to_u64()]),
+            .IfLtK(a, b, l) => .IfLtK(a, b, g.labels[l.to_u64()]),
+            .IfEqK(a, b, l) => .IfEqK(a, b, g.labels[l.to_u64()]),
+            _ => at,
+        }
+    }
+    for i in 0..g.tables.len() {
+        g.tables[i].other = g.labels[g.tables[i].other.to_u64()]
+        let cases: u64 = g.tables[i].targets.len()
+        for k in 0..cases {
+            g.tables[i].targets[k] = g.labels[g.tables[i].targets[k].to_u64()]
+        }
+        let top: u64 = if cases == 0 { 0 } else { g.tables[i].labels[cases - 1] + 1 }
+        if top <= 1024 && top <= 8 * cases {
+            let dense: Vec<u32> = Vec.filled<u32>(top, g.tables[i].other)
+            for k in 0..cases {
+                dense[g.tables[i].labels[k]] = g.tables[i].targets[k]
+            }
+            g.tables[i].dense = move dense
+        }
+    }
+}
+
+/// Checks the bodies and compiles them.
+pub fn compile(ast: Ast, defs: Vec<Def>) -> Module fails { Refused } {
+    let g: Gen = Gen {
+        code: [.Halt],
+        tables: [],
+        labels: [],
+        todo: [],
+        seq: [],
+        env: [],
+        arity: 0,
+        regs: 0,
+    }
+    let codes: Vec<Code> = Vec.with_capacity<Code>(defs.len())
+    for i in 0..defs.len() {
+        codes.push(g.body(ast, defs, defs[i].body, defs[i].arity)?)
+    }
+    g.resolve()
+    Module { code: std.mem.take(mut g.code), defs: move codes, tables: std.mem.take(mut g.tables) }
+}

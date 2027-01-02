@@ -1,0 +1,211 @@
+// Programs (../../SPEC.md sections 2 and 3). A Program is made only by `decode` or by a Builder, and both check it, so the machine can trust it: each slot is one that is there, each fall is at a fall point, each definition named exists, and the entry has arity 1. A primitive has its operands in its form, so it cannot have the wrong number.
+namespace machine
+
+/// Why some bytes or forms are no program.
+pub struct Refused {
+    pub why: str
+}
+
+fn refuse(why: str) -> () fails { Refused } {
+    fail Refused { why: why.clone() }
+}
+
+@derive(Copy, Eq)
+pub enum Op1 {
+    Entries
+    Length
+    Join
+    Pack
+}
+
+@derive(Copy, Eq)
+pub enum Op2 {
+    Add
+    Sub
+    Mul
+    Div
+    Mod
+    Lt
+    Eq
+    At
+    Remove
+}
+
+@derive(Copy, Eq)
+pub enum Op3 {
+    Put
+    Slice
+}
+
+/// A form of a program under construction.
+@derive(Copy)
+pub struct NodeId {
+    priv at: u32
+}
+
+// The parts of a form that has any number of them, in Ast.kids.
+@derive(Copy)
+pub struct Kids {
+    priv from: u32
+    priv len: u32
+}
+
+@derive(Copy)
+pub enum Node {
+    Lit(u32)
+    Local(u64)
+    Global(u64)
+    Call(NodeId, Kids)
+    If(NodeId, NodeId, NodeId)
+    Let(NodeId, NodeId)
+    // `prim empty`.
+    Empty
+    Prim1(Op1, NodeId)
+    Prim2(Op2, NodeId, NodeId)
+    Prim3(Op3, NodeId, NodeId, NodeId)
+    Make(Kids)
+    Field(u64, NodeId)
+    // The subject, the cases, the number of their labels in Ast.labels, and the default.
+    Switch(NodeId, Kids, u32, NodeId)
+    Fall
+    Lookup(NodeId, NodeId, NodeId, NodeId)
+}
+
+pub enum Lit {
+    Int(i64)
+    // One that does not fit an i64.
+    Big(std.bigint.BigInt)
+    Bytes(Vec<u8>)
+}
+
+// The forms of a program. A form's parts are made before it is, so there are no cycles.
+pub struct Ast {
+    pub nodes: Vec<Node>
+    pub kids: Vec<NodeId>
+    pub labels: Vec<Vec<u64>>
+    pub lits: Vec<Lit>
+}
+
+@derive(Copy)
+pub struct Def {
+    pub arity: u64
+    pub body: NodeId
+}
+
+/// A program that has been checked and compiled.
+pub struct Program {
+    priv ast: Ast
+    priv defs: Vec<Def>
+    priv entry: u64
+    priv module: Module
+}
+
+/// Builds a program form by form. Definitions are declared first, so that bodies can name ones that come later.
+pub struct Builder {
+    priv ast: Ast
+    priv arities: Vec<u64>
+    priv bodies: Vec<Option<NodeId>>
+}
+
+pub fn Builder.new() -> Builder {
+    Builder { ast: Ast { nodes: [], kids: [], labels: [], lits: [] }, arities: [], bodies: [] }
+}
+
+/// A new definition of an arity, whose body `body` gives. It gives its number.
+pub fn Builder.def(mut b: Builder, arity: u64) -> u64 {
+    b.arities.push(arity)
+    b.bodies.push(.None)
+    b.arities.len() - 1
+}
+
+pub fn Builder.body(mut b: Builder, def: u64, node: NodeId) {
+    b.bodies[def] = .Some(node)
+}
+
+fn Builder.add(mut b: Builder, n: Node) -> NodeId {
+    b.ast.nodes.push(n)
+    NodeId { at: (b.ast.nodes.len() - 1).to_u32() }
+}
+
+fn Builder.kids(mut b: Builder, parts: [NodeId]) -> Kids {
+    let from: u32 = b.ast.kids.len().to_u32()
+    for p in parts {
+        b.ast.kids.push(p)
+    }
+    Kids { from: from, len: parts.len().to_u32() }
+}
+
+fn Builder.literal(mut b: Builder, move l: Lit) -> NodeId {
+    b.ast.lits.push(move l)
+    b.add(.Lit((b.ast.lits.len() - 1).to_u32()))
+}
+
+pub fn Builder.int(mut b: Builder, n: i64) -> NodeId { b.literal(.Int(n)) }
+
+pub fn Builder.integer(mut b: Builder, move n: std.bigint.BigInt) -> NodeId {
+    let small: Option<i64> = try n.to_i64_checked()
+    if small is .Some(x) { return b.literal(.Int(x)) }
+    b.literal(.Big(move n))
+}
+
+pub fn Builder.bytes(mut b: Builder, data: [u8]) -> NodeId { b.literal(.Bytes(data.to_vec())) }
+
+pub fn Builder.local(mut b: Builder, slot: u64) -> NodeId { b.add(.Local(slot)) }
+
+pub fn Builder.global(mut b: Builder, def: u64) -> NodeId { b.add(.Global(def)) }
+
+pub fn Builder.call(mut b: Builder, f: NodeId, args: [NodeId]) -> NodeId {
+    let k = b.kids(args)
+    b.add(.Call(f, k))
+}
+
+pub fn Builder.cond(mut b: Builder, c: NodeId, t: NodeId, e: NodeId) -> NodeId { b.add(.If(c, t, e)) }
+
+pub fn Builder.bind(mut b: Builder, value: NodeId, body: NodeId) -> NodeId { b.add(.Let(value, body)) }
+
+pub fn Builder.empty(mut b: Builder) -> NodeId { b.add(.Empty) }
+
+pub fn Builder.prim1(mut b: Builder, op: Op1, x: NodeId) -> NodeId { b.add(.Prim1(op, x)) }
+
+pub fn Builder.prim2(mut b: Builder, op: Op2, x: NodeId, y: NodeId) -> NodeId { b.add(.Prim2(op, x, y)) }
+
+pub fn Builder.prim3(mut b: Builder, op: Op3, x: NodeId, y: NodeId, z: NodeId) -> NodeId {
+    b.add(.Prim3(op, x, y, z))
+}
+
+pub fn Builder.block(mut b: Builder, items: [NodeId]) -> NodeId {
+    let k = b.kids(items)
+    b.add(.Make(k))
+}
+
+pub fn Builder.field(mut b: Builder, item: u64, of: NodeId) -> NodeId { b.add(.Field(item, of)) }
+
+/// A switch with a case for each label, in increasing order of the labels.
+pub fn Builder.select(mut b: Builder, subject: NodeId, labels: [u64], cases: [NodeId], other: NodeId) -> NodeId {
+    assert labels.len() == cases.len()
+    let k = b.kids(cases)
+    b.ast.labels.push(labels.to_vec())
+    b.add(.Switch(subject, k, (b.ast.labels.len() - 1).to_u32(), other))
+}
+
+pub fn Builder.fall(mut b: Builder) -> NodeId { b.add(.Fall) }
+
+pub fn Builder.lookup(mut b: Builder, map: NodeId, key: NodeId, found: NodeId, missing: NodeId) -> NodeId {
+    b.add(.Lookup(map, key, found, missing))
+}
+
+/// Checks and compiles the program that applies definition `entry`.
+pub fn Builder.finish(move b: Builder, entry: u64) -> Program fails { Refused } {
+    let defs: Vec<Def> = []
+    for i in 0..b.arities.len() {
+        let .Some(body) = b.bodies[i] else {
+            fail Refused { why: "definition $i has no body" }
+        }
+        defs.push(Def { arity: b.arities[i], body: body })
+    }
+    let module = compile(b.ast, defs)?
+    if entry >= defs.len() || defs[entry].arity != 1 {
+        refuse("binary: a program's entry is a definition of arity 1")?
+    }
+    Program { ast: move b.ast, defs: move defs, entry: entry, module: move module }
+}

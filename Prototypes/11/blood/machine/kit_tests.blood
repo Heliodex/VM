@@ -1,0 +1,270 @@
+// What the tests share: programs and values written as text, and a run that is made twice, once with a collection after every allocation, which must not change its outcome.
+//
+// A program is a row of definitions, each "arity form". A form is `5` or `<61 62>` (a constant), `x0` (a slot), `@1` (a definition), `fall`, or in parentheses a name and its parts: call, if, let, make, field, switch (subject, then (label case) each, then the default), lookup, empty, and the primitives by name.
+namespace machine
+
+struct Text {
+    s: str
+    at: u64
+}
+
+fn Text.space(mut t: Text) {
+    while t.at < t.s.len() && (t.s.byte(t.at) == ' ' || t.s.byte(t.at) == ',' || t.s.byte(t.at) == '\n') {
+        t.at += 1
+    }
+}
+
+// The next character after spaces, or 0 at the end.
+fn Text.peek(mut t: Text) -> u8 {
+    t.space()
+    if t.at < t.s.len() { t.s.byte(t.at) } else { 0 }
+}
+
+fn Text.word(mut t: Text) -> str {
+    t.space()
+    let from: u64 = t.at
+    while t.at < t.s.len() {
+        let c = t.s.byte(t.at)
+        if c == ' ' || c == ',' || c == '\n' || c == '(' || c == ')' || c == '[' || c == ']' { break }
+        t.at += 1
+    }
+    t.s[from..t.at].clone()
+}
+
+fn Text.expect(mut t: Text, c: u8) {
+    assert t.peek() == c
+    t.at += 1
+}
+
+fn hex_digit(c: u8) -> u8 {
+    if c >= '0' && c <= '9' { c - '0' } else { c - 'a' + 10 }
+}
+
+// `<61 62>`, after the `<` has been seen.
+fn Text.hex(mut t: Text) -> Vec<u8> {
+    t.expect('<')
+    let out: Vec<u8> = []
+    while t.peek() != '>' {
+        out.push(hex_digit(t.s.byte(t.at)) * 16 + hex_digit(t.s.byte(t.at + 1)))
+        t.at += 2
+    }
+    t.expect('>')
+    out
+}
+
+fn unhex(s: str) -> Vec<u8> {
+    let t: Text = Text { s: "<$s>", at: 0 }
+    t.hex()
+}
+
+fn number(s: str) -> std.bigint.BigInt {
+    try { std.bigint.BigInt.parse(s)? } catch {
+        std.Malformed {} => {
+            assert false
+            std.bigint.BigInt.zero()
+        }
+    }
+}
+
+fn prim2_named(name: str) -> Option<Op2> {
+    match name {
+        "add" => .Some(.Add),
+        "sub" => .Some(.Sub),
+        "mul" => .Some(.Mul),
+        "div" => .Some(.Div),
+        "mod" => .Some(.Mod),
+        "lt" => .Some(.Lt),
+        "eq" => .Some(.Eq),
+        "at" => .Some(.At),
+        "remove" => .Some(.Remove),
+        _ => .None,
+    }
+}
+
+fn parts(mut t: Text, mut b: Builder) -> Vec<NodeId> {
+    let out: Vec<NodeId> = []
+    while t.peek() != ')' {
+        out.push(form(mut t, mut b))
+    }
+    out
+}
+
+fn form(mut t: Text, mut b: Builder) -> NodeId {
+    let c = t.peek()
+    if c == '<' {
+        let data = t.hex()
+        return b.bytes(data)
+    }
+    if c != '(' {
+        let w = t.word()
+        if w == "fall" { return b.fall() }
+        if w.starts_with("x") { return b.local(index(w[1..])) }
+        if w.starts_with("@") { return b.global(index(w[1..])) }
+        return b.integer(number(w))
+    }
+    t.expect('(')
+    let name = t.word()
+    let node: NodeId = match name {
+        "call" => {
+            let all = parts(mut t, mut b)
+            b.call(all[0], all.view_of()[1..])
+        },
+        "make" => {
+            let all = parts(mut t, mut b)
+            b.block(all)
+        },
+        "field" => {
+            let item = index(t.word())
+            let of = form(mut t, mut b)
+            b.field(item, of)
+        },
+        "switch" => {
+            let subject = form(mut t, mut b)
+            let labels: Vec<u64> = []
+            let cases: Vec<NodeId> = []
+            // The cases are (label form); the default is the last part.
+            while t.peek() == '(' && is_case(t) {
+                t.expect('(')
+                labels.push(index(t.word()))
+                cases.push(form(mut t, mut b))
+                t.expect(')')
+            }
+            let other = form(mut t, mut b)
+            b.select(subject, labels, cases, other)
+        },
+        "empty" => b.empty(),
+        _ => {
+            let all = parts(mut t, mut b)
+            if prim2_named(name) is .Some(op) {
+                b.prim2(op, all[0], all[1])
+            } else {
+                match name {
+                    "if" => b.cond(all[0], all[1], all[2]),
+                    "let" => b.bind(all[0], all[1]),
+                    "lookup" => b.lookup(all[0], all[1], all[2], all[3]),
+                    "entries" => b.prim1(.Entries, all[0]),
+                    "length" => b.prim1(.Length, all[0]),
+                    "join" => b.prim1(.Join, all[0]),
+                    "pack" => b.prim1(.Pack, all[0]),
+                    "put" => b.prim3(.Put, all[0], all[1], all[2]),
+                    "slice" => b.prim3(.Slice, all[0], all[1], all[2]),
+                    _ => {
+                        assert false
+                        b.fall()
+                    },
+                }
+            }
+        },
+    }
+    t.expect(')')
+    node
+}
+
+// Whether what is at the text, which starts with `(`, is a case: a label and a form.
+fn is_case(t: Text) -> bool {
+    let i: u64 = t.at + 1
+    t.s.byte(i) >= '0' && t.s.byte(i) <= '9'
+}
+
+fn index(s: str) -> u64 {
+    try { std.num.parse_u64(s)? } catch {
+        _ => {
+            assert false
+            0
+        }
+    }
+}
+
+/// A program of the definitions "arity form", whose entry is `entry`.
+fn program(defs: [str], entry: u64) -> Program fails { Refused } {
+    let b: Builder = Builder.new()
+    for _ in defs {
+        let _ = b.def(0)
+    }
+    for i in 0..defs.len() {
+        let t: Text = Text { s: defs[i].clone(), at: 0 }
+        b.arities[i] = index(t.word())
+        let body = form(mut t, mut b)
+        b.body(i, body)
+    }
+    b.finish(entry)?
+}
+
+/// Why the definitions are no program, or "" when they are one.
+fn refusal(defs: [str]) -> str {
+    try {
+        let _ = program(defs, 0)?
+        ""
+    } catch {
+        Refused { why } => why.clone()
+    }
+}
+
+// A value written as `Machine.show` writes it, but for functions and maps.
+fn value_of(mut m: Machine, mut t: Text) -> Held fails { Stop } {
+    let c = t.peek()
+    if c == '[' {
+        t.expect('[')
+        let items: Vec<Held> = []
+        while t.peek() != ']' {
+            items.push(value_of(mut m, mut t)?)
+        }
+        t.expect(']')
+        return m.block(items)?
+    }
+    if c == '<' {
+        let data = t.hex()
+        return m.bytes(data)?
+    }
+    let w = t.word()
+    m.integer(number(w))?
+}
+
+fn read(mut m: Machine, s: str) -> Held fails { Stop } {
+    let t: Text = Text { s: s.clone(), at: 0 }
+    value_of(mut m, mut t)?
+}
+
+fn stop_text(status: Status, why: str) -> str {
+    match status {
+        .Error => "error: $why",
+        .Timeout => "timeout: $why",
+        .HostLimit => "host_limit: $why",
+    }
+}
+
+// The outcome of a run on an input, as text: the value, or the status and why.
+fn outcome_with(move p: Program, input: str, limits: Limits) -> str needs { std.sys.Clock } {
+    let m: Machine = Machine.new(move p, limits)
+    try {
+        let x = read(mut m, input)?
+        let v = m.start(x)?
+        m.show(v)
+    } catch {
+        Stop { status, why, at } => stop_text(status, why)
+    }
+}
+
+// The outcome of a run, which is the same when every allocation is followed by a collection.
+fn outcome(p: Program, input: str) -> str {
+    provide { std.sys.Clock.Fixed } {
+        let plain = outcome_with(p.clone(), input, Limits {})
+        let collected = outcome_with(p.clone(), input, Limits { stress: true })
+        assert plain == collected
+        plain
+    }
+}
+
+// The outcome of the definitions, whose entry is the first, on an input.
+fn run_of(defs: [str], input: str) -> str fails { Refused } {
+    outcome(program(defs, 0)?, input)
+}
+
+fn why_not(data: [u8]) -> str {
+    try {
+        let _ = decode(data)?
+        ""
+    } catch {
+        Refused { why } => why.clone()
+    }
+}

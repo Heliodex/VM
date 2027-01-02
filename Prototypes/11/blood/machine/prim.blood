@@ -1,0 +1,214 @@
+// The primitives that are more than a line (../../SPEC.md section 5). None of them collects, so what they hold in hand stays where it is.
+namespace machine
+
+const NOT_MAP: str = "a map operation on a value that is not a map"
+const BAD_KEY: str = "a map key with a function or a map in it"
+const NOT_BYTES: str = "an operation on bytes of a value that is not bytes"
+const NOT_POSITION: str = "a position in bytes that is not an integer"
+
+// ---- arithmetic ----
+
+fn big_of(vm: Vm, v: heap.Value, op: u32) -> std.bigint.BigInt fails { Stop } {
+    match v {
+        .Int(n) => std.bigint.BigInt.from_i64(n),
+        .Big(r) => vm.heap.big(r).to_owned(),
+        _ => {
+            error_stop("the integer operation $op needs integers")?
+            std.bigint.BigInt.zero()
+        },
+    }
+}
+
+// Operations 0 to 4 (add, sub, mul, div, mod) when either side is not an Int or the result may not be one.
+fn arithmetic_slow(mut vm: Vm, top: u32, dst: u64, op: u32, a: heap.Value, b: heap.Value) fails { Stop } {
+    let x = big_of(vm, a, op)?
+    let y = big_of(vm, b, op)?
+    if op >= 3 && y.is_zero() {
+        error_stop(if op == 3 { "division by zero" } else { "modulus by zero" })?
+    }
+    if op == 2 { check_values(vm, (x.bit_len() + y.bit_len()) / 8)? }
+    let r: std.bigint.BigInt = match op {
+        0 => x.add(y),
+        1 => x.sub(y),
+        2 => x.mul(y),
+        _ => {
+            // BigInt rounds towards zero, and the machine rounds down.
+            let (q, rest) = x.div_rem(y) catch { std.DivByZero => (std.bigint.BigInt.zero(), std.bigint.BigInt.zero()) }
+            let down: bool = !rest.is_zero() && rest.is_neg() != y.is_neg()
+            if op == 3 {
+                if down { q.sub(std.bigint.BigInt.one()) } else { q }
+            } else {
+                if down { rest.add(y) } else { rest }
+            }
+        },
+    }
+    vm.regs[dst] = vm.heap.int(move r)
+    safepoint(mut vm, top)?
+}
+
+// ---- order and equality ----
+
+fn less(mut vm: Vm, a: heap.Value, b: heap.Value) -> bool fails { Stop } {
+    let c = order(vm.heap, mut vm.todo, a, b)
+    if c is .Some(sign) { return sign < 0 }
+    error_stop("< of a function or a map")?
+    false
+}
+
+fn same(mut vm: Vm, a: heap.Value, b: heap.Value) -> bool fails { Stop } {
+    let r = equal(vm.heap, mut vm.pending, mut vm.todo, a, b)
+    if r is .Some(yes) { return yes }
+    error_stop("equal of a function")?
+    false
+}
+
+// ---- maps ----
+
+// The tree and the key of a map operation, checked in that order.
+fn tree_and_key(mut vm: Vm, m: heap.Value, key: heap.Value) -> heap.Tree fails { Stop } {
+    let found: Option<heap.Tree> = heap.tree_of(m)
+    let .Some(t) = found else {
+        error_stop(NOT_MAP)?
+        return .Empty
+    }
+    if !is_key(vm.heap, mut vm.todo, key) { error_stop(BAD_KEY)? }
+    t
+}
+
+fn find(mut vm: Vm, m: heap.Value, key: heap.Value) -> Option<heap.Value> fails { Stop } {
+    let t = tree_and_key(mut vm, m, key)?
+    get(vm.heap, mut vm.todo, t, key)
+}
+
+fn put_in(mut vm: Vm, m: heap.Value, key: heap.Value, val: heap.Value) -> heap.Value fails { Stop } {
+    let t = tree_and_key(mut vm, m, key)?
+    // A put makes a node for each level and a few more for rotations.
+    check_values(vm, 2048)?
+    heap.map_value(put(mut vm.heap, mut vm.todo, t, key, val))
+}
+
+fn remove_from(mut vm: Vm, m: heap.Value, key: heap.Value) -> heap.Value fails { Stop } {
+    let t = tree_and_key(mut vm, m, key)?
+    check_values(vm, 2048)?
+    heap.map_value(remove(mut vm.heap, mut vm.todo, t, key))
+}
+
+// The list of [key, value], keys in increasing order.
+fn entries(mut vm: Vm, m: heap.Value) -> heap.Value fails { Stop } {
+    let found: Option<heap.Tree> = heap.tree_of(m)
+    let .Some(t) = found else {
+        error_stop(NOT_MAP)?
+        return .Nil
+    }
+    check_values(vm, vm.heap.tree_size(t).to_u64() * 6 * VALUE_BYTES)?
+    let nodes: Vec<heap.MapRef> = []
+    let walk: Walk = Walk.new(vm.heap, t)
+    while true {
+        let r = walk.next(vm.heap) ?? break
+        nodes.push(r)
+    }
+    // From the last key backwards, so that each cell's tail is made before it.
+    let list: heap.Value = .Nil
+    for i in 0..nodes.len() {
+        let r = nodes[nodes.len() - 1 - i]
+        let key = vm.heap.map_key(r)
+        let val = vm.heap.map_val(r)
+        let pair: heap.Value = .Block(vm.heap.block2(key, val))
+        list = .Block(vm.heap.block2(pair, list))
+    }
+    list
+}
+
+// ---- bytes ----
+
+fn byte_of(vm: Vm, s: heap.Value, i: heap.Value) -> heap.Value fails { Stop } {
+    let .Bytes(b) = s else {
+        error_stop(NOT_BYTES)?
+        return .Nil
+    }
+    if i is .Int(n) {
+        if n >= 0 && n.to_u64() < vm.heap.bytes_len(b) { return .Int(vm.heap.byte_at(b, n.to_u64()).to_i64()) }
+    } else if !(i is .Big(_)) {
+        error_stop(NOT_POSITION)?
+    }
+    error_stop("a byte that the bytes do not have")?
+    .Nil
+}
+
+fn is_integer(v: heap.Value) -> bool {
+    match v {
+        .Int(_) | .Big(_) => true,
+        _ => false,
+    }
+}
+
+fn slice(vm: Vm, s: heap.Value, from: heap.Value, to: heap.Value) -> heap.Value fails { Stop } {
+    let .Bytes(b) = s else {
+        error_stop(NOT_BYTES)?
+        return .Nil
+    }
+    if !is_integer(from) || !is_integer(to) { error_stop(NOT_POSITION)? }
+    if from is .Int(i) && to is .Int(j) {
+        if i >= 0 && j >= i && j.to_u64() <= vm.heap.bytes_len(b) {
+            return .Bytes(vm.heap.part(b, i.to_u64(), j.to_u64()))
+        }
+    }
+    error_stop("a slice that the bytes do not have")?
+    .Nil
+}
+
+// The next item of the list that rest is, which becomes the list after it, or None at its end.
+fn next_item(vm: Vm, mut rest: heap.Value, why: str) -> Option<heap.Value> fails { Stop } {
+    if rest is .Nil { return .None }
+    let .Block(r) = rest else {
+        error_stop(why)?
+        return .None
+    }
+    if vm.heap.block_len(r) != 2 { error_stop(why)? }
+    let item = vm.heap.item(r, 0)
+    rest = vm.heap.item(r, 1)
+    .Some(item)
+}
+
+const NOT_BYTE_LIST: str = "join of a value that is not a list"
+const NOT_NUMBER_LIST: str = "pack of a value that is not a list"
+
+// The bytes of a list of bytes, one after another.
+fn join(mut vm: Vm, list: heap.Value) -> heap.Value fails { Stop } {
+    let total: u64 = 0
+    let rest: heap.Value = list
+    while next_item(vm, mut rest, NOT_BYTE_LIST)? is .Some(item) {
+        let .Bytes(b) = item else {
+            error_stop("join of an item that is not bytes")?
+            break
+        }
+        total += vm.heap.bytes_len(b)
+    }
+    // A run of bytes is at most 4 GB long.
+    if total >= 4294967295 { limit_stop("the bytes are over 4 GB")? }
+    check_values(vm, total)?
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(total)
+    rest = list
+    while next_item(vm, mut rest, NOT_BYTE_LIST)? is .Some(item) {
+        if item is .Bytes(b) { out.push_bytes(vm.heap.bytes_view(b)) }
+    }
+    .Bytes(vm.heap.bytes(std.bytes.Bytes.into_vec(move out)))
+}
+
+// The bytes with the numbers of a list.
+fn pack(mut vm: Vm, list: heap.Value) -> heap.Value fails { Stop } {
+    let total: u64 = 0
+    let rest: heap.Value = list
+    while next_item(vm, mut rest, NOT_NUMBER_LIST)? is .Some(item) {
+        if !(item is .Int(n) && n >= 0 && n <= 255) { error_stop("pack of an item that is no byte")? }
+        total += 1
+    }
+    if total >= 4294967295 { limit_stop("the bytes are over 4 GB")? }
+    check_values(vm, total)?
+    let out: Vec<u8> = Vec.with_capacity<u8>(total)
+    rest = list
+    while next_item(vm, mut rest, NOT_NUMBER_LIST)? is .Some(item) {
+        if item is .Int(n) { out.push(n.to_u8()) }
+    }
+    .Bytes(vm.heap.bytes(move out))
+}

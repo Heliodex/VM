@@ -1,0 +1,63 @@
+// fuzz_test.go: no bytes crash the reader or the machine. They are refused, or they are a program, which is written as the same bytes and runs to an outcome, the same with a collection after every allocation. `blood test --fuzz 100000 machine` tries more.
+namespace machine
+
+const SEEDS: [str; 6] = [
+    "00 01 01 04 06 06 01 00 07 00 00 00 00 06 00 08 00 01 00 03 01 02 00 08 01 01 00 00",
+    "00 01 01 09 01 00 08 00 01 00 06 02 08 01 01 00 00 00 02 00 00 00 00",
+    "00 01 01 05 06 08 06 07 00 02 01 61 00 00 04 0b 01 01 00 02 01 61 06 00 01 02 00 00 01 00 00 00 00",
+    // Partial and extra arguments, a top-level value, fall and the primitives on bytes.
+    "00 03 01 03 02 02 01 00 01 00 00 00 03 02 06 00 01 00 01 01 00 07 02 00 02 03 61 62 63 06 0c 00 02 03 61 62 63 00 00 01 06 0a 00 02 01 78 00",
+    "00 02 01 09 02 00 01 01 00 04 01 00 0a 00 00 01 03 01 02 01 01 00 00 00 05 01 06 0d 07 02 00 02 01 61 07 00 00",
+    "00 02 01 05 06 08 06 07 01 00 02 01 06 09 06 0f 01 01 01 00 00 02 03 02 02 01 00 00 00 01 00 00 00 00 00",
+]
+
+// Bytes that are a program, or near one: a seed with some of its bytes changed, dropped or added, or any bytes at all.
+fn mutated(mut t: std.Tape) -> Vec<u8> {
+    let seeds = SEEDS
+    let pick = t.pick(7)
+    let out: Vec<u8> = []
+    if pick == 6 {
+        out.push(0)
+        let n = t.pick(40)
+        for _ in 0..n {
+            out.push(t.pick(20).to_u8())
+        }
+        return out
+    }
+    out = unhex(seeds[pick])
+    let edits = 1 + t.pick(4)
+    for _ in 0..edits {
+        if out.is_empty() { break }
+        let at = t.pick(out.len())
+        match t.pick(4) {
+            0 => out[at] = t.pick(256).to_u8(),
+            1 => out[at] = t.pick(20).to_u8(),
+            2 => {
+                let _ = try out.pop()
+            },
+            _ => out.push(t.pick(16).to_u8()),
+        }
+    }
+    out
+}
+
+test "fuzz programs" (seed: u64, mut t: std.Tape) {
+    provide { std.sys.Clock.Fixed } {
+        for _ in 0..200 {
+            let b = mutated(mut t)
+            try {
+                let p = decode(b)?
+                assert encode(p) == b
+                // A run that hits a limit may do so at another place with the collector run all the time, which takes longer.
+                let limits = Limits { calls: 20_000, stack: 1_048_576, values: 8_388_608 }
+                let plain = outcome_with(p.clone(), "[3, [1, [2, []]]]", limits)
+                let stress = outcome_with(p.clone(), "[3, [1, [2, []]]]", Limits { stress: true, ..limits })
+                if !plain.starts_with("timeout") && !stress.starts_with("timeout") && !plain.starts_with("host_limit") && !stress.starts_with("host_limit") {
+                    assert plain == stress
+                }
+            } catch {
+                Refused { why } => assert why.starts_with("binary: ")
+            }
+        }
+    }
+}

@@ -1,0 +1,180 @@
+// Ports of bytes_test.go, number_test.go and rest_test.go, with the primitives' errors that no Go test names.
+namespace machine
+
+// The primitives on bytes (../../SPEC.md section 5), and bytes as keys and in order. The input is the block of the arguments, and the result a value or a part of an error's message.
+test "bytes primitives" {
+    // program, input, want
+    let cases: Vec<(str, str, str)> = [
+        ("1 (length (field 0 x0))", "[<61 62 63>]", "3"),
+        ("1 (length (field 0 x0))", "[<>]", "0"),
+        ("1 (length (field 0 x0))", "[[]]", "not bytes"),
+        ("1 (at (field 0 x0) (field 1 x0))", "[<61 ff>, 1]", "255"),
+        ("1 (at (field 0 x0) (field 1 x0))", "[<61>, 1]", "do not have"),
+        ("1 (at (field 0 x0) (field 1 x0))", "[<61>, -1]", "do not have"),
+        ("1 (at (field 0 x0) (field 1 x0))", "[<61>, 21267647932558653966460912964485513216]", "do not have"),
+        ("1 (at (field 0 x0) (field 1 x0))", "[<61>, <61>]", "not an integer"),
+        ("1 (at (field 0 x0) (field 1 x0))", "[5, 0]", "not bytes"),
+        ("1 (slice (field 0 x0) (field 1 x0) (field 2 x0))", "[<61 62 63>, 1, 3]", "<62 63>"),
+        ("1 (slice (field 0 x0) (field 1 x0) (field 2 x0))", "[<61 62 63>, 3, 3]", "<>"),
+        ("1 (slice (field 0 x0) (field 1 x0) (field 2 x0))", "[<61 62 63>, 2, 1]", "do not have"),
+        ("1 (slice (field 0 x0) (field 1 x0) (field 2 x0))", "[<61 62 63>, 0, 4]", "do not have"),
+        ("1 (slice (field 0 x0) (field 1 x0) (field 2 x0))", "[<61 62 63>, 0, []]", "not an integer"),
+        // A slice of a slice, up to its own length (rest_test.go).
+        ("1 (call @1 (field 0 x0) (field 1 x0))", "[<61 62 63>, 1]", "<62 63>"),
+        ("1 (call @1 (field 0 x0) (field 1 x0))", "[<61 62 63>, 3]", "<>"),
+        ("1 (call @1 (field 0 x0) (field 1 x0))", "[<61 62 63>, 4]", "do not have"),
+        ("1 (call @1 (field 0 x0) (field 1 x0))", "[<61 62 63>, -1]", "do not have"),
+        ("1 (call @1 (field 0 x0) (field 1 x0))", "[<61 62 63>, []]", "not an integer"),
+        ("1 (call @1 (field 0 x0) (field 1 x0))", "[7, []]", "not bytes"),
+        ("1 (join (field 0 x0))", "[[<61 62>, [<>, [<63>, []]]]]", "<61 62 63>"),
+        ("1 (join x0)", "[]", "<>"),
+        ("1 (join (field 0 x0))", "[[1, []]]", "not bytes"),
+        ("1 (join (field 0 x0))", "[<61>]", "not a list"),
+        ("1 (join x0)", "[<61>]", "not a list"),
+        ("1 (pack (field 0 x0))", "[[0, [97, [255, []]]]]", "<00 61 ff>"),
+        ("1 (pack x0)", "[]", "<>"),
+        ("1 (pack (field 0 x0))", "[[256, []]]", "no byte"),
+        ("1 (pack (field 0 x0))", "[[-1, []]]", "no byte"),
+        ("1 (pack (field 0 x0))", "[1]", "not a list"),
+        ("1 (lt (field 0 x0) (field 1 x0))", "[<01 ff>, <02>]", "1"),
+        ("1 (lt (field 0 x0) (field 1 x0))", "[<61>, <61 62>]", "1"),
+        ("1 (lt (field 0 x0) (field 1 x0))", "[5, <>]", "1"),
+        ("1 (lt (field 0 x0) (field 1 x0))", "[<7a>, []]", "1"),
+        ("1 (lt (field 0 x0) (field 1 x0))", "[[], <7a>]", "0"),
+        ("1 (lt (field 0 x0) (field 1 x0))", "[[<61>, [2, []]], [<61>, [3, []]]]", "1"),
+        ("1 (lt (field 0 x0) (field 1 x0))", "[[], [0]]", "1"),
+        ("1 (lt (field 0 x0) (field 1 x0))", "[[0], [0, 0]]", "1"),
+        ("1 (lt (field 0 x0) (field 1 x0))", "[[0, 0], [1]]", "1"),
+        ("1 (eq (field 0 x0) (field 1 x0))", "[[<61>, []], [<61>, []]]", "1"),
+        ("1 (eq (field 0 x0) (field 1 x0))", "[<61>, <62>]", "0"),
+        ("1 (eq (field 0 x0) (field 1 x0))", "[<>, []]", "0"),
+        ("1 (eq (field 0 x0) (field 1 x0))", "[[1, 2, 3], [1, 2]]", "0"),
+    ]
+    for c in cases {
+        let got = run_of([c.0.clone(), "2 (slice x0 x1 (length x0))"], c.1)?
+        if c.2.starts_with("<") || c.2 == "1" || c.2 == "0" || c.2 == "3" || c.2 == "255" {
+            assert got == c.2
+        } else {
+            assert got.starts_with("error: ") && got.contains(c.2)
+        }
+    }
+}
+
+test "comparisons of functions and maps" {
+    // Blocks of different lengths are not equal and no item is looked at; a function is an error only when reached.
+    assert run_of(["1 (eq (make @0) (empty))"], "0")? == "0"
+    assert run_of(["1 (eq (make @0) (make))"], "0")? == "0"
+    assert run_of(["1 (eq (make 1 @0) (make 2 @0))"], "0")? == "0"
+    assert run_of(["1 (eq (make @0) (make @0))"], "0")?.contains("equal of a function")
+    assert run_of(["1 (eq @0 1)"], "0")?.contains("equal of a function")
+    assert run_of(["1 (lt (make 1 @0) (make 2 @0))"], "0")? == "1"
+    assert run_of(["1 (lt (make @0) (make 1))"], "0")?.contains("< of a function or a map")
+    assert run_of(["1 (lt (empty) (empty))"], "0")?.contains("< of a function or a map")
+}
+
+test "integer arithmetic" {
+    // op, a, b, want
+    let cases: Vec<(str, str, str, str)> = [
+        ("add", "9223372036854775807", "1", "9223372036854775808"),
+        ("add", "-9223372036854775808", "-1", "-9223372036854775809"),
+        ("sub", "-9223372036854775808", "1", "-9223372036854775809"),
+        ("sub", "9223372036854775808", "1", "9223372036854775807"),
+        ("mul", "4294967296", "4294967296", "18446744073709551616"),
+        ("mul", "18446744073709551616", "-18446744073709551616", "-340282366920938463463374607431768211456"),
+        ("div", "-7", "2", "-4"),
+        ("mod", "-7", "2", "1"),
+        ("div", "7", "-2", "-4"),
+        ("mod", "7", "-2", "-1"),
+        ("div", "-7", "-2", "3"),
+        ("mod", "-7", "-2", "-1"),
+        ("div", "-9223372036854775808", "-1", "9223372036854775808"),
+        ("mod", "-9223372036854775808", "-1", "0"),
+        ("div", "-18446744073709551617", "2", "-9223372036854775809"),
+        ("mod", "-18446744073709551617", "2", "1"),
+        ("div", "18446744073709551616", "-18446744073709551616", "-1"),
+        ("add", "18446744073709551616", "-18446744073709551616", "0"),
+        ("lt", "18446744073709551616", "1", "0"),
+        ("lt", "-18446744073709551616", "1", "1"),
+        ("lt", "1", "18446744073709551616", "1"),
+        ("eq", "18446744073709551616", "18446744073709551616", "1"),
+        ("eq", "18446744073709551616", "-18446744073709551616", "0"),
+    ]
+    for c in cases {
+        // Both from slots, and the second as a constant.
+        let from_slots = "1 (${c.0} (field 0 x0) (field 1 x0))"
+        let constant = "1 (${c.0} (field 0 x0) ${c.2})"
+        let input = "[${c.1}, ${c.2}]"
+        assert run_of([from_slots], input)? == c.3
+        assert run_of([constant], input)? == c.3
+    }
+    assert run_of(["1 (div x0 0)"], "1")?.contains("division by zero")
+    assert run_of(["1 (mod x0 0)"], "1")?.contains("modulus by zero")
+    assert run_of(["1 (div x0 (sub x0 x0))"], "18446744073709551616")?.contains("division by zero")
+    assert run_of(["1 (add x0 1)"], "<>")?.contains("needs integers")
+    assert run_of(["1 (add 1 x0)"], "[]")?.contains("needs integers")
+    // An if takes a large integer as true and refuses other kinds; a switch takes the default.
+    assert run_of(["1 (if x0 1 2)"], "18446744073709551616")? == "1"
+    assert run_of(["1 (if x0 1 2)"], "0")? == "2"
+    assert run_of(["1 (if x0 1 2)"], "<>")?.contains("if needs an integer condition")
+    assert run_of(["1 (switch x0 (0 1) 2)"], "18446744073709551616")? == "2"
+}
+
+// The groups of 7 bits of a number, least significant first, the slow way.
+fn slow_magnitude(x: std.bigint.BigInt) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let rest = x.clone()
+    while true {
+        let g: u8 = (rest.to_u64_wrapping() & 127).to_u8()
+        rest = rest.shr(7)
+        if rest.is_zero() {
+            out.push(g)
+            break
+        }
+        out.push(g | 128)
+    }
+    out
+}
+
+// Magnitudes of every length about a byte's and a word's are the groups of 7 bits that ../../SPEC.md section 8.1 says, and are read back.
+test "magnitudes" {
+    let rng = std.rand.seeded(5)
+    for bits in 0..600 {
+        let x = std.bigint.BigInt.zero()
+        if bits > 0 {
+            x = std.bigint.BigInt.one().shl(bits - 1)
+            for i in 0..(bits - 1) {
+                if rng.next() % 2 == 1 { x = x.add(std.bigint.BigInt.one().shl(i)) }
+            }
+        }
+        let want = slow_magnitude(x)
+        let got: std.bytes.Bytes = std.bytes.Bytes.new()
+        put_magnitude(mut got, x)
+        assert got.view_of() == want.view_of()
+        let groups: Vec<u8> = []
+        for b in want {
+            groups.push(b & 127)
+        }
+        assert of_groups(groups) == x
+    }
+}
+
+// A constant in a program is the number that was written, and is written back.
+test "constants round trip" {
+    let rng = std.rand.seeded(11)
+    for bits in 1..200 {
+        let x = std.bigint.BigInt.zero()
+        for i in 0..bits {
+            if rng.next() % 2 == 1 || i + 1 == bits { x = x.add(std.bigint.BigInt.one().shl(i)) }
+        }
+        if bits % 2 == 0 { x = x.neg() }
+        let b: Builder = Builder.new()
+        let d = b.def(1)
+        let body = b.integer(x.clone())
+        b.body(d, body)
+        let p = b.finish(0)?
+        let written = encode(p)
+        let q = decode(written)?
+        assert encode(q) == written
+        assert outcome(q, "0") == x.to_str()
+    }
+}

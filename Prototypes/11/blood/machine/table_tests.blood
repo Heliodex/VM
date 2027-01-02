@@ -1,0 +1,246 @@
+// Ports of table_test.go and apply_test.go.
+namespace machine
+
+// The height and size of a tree, checked against what its nodes say, and that it is balanced.
+fn measure(h: heap.Heap, t: heap.Tree) -> (i64, i64) {
+    let .Node(r) = t else { return (0, 0) }
+    let left = measure(h, h.map_left(r))
+    let right = measure(h, h.map_right(r))
+    let diff = left.0 - right.0
+    assert diff >= -1 && diff <= 1
+    assert h.height(t) == 1 + std.num.max(left.0, right.0)
+    assert h.tree_size(t) == 1 + left.1 + right.1
+    (h.height(t), h.tree_size(t))
+}
+
+fn keys(h: heap.Heap, t: heap.Tree) -> Vec<i64> {
+    let out: Vec<i64> = []
+    let walk: Walk = Walk.new(h, t)
+    while true {
+        let n = walk.next(h) ?? break
+        let k = h.map_key(n)
+        let .Int(x) = k else {
+            assert false
+            break
+        }
+        out.push(x)
+    }
+    out
+}
+
+// Puts, removes and gets against std.Map: every tree keeps its keys, in order, and stays balanced; removing an absent key gives the very same tree; and an earlier tree is unchanged.
+test "maps against std.Map" (seed: u64) {
+    let rng = std.rand.seeded(seed)
+    let h: heap.Heap = heap.Heap.new(std.u64.MAX, false)
+    let room: Vec<heap.Value> = []
+    let model: Map<i64, i64> = Map.new<i64, i64>()
+    let t: heap.Tree = .Empty
+    for i in 0..4000 {
+        let k: i64 = (rng.next() % 300).to_i64() - 150
+        let old = t
+        let was = if i % 50 == 0 { keys(h, t) } else { [] }
+        // More puts than removes for a while, then the other way, so that the tree grows and empties.
+        if rng.next() % 10 < 3 + 4 * (i / 500 % 2) {
+            t = remove(mut h, mut room, t, .Int(k))
+            if !model.contains(k) { assert heap.same_tree(t, old) }
+            let _ = model.remove(k)
+        } else {
+            t = put(mut h, mut room, t, .Int(k), .Int(i.to_i64()))
+            model.insert(k, i.to_i64())
+        }
+        if i % 50 == 0 {
+            let _ = measure(h, t)
+            assert keys(h, old) == was
+        }
+        let found = get(h, mut room, t, .Int(k))
+        if model.lookup(k) is .Some(want) {
+            let .Some(v) = found else {
+                assert false
+                break
+            }
+            let .Int(x) = v else {
+                assert false
+                break
+            }
+            assert x == want
+        } else {
+            assert found.is_none()
+        }
+    }
+    let want: Vec<i64> = []
+    for k in model.keys_view() {
+        want.push(k)
+    }
+    want.sort()
+    assert keys(h, t) == want
+    let size = measure(h, t)
+    assert size.1 == model.len().to_i64()
+    // Removing all leaves none.
+    for k in want {
+        t = remove(mut h, mut room, t, .Int(k))
+        let _ = measure(h, t)
+    }
+    assert t is .Empty
+}
+
+test "reader refuses" {
+    assert why_not(unhex("00 01 01 02 01 00")).contains("does not exist")
+    assert why_not(unhex("00 ff ff ff 7f")).contains("end before")
+    assert why_not(unhex("00 01 00 01 00 00")).contains("no slot")
+    assert why_not(unhex("00 01 00 07 00 00")).contains("entry")
+    assert why_not(unhex("00 01 01 01 00 01")).contains("entry")
+    assert why_not(unhex("00 01 01 01 00 00 00")).contains("after")
+}
+
+const AB: str = "(put (put (empty) 1 10) 2 20)"
+const BA: str = "(put (put (empty) 2 20) 1 10)"
+
+test "map primitives" {
+    let cases: Vec<(str, str)> = [
+        ("(lookup $AB 2 x1 (make))", "20"),
+        ("(lookup $AB 3 x1 (make))", "[]"),
+        ("(lookup (put $AB 1 11) 1 x1 (make))", "11"),
+        // The value is in the slot after those there are, which a let and a lookup inside add to.
+        ("(let 7 (lookup $AB 1 (lookup $AB 2 (add x1 (add x2 x3)) x0) x0))", "37"),
+        ("(eq $AB $BA)", "1"),
+        ("(eq $AB (put $BA 1 11))", "0"),
+        ("(eq $AB (put (put (empty) 1 10) 3 20))", "0"),
+        ("(eq $AB (put (empty) 1 10))", "0"),
+        ("(entries (remove $AB 1))", "[[2, 20], []]"),
+        ("(eq (remove (remove $AB 2) 1) (empty))", "1"),
+        ("(lookup (remove $AB 2) 2 x1 (make))", "[]"),
+        ("(let $AB (let (remove x1 1) (lookup x1 1 x3 x0)))", "10"),
+        ("(eq (remove $AB 3) $AB)", "1"),
+        ("(eq (remove (empty) 3) (empty))", "1"),
+        ("(entries (empty))", "[]"),
+        ("(entries $BA)", "[[1, 10], [[2, 20], []]]"),
+        ("(put (put (empty) [1] (empty)) <62> @0)", "{<62>: fn 0, [1]: {}}"),
+        ("(put (empty) (make 1 (make <62>)) 5)", "{[1, [<62>]]: 5}"),
+    ]
+    for c in cases {
+        // `[1]` is not a constant: a block is made.
+        let body = c.0.replace("[1]", "(make 1)")
+        assert run_of(["1 $body"], "[]")? == c.1
+    }
+    let refused: Vec<(str, str)> = [
+        ("(lookup (make) 1 x1 (make))", "not a map"),
+        ("(lookup (empty) @0 x1 (make))", "function or a map in it"),
+        ("(entries (make))", "not a map"),
+        ("(put (empty) (empty) (make))", "function or a map in it"),
+        ("(put (empty) @0 (make))", "function or a map in it"),
+        ("(put (make) @0 (make))", "not a map"),
+        ("(remove (make) 1)", "not a map"),
+        ("(remove (empty) (empty))", "function or a map in it"),
+        ("(remove (empty) @0)", "function or a map in it"),
+        ("(remove (empty) (make 1 @0))", "function or a map in it"),
+        ("(eq (put (empty) 1 @0) (put (empty) 1 (make)))", "equal of a function"),
+    ]
+    for c in refused {
+        let got = run_of(["1 ${c.0}"], "[]")?
+        assert got.starts_with("error: ") && got.contains(c.1)
+    }
+}
+
+// Two functions that call each other: whether the input is even.
+test "mutual recursion" {
+    let even = "1 (if (eq x0 0) 1 (call @1 (sub x0 1)))"
+    let odd = "1 (if (eq x0 0) 0 (call @0 (sub x0 1)))"
+    assert run_of([even.clone(), odd.clone()], "1000")? == "1"
+    assert run_of([even.clone(), odd.clone()], "1001")? == "0"
+}
+
+test "top-level value" {
+    assert run_of(["1 (add @1 @1)", "0 (add 40 2)"], "[]")? == "84"
+    // One that is used again is the very same value, computed once.
+    let p = program(["1 (make @1 @1)", "0 (put (empty) 1 2)"], 0)?
+    provide { std.sys.Clock.Fixed } {
+        let m: Machine = Machine.new(move p, Limits {})
+        let x = m.int(0)
+        let v = m.start(x)?
+        let a = m.item(v, 0)
+        let b = m.item(v, 1)
+        let first = heap.tree_of(m.value(a)) ?? .Empty
+        let second = heap.tree_of(m.value(b)) ?? .Empty
+        assert first is .Node(_) && heap.same_tree(first, second)
+    }
+}
+
+test "top-level value that depends on itself" {
+    let got = run_of(["1 @1", "0 (add @1 1)"], "[]")?
+    assert got.contains("depends on itself")
+    assert run_of(["1 @1", "0 (add @2 1)", "0 @1"], "[]")?.contains("depends on itself")
+    // Unused, it is never computed.
+    assert run_of(["1 x0", "0 (add @1 1)"], "7")? == "7"
+    // One computed in a tail call, and one that gives a function that is then applied.
+    assert run_of(["1 (call @1 x0)", "0 (call @2 1)", "2 (add x0 x1)"], "41")? == "42"
+    assert run_of(["1 (call @1 x0 2)", "0 (call @2 0)", "1 @3", "2 (add x0 x1)"], "40")? == "42"
+}
+
+// A host applies a function the run gave: a top-level value computed before is kept, and an application that stops says so, with where.
+test "host apply" {
+    provide { std.sys.Clock.Fixed } {
+        for stress in [false, true] {
+            let p = program(["0 (make 1)", "1 (make @0 (field 0 x0))", "1 @1"], 2)?
+            let m: Machine = Machine.new(move p, Limits { stress: stress })
+            let nil = m.block([])?
+            let f = m.start(nil)?
+            assert m.shape(f) is .Func
+            let first: Option<heap.Value> = .None
+            for i in 0..3 {
+                let x = m.int(i.to_i64())
+                let arg = m.block([x])?
+                let got = m.apply(f, [arg])?
+                assert m.shape(got) is .Block(2)
+                assert m.show(got) == "[[1], $i]"
+                let shared = m.item(got, 0)
+                let v = m.value(shared)
+                if first is .Some(before) && !stress {
+                    let .Block(r) = v else {
+                        assert false
+                        break
+                    }
+                    let .Block(s) = before else {
+                        assert false
+                        break
+                    }
+                    assert r == s
+                }
+                first = .Some(v)
+            }
+            let zero = m.int(0)
+            let failed = try {
+                let _ = m.apply(f, [zero])?
+                ""
+            } catch {
+                Stop { status, why, at } => {
+                    assert status is .Error && at == [1]
+                    why.clone()
+                }
+            }
+            assert failed.contains("no such field")
+        }
+    }
+}
+
+// Held values are kept through collections, released ones are let go, and one released is not read as what took its place.
+test "held values" {
+    provide { std.sys.Clock.Fixed } {
+        let m: Machine = Machine.new(program(["1 x0"], 0)?, Limits { stress: true })
+        let kept = read(mut m, "[1, <61 62>, 18446744073709551616]")?
+        let mark = m.mark()
+        for i in 0..50 {
+            let _ = read(mut m, "[$i, <63>]")?
+        }
+        m.release(mark)
+        assert m.mark() == mark
+        assert m.show(kept) == "[1, <61 62>, 18446744073709551616]"
+        assert m.collections() > 100
+        let list = m.list([kept, kept])?
+        assert m.show(list) == "[[1, <61 62>, 18446744073709551616], [[1, <61 62>, 18446744073709551616], []]]"
+        let a = m.item(kept, 1)
+        assert m.bytes_of(a) == unhex("61 62")
+        let b = m.item(kept, 2)
+        assert m.big_of(b).to_str() == "18446744073709551616"
+        assert m.shape(b) is .Big && m.shape(a) is .Bytes
+    }
+}

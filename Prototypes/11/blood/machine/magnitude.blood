@@ -1,0 +1,57 @@
+// Magnitudes (../../SPEC.md section 8.1): groups of 7 bits, the least significant first, the top bit set on every byte but the last. std.bigint has no way to and from bytes, so the groups are halved until they fit a u64, which takes n log n for n of them. The recursion is as deep as the logarithm.
+namespace machine
+
+// The most groups a magnitude may have, which is what std.bigint lets a number be.
+const MOST_GROUPS: u64 = 67_108_864
+
+/// The number whose 7-bit groups these are, least significant first.
+fn of_groups(groups: [u8]) -> std.bigint.BigInt {
+    let n = groups.len()
+    if n <= 9 {
+        let x: u64 = 0
+        for i in 0..n {
+            x |= (groups[i] & 127).to_u64() << (7 * i)
+        }
+        return std.bigint.BigInt.from_u64(x)
+    }
+    let half: u64 = n / 2
+    let low = of_groups(groups[0..half])
+    let high = of_groups(groups[half..n])
+    low.add(high.shl(7 * half))
+}
+
+// Writes x, which is not negative, as exactly count groups, each with its top bit set.
+fn put_groups(mut out: std.bytes.Bytes, x: std.bigint.BigInt, count: u64) {
+    if count <= 9 {
+        let n: u64 = x.to_u64_wrapping()
+        for i in 0..count {
+            out.push_byte(((n >> (7 * i)) & 127).to_u8() | 128)
+        }
+        return
+    }
+    let half: u64 = count / 2
+    let high = x.shr(7 * half)
+    let low = x.sub(high.shl(7 * half))
+    put_groups(mut out, low, half)
+    put_groups(mut out, high, count - half)
+}
+
+/// Appends the magnitude of x, whatever its sign.
+pub fn put_magnitude(mut out: std.bytes.Bytes, x: std.bigint.BigInt) {
+    let a = x.abs()
+    let count: u64 = std.num.max(1, (a.bit_len() + 6) / 7)
+    put_groups(mut out, a, count)
+    let last: u64 = out.len() - 1
+    let all = out.slice_mut(last, last + 1)
+    all[0] &= 127
+}
+
+/// Appends a position, which is what a number that is part of a program is.
+pub fn put_position(mut out: std.bytes.Bytes, n: u64) {
+    let rest: u64 = n
+    while rest >= 128 {
+        out.push_byte((rest & 127).to_u8() | 128)
+        rest >>= 7
+    }
+    out.push_byte(rest.to_u8())
+}

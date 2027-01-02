@@ -1,0 +1,102 @@
+// Ports of spec_test.go, switch_test.go and show_test.go's uses.
+namespace machine
+
+// The programs of ../../SPEC.md section 8.4 are read, give what it says, and are written as the same bytes.
+test "spec examples" {
+    let cases: Vec<(str, str, str)> = [
+        ("00 01 01 04 06 06 01 00 07 00 00 00 00 06 00 08 00 01 00 03 01 02 00 08 01 01 00 00", "[1, [2, [3, []]]]", "6"),
+        ("00 01 01 09 01 00 08 00 01 00 06 02 08 01 01 00 00 00 02 00 00 00 00", "[0, 21]", "42"),
+        ("00 01 01 05 06 08 06 07 00 02 01 61 00 00 04 0b 01 01 00 02 01 61 06 00 01 02 00 00 01 00 00 00 00", "[]", "5"),
+        ("00 01 01 06 09 06 0f 06 08 06 07 00 02 01 61 00 00 04 01 00 00", "<61>", "[]"),
+    ]
+    for c in cases {
+        let bytes = unhex(c.0)
+        let p = decode(bytes)?
+        assert encode(p) == bytes
+        assert outcome(p, c.1) == c.2
+    }
+}
+
+// What ../../SPEC.md section 8.3 has a reader refuse.
+test "spec refusals" {
+    let cases: Vec<(str, str)> = [
+        ("00 01 01 00 03 00 00", "not a constant"),
+        ("00 01 01 01", "end before"),
+        ("00 01 01 01 00 01", "entry"),
+        ("00 01 02 01 00 00", "entry"),
+        ("00 01 01 0a 00", "not at a fall point"),
+        ("02 01 01 01 00 00", "not a program"),
+        ("00 01 01 0c 00", "not a form"),
+        ("00 01 01 02 01 00", "does not exist"),
+        ("00 01 01 09 02 01 01 01 00 01 00 01 00 01 00 00", "increasing"),
+        ("00 01 01 00 01 00 00", "negative zero"),
+        ("00 01 01 01 80 00 00", "shortest form"),
+        ("00 01 01 01 00 00 00", "after the program"),
+        ("00 01 01 06 10 00", "does not exist"),
+        ("00 01 01 01 01 00", "no slot"),
+        ("00 01 01 07 02 05 01 00 01 00 01 01 00", "no slot"),
+        ("00 01 01 0b 06 07 01 00 01 00 01 01 00", "no slot"),
+        // A call with no arguments, and a position past 2^53 - 1.
+        ("00 01 01 03 00 02 00 00", "no arguments"),
+        ("00 01 01 01 80 80 80 80 80 80 80 80 01 00", "past 2^53"),
+        ("00 01 01 01 ff ff ff ff ff ff ff ff ff ff 01 00", "past 2^53"),
+    ]
+    for c in cases {
+        let why = why_not(unhex(c.0))
+        assert why.contains(c.1)
+    }
+}
+
+// ---- switch and fall (switch_test.go) ----
+
+const SPEC_SWITCH: str = "1 (switch (field 0 x0) (0 (if (lt (field 1 x0) 10) (field 1 x0) fall)) (1 (add (field 1 x0) (field 2 x0))) -1)"
+
+test "switch of the spec" {
+    let cases: Vec<(str, str)> = [
+        ("[0, 5]", "5"),
+        ("[0, 12]", "-1"),
+        ("[1, 2, 3]", "5"),
+        ("[2]", "-1"),
+        ("[1099511627776]", "-1"),
+        ("[-3]", "-1"),
+        ("[100000000000000000000000000]", "-1"),
+    ]
+    for c in cases {
+        assert run_of([SPEC_SWITCH], c.0)? == c.1
+    }
+    assert run_of([SPEC_SWITCH], "[[], 1]")?.starts_with("error: switch needs an integer")
+}
+
+const LOOKS: str = "1 (switch (field 0 x0) (0 (lookup (put (empty) 1 5) (field 1 x0) fall fall)) x0)"
+const NESTED: str = "1 (switch (field 0 x0) (0 (let 7 (switch (field 1 x0) (0 fall) fall))) x0)"
+const SPARSE: str = "1 (switch x0 (5 1) (900 2) (1000000 3) (9007199254740991 4) 0)"
+
+// A fall from either side of a lookup, where what it found is gone from the frame.
+test "fall out of a lookup" {
+    assert run_of([LOOKS], "[0, 1]")? == "[0, 1]"
+    assert run_of([LOOKS], "[0, 2]")? == "[0, 2]"
+}
+
+// The inner default falls too, so a fall in the inner case leaves both switches, and the slot added between them.
+test "fall out of two switches" {
+    assert run_of([NESTED], "[0, 0]")? == "[0, 0]"
+    assert run_of([NESTED], "[0, 1]")? == "[0, 1]"
+}
+
+// Labels far apart are searched, not looked up in a table.
+test "sparse switch" {
+    let cases: Vec<(str, str)> = [("5", "1"), ("900", "2"), ("1000000", "3"), ("9007199254740991", "4"), ("6", "0"), ("-1", "0")]
+    for c in cases {
+        assert run_of([SPARSE], c.0)? == c.1
+    }
+}
+
+test "switch refusals" {
+    assert refusal(["1 fall"]).contains("not at a fall point")
+    assert refusal(["1 (switch x0 (1 x0) (1 x0) x0)"]).contains("increasing order")
+    assert refusal(["1 (switch fall x0)"]).contains("at a fall point")
+    assert refusal(["1 (call x0)"]).contains("no arguments")
+    assert refusal(["1 x1"]).contains("no slot 1 where there are 1")
+    assert refusal(["1 @3"]).contains("does not exist")
+    assert refusal(["1 (let x0 (if x2 0 0))"]).contains("no slot")
+}
