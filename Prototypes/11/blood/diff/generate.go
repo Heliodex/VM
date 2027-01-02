@@ -201,6 +201,9 @@ func (g *gen) form(k kind, depth int, fall bool) *machine.Node {
 			return g.leaf(k)
 		}
 	case kPair:
+		if r.IntN(6) == 0 {
+			return node(machine.OpMake, g.integer(), g.constant(1))
+		}
 		return node(machine.OpMake, part(kInt), part(kAny))
 	case kMap:
 		switch r.IntN(6) {
@@ -234,9 +237,54 @@ func (g *gen) form(k kind, depth int, fall bool) *machine.Node {
 	}
 }
 
+// constant is a value written with constants only, as data in a program is.
+func (g *gen) constant(depth int) *machine.Node {
+	if depth > 2 || g.r.IntN(3) == 0 {
+		switch g.r.IntN(3) {
+		case 0:
+			return g.bytes()
+		case 1:
+			return node(machine.OpMake)
+		default:
+			return g.integer()
+		}
+	}
+	n := 1 + g.r.IntN(2)
+	var items []*machine.Node
+	for range n {
+		items = append(items, g.constant(depth+1))
+	}
+	return node(machine.OpMake, items...)
+}
+
+func (g *gen) field(depth int) *machine.Node {
+	k := []kind{kPair, kList, kAny}[g.r.IntN(3)]
+	return &machine.Node{Op: machine.OpField, Index: g.r.IntN(2), Kids: []*machine.Node{g.form(k, depth+1, false)}}
+}
+
 func (g *gen) cond(depth int) *machine.Node {
 	if g.r.IntN(3) == 0 {
 		return g.form(kInt, depth, false)
+	}
+	if depth < 7 && g.budget > 0 {
+		g.budget--
+		switch g.r.IntN(8) {
+		case 0:
+			// As `and` and `or` are written.
+			other := lit(machine.Small(g.r.IntN(2)))
+			if g.r.IntN(2) == 0 {
+				return node(machine.OpIf, g.cond(depth+1), g.cond(depth+1), other)
+			}
+			return node(machine.OpIf, g.cond(depth+1), other, g.cond(depth+1))
+		case 1:
+			v, c := g.form(kAny, depth+1, false), g.constant(0)
+			if g.r.IntN(2) == 0 {
+				c = node(machine.OpMake)
+			}
+			return prim(eq, v, c)
+		case 2:
+			return prim(eq, g.field(depth), g.constant(1))
+		}
 	}
 	t := kind(g.r.IntN(int(kFn)))
 	if g.r.IntN(3) > 0 {
@@ -248,7 +296,9 @@ func (g *gen) cond(depth int) *machine.Node {
 func (g *gen) selection(k kind, depth int, fall bool) *machine.Node {
 	r := g.r
 	subject := g.form(kInt, depth+1, false)
-	if r.IntN(2) == 0 {
+	if r.IntN(4) == 0 {
+		subject = g.field(depth)
+	} else if r.IntN(2) == 0 {
 		subject = prim(mod, subject, lit(machine.Small(5)))
 	}
 	n := &machine.Node{Op: machine.OpSwitch, Kids: []*machine.Node{subject}}

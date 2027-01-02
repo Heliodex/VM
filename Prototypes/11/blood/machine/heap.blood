@@ -218,6 +218,18 @@ pub fn Heap.item(h: Heap, r: BlockRef, i: u64) -> Value {
     h.cell(r.at, i)
 }
 
+/// Item i, or None when the block has no such item.
+@inline
+pub fn Heap.get_item(h: Heap, r: BlockRef, i: u64) -> Option<Value> {
+    let at: u64 = h.index(r.at)
+    if h.cells[at] is .Int(n) {
+        if i < n.to_u64() { return .Some(h.cells[at + 1 + i]) }
+        return .None
+    }
+    assert false
+    .None
+}
+
 // ---- partial applications ----
 
 /// The function of `def` with the arguments it had and some more.

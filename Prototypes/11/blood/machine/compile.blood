@@ -72,6 +72,21 @@ pub enum Instr {
     Switch(u32, u32)
     // map, key, dst: with the key, its value goes to dst and the next instruction, a jump to the other branch, is passed over.
     Lookup(u32, u32, u32)
+    // The rest do what two of the above do, as self-compiling showed which pairs are common.
+    // dst, src, dst, src: two moves, one after the other
+    Move2(u32, u32, u32, u32)
+    // dst, a, b: a block of two
+    Cons(u32, u32, u32)
+    // dst, block, dst, items: two fields of one block, the items' numbers in the high and low halves
+    Field2(u32, u32, u32, u32)
+    // dst, a, constant
+    EqK(u32, u32, u32)
+    // a, target: jumps when a is not `[]`
+    IfNil(u32, u32)
+    // block, item, constant, target: jumps when the item is not the constant
+    IfFieldEqK(u32, u32, u32, u32)
+    // block, item, table
+    FieldSwitch(u32, u32, u32)
 }
 
 pub struct Table {
@@ -90,7 +105,15 @@ pub struct Code {
     pub regs: u64
 }
 
+// A constant of the module: a literal of the program, by its number there, or a block of earlier constants, which is what a `make` of constants always gives.
+pub enum Const {
+    Lit(u32)
+    Block(Vec<u32>)
+}
+
 pub struct Module {
+    // Those of the literals first, in their order, so that a literal's number is its constant's.
+    pub consts: Vec<Const>
     pub code: Vec<Instr>
     pub defs: Vec<Code>
     pub tables: Vec<Table>
@@ -115,6 +138,8 @@ enum Task {
     Form(Job)
     Emit(Instr)
     Bind(u32)
+    // A condition to compile: its node, the next temporary and where to go when it is false.
+    Branch(NodeId, u32, u32)
     // A slot comes into scope, or goes out of it.
     Push(u32)
     Pop
@@ -132,6 +157,10 @@ struct Gen {
     env: Vec<u32>
     arity: u64
     regs: u32
+    // Where the last label was put: an instruction is not merged with one before it.
+    barrier: u64
+    // The constant of each form that is one, else NO_LABEL.
+    constant: Vec<u32>
 }
 
 fn Gen.label(mut g: Gen) -> u32 {
@@ -183,19 +212,60 @@ fn int_literal(ast: Ast, node: NodeId) -> Option<u32> {
     .None
 }
 
-// A jump taken when the condition is false. A comparison makes no value.
+fn is_empty_make(ast: Ast, node: NodeId) -> bool {
+    if ast.nodes[node.at.to_u64()] is .Make(items) { return items.len == 0 }
+    false
+}
+
+// A jump taken when the condition is false. A comparison makes no value, and a condition that is an `if`, as `and` and `or` are, jumps from each of its branches.
 fn Gen.branch(mut g: Gen, ast: Ast, node: NodeId, depth: u32, target: u32) fails { Refused } {
-    if ast.nodes[node.at.to_u64()] is .Prim2(op, x, y) {
-        if op == .Lt || op == .Eq {
-            let (a, next) = g.operand(ast, x, depth)?
-            if int_literal(ast, y) is .Some(k) {
-                g.emit(if op == .Lt { Instr.IfLtK(a, k, target) } else { Instr.IfEqK(a, k, target) })
-            } else {
-                let (b, _) = g.operand(ast, y, next)?
-                g.emit(if op == .Lt { Instr.IfLt(a, b, target) } else { Instr.IfEq(a, b, target) })
-            }
+    match ast.nodes[node.at.to_u64()] {
+        .If(c, t, e) => {
+            let other = g.label()
+            let done = g.label()
+            g.seq.push(.Branch(c, depth, other))
+            g.seq.push(.Branch(t, depth, target))
+            g.emit(.Jump(done))
+            g.seq.push(.Bind(other))
+            g.seq.push(.Branch(e, depth, target))
+            g.seq.push(.Bind(done))
             return
-        }
+        },
+        .Lit(l) => {
+            if ast.lits[l.to_u64()] is .Int(n) {
+                if n == 0 { g.emit(.Jump(target)) }
+                return
+            }
+        },
+        .Prim2(op, x, y) => {
+            if op == .Eq && is_empty_make(ast, y) {
+                let (a, _) = g.operand(ast, x, depth)?
+                g.emit(.IfNil(a, target))
+                return
+            }
+            if op == .Eq && ast.nodes[x.at.to_u64()] is .Field(item, of) {
+                let k = g.constant[y.at.to_u64()]
+                if k != NO_LABEL {
+                    let (a, _) = g.operand(ast, of, depth)?
+                    g.emit(.IfFieldEqK(a, std.num.min(item, 4294967295).to_u32(), k, target))
+                    return
+                }
+            }
+            if op == .Lt || op == .Eq {
+                let (a, next) = g.operand(ast, x, depth)?
+                let k = g.constant[y.at.to_u64()]
+                if op == .Eq && k != NO_LABEL {
+                    g.emit(.IfEqK(a, k, target))
+                } else if int_literal(ast, y) is .Some(i) {
+                    g.emit(.IfLtK(a, i, target))
+                } else {
+                    let (b, _) = g.operand(ast, y, next)?
+                    g.emit(if op == .Lt { Instr.IfLt(a, b, target) } else { Instr.IfEq(a, b, target) })
+                }
+                return
+            }
+        },
+        _ => {},
     }
     let (c, _) = g.operand(ast, node, depth)?
     g.emit(.Jz(c, target))
@@ -273,9 +343,14 @@ fn Gen.select(mut g: Gen, ast: Ast, job: Job, subject: NodeId, cases: Kids, labe
             refuse("a switch's labels are whole numbers from 0 up, in increasing order")?
         }
     }
-    let (s, _) = g.operand(ast, subject, job.depth)?
     let table: u32 = g.tables.len().to_u32()
-    g.emit(.Switch(s, table))
+    if ast.nodes[subject.at.to_u64()] is .Field(item, of) {
+        let (s, _) = g.operand(ast, of, job.depth)?
+        g.emit(.FieldSwitch(s, std.num.min(item, 4294967295).to_u32(), table))
+    } else {
+        let (s, _) = g.operand(ast, subject, job.depth)?
+        g.emit(.Switch(s, table))
+    }
     // The default's label, the targets (labels, for now) and the end.
     let dflt = g.label()
     let done = g.label()
@@ -341,6 +416,11 @@ fn Gen.form(mut g: Gen, ast: Ast, defs: Vec<Def>, job: Job) fails { Refused } {
         },
         .Prim2(op, x, y) => {
             let (a, next) = g.operand(ast, x, depth)?
+            if op == .Eq && g.constant[y.at.to_u64()] != NO_LABEL {
+                g.emit(.EqK(dst, a, g.constant[y.at.to_u64()]))
+                if job.tail { g.emit(.Ret(dst)) }
+                return
+            }
             let short: Option<Instr> = if int_literal(ast, y) is .Some(k) { with_constant(op, dst, a, k) } else { .None }
             if short is .Some(i) {
                 g.emit(i)
@@ -356,8 +436,16 @@ fn Gen.form(mut g: Gen, ast: Ast, defs: Vec<Def>, job: Job) fails { Refused } {
             g.emit(if op == .Put { Instr.Put(dst, a, b, c) } else { Instr.Slice(dst, a, b, c) })
         },
         .Make(items) => {
+            let k = g.constant[job.node.at.to_u64()]
             if items.len == 0 {
                 g.emit(.Nil(dst))
+            } else if k != NO_LABEL {
+                g.emit(.Const(dst, k))
+            } else if items.len == 2 {
+                // Most blocks are pairs and list cells, whose parts need not be in a row.
+                let (a, next) = g.operand(ast, ast.kids[items.from.to_u64()], depth)?
+                let (b, _) = g.operand(ast, ast.kids[items.from.to_u64() + 1], next)?
+                g.emit(.Cons(dst, a, b))
             } else {
                 g.row(ast, items, depth)
                 g.emit(.Make(dst, depth, items.len))
@@ -398,10 +486,39 @@ fn Gen.form(mut g: Gen, ast: Ast, defs: Vec<Def>, job: Job) fails { Refused } {
     if job.tail { g.emit(.Ret(dst)) }
 }
 
+// The one instruction that does what two do in turn, if there is one. Neither of the first kinds goes elsewhere.
+fn fuse(first: Instr, second: Instr) -> Option<Instr> {
+    match first {
+        .Move(a, b) => {
+            if second is .Move(c, d) { return .Some(.Move2(a, b, c, d)) }
+        },
+        .Field(a, s, i) => {
+            if second is .Field(c, t, j) && s == t && a != s && i < 65536 && j < 65536 {
+                return .Some(.Field2(a, s, c, (i << 16) | j))
+            }
+        },
+        _ => {},
+    }
+    .None
+}
+
+// Puts an instruction at the end of the code, merged with the last one where that can be done: where no jump arrives between them.
+fn Gen.add_code(mut g: Gen, i: Instr) {
+    if g.code.len() > g.barrier {
+        let last: u64 = g.code.len() - 1
+        if fuse(g.code[last], i) is .Some(both) {
+            g.code[last] = both
+            return
+        }
+    }
+    g.code.push(i)
+}
+
 fn Gen.body(mut g: Gen, ast: Ast, defs: Vec<Def>, body: NodeId, arity: u64) -> Code fails { Refused } {
     let first: u32 = std.num.min(arity, MOST_ARGS).to_u32()
     let start: u32 = g.code.len().to_u32()
     g.arity = arity
+    g.barrier = g.code.len()
     g.regs = first + 1
     g.env.clear()
     g.todo.push(.Form(Job { node: body, dst: first, depth: first + 1, tail: true, fall: NO_LABEL }))
@@ -415,8 +532,18 @@ fn Gen.body(mut g: Gen, ast: Ast, defs: Vec<Def>, body: NodeId, arity: u64) -> C
                     g.todo.push(t)
                 }
             },
-            .Emit(i) => g.code.push(i),
-            .Bind(l) => g.labels[l.to_u64()] = g.code.len().to_u32(),
+            .Emit(i) => g.add_code(i),
+            .Bind(l) => {
+                g.labels[l.to_u64()] = g.code.len().to_u32()
+                g.barrier = g.code.len()
+            },
+            .Branch(node, depth, target) => {
+                g.branch(ast, node, depth, target)?
+                while true {
+                    let t = g.seq.pop() ?? break
+                    g.todo.push(t)
+                }
+            },
             .Push(r) => g.env.push(r),
             .Pop => g.env.truncate(g.env.len() - 1),
         }
@@ -436,6 +563,8 @@ fn Gen.resolve(mut g: Gen) {
             .IfEq(a, b, l) => .IfEq(a, b, g.labels[l.to_u64()]),
             .IfLtK(a, b, l) => .IfLtK(a, b, g.labels[l.to_u64()]),
             .IfEqK(a, b, l) => .IfEqK(a, b, g.labels[l.to_u64()]),
+            .IfNil(a, l) => .IfNil(a, g.labels[l.to_u64()]),
+            .IfFieldEqK(a, b, k, l) => .IfFieldEqK(a, b, k, g.labels[l.to_u64()]),
             _ => at,
         }
     }
@@ -456,8 +585,37 @@ fn Gen.resolve(mut g: Gen) {
     }
 }
 
+// The module's constants, and which of them each form is. A form's parts are before it, so one pass does.
+fn constants(ast: Ast) -> (Vec<Const>, Vec<u32>) {
+    let consts: Vec<Const> = []
+    for i in 0..ast.lits.len() {
+        consts.push(.Lit(i.to_u32()))
+    }
+    let of: Vec<u32> = Vec.filled<u32>(ast.nodes.len(), NO_LABEL)
+    for n in 0..ast.nodes.len() {
+        match ast.nodes[n] {
+            .Lit(l) => of[n] = l,
+            .Make(k) => {
+                let items: Vec<u32> = []
+                for i in 0..k.len.to_u64() {
+                    let part = of[ast.kids[k.from.to_u64() + i].at.to_u64()]
+                    if part == NO_LABEL { break }
+                    items.push(part)
+                }
+                if items.len() == k.len.to_u64() {
+                    of[n] = consts.len().to_u32()
+                    consts.push(.Block(move items))
+                }
+            },
+            _ => {},
+        }
+    }
+    (move consts, move of)
+}
+
 /// Checks the bodies and compiles them.
 pub fn compile(ast: Ast, defs: Vec<Def>) -> Module fails { Refused } {
+    let (consts, constant) = constants(ast)
     let g: Gen = Gen {
         code: [.Halt],
         tables: [],
@@ -467,11 +625,13 @@ pub fn compile(ast: Ast, defs: Vec<Def>) -> Module fails { Refused } {
         env: [],
         arity: 0,
         regs: 0,
+        barrier: 0,
+        constant: move constant,
     }
     let codes: Vec<Code> = Vec.with_capacity<Code>(defs.len())
     for i in 0..defs.len() {
         codes.push(g.body(ast, defs, defs[i].body, defs[i].arity)?)
     }
     g.resolve()
-    Module { code: std.mem.take(mut g.code), defs: move codes, tables: std.mem.take(mut g.tables) }
+    Module { consts: move consts, code: std.mem.take(mut g.code), defs: move codes, tables: std.mem.take(mut g.tables) }
 }

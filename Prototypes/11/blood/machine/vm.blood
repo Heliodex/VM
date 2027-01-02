@@ -107,11 +107,20 @@ fn Vm.new(p: Program, limits: Limits) -> Vm {
 // Makes the constants and the row of top-level values of a program. Nothing collects here.
 fn load(mut vm: Vm, p: Program) {
     vm.consts.clear()
-    for l in p.ast.lits {
-        let v: heap.Value = match l {
-            .Int(n) => .Int(n),
-            .Big(n) => vm.heap.int(n.clone()),
-            .Bytes(b) => .Bytes(vm.heap.bytes(b.clone())),
+    for c in p.module.consts {
+        let v: heap.Value = match c {
+            .Lit(l) => match p.ast.lits[l.to_u64()] {
+                .Int(n) => .Int(n),
+                .Big(n) => vm.heap.int(n.clone()),
+                .Bytes(b) => .Bytes(vm.heap.bytes(b.clone())),
+            },
+            .Block(parts) => {
+                let items: Vec<heap.Value> = Vec.with_capacity<heap.Value>(parts.len())
+                for at in parts {
+                    items.push(vm.consts[at.to_u64()])
+                }
+                if items.is_empty() { .Nil } else { .Block(vm.heap.block(items)) }
+            },
         }
         vm.consts.push(v)
     }
@@ -542,18 +551,7 @@ fn run(mut vm: Vm, m: Module, mut cur: Frame, first: u64) -> heap.Value needs { 
             .Jump(to) => cur.pc = to,
             .Switch(s, t) => {
                 let v = vm.regs[base + s.to_u64()]
-                let t: u64 = t.to_u64()
-                if v is .Int(n) {
-                    if n >= 0 && n.to_u64() < m.tables[t].dense.len() {
-                        cur.pc = m.tables[t].dense[n.to_u64()]
-                    } else {
-                        cur.pc = target(m.tables[t], n)
-                    }
-                } else if v is .Big(_) {
-                    cur.pc = m.tables[t].other
-                } else {
-                    error_stop("switch needs an integer")?
-                }
+                cur.pc = arm(m.tables[t.to_u64()], v)?
             },
             .Lookup(a, k, d) => {
                 let found = find(mut vm, vm.regs[base + a.to_u64()], vm.regs[base + k.to_u64()])?
@@ -571,11 +569,41 @@ fn run(mut vm: Vm, m: Module, mut cur: Frame, first: u64) -> heap.Value needs { 
             },
             .Field(a, b, i) => {
                 let v = vm.regs[base + b.to_u64()]
-                if v is .Block(r) && i.to_u64() < vm.heap.block_len(r) {
-                    vm.regs[base + a.to_u64()] = vm.heap.item(r, i.to_u64())
-                } else {
-                    error_stop("field $i of a value that has no such field")?
-                }
+                vm.regs[base + a.to_u64()] = item_of(vm, v, i)?
+            },
+            .Field2(a, b, c, items) => {
+                let v = vm.regs[base + b.to_u64()]
+                vm.regs[base + a.to_u64()] = item_of(vm, v, items >> 16)?
+                vm.regs[base + c.to_u64()] = item_of(vm, v, items & 65535)?
+            },
+            .Move2(a, b, c, d) => {
+                vm.regs[base + a.to_u64()] = vm.regs[base + b.to_u64()]
+                vm.regs[base + c.to_u64()] = vm.regs[base + d.to_u64()]
+            },
+            .Cons(a, b, c) => {
+                check_values(vm, 3 * VALUE_BYTES)?
+                let v: heap.Value = .Block(vm.heap.block2(vm.regs[base + b.to_u64()], vm.regs[base + c.to_u64()]))
+                vm.regs[base + a.to_u64()] = v
+                safepoint(mut vm, cur.top)?
+            },
+            .EqK(a, b, k) => {
+                let yes = same(mut vm, vm.regs[base + b.to_u64()], vm.consts[k.to_u64()])?
+                vm.regs[base + a.to_u64()] = .Int(if yes { 1 } else { 0 })
+            },
+            .IfNil(a, to) => match vm.regs[base + a.to_u64()] {
+                .Nil => {},
+                .Func(_) | .Pap(_) => error_stop("equal of a function")?,
+                _ => cur.pc = to,
+            },
+            .IfFieldEqK(a, i, k, to) => {
+                let x = item_of(vm, vm.regs[base + a.to_u64()], i)?
+                let y = vm.consts[k.to_u64()]
+                let yes: bool = if x is .Int(i) && y is .Int(j) { i == j } else { same(mut vm, x, y)? }
+                if !yes { cur.pc = to }
+            },
+            .FieldSwitch(s, i, t) => {
+                let v = item_of(vm, vm.regs[base + s.to_u64()], i)?
+                cur.pc = arm(m.tables[t.to_u64()], v)?
             },
             .Entries(a, b) => {
                 let v = entries(mut vm, vm.regs[base + b.to_u64()])?
@@ -681,6 +709,32 @@ fn run(mut vm: Vm, m: Module, mut cur: Frame, first: u64) -> heap.Value needs { 
         }
     }
     vm.regs[0]
+}
+
+// Item i of a block.
+@inline
+fn item_of(vm: Vm, v: heap.Value, i: u32) -> heap.Value fails { Stop } {
+    if v is .Block(r) {
+        if vm.heap.get_item(r, i.to_u64()) is .Some(x) { return x }
+    }
+    no_field(i)?
+    v
+}
+
+@cold
+fn no_field(i: u32) fails { Stop } {
+    error_stop("field $i of a value that has no such field")?
+}
+
+// Where a switch on v goes.
+@inline
+fn arm(t: Table, v: heap.Value) -> u32 fails { Stop } {
+    if v is .Int(n) {
+        if n >= 0 && n.to_u64() < t.dense.len() { return t.dense[n.to_u64()] }
+        return target(t, n)
+    }
+    if !(v is .Big(_)) { error_stop("switch needs an integer")? }
+    t.other
 }
 
 // The target of a label that the dense table does not have.
