@@ -144,3 +144,27 @@ test "tests and properties" {
         }
     }
 }
+
+// What the perf harness runs a program with: all of the input, read by the line or in one.
+test "a run on given input" {
+    provide { std.sys.Host } {
+        try {
+            let folder = std.r#test.TempDir.with_prefix("p11")?
+            let dir: str = folder.path().clone()
+            defer { folder.close() catch { _ => assert false } }
+            std.sys.write_text("$dir/a.l3", "use io\npub main : Str -> io.Step\nmain _ = io.Step.ReadAll (\\text -> io.Step.Write text io.Step.Done)\n")?
+            let s = Stages.from_seed(built_in_seed()?, machine.Limits {})?
+            let c = compile(mut s, .None, Files { root: dir.clone() }, "a.l3")?
+            let input: Vec<u8> = std.bytes.of_str("one\ntwo")
+            assert run_on(c, input.view_of(), machine.Limits {})?.view_of() == input.view_of()
+        } catch {
+            Failed { why } => {
+                dbg(why)
+                assert false
+            },
+            e => {
+                assert false
+            }
+        }
+    }
+}

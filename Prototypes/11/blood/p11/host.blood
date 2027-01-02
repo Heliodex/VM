@@ -117,7 +117,6 @@ fn Reading.line(mut r: Reading, mut w: Writing) -> Option<Vec<u8>> needs { std.s
 
 // All that has not been read.
 fn Reading.rest(mut r: Reading, mut w: Writing) -> Vec<u8> needs { std.sys.Stdio } fails { Failed } {
-    if r.ended { return [] }
     while r.more(mut w)? {}
     let all: Vec<u8> = r.data.view_of()[r.at..].to_vec()
     r.at = r.data.len()
