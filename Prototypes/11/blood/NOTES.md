@@ -16,7 +16,7 @@ For the final report. Add to it as the work goes on. Blood 0.0.30 (`#b47e811c`),
 | Session | Stage | Wall time | Lines written | Notes |
 | --- | --- | --- | --- | --- |
 | 1 (2027-01-02, about 06:27–06:45 UTC) | 0: trial and plan | about 20 minutes | Blood 1,600 (spikes), Go 150, docs | Includes learning the language. The VM type-checked after one round of about 10 errors, and 11 of the 13 benchmarks ran right the first time. |
-| 2 (2027-01-02, about 06:44–08:00 UTC) | 1: the machine, comparisons, hindsight | about 80 minutes, over 30 of them waiting on comparisons and timings | Blood 3,300 (machine) and 1,400 (tests and `run`), Go 2,200 (`diff`, `hindsight`, of which Go B 1,500) | Machine and ported tests committed after 16 minutes. The plan had said 2–3 h and 2,500–3,000 + 1,800 lines. |
+| 2 (2027-01-02, about 06:44–08:00 UTC) | 1: the machine, comparisons, hindsight | about 80 minutes, over 30 of them waiting on comparisons and timings | Blood 3,100 (machine) and 1,250 (tests and `run`), Go 2,400 (`diff`, `hindsight`, of which Go B 1,550) | Machine and ported tests committed after 16 minutes. The plan had said 2–3 h and 2,500–3,000 + 1,800 lines. |
 
 How stage 1 went: the machine type-checked after four rounds of errors (about 20 in all, none about ownership but one: a `view` cloned where an owner was wanted). The first seven tests passed at their first run, and the first 2,000 random programs matched Go with no difference. Of the bugs found, all the author's:
 
@@ -188,7 +188,7 @@ The Blood machine takes more than Go's on `bytes`, `maps` and others, and a thir
 
 ### Bugs in Blood
 
-None found yet: no compiler crash, no miscompile, over about 6,000 lines.
+None found yet: no compiler crash, no miscompile, over about 6,000 lines of Blood (with the spikes).
 
 ### What is good, against Go
 
