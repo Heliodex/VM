@@ -9,6 +9,8 @@ fn rank(v: heap.Value) -> u8 {
         .Nil | .Block(_) => 2,
         .Func(_) | .Pap(_) => 3,
         .EmptyMap | .Map(_) => 4,
+        // Only the collector sees these.
+        .Moved(_) => 5,
     }
 }
 
@@ -97,14 +99,14 @@ pub fn order(h: heap.Heap, mut todo: Vec<heap.Value>, first: heap.Value, second:
 pub fn is_key(h: heap.Heap, mut todo: Vec<heap.Value>, v: heap.Value) -> bool {
     match v {
         .Int(_) | .Big(_) | .Bytes(_) | .Nil => return true,
-        .Func(_) | .Pap(_) | .EmptyMap | .Map(_) => return false,
+        .Func(_) | .Pap(_) | .EmptyMap | .Map(_) | .Moved(_) => return false,
         .Block(_) => {},
     }
     todo.clear()
     let x: heap.Value = v
     while true {
         match x {
-            .Func(_) | .Pap(_) | .EmptyMap | .Map(_) => return false,
+            .Func(_) | .Pap(_) | .EmptyMap | .Map(_) | .Moved(_) => return false,
             .Int(_) | .Big(_) | .Bytes(_) | .Nil => {},
             .Block(r) => {
                 for i in 0..h.block_len(r) {
@@ -182,7 +184,7 @@ pub fn equal(h: heap.Heap, mut todo: Vec<Pending>, mut room: Vec<heap.Value>, fi
                     todo[from + n - 1 - i] = x
                 }
             },
-            .Func(_) | .Pap(_) => return .None,
+            .Func(_) | .Pap(_) | .Moved(_) => return .None,
         }
         let next = todo.pop() ?? break
         let .Both(x, y) = next else { return .Some(false) }

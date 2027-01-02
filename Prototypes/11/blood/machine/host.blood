@@ -180,6 +180,11 @@ pub fn Machine.shape(m: Machine, h: Held) -> Shape {
         .Func(_) | .Pap(_) => .Func,
         .EmptyMap => .Map(0),
         .Map(r) => .Map(m.vm.heap.tree_size(.Node(r)).to_u64()),
+        // Only the collector sees these.
+        .Moved(_) => {
+            assert false
+            .Func
+        },
     }
 }
 
@@ -287,6 +292,7 @@ pub fn Machine.show(m: Machine, h: Held) -> str {
                     }
                     seq.push(.Text("}"))
                 },
+                .Moved(_) => assert false,
             },
         }
         while true {

@@ -22,6 +22,8 @@ pub enum Value {
     Pap(PapRef)
     EmptyMap
     Map(MapRef)
+    // Only in a store being collected: what is where an object was, which has gone to this address. No program or host sees it.
+    Moved(u32)
 }
 
 @derive(Copy)
@@ -37,14 +39,17 @@ pub struct BytesRef {
     priv len: u32
 }
 
+// A block's and a partial application's handles say how many cells they have, so neither has a header in the heap.
 @derive(Copy, Eq)
 pub struct BlockRef {
     priv at: u32
+    priv len: u32
 }
 
 @derive(Copy)
 pub struct PapRef {
     priv at: u32
+    priv len: u32
 }
 
 @derive(Copy)
@@ -89,9 +94,11 @@ const MIN_CELLS: u64 = 524_288
 const MIN_DATA: u64 = 4_194_304
 // What one cell takes, and about what a buffer and a big integer take beside their data.
 const CELL: u64 = 16
+// The cells of a map node.
+const NODE: u32 = 6
 const OWNED: u64 = 32
 
-// An object of n items at `at` is the cell Int(n) and the n cells after it. Blocks, partial applications (the function, then its arguments) and map nodes (key, value, left, right, height, size) are all objects. A cell that the collector has moved holds a Block with the new address.
+// Blocks, partial applications (the function, then its arguments) and map nodes (key, value, left, right, height, size) are objects: cells one after another, as many as the handle says, and of a node always six. The first cell of an object that the collector has moved is Moved with the new address.
 pub struct Heap {
     priv cells: Vec<Value>
     priv base: u32
@@ -137,7 +144,7 @@ fn Heap.set_limits(mut h: Heap) {
         h.data_limit = 0
         return
     }
-    h.cell_limit = std.num.min(std.num.max(MIN_CELLS, 3 * h.cells.len()), h.max / CELL)
+    h.cell_limit = std.num.min(std.num.max(MIN_CELLS, 2 * h.cells.len()), h.max / CELL)
     h.data_limit = std.num.min(std.num.max(MIN_DATA, 3 * h.data), h.max)
 }
 
@@ -166,67 +173,51 @@ fn Heap.index(h: Heap, at: u32) -> u64 {
     at.wrapping_sub(h.base).to_u64()
 }
 
+// Where the next object will be.
 @inline
-fn Heap.open(mut h: Heap, n: u64) -> u32 {
-    let at: u32 = h.base.wrapping_add(h.cells.len().to_u32())
-    h.cells.push(.Int(n.to_i64()))
-    at
-}
-
-@inline
-fn Heap.count(h: Heap, at: u32) -> u64 {
-    let v = h.cells[h.index(at)]
-    let .Int(n) = v else {
-        assert false
-        return 0
-    }
-    n.to_u64()
+fn Heap.here(h: Heap) -> u32 {
+    h.base.wrapping_add(h.cells.len().to_u32())
 }
 
 @inline
 fn Heap.cell(h: Heap, at: u32, i: u64) -> Value {
-    h.cells[h.index(at) + 1 + i]
+    h.cells[h.index(at) + i]
 }
 
 // ---- blocks ----
 
 /// A block of the items, of which there is at least one.
 pub fn Heap.block(mut h: Heap, items: [Value]) -> BlockRef {
-    let at = h.open(items.len())
+    let at = h.here()
     for v in items {
         h.cells.push(v)
     }
-    BlockRef { at: at }
+    BlockRef { at: at, len: items.len().to_u32() }
 }
 
 pub fn Heap.block2(mut h: Heap, a: Value, b: Value) -> BlockRef {
-    let at = h.open(2)
+    let at = h.here()
     h.cells.push(a)
     h.cells.push(b)
-    BlockRef { at: at }
+    BlockRef { at: at, len: 2 }
 }
 
 @inline
 pub fn Heap.block_len(h: Heap, r: BlockRef) -> u64 {
-    h.count(r.at)
+    r.len.to_u64()
 }
 
 /// Item i, which the block has.
 @inline
 pub fn Heap.item(h: Heap, r: BlockRef, i: u64) -> Value {
-    assert i < h.count(r.at)
+    assert i < r.len.to_u64()
     h.cell(r.at, i)
 }
 
 /// Item i, or None when the block has no such item.
 @inline
 pub fn Heap.get_item(h: Heap, r: BlockRef, i: u64) -> Option<Value> {
-    let at: u64 = h.index(r.at)
-    if h.cells[at] is .Int(n) {
-        if i < n.to_u64() { return .Some(h.cells[at + 1 + i]) }
-        return .None
-    }
-    assert false
+    if i < r.len.to_u64() { return .Some(h.cell(r.at, i)) }
     .None
 }
 
@@ -235,7 +226,7 @@ pub fn Heap.get_item(h: Heap, r: BlockRef, i: u64) -> Option<Value> {
 /// The function of `def` with the arguments it had and some more.
 pub fn Heap.pap(mut h: Heap, def: u32, had: Option<PapRef>, args: [Value]) -> PapRef {
     let held: u64 = if had is .Some(p) { h.pap_len(p) } else { 0 }
-    let at = h.open(1 + held + args.len())
+    let at = h.here()
     h.cells.push(.Func(def))
     if had is .Some(p) {
         for k in 0..held {
@@ -246,7 +237,7 @@ pub fn Heap.pap(mut h: Heap, def: u32, had: Option<PapRef>, args: [Value]) -> Pa
     for v in args {
         h.cells.push(v)
     }
-    PapRef { at: at }
+    PapRef { at: at, len: (1 + held + args.len()).to_u32() }
 }
 
 pub fn Heap.pap_def(h: Heap, p: PapRef) -> u32 {
@@ -260,11 +251,11 @@ pub fn Heap.pap_def(h: Heap, p: PapRef) -> u32 {
 
 /// How many arguments it holds.
 pub fn Heap.pap_len(h: Heap, p: PapRef) -> u64 {
-    h.count(p.at) - 1
+    p.len.to_u64() - 1
 }
 
 pub fn Heap.pap_arg(h: Heap, p: PapRef, i: u64) -> Value {
-    assert i + 1 < h.count(p.at)
+    assert i + 1 < p.len.to_u64()
     h.cell(p.at, i + 1)
 }
 
@@ -273,7 +264,7 @@ pub fn Heap.pap_arg(h: Heap, p: PapRef, i: u64) -> Value {
 pub fn Heap.node(mut h: Heap, key: Value, val: Value, left: Tree, right: Tree) -> Tree {
     let height: i64 = 1 + std.num.max(h.height(left), h.height(right))
     let size: i64 = 1 + h.tree_size(left) + h.tree_size(right)
-    let at = h.open(6)
+    let at = h.here()
     h.cells.push(key)
     h.cells.push(val)
     h.cells.push(map_value(left))
@@ -370,6 +361,7 @@ pub struct Collector {
 pub fn Heap.collect(mut h: Heap) -> Collector {
     h.collections += 1
     Collector {
+        // Most of what was allocated is dead.
         to: Vec.with_capacity<Value>(h.cells.len() / 2),
         base: h.base.wrapping_add(h.cells.len().to_u32()),
         bufs: [],
@@ -385,9 +377,9 @@ pub fn Heap.collect(mut h: Heap) -> Collector {
 /// Moves what v refers to, and gives v as it is to be from now on.
 pub fn Collector.keep(mut c: Collector, mut h: Heap, v: Value) -> Value {
     match v {
-        .Block(r) => .Block(BlockRef { at: c.object(mut h, r.at) }),
-        .Pap(r) => .Pap(PapRef { at: c.object(mut h, r.at) }),
-        .Map(r) => .Map(MapRef { at: c.object(mut h, r.at) }),
+        .Block(r) => .Block(BlockRef { at: c.object(mut h, r.at, r.len), len: r.len }),
+        .Pap(r) => .Pap(PapRef { at: c.object(mut h, r.at, r.len), len: r.len }),
+        .Map(r) => .Map(MapRef { at: c.object(mut h, r.at, NODE) }),
         .Bytes(b) => {
             let i: u64 = b.buf.wrapping_sub(h.buf_base).to_u64()
             if c.buf_to[i] == NONE {
@@ -408,32 +400,27 @@ pub fn Collector.keep(mut c: Collector, mut h: Heap, v: Value) -> Value {
             .Big(BigRef { at: c.big_to[i] })
         },
         .Int(_) | .Nil | .Func(_) | .EmptyMap => v,
+        .Moved(_) => {
+            assert false
+            v
+        },
     }
 }
 
-fn Collector.object(mut c: Collector, mut h: Heap, at: u32) -> u32 {
+fn Collector.object(mut c: Collector, mut h: Heap, at: u32, n: u32) -> u32 {
     let i: u64 = h.index(at)
-    match h.cells[i] {
-        .Block(moved) => moved.at,
-        .Int(n) => {
-            let new: u32 = c.base.wrapping_add(c.to.len().to_u32())
-            for k in 0..(n.to_u64() + 1) {
-                c.to.push(h.cells[i + k])
-            }
-            h.cells[i] = .Block(BlockRef { at: new })
-            new
-        },
-        _ => {
-            assert false
-            0
-        },
+    if h.cells[i] is .Moved(new) { return new }
+    let new: u32 = c.base.wrapping_add(c.to.len().to_u32())
+    for k in 0..n.to_u64() {
+        c.to.push(h.cells[i + k])
     }
+    h.cells[i] = .Moved(new)
+    new
 }
 
 pub fn Collector.finish(mut c: Collector, mut h: Heap) {
     loop (i: u64 = 0) {
         if i >= c.to.len() { break }
-        // A header is an Int, which stays as it is.
         let v = c.keep(mut h, c.to[i])
         c.to[i] = v
         continue(i + 1)
@@ -446,4 +433,6 @@ pub fn Collector.finish(mut c: Collector, mut h: Heap) {
     h.big_base = c.big_base
     h.data = c.data
     h.set_limits()
+    // All that may be allocated before the next collection, so that the store does not grow by doubling.
+    if !h.stress && h.cell_limit > h.cells.len() { h.cells.reserve(h.cell_limit + 64 - h.cells.len()) }
 }
