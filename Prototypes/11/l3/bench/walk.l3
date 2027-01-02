@@ -1,0 +1,26 @@
+; Walking a Str by its first code point: the rest of a run of bytes at each step.
+use io
+use str
+
+walk : Str -> Int -> Int
+walk s n =
+	match s
+		_ :. rest => walk rest (n + 1)
+		"" => n
+
+text : Int -> Str -> Str
+text k s =
+	if k == 0 then
+		s
+	else
+		text (k - 1) (s .. s)
+
+rounds : Int -> Str -> Int -> Int
+rounds k s found =
+	if k == 0 then
+		found
+	else
+		rounds (k - 1) s (found + walk s 0)
+
+pub main : Str -> io.Step
+main _ = io.Step.Write (str.show_int (rounds 5 (text 12 "abcdefgh, ijklmnopqrstuvwxyz. The quick brown fox jumps over the lazy dog; 0123456789 and back to abcdefg.") 0)) io.Step.Done

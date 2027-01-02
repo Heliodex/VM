@@ -1,6 +1,11 @@
 package machine
 
-import "math/big"
+import (
+	"cmp"
+	"math/big"
+)
+
+// Integers: a Small while it fits, and a *big.Int otherwise.
 
 // Bool is the integer 1 for true, and 0 for false.
 func Bool(b bool) Value {
@@ -29,25 +34,6 @@ func isInt(v Value) bool {
 	return false
 }
 
-// sign is the sign of an integer: -1, 0 or 1.
-func sign(v Value) int {
-	switch x := v.(type) {
-	case *big.Int:
-		return x.Sign()
-	case Small:
-		switch {
-		case x < 0:
-			return -1
-		case x > 0:
-			return 1
-		}
-
-		return 0
-	}
-
-	panic("machine: sign of a value that is not an integer")
-}
-
 // asBig is an integer as a *big.Int, which is only to be read: it may be the value itself.
 func asBig(v Value) *big.Int {
 	switch x := v.(type) {
@@ -60,87 +46,99 @@ func asBig(v Value) *big.Int {
 	panic("machine: an integer is wanted")
 }
 
-// add, sub and mul are exact. The fast path is on Small; an overflow goes to math/big.
-func add(a, b Value) Value {
-	if x, ok := a.(Small); ok {
-		if y, ok := b.(Small); ok {
-			if s := x + y; y >= 0 && s >= x || y < 0 && s < x {
-				return s
-			}
-		}
-	}
-
-	return Integer((&big.Int{}).Add(asBig(a), asBig(b)))
-}
-
-func sub(a, b Value) Value {
-	if x, ok := a.(Small); ok {
-		if y, ok := b.(Small); ok {
-			if d := x - y; y >= 0 && d <= x || y < 0 && d > x {
-				return d
-			}
-		}
-	}
-
-	return Integer((&big.Int{}).Sub(asBig(a), asBig(b)))
-}
-
-func mul(a, b Value) Value {
-	if x, ok := a.(Small); ok {
-		if y, ok := b.(Small); ok {
-			// Both fit in 32 bits, so the product fits in 64.
-			if x >= -(1<<31) && x < 1<<31 && y >= -(1<<31) && y < 1<<31 {
-				return x * y
-			}
-		}
-	}
-
-	return Integer((&big.Int{}).Mul(asBig(a), asBig(b)))
-}
-
 // compare is -1, 0 or 1 as a is less than, equal to or greater than b.
 func compare(a, b Value) int {
 	if x, ok := a.(Small); ok {
 		if y, ok := b.(Small); ok {
-			switch {
-			case x < y:
-				return -1
-			case x > y:
-				return 1
-			}
-
-			return 0
+			return cmp.Compare(x, y)
 		}
 	}
 
 	return asBig(a).Cmp(asBig(b))
 }
 
-// floorDivMod rounds the quotient down, and gives the remainder the sign of the divisor, so a = b*div + mod. The divisor must not be zero.
-func floorDivMod(a, b Value) (Value, Value) {
+// small is add to mod of two integers that fit in an int64, and false when the result may not, or there is none.
+func small(op int, x, y Small) (Small, bool) {
+	switch op {
+	case primAdd:
+		r := x + y
+
+		return r, y >= 0 && r >= x || y < 0 && r < x
+	case primSub:
+		r := x - y
+
+		return r, y >= 0 && r <= x || y < 0 && r > x
+	case primMul:
+		// Both fit in 32 bits, so the product fits in 64.
+		return x * y, x >= -(1<<31) && x < 1<<31 && y >= -(1<<31) && y < 1<<31
+	}
+
+	// Division by zero is an error, and by -1 may not fit.
+	if y == 0 || y == -1 {
+		return 0, false
+	}
+
+	// The quotient is rounded down, and the remainder has the sign of the divisor.
+	r := x % y
+	less := r != 0 && r < 0 != (y < 0)
+
+	if op == primMod {
+		if less {
+			r += y
+		}
+
+		return r, true
+	}
+
+	q := x / y
+	if less {
+		q--
+	}
+
+	return q, true
+}
+
+// calculate is add to mod of two integers, exactly, or the message when there is no result.
+func calculate(op int, a, b Value) (Value, string) {
 	if x, ok := a.(Small); ok {
-		if y, ok := b.(Small); ok && !(x == -1<<63 && y == -1) {
-			q := x / y
-			r := x % y
-
-			if r != 0 && r < 0 != (y < 0) {
-				q--
-				r += y
+		if y, ok := b.(Small); ok {
+			if r, ok := small(op, x, y); ok {
+				return r, ""
 			}
-
-			return q, r
 		}
 	}
 
-	y := asBig(b)
-	q, r := (&big.Int{}).QuoRem(asBig(a), y, &big.Int{})
+	x, y, z := asBig(a), asBig(b), &big.Int{}
 
-	if r.Sign() != 0 && r.Sign() < 0 != (y.Sign() < 0) {
+	switch op {
+	case primAdd:
+		return Integer(z.Add(x, y)), ""
+	case primSub:
+		return Integer(z.Sub(x, y)), ""
+	case primMul:
+		return Integer(z.Mul(x, y)), ""
+	}
+
+	if y.Sign() == 0 {
+		if op == primMod {
+			return nil, "modulus by zero"
+		}
+
+		return nil, "division by zero"
+	}
+
+	q, r := z.QuoRem(x, y, &big.Int{})
+
+	if r.Sign() != 0 && r.Sign() != y.Sign() {
 		q.Sub(q, big.NewInt(1))
 		r.Add(r, y)
 	}
 
-	return Integer(q), Integer(r)
+	if op == primMod {
+		return Integer(r), ""
+	}
+
+	return Integer(q), ""
 }
 
 // A Small outside 0 to 255 takes an allocation to be made a Value, and counters and positions are mostly not far outside it. Those from -boxLow to boxHigh are made once, for all runs.

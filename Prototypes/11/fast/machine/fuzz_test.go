@@ -41,6 +41,6 @@ func FuzzProgram(f *testing.F) {
 
 		defer timer.Stop()
 
-		Run(p, &late, Small(3))
+		Run(p, Limits{Late: &late}, Small(3))
 	})
 }

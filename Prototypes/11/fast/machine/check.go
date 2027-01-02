@@ -47,8 +47,8 @@ func shape(n *Node) (int, error) {
 
 		return 0, nil
 	case OpCall:
-		if len(n.Kids) == 0 {
-			return 0, errors.New("a call of nothing")
+		if len(n.Kids) < 2 {
+			return 0, errors.New("a call with no arguments")
 		}
 
 		return -1, nil

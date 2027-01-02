@@ -9,9 +9,9 @@ import (
 
 // A run. A call is a call of Go, whose stack grows as it is needed, and the frames of the calls are kept in a stack of the run's own. A call in tail position does not call: the function that made it returns tail, and the call that waits for its value (invoke) goes on in the same frame, so a loop of any length uses the stack of one call.
 //
-// How much stack a run uses is counted, not measured: each call adds what its body may take (Def.deep), and a run that goes over StackLimit ends, before Go's own stack, which is let grow further than that, could overflow.
+// How much stack a run uses is counted, not measured: each call adds what its body may take (Def.deep), and a run that goes over Limits.Stack ends, before Go's own stack, which is let grow further than that, could overflow.
 
-// Outcome is the result of a run (../../SPEC.md section 2). Status is "value", "error", or a resource limit: "timeout" for the time limit, and "host_limit" for a run whose stack goes over StackLimit.
+// Outcome is the result of a run (../../SPEC.md section 2). Status is "value", "error", or a resource limit: "timeout" for the time limit, and "host_limit" for a run whose stack goes over Limits.Stack.
 type Outcome struct {
 	Status string
 	Value Value
@@ -20,8 +20,16 @@ type Outcome struct {
 	At []*Def
 }
 
-// StackLimit is the most bytes the stack of a run may hold: the calls that wait for a value, their frames, and the extra arguments of calls. A run that goes over it ends with the status "host_limit". The values themselves are not counted.
-var StackLimit int64 = 1 << 30
+// Limits are what whoever starts a run may set for it. The zero Limits are no time limit and the usual stack.
+type Limits struct {
+	// Late ends the run with a timeout once it is set; nil sets no time limit.
+	Late *atomic.Bool
+	// Stack is the most bytes the run's stack may hold, DefaultStack when 0: the calls that wait for a value, their frames, and the extra arguments of calls. The values themselves are not counted.
+	Stack int64
+}
+
+// DefaultStack is the usual limit of a run's stack.
+const DefaultStack = 1 << 30
 
 // What is counted for a call: of itself, of each level of forms that waits in it, and of each value in a frame. They are near what Go takes, which some forms pass and most do not; Go is let take 4 times the limit (room), and TestStackCounted holds what it takes to less.
 const (
@@ -51,7 +59,7 @@ type (
 		extra []waiting
 		// running are the definitions whose bodies are being evaluated, the outermost first.
 		running []*Def
-		// bytes is what is counted of the stack, and limit is StackLimit.
+		// bytes is what is counted of the stack, and limit is Limits.Stack.
 		bytes, limit int64
 		// values are the top-level values computed so far, by their definition's number, and busy marks those being computed.
 		values []Value
@@ -83,20 +91,24 @@ type Running struct {
 	s *runState
 }
 
-// Run applies the program's entry to the input, and what that gives to the further arguments, if there are any. The run ends with a timeout once late is set; a nil late sets no time limit.
-func Run(p *Program, late *atomic.Bool, args ...Value) Outcome {
-	_, o := Start(p, late, args...)
+// Run applies the program's entry to the input, and what that gives to the further arguments, if there are any.
+func Run(p *Program, limits Limits, args ...Value) Outcome {
+	_, o := Start(p, limits, args...)
 
 	return o
 }
 
 // Start is Run, and gives too what Apply goes on with.
-func Start(p *Program, late *atomic.Bool, args ...Value) (*Running, Outcome) {
-	room(StackLimit)
+func Start(p *Program, limits Limits, args ...Value) (*Running, Outcome) {
+	if limits.Stack == 0 {
+		limits.Stack = DefaultStack
+	}
+
+	room(limits.Stack)
 
 	s := &runState{
-		late: late,
-		limit: StackLimit,
+		late: limits.Late,
+		limit: limits.Stack,
 		chunks: {make([]Value, chunk)},
 		values: make([]Value, len(p.Defs)),
 		busy: make([]bool, len(p.Defs)),
@@ -333,19 +345,14 @@ func (s *runState) called(fv Value, args []Value) (def *Def, have []Value, parti
 
 	def, have = f.Def, f.Args
 
-	switch {
-	case len(have)+len(args) >= def.Arity:
+	if len(have)+len(args) >= def.Arity {
 		return def, have, nil
-	case len(args) == 0:
-		return nil, nil, f
 	}
 
-	to := newFn(def, len(have)+len(args))
-
-	copy(to.Args, have)
-	copy(to.Args[len(have):], args)
-
-	return nil, nil, to
+	return nil, nil, &Fn{
+		Def: def,
+		Args: append(append(make([]Value, 0, len(have)+len(args)), have...), args...),
+	}
 }
 
 // fill writes the arguments into a frame, and keeps those that are left over, for the value of the call at depth.

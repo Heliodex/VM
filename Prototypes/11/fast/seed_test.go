@@ -30,7 +30,7 @@ func TestL3Entry(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if o := machine.Run(p, nil, machine.Small(21)); o.Status != "value" || o.Value != machine.Small(42) {
+	if o := machine.Run(p, machine.Limits{}, machine.Small(21)); o.Status != "value" || o.Value != machine.Small(42) {
 		t.Errorf("twice 21: %s %v %s", o.Status, o.Value, o.Message)
 	}
 

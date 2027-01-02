@@ -23,7 +23,7 @@ main _ = io.Step.Write (str.show_int (sum (upTo 1000000 []))) io.Step.Done
 `
 
 // compiledMain compiles a program and runs its main on a text, and gives what it wrote.
-func compiledMain(t *testing.T, source, input string) (machine.Outcome, string) {
+func compiledMain(t *testing.T, source, input string, stack int64) (machine.Outcome, string) {
 	t.Helper()
 
 	c, err := compileL3(t, files(map[string]string{"a.l3": source}), "a.l3")
@@ -31,6 +31,7 @@ func compiledMain(t *testing.T, source, input string) (machine.Outcome, string) 
 		t.Fatal(err)
 	}
 
+	c.Stack = stack
 	o, text, _, err := c.onText(input, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +44,7 @@ func compiledMain(t *testing.T, source, input string) (machine.Outcome, string) 
 func TestDeepRecursion(t *testing.T) {
 	t.Parallel()
 
-	if o, text := compiledMain(t, deepSum, ""); o.Status != "value" {
+	if o, text := compiledMain(t, deepSum, "", 0); o.Status != "value" {
 		t.Fatal(o.Status, o.Message)
 	} else if text != "500000500000" {
 		t.Error(text)
@@ -51,24 +52,15 @@ func TestDeepRecursion(t *testing.T) {
 
 	long := strings.Repeat("x", 500_000)
 
-	if o, text := compiledMain(t, "use io\npub main : Str -> io.Step\nmain _ = io.filter (\\s -> s .. s)\n", long); o.Status != "value" {
+	if o, text := compiledMain(t, "use io\npub main : Str -> io.Step\nmain _ = io.filter (\\s -> s .. s)\n", long, 0); o.Status != "value" {
 		t.Fatal(o.Status, o.Message)
 	} else if text != long+long {
 		t.Error(len(text))
 	}
 }
 
-// smallStack sets the limit of every run's stack for the length of a test, which must not be run beside others.
-func smallStack(t *testing.T, bytes int64) {
-	t.Helper()
-
-	was := machine.StackLimit
-	machine.StackLimit = bytes
-
-	t.Cleanup(func() {
-		machine.StackLimit = was
-	})
-}
+// smallStack is a limit that a deep recursion is soon over.
+const smallStack = 1 << 20
 
 // A run that goes over the limit ends, and says the limit and how to change it. A loop of tail calls, over-applied calls among them, uses the stack of one.
 func TestStackLimit(t *testing.T) {
@@ -94,13 +86,11 @@ pub main : Str -> io.Step
 main _ = io.filter (\_ -> str.show_int (count 1000000 0 + spin 100000 0 + over 1000000))
 `
 
-	smallStack(t, 1<<20)
-
-	if o, _ := compiledMain(t, deepSum, ""); o.Status != "host_limit" || o.Message != "the run's stack is over its limit of 1 MB; -stack-mb changes the limit" {
+	if o, _ := compiledMain(t, deepSum, "", smallStack); o.Status != "host_limit" || o.Message != "the run's stack is over its limit of 1 MB; -stack-mb changes the limit" {
 		t.Error(o.Status, o.Message)
 	}
 
-	if o, _ := compiledMain(t, loop, ""); o.Status != "value" {
+	if o, _ := compiledMain(t, loop, "", smallStack); o.Status != "value" {
 		t.Error(o.Status, o.Message)
 	}
 }

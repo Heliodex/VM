@@ -4,6 +4,7 @@ package machine
 
 import (
 	"maps"
+	"math/big"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -31,8 +32,8 @@ func TestMapAgainstGo(t *testing.T) {
 		}
 	}
 
-	if m.Len() != len(model) {
-		t.Fatalf("%d keys, want %d", m.Len(), len(model))
+	if m.len() != len(model) {
+		t.Fatalf("%d keys, want %d", m.len(), len(model))
 	}
 
 	for k := -360; k < 360; k++ {
@@ -59,11 +60,11 @@ func TestMapAgainstGo(t *testing.T) {
 
 	balanced(m)
 	// An earlier map is unchanged by later puts.
-	if olds[0].Len() != 1 {
-		t.Fatalf("the first map has %d keys", olds[0].Len())
+	if olds[0].len() != 1 {
+		t.Fatalf("the first map has %d keys", olds[0].len())
 	}
 
-	big := mul(Small(1<<62), Small(1<<62))
+	big := Integer((&big.Int{}).Lsh(big.NewInt(1), 124))
 	v, ok := m.Put(big, Small(9)).Get(big)
 
 	if !ok || v != Small(9) {
@@ -158,7 +159,7 @@ func runTable(t *testing.T, defs []*Def, input Value) Outcome {
 		t.Fatal(err)
 	}
 
-	return Run(p, nil, input)
+	return Run(p, Limits{}, input)
 }
 
 // Removes and puts against Go's map: every map keeps its keys, in order, and stays balanced; removing an absent key gives the same map.
@@ -202,7 +203,7 @@ func TestMapRemoveAgainstGo(t *testing.T) {
 
 		// More puts than removes for a while, then the other way, so that the tree grows and empties.
 		if r.IntN(10) < 3+4*(i/2_000%2) {
-			m = m.Remove(Small(k))
+			m = m.remove(Small(k))
 			if !model[k] && m != old {
 				t.Fatal("removing an absent key made another map", k)
 			}
@@ -225,12 +226,12 @@ func TestMapRemoveAgainstGo(t *testing.T) {
 	}
 
 	for k := range 300 {
-		m = m.Remove(Small(k))
+		m = m.remove(Small(k))
 		check(m)
 	}
 
 	if m != nil {
-		t.Fatal("not empty", m.Len())
+		t.Fatal("not empty", m.len())
 	}
 }
 

@@ -61,23 +61,6 @@ func orderWalked(a, b Value) (int, bool) {
 	var room [8]valuePair
 
 	for todo := room[:0]; ; {
-		if x, ok := a.(Small); ok {
-			if y, ok := b.(Small); ok {
-				if x != y {
-					return compare(x, y), true
-				}
-
-				if len(todo) == 0 {
-					return 0, true
-				}
-
-				a, b = todo[len(todo)-1].a, todo[len(todo)-1].b
-				todo = todo[:len(todo)-1]
-
-				continue
-			}
-		}
-
 		switch ka, kb := kindOf(a), kindOf(b); {
 		case ka >= kindFn || kb >= kindFn:
 			return 0, false
@@ -124,18 +107,6 @@ func orderWalked(a, b Value) (int, bool) {
 
 // equal compares two values, and gives whether they are equal, or an error message when the comparison reaches a function (SPEC.md section 5.2). It visits the items of blocks in order, and stops at the first difference, so a value after the difference is not reached.
 func equal(a, b Value) (bool, string) {
-	// Bytes are compared by name and by key, and need none of what follows.
-	if x, ok := a.(Bytes); ok {
-		if y, ok := b.(Bytes); ok {
-			return x == y, ""
-		}
-	}
-
-	return equalWalked(a, b)
-}
-
-// equalWalked is equal of any two values.
-func equalWalked(a, b Value) (bool, string) {
 	// Most comparisons need no more room than this.
 	var room [8]valuePair
 
@@ -179,7 +150,7 @@ func equalWalked(a, b Value) (bool, string) {
 			}
 		case kindMap:
 			ma, mb := a.(*Map), b.(*Map)
-			if ma.Len() != mb.Len() {
+			if ma.len() != mb.len() {
 				return false, ""
 			}
 

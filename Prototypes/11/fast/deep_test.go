@@ -67,7 +67,7 @@ func TestDeepModule(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if out := machine.Run(p, nil, machine.Small(7)); out.Status != "value" || out.Value != machine.Small(7) {
+	if out := machine.Run(p, machine.Limits{}, machine.Small(7)); out.Status != "value" || out.Value != machine.Small(7) {
 		t.Fatal(out.Status, out.Message)
 	}
 

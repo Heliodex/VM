@@ -101,8 +101,7 @@ func TestL3RunTests(t *testing.T) {
 
 // What the host's limit stopped is not kept.
 func TestL3RunTestsHostLimit(t *testing.T) {
-	// Not beside the others, as the limit is every run's.
-	smallStack(t, 1<<20)
+	t.Parallel()
 
 	load := files({
 		"a.l3": "f : Int -> Int\nf n = if n == 0 then 0 else 1 + f (n - 1)\ntest f 10000000 == 0\n",
@@ -116,6 +115,8 @@ func TestL3RunTestsHostLimit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
+		c.Stack = smallStack
 
 		if r := c.RunTests()[0]; r.Cached || len(r.Failures) != 1 || r.Failures[0].Status != "host_limit" {
 			t.Errorf("%+v", r)

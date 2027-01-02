@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 )
@@ -10,24 +11,13 @@ import (
 // maxPos is 2^53 - 1: the largest position a reader accepts.
 const maxPos = 1<<53 - 1
 
-type (
-	decoder struct {
-		s []byte
-		p int
-		defs []*Def
-		// todo is what is still to be read of a form, the next last, and wanted how many forms it holds. Each takes a byte at least, so no count makes room for more than the bytes can hold.
-		todo []readWork
-		wanted int
-	}
-
-	// readWork is something left to read: a form, to go in dst, or, of the switch sw, its count of cases, or the label of its case i.
-	readWork struct {
-		dst **Node
-		sw *Node
-		label bool
-		i int
-	}
-)
+type decoder struct {
+	s []byte
+	p int
+	defs []*Def
+	// todo is where the forms that are still to be read go, the next last. Each takes a byte at least, so no count makes room for more than the bytes can hold.
+	todo []**Node
+}
 
 var errShort = errors.New("binary: the bytes end before the program is complete")
 
@@ -66,35 +56,20 @@ func (d *decoder) magnitude() ([]byte, error) {
 
 // position reads a magnitude that is at most 2^53 - 1.
 func (d *decoder) position() (int, error) {
-	var n uint64
+	n, size := binary.Uvarint(d.s[d.p:])
 
-	for shift := 0; ; shift += 7 {
-		b, err := d.byte()
-		if err != nil {
-			return 0, err
-		}
-
-		if b == 0 && shift > 0 {
-			return 0, errors.New("binary: a number is not in its shortest form")
-		}
-
-		// Nine groups are more than 2^53 takes.
-		if shift > 56 {
-			break
-		}
-
-		n |= uint64(b&127) << shift
-
-		if b < 128 {
-			if n > maxPos {
-				break
-			}
-
-			return int(n), nil
-		}
+	switch {
+	case size == 0:
+		return 0, errShort
+	case size > 1 && d.s[d.p+size-1] == 0:
+		return 0, errors.New("binary: a number is not in its shortest form")
+	case size < 0 || n > maxPos:
+		return 0, errors.New("binary: a position is past 2^53 - 1, the largest")
 	}
 
-	return 0, errors.New("binary: a position is past 2^53 - 1, the largest")
+	d.p += size
+
+	return int(n), nil
 }
 
 // count reads a position that says how many things follow, each of at least size bytes.
@@ -104,7 +79,7 @@ func (d *decoder) count(size int) (int, error) {
 		return 0, err
 	}
 
-	if n > (len(d.s)-d.p-d.wanted)/size {
+	if n > (len(d.s)-d.p-len(d.todo))/size {
 		return 0, errShort
 	}
 
@@ -154,12 +129,8 @@ func (d *decoder) parts(node *Node, n int) {
 	node.Kids = make([]*Node, n)
 
 	for i := n - 1; i >= 0; i-- {
-		d.todo = append(d.todo, {
-			dst: &node.Kids[i],
-		})
+		d.todo = append(d.todo, &node.Kids[i])
 	}
-
-	d.wanted += n
 }
 
 // node reads a form's tag and what comes before its first part, and puts its parts on what is to be read.
@@ -216,14 +187,22 @@ func (d *decoder) node() (*Node, error) {
 	case OpLookup:
 		d.parts(n, 4)
 	case OpSwitch:
-		// The subject comes first, and the count of cases after it.
-		n.Kids = make([]*Node, 1)
-		d.todo = append(d.todo, {
-			sw: n,
-		}, {
-			dst: &n.Kids[0],
-		})
-		d.wanted++
+		// A case is a label and a form.
+		var cases int
+		if cases, err = d.count(2); err != nil {
+			break
+		}
+
+		n.Labels = make([]int, cases)
+
+		for i := range n.Labels {
+			if n.Labels[i], err = d.position(); err != nil {
+				return nil, err
+			}
+		}
+
+		// The subject, the cases and the default.
+		d.parts(n, cases+2)
 	case OpFall:
 	default:
 		err = fmt.Errorf("binary: tag %d is not a form", tag)
@@ -232,57 +211,15 @@ func (d *decoder) node() (*Node, error) {
 	return n, err
 }
 
-// cases reads the count of a switch's cases, and puts them and the default on what is to be read.
-func (d *decoder) cases(sw *Node) error {
-	// A case is a label and a form.
-	n, err := d.count(2)
-	if err != nil {
-		return err
-	}
-
-	sw.Labels = make([]int, n)
-	sw.Kids = append(sw.Kids, make([]*Node, n+1)...)
-	d.todo = append(d.todo, {
-		dst: &sw.Kids[n+1],
-	})
-
-	for i := n - 1; i >= 0; i-- {
-		d.todo = append(d.todo, {
-			dst: &sw.Kids[i+1],
-		}, {
-			sw: sw,
-			label: true,
-			i: i,
-		})
-	}
-
-	d.wanted += n + 1
-
-	return nil
-}
-
 // form reads a form. What is left to read is kept in a slice, not on Go's stack, so a form of any depth can be read.
 func (d *decoder) form() (root *Node, err error) {
-	d.todo = append(d.todo[:0], {
-		dst: &root,
-	})
-	d.wanted = 1
+	d.todo = append(d.todo[:0], &root)
 
 	for len(d.todo) > 0 {
-		w := d.todo[len(d.todo)-1]
+		dst := d.todo[len(d.todo)-1]
 		d.todo = d.todo[:len(d.todo)-1]
 
-		switch {
-		case w.dst != nil:
-			d.wanted--
-			*w.dst, err = d.node()
-		case w.label:
-			w.sw.Labels[w.i], err = d.position()
-		default:
-			err = d.cases(w.sw)
-		}
-
-		if err != nil {
+		if *dst, err = d.node(); err != nil {
 			return nil, err
 		}
 	}

@@ -49,7 +49,7 @@ func TestApply(t *testing.T) {
 	run, o := Start(&Program{
 		Defs: defs,
 		Entry: 2,
-	}, nil, Nil)
+	}, Limits{}, Nil)
 	if o.Status != "value" {
 		t.Fatal(o.Status, o.Message)
 	}

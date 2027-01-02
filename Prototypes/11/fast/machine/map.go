@@ -28,8 +28,8 @@ func (m *Map) Get(key Value) (Value, bool) {
 	return nil, false
 }
 
-// Len is the number of keys.
-func (m *Map) Len() int {
+// len is the number of keys.
+func (m *Map) len() int {
 	if m == nil {
 		return 0
 	}
@@ -61,7 +61,7 @@ func node(key, val Value, left, right *Map) *Map {
 		left: left,
 		right: right,
 		height: 1 + max(left.depth(), right.depth()),
-		size: 1 + left.Len() + right.Len(),
+		size: 1 + left.len() + right.len(),
 	}
 }
 
@@ -105,21 +105,21 @@ func (m *Map) Put(key, val Value) *Map {
 	return node(key, val, m.left, m.right)
 }
 
-// Remove gives the map without the key, which is m itself when m has no such key. m is unchanged. The key must be one (order.go).
-func (m *Map) Remove(key Value) *Map {
+// remove gives the map without the key, which is m itself when m has no such key. m is unchanged. The key must be one (order.go).
+func (m *Map) remove(key Value) *Map {
 	if m == nil {
 		return nil
 	}
 
 	switch c, _ := order(key, m.key); {
 	case c < 0:
-		if left := m.left.Remove(key); left != m.left {
+		if left := m.left.remove(key); left != m.left {
 			return balance(m.key, m.val, left, m.right)
 		}
 
 		return m
 	case c > 0:
-		if right := m.right.Remove(key); right != m.right {
+		if right := m.right.remove(key); right != m.right {
 			return balance(m.key, m.val, m.left, right)
 		}
 

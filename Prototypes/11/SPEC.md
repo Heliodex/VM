@@ -45,7 +45,7 @@ The value or the error of a run is the same on every implementation.
 | `lit c` | a constant: an integer or bytes |
 | `local i` | a slot number |
 | `global n` | a definition number |
-| `call f e1 … en` | a form, and `n ≥ 0` forms |
+| `call f e1 … en` | a form, and `n ≥ 1` forms |
 | `if c t e` | three forms |
 | `let e b` | two forms |
 | `prim op e1 … en` | a primitive, and as many forms as its arity |
@@ -112,11 +112,11 @@ Only one of `found` and `missing` is evaluated, and the slot exists only in `fou
 
 ### 4.1 Applying
 
-To apply a value `v` to `n` argument values:
+To apply a value `v` to `n ≥ 1` argument values:
 
-1. If `v` is not a function, it is an error. (The arguments have been evaluated by then, so an error among them comes first. This holds for `n = 0` too.)
+1. If `v` is not a function, it is an error. (The arguments have been evaluated by then, so an error among them comes first.)
 2. Let `r` be the arity of its definition less the number of arguments it already holds.
-3. If `n < r`, the result is the function holding its old arguments and the `n` new ones. With `n = 0`, this is `v`.
+3. If `n < r`, the result is the function holding its old arguments and the `n` new ones.
 4. If `n = r`, the definition's body is evaluated in a new frame of all the arguments, in order. Its value is the result.
 5. If `n > r`, the definition is applied to the first `r` as in step 4, and the value of that is applied to the other `n - r`, by these rules.
 
@@ -295,7 +295,7 @@ A form is a tag byte and its parts, in this order:
 | `06` | `prim` | primitive number, then as many forms as its arity |
 | `07` | `make` | `n`, then `e1` to `en` |
 | `08` | `field` | item number, then `e` |
-| `09` | `switch` | `e`, then `n`, then `n` times a label and its body, then the default |
+| `09` | `switch` | `n`, then `n` labels, then `e`, the `n` bodies in the order of their labels, and the default |
 | `0a` | `fall` | nothing |
 | `0b` | `lookup` | `m`, `k`, `found`, `missing` |
 
@@ -311,7 +311,7 @@ A constant is a tag byte and:
 
 ### 8.3 What a reader refuses
 
-With a message that gives the reason: a first byte that is not `00`; a form, constant or primitive number not listed; a magnitude not in its shortest form; negative zero; bytes that end too early, or go on after the entry; a `global` or entry number not less than `count`; an entry whose arity is not 1; labels not in increasing order; `fall` not at a fall point; a `local` whose slot does not exist there (3.1).
+With a message that gives the reason: a first byte that is not `00`; a form, constant or primitive number not listed; a magnitude not in its shortest form; negative zero; bytes that end too early, or go on after the entry; a `call` with no arguments; a `global` or entry number not less than `count`; an entry whose arity is not 1; labels not in increasing order; `fall` not at a fall point; a `local` whose slot does not exist there (3.1).
 
 A reader does not check item numbers, which depend on the block that is reached. A bad one is an error of the run.
 
@@ -332,10 +332,10 @@ The sum of a list, from section 6:
 A program that doubles item 1 of its input when item 0 is 0, and gives 0 otherwise, `switch (field 0 (local 0)) [0: prim mul (field 1 (local 0)) (lit 2)] (lit 0)`:
 
     00 01 01
-    09  08 00 01 00                switch (field 0 (local 0))
-    01                             1 case
-    00  06 02 08 01 01 00 00 00 02     label 0: prim mul (field 1 (local 0)) (lit 2)
-    00 00 00                       default: lit 0
+    09  01  00                     switch, 1 case, of label 0
+       08 00 01 00                   on field 0 (local 0)
+       06 02 08 01 01 00 00 00 02    label 0: prim mul (field 1 (local 0)) (lit 2)
+       00 00 00                      default: lit 0
     00
 
 With the input `[0, 21]` it gives 42.
@@ -357,4 +357,4 @@ The program of "Looking up" in section 6:
 
 ## Appendix: moving values in and out
 
-A format for values apart from programs is not decided, and this document has none. How the input reaches a run and the result leaves it is the implementation's. (`fast/` has a format of its own for what its tools keep in their cache, which is no part of the machine.)
+This document has no format for values apart from programs. How the input reaches a run and the result leaves it is the implementation's.

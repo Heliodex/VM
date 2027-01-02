@@ -150,8 +150,7 @@ func (c *counted) Read(p []byte) (int, error) {
 func TestActManySteps(t *testing.T) {
 	c := compiledEcho(t)
 
-	smallStack(t, 1<<20)
-
+	c.Stack = smallStack
 	in := &counted{
 		n: 100_000,
 	}
@@ -214,7 +213,7 @@ func TestActErrors(t *testing.T) {
 	}
 
 	// A later step stops as a run does, with what was written before it, and where it was.
-	smallStack(t, 1<<20)
+	c.Stack = smallStack
 
 	if a, out, err := act("", "a\ndeep\n"); err != nil || a.Outcome.Status != "host_limit" || out != "1 1 a\n" || len(c.Places(a.Outcome)) == 0 {
 		t.Error(err, a.Outcome.Status, out)

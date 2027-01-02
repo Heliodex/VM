@@ -10,7 +10,7 @@ import (
 )
 
 // An L3 program file: with no argument the tests of its files are run, but the standard library's; with one, its main is run on it, reading the standard input and writing the standard output.
-func runL3(root, name string, args []string, limit time.Duration, cache *fast.Cache) {
+func runL3(root, name string, args []string, limit time.Duration, stack int64, cache *fast.Cache) {
 	// Without knowing which compiler this is, nothing kept can be trusted.
 	var id []byte
 
@@ -29,6 +29,7 @@ func runL3(root, name string, args []string, limit time.Duration, cache *fast.Ca
 	}
 
 	c.Limit = limit
+	c.Stack = stack
 	// source is a line of a file, trimmed, or "" when there is none: the file may have changed since it was compiled.
 	source := func(file string, line int) string {
 		text, _ := load(file)

@@ -78,33 +78,42 @@ func Items(v Value) ([]Value, bool) {
 	return nil, false
 }
 
-// newBlock is a block of n items, for the caller to write. A small one is one allocation, its items beside it.
+// A block of few items is one allocation, the items beside it. The sizes are those of the commonest: a tag and no more than three fields.
+type (
+	block1 struct {
+		Block
+
+		a [1]Value
+	}
+
+	block3 struct {
+		Block
+
+		a [3]Value
+	}
+
+	block4 struct {
+		Block
+
+		a [4]Value
+	}
+)
+
+// newBlock is a block of n items, for the caller to write.
 func newBlock(n int) *Block {
 	switch n {
 	case 1:
-		b := &struct {
-			Block
-
-			a [1]Value
-		}{}
+		b := &block1{}
 		b.Items = b.a[:]
 
 		return &b.Block
 	case 3:
-		b := &struct {
-			Block
-
-			a [3]Value
-		}{}
+		b := &block3{}
 		b.Items = b.a[:]
 
 		return &b.Block
 	case 4:
-		b := &struct {
-			Block
-
-			a [4]Value
-		}{}
+		b := &block4{}
 		b.Items = b.a[:]
 
 		return &b.Block
@@ -112,35 +121,6 @@ func newBlock(n int) *Block {
 
 	return {
 		Items: make([]Value, n),
-	}
-}
-
-// newFn is a function of def with n arguments, for the caller to write. Like a small block, it is one allocation with one or two.
-func newFn(def *Def, n int) *Fn {
-	switch n {
-	case 1:
-		f := &struct {
-			Fn
-
-			a [1]Value
-		}{}
-		f.Def, f.Args = def, f.a[:]
-
-		return &f.Fn
-	case 2:
-		f := &struct {
-			Fn
-
-			a [2]Value
-		}{}
-		f.Def, f.Args = def, f.a[:]
-
-		return &f.Fn
-	}
-
-	return {
-		Def: def,
-		Args: make([]Value, n),
 	}
 }
 

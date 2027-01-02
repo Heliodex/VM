@@ -27,6 +27,8 @@ type (
 		Tests []Test // those of every file but the standard library's, in the order the files were loaded
 		// Limit is the time a test may take, TestLimit unless it is changed. A property's runs, the shrinking of a failure included, share it.
 		Limit time.Duration
+		// Stack is the most bytes the stack of each run of the program may hold, machine.DefaultStack when 0.
+		Stack int64
 		files []string
 		// lines is where each definition of the program is written (link).
 		lines []int
@@ -156,13 +158,17 @@ func (c *Compiled) RunTest(i int) (o machine.Outcome, values string, clocked boo
 	defer stop()
 
 	input := record(machine.Small(c.Tests[i].index), machine.Nil)
+	limits := machine.Limits{
+		Late: late,
+		Stack: c.Stack,
+	}
 
 	if p := c.Tests[i].property; p == nil {
-		o = machine.Run(c.Program, late, input)
+		o = machine.Run(c.Program, limits, input)
 	} else {
 		o, values, clocked = p.run(late, func(args []machine.Value) machine.Outcome {
 			// The entry gives the property's function, which takes the values.
-			return machine.Run(c.Program, late, append([]machine.Value{input}, args...)...)
+			return machine.Run(c.Program, limits, append([]machine.Value{input}, args...)...)
 		})
 	}
 
@@ -195,7 +201,7 @@ func (b *build) key(kind string, parts ...string) string {
 }
 
 func stageRun(stages Stages, stage string, input machine.Value) (machine.Value, error) {
-	o := machine.Run(stages[stage], nil, input)
+	o := machine.Run(stages[stage], machine.Limits{}, input)
 	if o.Status != "value" {
 		return nil, fmt.Errorf("the %s stage is %s: %s", stage, o.Status, o.Message)
 	}

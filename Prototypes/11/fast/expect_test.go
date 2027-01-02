@@ -226,7 +226,7 @@ func (c l3Case) outcome(tb testing.TB, cache *Cache) string {
 
 		defer stop()
 
-		if o := machine.Run(p, late, machine.Small(0)); o.Status != "value" {
+		if o := machine.Run(p, machine.Limits{Late: late}, machine.Small(0)); o.Status != "value" {
 			out = append(out, "obs stops: "+l3Stop(o))
 		} else {
 			out = append(out, "obs: "+formatValue(o.Value))

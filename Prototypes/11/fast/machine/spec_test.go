@@ -23,7 +23,7 @@ func TestSpecExamples(t *testing.T) {
 		},
 		{
 			name: "switch",
-			hex: "00 01 01 09 08 00 01 00 01 00 06 02 08 01 01 00 00 00 02 00 00 00 00",
+			hex: "00 01 01 09 01 00 08 00 01 00 06 02 08 01 01 00 00 00 02 00 00 00 00",
 			in: BlockOf(Small(0), Small(21)),
 			want: Small(42),
 		},
@@ -50,7 +50,7 @@ func TestSpecExamples(t *testing.T) {
 			t.Fatal(c.name, err)
 		}
 
-		if o := Run(p, nil, c.in); o.Status != "value" || o.Value != c.want {
+		if o := Run(p, Limits{}, c.in); o.Status != "value" || o.Value != c.want {
 			t.Errorf("%s: %s %v %s", c.name, o.Status, o.Value, o.Message)
 		}
 
@@ -100,7 +100,7 @@ func TestSpecRefusals(t *testing.T) {
 			want: "does not exist",
 		},
 		"labels": {
-			hex: "00 01 01 09 01 00 02 01 01 00 01 01 00 01 00 00",
+			hex: "00 01 01 09 02 01 01 01 00 01 00 01 00 01 00 00",
 			want: "increasing",
 		},
 		"negative zero": {

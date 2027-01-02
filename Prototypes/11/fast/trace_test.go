@@ -8,8 +8,7 @@ import (
 
 // A run that does not give a value says the lines of the functions it was in, the innermost first.
 func TestAt(t *testing.T) {
-	// Not beside the others, as the limit is every run's.
-	smallStack(t, 1<<20)
+	t.Parallel()
 
 	for name, c := range map[string]struct {
 		source, status string
@@ -33,6 +32,7 @@ func TestAt(t *testing.T) {
 			}
 
 			compiled.Limit = 200 * time.Millisecond
+			compiled.Stack = smallStack
 
 			if c.status == "host_limit" {
 				compiled.Limit = TestLimit

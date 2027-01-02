@@ -98,7 +98,7 @@ func TestSliceToTheLength(t *testing.T) {
 			fail: "not bytes",
 		},
 	} {
-		o := Run(p, nil, BlockOf(c.of, c.from))
+		o := Run(p, Limits{}, BlockOf(c.of, c.from))
 
 		if c.fail == "" {
 			if o.Status != "value" || o.Value != c.want {

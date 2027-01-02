@@ -58,7 +58,7 @@ func main() {
 	root := flag.String("root", "", "the folder files are read under (default: the file's)")
 	noCache := flag.Bool("nocache", false, "compile every file and run every test, and keep nothing")
 	limit := flag.Duration("timeout", fast.TestLimit, "the time a test may take, such as 30s or 2m")
-	stack := flag.Int64("stack-mb", machine.StackLimit>>20, "the most megabytes the stack of a run may hold")
+	stack := flag.Int64("stack-mb", machine.DefaultStack>>20, "the most megabytes the stack of a run may hold")
 	format := flag.Bool("fmt", false, "format the files in place")
 	checkFormat := flag.Bool("fmt-check", false, "list the files that are not formatted, and change none")
 	flag.Usage = func() {
@@ -83,7 +83,6 @@ func main() {
 		os.Exit(2)
 	}
 
-	machine.StackLimit = *stack << 20
 	path := flag.Arg(0)
 
 	if *root == "" {
@@ -99,5 +98,5 @@ func main() {
 		fail(fmt.Errorf("%s does not end in .l3", path))
 	}
 
-	runL3(*root, filepath.ToSlash(name), flag.Args()[1:], *limit, userCache(*noCache))
+	runL3(*root, filepath.ToSlash(name), flag.Args()[1:], *limit, *stack<<20, userCache(*noCache))
 }

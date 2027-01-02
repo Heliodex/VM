@@ -10,15 +10,16 @@ An L3-only machine and toolchain, made from a copy of Prototype 10 in the steps 
 | `.` (`fast`) | The L3 tooling on it: finding and compiling files, the linker, the cache, the tests and properties. |
 | `cmd/p11` | The command. |
 
-The machine exports the values and how to make and read blocks and lists; a `Program` of `Def`s, whose bodies are trees of `Node`s that only `SetBody` accepts, which checks them; `Run`, with `StackLimit`; and `EncodeProgram` and `DecodeProgram`.
+The machine exports the values and how to make and read blocks and lists; a `Program` of `Def`s, whose bodies are trees of `Node`s that only `SetBody` accepts, which checks them; `Run`, with its `Limits`; and `EncodeProgram` and `DecodeProgram`.
 
 | File of `machine/` | |
 | --- | --- |
 | `value.go`, `int.go`, `map.go` | the values |
 | `order.go` | keys, order and equality |
-| `prim.go` | the primitives |
+| `prim.go` | the primitives, a table of their arities and functions |
 | `program.go`, `check.go` | definitions and forms, and what is checked and found out before a run |
-| `compile.go`, `run.go` | a run: the Go function that each form is made into when a program is loaded, and the calls, their frames and the count of the stack |
+| `compile.go`, `call.go`, `operator.go` | the Go function that each form is made into when a program is loaded: the forms, the calls, the primitives |
+| `run.go` | a run: its frames, what a call does when it happens, and the count of the stack |
 | `number.go`, `encode.go`, `decode.go` | the binary format |
 
 ## Running

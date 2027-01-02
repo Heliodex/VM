@@ -94,31 +94,31 @@ func TestDeepProgram(t *testing.T) {
 		},
 		{
 			name: "call function",
-			open: {byte(OpCall), 0},
-			end: nil,
+			open: {byte(OpCall), 1},
+			end: {byte(OpGlobal), 1},
 			want: "<fn>",
 		},
 		{
 			name: "switch subject",
-			open: {byte(OpSwitch)},
-			end: slices.Concat([]byte{0}, zero),
+			open: {byte(OpSwitch), 0},
+			end: zero,
 			want: "0",
 		},
 		{
 			name: "switch case",
-			open: slices.Concat([]byte{byte(OpSwitch)}, zero, []byte{1, 0}),
+			open: slices.Concat([]byte{byte(OpSwitch), 1, 0}, zero),
 			end: zero,
 			want: "7",
 		},
 		{
 			name: "switch default",
-			open: slices.Concat([]byte{byte(OpSwitch)}, zero, []byte{0}),
+			open: slices.Concat([]byte{byte(OpSwitch), 0}, zero),
 			end: nil,
 			want: "7",
 		},
 		{
 			name: "fall",
-			open: slices.Concat([]byte{byte(OpSwitch)}, zero, []byte{1, 0}),
+			open: slices.Concat([]byte{byte(OpSwitch), 1, 0}, zero),
 			end: {byte(OpFall)},
 			want: "",
 		},
@@ -176,7 +176,7 @@ func TestDeepProgram(t *testing.T) {
 			t.Fatal(c.name, ": written as other bytes")
 		}
 
-		switch out := Run(p, nil, Small(7)); {
+		switch out := Run(p, Limits{}, Small(7)); {
 		case c.want == "" && c.name != "fall" && c.name != "if condition" && c.name != "field of field":
 			t.Fatal(c.name, ": no result is expected")
 		case out.Status != "value":

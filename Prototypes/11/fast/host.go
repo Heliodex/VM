@@ -128,7 +128,10 @@ func (c *Compiled) Act(arg []byte, in io.Reader, out io.Writer, late *atomic.Boo
 		return nil
 	}
 
-	run, o := machine.Start(c.Program, late, record(machine.Small(-1), machine.Bytes(arg)))
+	run, o := machine.Start(c.Program, machine.Limits{
+		Late: late,
+		Stack: c.Stack,
+	}, record(machine.Small(-1), machine.Bytes(arg)))
 	step := o.Value
 
 	for o.Status == "value" {

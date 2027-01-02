@@ -95,7 +95,7 @@ func TestStackCounted(t *testing.T) {
 		go func() {
 			o := Run(&Program{
 				Defs: defs,
-			}, nil, Small(depth))
+			}, Limits{}, Small(depth))
 
 			runtime.ReadMemStats(&after)
 
@@ -203,7 +203,7 @@ func TestLongFrames(t *testing.T) {
 	if o := Run(&Program{
 		Defs: {long, short},
 		Entry: 1,
-	}, nil, Small(20)); o.Status != "value" || o.Value != Small(20) {
+	}, Limits{}, Small(20)); o.Status != "value" || o.Value != Small(20) {
 		t.Error(o.Status, o.Message, o.Value)
 	}
 }

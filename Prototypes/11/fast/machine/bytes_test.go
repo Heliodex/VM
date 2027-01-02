@@ -2,6 +2,7 @@ package machine
 
 import (
 	"strings"
+	"math/big"
 	"testing"
 )
 
@@ -81,7 +82,7 @@ func TestBytesPrimitives(t *testing.T) {
 		{
 			name: "at a huge number",
 			op: primAt,
-			args: {Bytes("a"), mul(Small(1<<62), Small(1<<62))},
+			args: {Bytes("a"), Integer((&big.Int{}).Lsh(big.NewInt(1), 124))},
 			want: nil,
 			fail: "do not have",
 		},
@@ -258,4 +259,13 @@ func TestBytesPrimitives(t *testing.T) {
 			t.Errorf("%s: %v %q", c.name, got, msg)
 		}
 	}
+}
+
+// prim applies primitive n to as many values as its arity.
+func prim(n int, vals []Value) (Value, string) {
+	var all [maxArity]Value
+
+	copy(all[:], vals)
+
+	return primitives[n].apply(all[0], all[1], all[2])
 }
