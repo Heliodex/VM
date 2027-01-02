@@ -115,6 +115,8 @@ pub struct Heap {
     // Whether every allocation is to be followed by a collection.
     priv stress: bool
     priv collections: u64
+    // The cells that the last collection kept.
+    priv lived: u64
 }
 
 pub fn Heap.new(max: u64, stress: bool) -> Heap {
@@ -133,6 +135,7 @@ pub fn Heap.new(max: u64, stress: bool) -> Heap {
         max: most,
         stress: stress,
         collections: 0,
+        lived: 0,
     }
     h.set_limits()
     h
@@ -361,8 +364,8 @@ pub struct Collector {
 pub fn Heap.collect(mut h: Heap) -> Collector {
     h.collections += 1
     Collector {
-        // Most of what was allocated is dead.
-        to: Vec.with_capacity<Value>(h.cells.len() / 2),
+        // Room for what is likely to live, which is judged by the last time: too much costs memory that is not used, and too little a copy.
+        to: Vec.with_capacity<Value>(h.lived + h.lived / 4 + MIN_CELLS / 8),
         base: h.base.wrapping_add(h.cells.len().to_u32()),
         bufs: [],
         buf_base: h.buf_base.wrapping_add(h.bufs.len().to_u32()),
@@ -432,6 +435,7 @@ pub fn Collector.finish(mut c: Collector, mut h: Heap) {
     h.bigs = std.mem.take(mut c.bigs)
     h.big_base = c.big_base
     h.data = c.data
+    h.lived = h.cells.len()
     h.set_limits()
     // All that may be allocated before the next collection, so that the store does not grow by doubling.
     if !h.stress && h.cell_limit > h.cells.len() { h.cells.reserve(h.cell_limit + 64 - h.cells.len()) }

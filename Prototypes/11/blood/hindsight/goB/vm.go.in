@@ -47,6 +47,8 @@ type bheap struct {
 	data                int
 	cellLimit, dataLimit int
 	max                 int
+	// The cells that the last collection kept.
+	lived int
 }
 
 const (
@@ -129,7 +131,7 @@ const bnone = math.MaxUint32
 
 func (h *bheap) collect() *bcollector {
 	c := &bcollector{
-		to:      make([]bval, 0, len(h.cells)/2),
+		to:      make([]bval, 0, h.lived+h.lived/4+bMinCells/8),
 		base:    h.base + uint32(len(h.cells)),
 		bufBase: h.bufBase + uint32(len(h.bufs)),
 		bigBase: h.bigBase + uint32(len(h.bigs)),
@@ -190,6 +192,7 @@ func (c *bcollector) finish(h *bheap) {
 	h.bufs, h.bufBase = c.bufs, c.bufBase
 	h.bigs, h.bigBase = c.bigs, c.bigBase
 	h.data = c.data
+	h.lived = len(h.cells)
 	h.setLimits()
 	if h.cellLimit > cap(h.cells) {
 		h.cells = slices.Grow(h.cells, h.cellLimit+64-len(h.cells))

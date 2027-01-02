@@ -31,7 +31,13 @@ func main() {
 	blood := flag.String("blood", "", "the Blood command, built")
 	runs := flag.Int("runs", 5, "measured runs of each")
 	only := flag.String("only", "", "a regular expression of the cases")
+	inputs := flag.String("inputs", "", "a folder to write the inputs of words and json to, instead of timing")
 	flag.Parse()
+	if *inputs != "" {
+		check(os.WriteFile(filepath.Join(*inputs, "words.in"), wordsInput(), 0o644))
+		check(os.WriteFile(filepath.Join(*inputs, "json.in"), jsonInput(), 0o644))
+		return
+	}
 	dir, err := os.MkdirTemp("", "p11perf")
 	check(err)
 	defer os.RemoveAll(dir)
